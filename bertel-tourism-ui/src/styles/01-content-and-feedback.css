@@ -716,22 +716,92 @@
 .skel-pill { height: 18px; width: 96px; border-radius: var(--radius-pill); }
 .skel-star { height: 22px; width: 22px; border-radius: 6px; margin: 4px auto 0; }
 
-/* ---- Légende de la carte (impl. 3.3) : ancrée bas-gauche, décode les 7 archétypes ---- */
+/* ---- Légende de la carte : bouton discret, détail à la demande ---- */
 .map-legend {
   position: absolute;
   left: 12px;
   bottom: 12px;
   z-index: 5;
-  width: 182px;
-  padding: 10px 12px;
+}
+.map-legend__trigger,
+.map-legend__panel {
   /* Fond blanc translucide + léger flou : la légende reste lisible sur tout
      fond de carte (satellite/plan/topo) sans masquer la carte (demande PO). */
   background: rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border: 1px solid var(--line-soft);
-  border-radius: 12px;
   box-shadow: var(--shadow-s);
+}
+.map-legend__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  --interest-delay-start: 0.2s;
+  interest-delay-start: var(--interest-delay-start);
+  --interest-delay-end: 0.15s;
+  interest-delay-end: var(--interest-delay-end);
+}
+.map-legend__trigger:hover,
+.map-legend__trigger:focus-visible,
+.map-legend__trigger:is(:interest-source, .interest-source) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+.map-legend__panel {
+  width: min(182px, calc(100vw - 16px));
+  padding: 0;
+  border-radius: 12px;
+  overflow: visible;
+}
+/* Native anchor placement and its matching fixed fallback both stay above the
+   button; top-layer promotion prevents clipping by the map's overflow:hidden. */
+@supports (bottom: anchor(top)) {
+  .map-legend__panel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    left: clamp(8px, anchor(left), calc(100vw - 190px));
+    bottom: calc(anchor(top) + 8px);
+  }
+}
+@supports not (bottom: anchor(top)) {
+  .map-legend__panel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    left: var(--map-legend-left, 12px);
+    bottom: var(--map-legend-bottom, 58px);
+  }
+}
+.map-legend__panel::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 9px;
+}
+.map-legend__content {
+  max-height: var(--map-legend-room, calc(100dvh - 76px));
+  overflow-y: auto;
+  padding: 10px 12px;
+}
+.map-legend__list { list-style: none; margin: 0; padding: 0; }
+/* Keep the closed state hidden while a legacy browser loads the polyfill. */
+@supports not selector(:popover-open) {
+  .map-legend__panel:not(.\:popover-open) { display: none; }
+}
+@media (pointer: coarse) {
+  .map-legend__trigger { min-height: 44px; }
 }
 .map-legend__title {
   font-size: 11px;

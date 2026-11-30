@@ -418,7 +418,7 @@ test('an unfinished hover of B preserves the displayed A preview focus owner', a
   expect(errors).toEqual([]);
 });
 
-test('map preview actions remain clickable where the real legend overlaps', async ({ page }, testInfo) => {
+test('map preview actions remain clickable beside the compact legend', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1706, height: 710 });
   const { errors, unexpected } = await offlineExplorer(page, testInfo);
@@ -427,16 +427,20 @@ test('map preview actions remain clickable where the real legend overlaps', asyn
   await page.getByRole('button', { name: 'Split', exact: true }).click();
   const pin = page.locator('.map-marker-pin').first();
   await expect(pin).toBeVisible({ timeout: 20_000 });
-  const legend = page.getByRole('group', { name: 'Légende des types', exact: true });
-  const legendBounds = (await legend.boundingBox())!;
+  const legendTrigger = page.getByRole('button', { name: 'Légende', exact: true });
+  const legend = page.getByRole('tooltip', { name: 'Légende des types', exact: true });
+  await legendTrigger.focus();
+  await expect(legend).toBeVisible();
+  await expect(legend.getByRole('listitem')).toHaveCount(7);
+  await page.keyboard.press('Escape');
+  await expect(legend).toBeHidden();
+  const legendBounds = (await legendTrigger.boundingBox())!;
   const canvasBounds = (await page.locator('.maplibregl-canvas').boundingBox())!;
   expect(legendBounds.y + legendBounds.height).toBeLessThanOrEqual(710);
-  // Pan the real MapLibre canvas, keeping the marker on screen. The preview
-  // then crosses the existing bottom-left legend, as observed in production.
-  // The preview now clears the visible enlarged glyph by six pixels. Move the
-  // pin farther down the legend so the primary action still genuinely crosses
-  // it, preserving the original overlap and hit-target requirements.
-  const destination = { x: legendBounds.x + 135, y: legendBounds.y + 145 };
+  // Pan into the bottom-left area freed by the compact legend. The former
+  // permanent panel intercepted preview actions here; its content must now
+  // stay dismissed while the real map preview is used.
+  const destination = { x: legendBounds.x + 135, y: legendBounds.y - 30 };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const bounds = (await pin.boundingBox())!;
     const dx = destination.x - (bounds.x + bounds.width / 2);
@@ -459,23 +463,17 @@ test('map preview actions remain clickable where the real legend overlaps', asyn
     return Math.hypot(bounds.x + bounds.width / 2 - destination.x, bounds.y + bounds.height / 2 - destination.y);
   }).toBeLessThan(5);
   const name = (await pin.getAttribute('aria-label'))!.replace(/^Ouvrir /, '');
-  // The pin is intentionally behind the legend. Keyboard focus opens the
-  // preview without requiring a pointer to pass through the legend first.
+  // Use the same keyboard entry as the original stacking regression.
   await pin.focus();
   const preview = page.getByRole('article', { name, exact: true });
   const open = preview.getByRole('button', { name: `Ouvrir la fiche ${name}`, exact: true });
   const close = preview.getByRole('button', { name: `Fermer l’aperçu de ${name}`, exact: true });
   await expect(open).toBeVisible();
-  // This scenario measures stacking at a fixed overlap, independently of the entry scale.
+  // Check the settled hit targets, independently of the entry scale.
   await expect(page.locator('.map-hover-card-wrap')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
   const openBounds = (await open.boundingBox())!;
-  // Require a genuine overlap; a passing check elsewhere on the map is not
-  // evidence that the legend no longer intercepts the action's hit target.
-  expect(Math.min(openBounds.x + openBounds.width, legendBounds.x + legendBounds.width)
-    - Math.max(openBounds.x, legendBounds.x)).toBeGreaterThan(44);
-  expect(Math.min(openBounds.y + openBounds.height, legendBounds.y + legendBounds.height)
-    - Math.max(openBounds.y, legendBounds.y)).toBeGreaterThan(20);
-  await page.screenshot({ path: testInfo.outputPath('map-preview-overlapping-legend.png') });
+  await expect(legend).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('map-preview-beside-compact-legend.png') });
   for (const control of [open, close]) {
     const hits = await control.evaluate(element => {
       const rect = element.getBoundingClientRect();
@@ -486,7 +484,7 @@ test('map preview actions remain clickable where the real legend overlaps', asyn
     });
     expect(hits).toEqual(Array(9).fill(true));
   }
-  // This point was covered by the legend before the stacking correction.
+  // Keep a real, unforced edge click as well as the nine-point hit tests.
   await open.click({ position: { x: 8, y: openBounds.height - 8 } });
   await expect(preview).toHaveCount(0);
   const drawer = page.locator('.drawer-panel');

@@ -14,10 +14,11 @@ function req(headers: Record<string, string>): never {
 }
 
 /** Client "en tant qu'appelant" dont la sonde répond superuser / rang. */
-function callerProbe(isSuper: unknown, rank: unknown) {
+function callerProbe(isSuper: unknown, rank: unknown, mfa: unknown = true) {
   const rpc = jest.fn()
     .mockResolvedValueOnce({ data: isSuper, error: null })
-    .mockResolvedValueOnce({ data: rank, error: null });
+    .mockResolvedValueOnce({ data: rank, error: null })
+    .mockResolvedValueOnce({ data: mfa, error: null });
   return { schema: () => ({ rpc }) };
 }
 
@@ -26,6 +27,32 @@ function serverWithUser(id: string) {
 }
 
 describe('authorizeAdminRoute', () => {
+  it('refuse un rang non fini sans essayer la garde MFA', async () => {
+    mockedServer.mockReturnValue(serverWithUser('admin') as never);
+    const caller = callerProbe(false, Infinity);
+    mockedCreate.mockReturnValue(caller as never);
+    const auth = await authorizeAdminRoute(req({ authorization: 'Bearer t' }));
+    expect(auth.ok).toBe(false);
+    expect(caller.schema().rpc).not.toHaveBeenCalledWith('privileged_mfa_allowed', expect.anything());
+  });
+  it('refuse une erreur RBAC même avec une réponse superuser true', async () => {
+    mockedServer.mockReturnValue(serverWithUser('admin') as never);
+    const rpc = jest.fn().mockResolvedValueOnce({ data: true, error: { message: 'untrusted' } })
+      .mockResolvedValueOnce({ data: 50, error: null });
+    mockedCreate.mockReturnValue({ schema: () => ({ rpc }) } as never);
+    const auth = await authorizeAdminRoute(req({ authorization: 'Bearer t' }));
+    expect(auth.ok).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+  it('refuse un administrateur sans validation MFA lorsque la politique le requiert', async () => {
+    mockedServer.mockReturnValue(serverWithUser('admin') as never);
+    const caller = callerProbe(true, 50, false);
+    mockedCreate.mockReturnValue(caller as never);
+    const auth = await authorizeAdminRoute(req({ authorization: 'Bearer t' }));
+    expect(auth.ok).toBe(false);
+    if (!auth.ok) expect(auth.response.status).toBe(403);
+    expect(caller.schema().rpc).toHaveBeenLastCalledWith('privileged_mfa_allowed', { p_strict: false });
+  });
   beforeEach(() => {
     mockedServer.mockReset();
     mockedCreate.mockReset();

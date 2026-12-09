@@ -1,3 +1,5 @@
+import { budgetedAiFetch, aiBudgetFailure } from '@/lib/ai-fetch.server';
+import { isAiOperationEnabled } from '@/lib/ai-provider-policy.server';
 import { createCallerClient } from '@/lib/supabase-caller.server';
 import { NextResponse, type NextRequest } from 'next/server';
 
@@ -87,6 +89,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: SANDBOX_EXTERNAL_EFFECTS_ERROR, detail: SANDBOX_AI_DETAIL }, { status: 403 });
   }
 
+  if (!isAiOperationEnabled('general')) return NextResponse.json({ error: 'ai_disabled' }, { status: 503 });
+
   // AI extraction is the single most expensive request kind (sharp decode/encode × up to 8
   // images + a provider round-trip) — group 'ai' caps concurrency at 1 per process (see
   // request-body.server.ts for the scaling caveat). Acquired AFTER auth, BEFORE the body read.
@@ -121,7 +125,7 @@ async function handlePostAuthenticated(
       );
     }
     return NextResponse.json(
-      { error: 'bad_request', detail: err instanceof z.ZodError ? err.issues.map((i) => i.message).join('; ') : 'invalid body' },
+      { error: 'bad_request', detail: 'Requête invalide.' },
       { status: 400 },
     );
   }
@@ -187,9 +191,9 @@ async function handlePostAuthenticated(
   } catch (err) {
     if (err instanceof MediaProcessingError) {
       const status = err.code === 'size' ? 413 : 415;
-      return NextResponse.json({ error: err.code, detail: err.message }, { status });
+      return NextResponse.json({ error: err.code, detail: 'Image invalide ou trop volumineuse.' }, { status });
     }
-    return NextResponse.json({ error: 'image_prep_failed', detail: err instanceof Error ? err.message : 'unknown' }, { status: 400 });
+    return NextResponse.json({ error: 'image_prep_failed', detail: 'Préparation de l’image impossible.' }, { status: 400 });
   }
 
   // Re-read immediately before the provider request.  If an administrator has disabled
@@ -210,7 +214,7 @@ async function handlePostAuthenticated(
         images: preparedImages,
         lang: body.lang,
       },
-      { getActiveProvider, signal: controller.signal },
+      { getActiveProvider, signal: controller.signal, fetchImpl: budgetedAiFetch(server, configuredProvider.config.baseUrl) },
     );
 
     if (!result.ok) {
@@ -218,18 +222,17 @@ async function handlePostAuthenticated(
         : result.code === 'provider_error' ? 502
         : result.code === 'unparseable' ? 422
         : 400;
-      return NextResponse.json({ error: result.code, detail: result.detail }, { status });
+      return NextResponse.json({ error: result.code, detail: 'Le service IA est indisponible ou sa réponse est illisible.' }, { status });
     }
 
     return NextResponse.json(
       { menu: result.menu, suggestedDietaryByDish: result.suggestedDietaryByDish, truncated },
       { status: 200 },
     );
-  } catch (err) {
-    return NextResponse.json(
-      { error: 'extraction_failed', detail: err instanceof Error ? err.message : 'unknown' },
-      { status: 500 },
-    );
+  } catch (error) {
+    const failure = aiBudgetFailure(error);
+    if (failure) return NextResponse.json({ error: failure.error, detail: failure.detail }, { status: failure.status });
+    return NextResponse.json({ error: 'extraction_failed', detail: 'Le service IA est indisponible.' }, { status: 500 });
   } finally {
     clearTimeout(timeout);
     req.signal?.removeEventListener('abort', abortFromCaller);

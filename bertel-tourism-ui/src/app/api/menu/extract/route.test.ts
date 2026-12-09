@@ -59,6 +59,8 @@ function serverWithUser() {
 
 describe('POST /api/menu/extract', () => {
   beforeEach(() => {
+    process.env.BERTEL_AI_MODE = 'open';
+    process.env.BERTEL_AI_APPROVED_BASE_URLS = JSON.stringify(['https://provider.example/v1','https://synthetic.invalid','https://api.example.com/v1']);
     jest.mocked(admitAiRequest).mockReset().mockResolvedValue({ allowed: true, remaining: 11, retryAfter: 0 });
     testUser += 1;
     mockedServer.mockReset();
@@ -124,7 +126,7 @@ describe('POST /api/menu/extract', () => {
     expect((await res.json()).truncated).toBe(true);
   });
 
-  it('rejects the oversized image array before reading any elements and preserves the cap message', async () => {
+  it('rejects the oversized image array before reading any elements and returns a generic validation error', async () => {
     mockedServer.mockReturnValue(serverWithUser());
     let reads = 0;
     const images = new Proxy(Array.from({ length: 65 }, () => ({ mime: 'image/jpeg', base64: TINY_JPEG_BASE64 })), {
@@ -135,7 +137,7 @@ describe('POST /api/menu/extract', () => {
     });
     const res = await POST(req({ authorization: 'Bearer t' }, makeBody({ images })));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'bad_request', detail: 'Array must contain at most 64 element(s)' });
+    expect(await res.json()).toEqual({ error: 'bad_request', detail: 'Requête invalide.' });
     expect(reads).toBe(0);
     expect(mockedCreate).not.toHaveBeenCalled();
     expect(mockedPrepareVisionImage).not.toHaveBeenCalled();
@@ -160,12 +162,12 @@ describe('POST /api/menu/extract', () => {
     expect(reads).toBeGreaterThan(0);
   });
 
-  it('preserves the option-list bound and message before invoking conversion or a provider', async () => {
+  it('preserves the option-list bound with a generic error before invoking conversion or a provider', async () => {
     mockedServer.mockReturnValue(serverWithUser());
     const allowed_sections = Array.from({ length: 201 }, () => ({ id: 'main', code: 'main', label: 'Main' }));
     const res = await POST(req({ authorization: 'Bearer t' }, makeBody({ allowed_sections })));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'bad_request', detail: 'Array must contain at most 200 element(s)' });
+    expect(await res.json()).toEqual({ error: 'bad_request', detail: 'Requête invalide.' });
     expect(mockedCreate).not.toHaveBeenCalled();
     expect(mockedPrepareVisionImage).not.toHaveBeenCalled();
     expect(mockedOrchestrate).not.toHaveBeenCalled();
@@ -340,3 +342,5 @@ describe('POST /api/menu/extract', () => {
     expect((await POST(req({ authorization: 'Bearer t' }, makeBody()))).status).toBe(200);
   });
 });
+
+afterEach(() => { delete process.env.BERTEL_AI_MODE; delete process.env.BERTEL_AI_APPROVED_BASE_URLS; });

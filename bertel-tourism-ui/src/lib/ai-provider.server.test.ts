@@ -10,7 +10,8 @@ const valid = {
   max_output_tokens: 2048, extra: null, api_key: null,
 };
 
-beforeEach(() => { rpc.mockReset(); });
+beforeEach(() => { rpc.mockReset(); process.env.BERTEL_AI_MODE = 'open'; process.env.BERTEL_AI_APPROVED_BASE_URLS = JSON.stringify([valid.base_url]); });
+afterEach(() => { delete process.env.BERTEL_AI_MODE; delete process.env.BERTEL_AI_APPROVED_BASE_URLS; });
 
 it('accepts a valid OpenAI-compatible local provider without a key', async () => {
   rpc.mockReturnValue({ abortSignal: jest.fn().mockResolvedValue({ data: [valid], error: null }) });
@@ -20,11 +21,11 @@ it('accepts a valid OpenAI-compatible local provider without a key', async () =>
   });
 });
 
-it('preserves a non-null provider options record with nested unknown values', async () => {
+it('does not expose free-form provider options to adapters', async () => {
   const extra = { temperature: 0.2, seed: 7, logit_bias: { '21': -1 } };
   rpc.mockReturnValue({ abortSignal: jest.fn().mockResolvedValue({ data: [{ ...valid, extra }], error: null }) });
   await expect(resolveActiveAiProvider(server, signal)).resolves.toEqual({
-    config: { apiKind: 'openai_compatible', baseUrl: valid.base_url, model: valid.model, maxOutputTokens: 2048, extra },
+    config: { apiKind: 'openai_compatible', baseUrl: valid.base_url, model: valid.model, maxOutputTokens: 2048, extra: null },
     apiKey: null,
   });
 });

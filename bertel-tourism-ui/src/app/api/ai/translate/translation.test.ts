@@ -25,7 +25,7 @@ describe('translation provider', () => {
     expect(init.signal).toBe(signal);
     expect(init.redirect).toBe('error');
     expect(init.headers.get('Authorization')).toBe('Bearer provider-secret');
-    expect(init.headers.get('X-Title')).toBe('Bertel');
+    expect(init.headers.get('X-Title')).toBeNull();
     const body = JSON.parse(init.body);
     expect(body.model).toBe('translation-model');
     expect(body.max_tokens).toBe(2048);

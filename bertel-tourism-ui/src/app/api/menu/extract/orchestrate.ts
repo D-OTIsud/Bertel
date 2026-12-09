@@ -25,6 +25,7 @@ export interface OrchestrateDeps {
   getActiveProvider: () => Promise<{ config: ProviderConfig; apiKey: string | null } | null>;
   callProvider?: typeof callVisionExtraction;
   signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
 }
 
 export type OrchestrateResult =
@@ -52,10 +53,13 @@ export async function orchestrateExtraction(
   });
 
   async function attempt(userPrompt: string) {
-    const { text } = await callProvider(provider!.config, provider!.apiKey, input.images, {
+    // Re-resolve before each physical call, including repair, so deactivation takes effect.
+    const current = await deps.getActiveProvider();
+    if (!current) throw new ProviderError('Le service IA est indisponible.');
+    const { text } = await callProvider(current.config, current.apiKey, input.images, {
       system: prompt.system,
       user: userPrompt,
-    }, { signal: deps.signal });
+    }, { signal: deps.signal, fetchImpl: deps.fetchImpl });
     return parseExtraction(text);
   }
 

@@ -16,6 +16,7 @@ import {
 import { EmptyState } from '../../components/common/EmptyState';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import './settings-panels.css';
+import { canonicalAiProviderUrl, isSafeAiProviderUrl } from '../../lib/ai-provider-url';
 import { strictErrorMessage } from '../../lib/strict-error-message';
 
 /**
@@ -58,6 +59,11 @@ export function AiProviderSettings() {
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmActivate, setConfirmActivate] = useState<AiProvider | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AiProvider | null>(null);
+  const originalProvider = providers.find((provider) => provider.id === editingId);
+  const destinationChanged = !!originalProvider && (form.apiKind !== originalProvider.apiKind
+    || (canonicalAiProviderUrl(form.baseUrl) ?? form.baseUrl.trim())
+      !== (canonicalAiProviderUrl(originalProvider.baseUrl) ?? originalProvider.baseUrl.trim()));
+  const canKeepKey = editingHasKey && !destinationChanged;
   const labelRef = useRef<HTMLInputElement>(null);
 
   async function reload() {
@@ -91,6 +97,10 @@ export function AiProviderSettings() {
     event.preventDefault();
     if (!form.label.trim() || !form.baseUrl.trim() || !form.model.trim()) {
       toast.error('Libellé, base URL et modèle sont requis.');
+      return;
+    }
+    if (!isSafeAiProviderUrl(form.baseUrl)) {
+      toast.error('Utilisez une adresse HTTPS sans identifiants, paramètres ni fragment.');
       return;
     }
     setBusy(true);
@@ -242,7 +252,7 @@ export function AiProviderSettings() {
         <div className="settings-admin__form-grid">
         <div className="settings-admin__field">
           <label htmlFor="ai-label">Libellé</label>
-          <input id="ai-label" ref={labelRef} value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder="OpenRouter · gpt-4o-mini" />
+          <input id="ai-label" ref={labelRef} value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder="OpenAI" />
         </div>
 
         <div className="settings-admin__field">
@@ -254,18 +264,20 @@ export function AiProviderSettings() {
 
         <div className="settings-admin__field">
           <label htmlFor="ai-base">Base URL</label>
-          <input id="ai-base" value={form.baseUrl} onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))} placeholder="https://openrouter.ai/api/v1" />
+          <input id="ai-base" value={form.baseUrl} onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))} type="url" placeholder="https://api.openai.com/v1" aria-describedby="ai-base-hint" />
         </div>
+
+          <p id="ai-base-hint">HTTPS obligatoire. OpenAI : https://api.openai.com/v1. Les autres destinations doivent être approuvées par votre administrateur.</p>
 
         <div className="settings-admin__field">
           <label htmlFor="ai-model">Modèle</label>
-          <input id="ai-model" value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} placeholder="openai/gpt-4o-mini" />
+          <input id="ai-model" value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} placeholder="Identifiant du modèle" />
         </div>
 
         <div className="settings-admin__field">
           <label htmlFor="ai-key">Clé API</label>
-          <input id="ai-key" type="password" value={form.apiKey} onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))} placeholder={editingHasKey ? '•••• conservée' : 'sk-…'} autoComplete="off" aria-describedby="ai-key-hint" />
-          <p id="ai-key-hint">{editingHasKey ? 'Clé configurée : laisser vide pour conserver la clé actuelle.' : 'Facultative pour un fournisseur local sans authentification.'}</p>
+          <input id="ai-key" type="password" value={form.apiKey} onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))} placeholder={canKeepKey ? '•••• conservée' : 'sk-…'} autoComplete="off" aria-describedby="ai-key-hint" />
+          <p id="ai-key-hint">{destinationChanged && editingHasKey ? 'Adresse ou type modifié : la clé actuelle sera dissociée. Saisissez une clé destinée au nouveau fournisseur. Révoquez ou faites tourner l’ancienne clé auprès du fournisseur concerné.' : canKeepKey ? 'Clé configurée : laisser vide pour conserver la clé actuelle, si son association à cette destination reste valide.' : 'Renseignez une clé destinée à cette adresse. Facultative uniquement si le fournisseur approuvé accepte les appels sans authentification.'}</p>
         </div>
 
         <div className="settings-admin__field">
@@ -276,12 +288,12 @@ export function AiProviderSettings() {
 
         <div className="settings-admin__note">
           <ShieldCheck size={18} aria-hidden="true" />
-          <p>La clé API est chiffrée côté serveur et n’est jamais renvoyée dans l’interface.</p>
+          <p>La clé API est chiffrée côté serveur et reste confidentielle. Ces actions nécessitent une session super-admin avec second facteur validé.</p>
         </div>
 
         <label className="settings-admin__check">
           <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
-          <span>Définir comme fournisseur actif<small>Le changement prend effet à l’enregistrement pour toute la plateforme.</small></span>
+          <span>Définir comme fournisseur actif<small>La sélection concerne toute la plateforme ; l’ouverture du service et le budget restent contrôlés par votre administrateur.</small></span>
         </label>
 
         <div className="settings-admin__footer">

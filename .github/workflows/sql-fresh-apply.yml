@@ -673,6 +673,24 @@ jobs:
           node --test tools/ai-quota/distributed-admission.test.mjs
           node --test tools/ai-quota/postgrest-admission.test.mjs
 
+      - name: Privileged MFA and destination binding (synthetic identities only)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "tests/test_privileged_mfa.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ai_provider_boundary.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_advisor_function_contract_hardening.sql"
+
+      - name: Global AI budget SQL upgrade and concurrent reservations (isolated ledger)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          AI_BUDGET_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/bertel_budget_test
+          AI_BUDGET_DISPOSABLE: 'true'
+        run: |
+          createdb --maintenance-db="$DB_URL" bertel_budget_test
+          psql "$AI_BUDGET_TEST_DB_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA api; CREATE SCHEMA internal; GRANT USAGE ON SCHEMA api TO service_role;'
+          psql "$AI_BUDGET_TEST_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209190000_global_ai_budget.sql
+          node --test tools/ai-quota/global-budget.test.mjs
       - name: Attest owned list-mail disposable target (no product fixture yet)
         timeout-minutes: 5
         env:

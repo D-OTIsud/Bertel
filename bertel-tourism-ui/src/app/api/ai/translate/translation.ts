@@ -1,3 +1,5 @@
+import { aiChatCompletionsUrl } from '@/lib/ai-provider-url';
+import { AiBudgetError } from '@/lib/ai-budget-error';
 import { z } from '@/lib/zod';
 import type { ProviderConfig } from '../../menu/extract/provider';
 import { readBoundedJson } from '@/lib/request-body.server';
@@ -69,12 +71,6 @@ export async function translateFields(
   }
 
   const headers = new Headers({ 'Content-Type': 'application/json' });
-  const extraHeaders = config.extra?.headers;
-  if (extraHeaders && typeof extraHeaders === 'object') {
-    for (const [key, value] of Object.entries(extraHeaders)) {
-      if (typeof value === 'string') headers.set(key, value);
-    }
-  }
   if (apiKey?.trim()) headers.set('Authorization', `Bearer ${apiKey.trim()}`);
 
   const system = [
@@ -89,7 +85,7 @@ export async function translateFields(
 
   let payload: unknown;
   try {
-    const response = await (options.fetchImpl ?? fetch)(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    const response = await (options.fetchImpl ?? fetch)(aiChatCompletionsUrl(config.baseUrl), {
       method: 'POST',
       headers,
       redirect: 'error', // Never forward the provider credential through a redirect.
@@ -112,7 +108,8 @@ export async function translateFields(
     if (!response.ok) throw new Error('provider rejected request');
     // Provider output is untrusted too: cap bytes while reading, before parsing JSON.
     payload = await readBoundedJson(response as unknown as Request, 512 * 1024);
-  } catch {
+  } catch (error) {
+    if (error instanceof AiBudgetError) throw error;
     // Do not forward raw provider bodies/errors: they can contain credentials or source text.
     throw new TranslationError('provider_error', 'Le service de traduction IA est indisponible. Réessayez dans un instant.');
   }

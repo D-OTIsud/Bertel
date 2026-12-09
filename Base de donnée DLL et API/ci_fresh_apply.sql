@@ -894,6 +894,9 @@ COMMIT;
 \ir ../supabase/migrations/20261209090200_ai_provider_boundary.sql
 \ir tests/test_ai_provider_boundary.sql
 
+\echo '== Fresh-only historical ORG SMTP schema prerequisite =='
+\ir bootstrap_org_smtp_advisor.sql
+
 \echo '== Advisor: fixed pure helper paths and trigger-only client ACLs =='
 \ir ../supabase/migrations/20261209184326_advisor_function_contract_hardening.sql
 \ir tests/test_advisor_function_contract_hardening.sql

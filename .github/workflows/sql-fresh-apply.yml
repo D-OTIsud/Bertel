@@ -1,7 +1,7 @@
 name: SQL fresh-apply gate
 
 # Proves that a BLANK database built from the canonical manifest
-# (docs/SQL_ROLLOUT_RUNBOOK.md â†’ "Fresh Database â€” Complete Ordered Manifest")
+# (docs/SQL_ROLLOUT_RUNBOOK.md → "Fresh Database — Complete Ordered Manifest")
 # applies cleanly, in order, with no error. This enforces the
 # "Deploy integrity (no PROD-only DDL)" invariant in CLAUDE.md: if a future
 # migration is applied only to live PROD and never folded into the manifest,
@@ -14,7 +14,7 @@ name: SQL fresh-apply gate
 on:
   push:
     paths:
-      - 'Base de donnÃ©e DLL et API/**.sql'
+      - 'Base de donnée DLL et API/**.sql'
       - 'supabase/migrations/**.sql'
       - 'supabase/config.toml'
       - 'docs/integrations/tourinsoft/**'
@@ -27,7 +27,7 @@ on:
       - '.github/workflows/sql-fresh-apply.yml'
   pull_request:
     paths:
-      - 'Base de donnÃ©e DLL et API/**.sql'
+      - 'Base de donnée DLL et API/**.sql'
       - 'supabase/migrations/**.sql'
       - 'supabase/config.toml'
       - 'docs/integrations/tourinsoft/**'
@@ -108,7 +108,7 @@ jobs:
         run: |
           node tools/tourinsoft/check-contract.mjs
           node --check tools/tourinsoft/compare-payload.mjs
-          node tools/tourinsoft/compare-payload.mjs --input="Base de donnÃ©e DLL et API/tests/fixtures/tourinsoft_reunion_common.expected.json"
+          node tools/tourinsoft/compare-payload.mjs --input="Base de donnée DLL et API/tests/fixtures/tourinsoft_reunion_common.expected.json"
           python tools/tourinsoft/check-regional-contract.py
 
       - name: Install Supabase CLI
@@ -204,9 +204,9 @@ jobs:
       - name: Apply the canonical fresh-install manifest (aborts on first error)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/ci_fresh_apply.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/ci_fresh_apply.sql"
 
-      - name: Smoke â€” assert the manifest produced the expected schema
+      - name: Smoke — assert the manifest produced the expected schema
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: |
@@ -241,17 +241,17 @@ jobs:
       - name: Platform branding authorization (canonical roles, metadata denial, real writer and RLS)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_branding_admin_authorization.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_branding_admin_authorization.sql"
 
       - name: Derived object realm guard (authorized writers, organization transitions, public isolation)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_realm_derived_write_guard.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_realm_derived_write_guard.sql"
 
       - name: Derived realm real seed replay (bootstrap UPSERT, predecessor denial, two complete reseeds)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_realm_seed_replay.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_realm_seed_replay.sql"
 
       - name: Photo-only album contract (closed defaults, CAS receipts, actor isolation and anonymous denial)
         env:
@@ -259,7 +259,7 @@ jobs:
         # The manifest already runs the before/after public-reader differential
         # in one session. This independently repeats the rolled-back behavior
         # suite after the complete fresh installation; no opt-in flag is needed.
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -v album_post_acc08=on -v album_post_photo_claim=on -f "Base de donnÃ©e DLL et API/tests/test_partner_photo_album_fresh.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -v album_post_acc08=on -v album_post_photo_claim=on -f "Base de donnée DLL et API/tests/test_partner_photo_album_fresh.sql"
 
       # Current-rights core/surfaces and the eight adapted legacy probes run
       # exactly once, together after the final overlay inside the manifest.
@@ -267,389 +267,389 @@ jobs:
       - name: SP-1 structural assertions (canonical-write authorization)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_sp1_canonical_write_auth.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_sp1_canonical_write_auth.sql"
 
       - name: SP-1b coverage assertions (every editor-write table is canonical-covered)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_sp1b_canonical_coverage.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_sp1b_canonical_coverage.sql"
 
       - name: SP-2 behavioral test (permission convention + status guard + team notes)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_sp2_permission_behavior.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_sp2_permission_behavior.sql"
 
       - name: Section A legal access and role hardening
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_unblock_team_legal_access.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_unblock_team_legal_access.sql"
 
       - name: P0.3 coverage assertions (read-gate; no residual USING(true); nested FKs indexed)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_p03_read_gate_coverage.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_p03_read_gate_coverage.sql"
 
       - name: P0.3 behavioral test (anon/other-ORG cannot read draft child rows)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_p03_read_gate_behavior.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_p03_read_gate_behavior.sql"
 
       - name: object_act RLS test (anon reads published, not draft; anon cannot write)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_act_rls.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_act_rls.sql"
 
       - name: SP-4 roster RPC test (rpc_list_org_members auth + shape)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_sp4_list_org_members.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_sp4_list_org_members.sql"
 
       - name: Initial object publication guard (real client role, create and publish rights, ORG onboarding)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_initial_publication_guard.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_initial_publication_guard.sql"
 
       - name: Object status lifecycle test (rpc_set_object_status + wrapper)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_status_lifecycle.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_status_lifecycle.sql"
 
       - name: Public discovery external effects (trusted provenance, positive mail, durable suppression, service ACL)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_sandbox_external_effects.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_sandbox_external_effects.sql"
 
-      - name: ITI model test (duration_min + elevation_loss; get_object_resource shape; hourâ†’minute filter)
+      - name: ITI model test (duration_min + elevation_loss; get_object_resource shape; hour→minute filter)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_iti_model.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_iti_model.sql"
 
       - name: Read-gate set-based test (object policy via current_user_extended_object_ids; draft ownership)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_read_gate_setbased.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_read_gate_setbased.sql"
 
       - name: Cards-batch authorize test (DEFINER self-authorizes p_ids; no cross-persona draft leak)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_cards_batch_authorize.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_cards_batch_authorize.sql"
 
       - name: Cards published fast-path test (split gate skips extended scan for all-published; no leak)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_cards_published_fastpath.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_cards_published_fastpath.sql"
 
       - name: Open-status timezone test (get_local_now_for_timezone no longer scans pg_timezone_names; fallback contract preserved)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_open_status_timezone.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_open_status_timezone.sql"
 
       - name: ref_commune test (24-commune seed + RLS pub-read/admin-write + object_zone FK)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_ref_commune.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ref_commune.sql"
 
-      - name: facet applicability registry test (Â§46 â€” registry + triggers + violations fn)
+      - name: facet applicability registry test (§46 — registry + triggers + violations fn)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_facet_applicability.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_facet_applicability.sql"
 
-      - name: capacity applicability seed test (Â§46 companion â€” ref_capacity_applicability populated)
+      - name: capacity applicability seed test (§46 companion — ref_capacity_applicability populated)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_capacity_applicability_seed.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_capacity_applicability_seed.sql"
 
-      - name: actor links editor test (Â§48 8r â€” per-command actor_object_role + actors branch + search_actors)
+      - name: actor links editor test (§48 8r — per-command actor_object_role + actors branch + search_actors)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_actor_links_editor.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_actor_links_editor.sql"
 
-      - name: contact_channel read gate test (Â§49 8s â€” anon draft-contact leak closed, extended arm intact)
+      - name: contact_channel read gate test (§49 8s — anon draft-contact leak closed, extended arm intact)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_contact_channel_read_gate.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_contact_channel_read_gate.sql"
 
-      - name: media + object_description read gate test (Â§51 8t â€” anon draft media/description leak closed, place leg + extended arm intact)
+      - name: media + object_description read gate test (§51 8t — anon draft media/description leak closed, place leg + extended arm intact)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_media_description_read_gate.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_media_description_read_gate.sql"
 
-      - name: object type SPU test (Â§53 8u â€” enum value + taxonomy_spu tree + SPU insert passes facet guard)
+      - name: object type SPU test (§53 8u — enum value + taxonomy_spu tree + SPU insert passes facet guard)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_type_spu.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_type_spu.sql"
 
-      - name: object_review read gate test (Â§56 8w â€” anon draft review leak closed, extended arm added, admin writes intact)
+      - name: object_review read gate test (§56 8w — anon draft review leak closed, extended arm added, admin writes intact)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_review_read_gate.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_review_read_gate.sql"
 
-      - name: object type PRD + taxonomy seeds test (Â§57 8x/8y â€” enum, taxonomy_prd tree, 8 seeded domains, SPU/COM/LOI extensions, MICE applicability)
+      - name: object type PRD + taxonomy seeds test (§57 8x/8y — enum, taxonomy_prd tree, 8 seeded domains, SPU/COM/LOI extensions, MICE applicability)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_type_prd.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_type_prd.sql"
 
-      - name: media visibility gate test (Â§59 14a â€” anon private/partners leak closed, cover cache gated, extended arm intact)
+      - name: media visibility gate test (§59 14a — anon private/partners leak closed, cover cache gated, extended arm intact)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_media_visibility_gate.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_media_visibility_gate.sql"
 
-      - name: ranked label search test (label_scheme_ranked + label_match â€” exact rank 0 before evidence rank 1; T&H amenity vs sustainability equivalence kept separate)
+      - name: ranked label search test (label_scheme_ranked + label_match — exact rank 0 before evidence rank 1; T&H amenity vs sustainability equivalence kept separate)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_ranked_label_search.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ranked_label_search.sql"
 
-      - name: CRM module test (Â§61 8z â€” vocab merge + crm_sentiment, actor/object anchor CHECK, publisher read/write scopes + cross-ORG denial)
+      - name: CRM module test (§61 8z — vocab merge + crm_sentiment, actor/object anchor CHECK, publisher read/write scopes + cross-ORG denial)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_crm_module.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_crm_module.sql"
 
-      - name: CRM directory search test (p_search â€” perimetre nom/prenom/etablissement/tel/e-mail, flou trgm calibre 0.45, classement exact avant flou, echappement LIKE, ordre par defaut non regresse, persona cross-ORG)
+      - name: CRM directory search test (p_search — perimetre nom/prenom/etablissement/tel/e-mail, flou trgm calibre 0.45, classement exact avant flou, echappement LIKE, ordre par defaut non regresse, persona cross-ORG)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_crm_directory_search.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_crm_directory_search.sql"
 
-      - name: room-type bed test (Â§70 14c â€” bed_type vocab + i18n + object_room_type_bed RLS per-command + qualified)
+      - name: room-type bed test (§70 14c — bed_type vocab + i18n + object_room_type_bed RLS per-command + qualified)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_room_type_bed.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_room_type_bed.sql"
 
-      - name: opening period test (Â§81/Â§92 14i+14o â€” final 3-type catalog + recurrence/closure + FK + read helper)
+      - name: opening period test (§81/§92 14i+14o — final 3-type catalog + recurrence/closure + FK + read helper)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_opening_period_type.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_opening_period_type.sql"
 
-      - name: object stay policy test (Â§85 14k â€” object_stay_policy table + Â§38 read gate + per-command canonical write + triggers)
+      - name: object stay policy test (§85 14k — object_stay_policy table + §38 read gate + per-command canonical write + triggers)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_stay_policy.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_stay_policy.sql"
 
-      - name: metric_snapshot table test (Brique 2 14s â€” table + RLS enabled + unique constraint)
+      - name: metric_snapshot table test (Brique 2 14s — table + RLS enabled + unique constraint)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_metric_snapshot.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_metric_snapshot.sql"
 
-      - name: resource facet exposure test (Â§101 â€” get_object_resource exposes stay_policy + activity; compose survival, omit-when-empty, ACT/ASC type-gate)
+      - name: resource facet exposure test (§101 — get_object_resource exposes stay_policy + activity; compose survival, omit-when-empty, ACT/ASC type-gate)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_resource_facet_exposure.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_resource_facet_exposure.sql"
 
-      - name: "global + fuzzy + phonetic search test (Â§109 14y / Â§197 16k2 / Â§199 16k3 â€” search_document: amenities/dishes/dietary/description surface in global mode, name mode not broadened, private menu excluded, relevance ranking; fuzzy: search_document_text filled by the same triggers, jaccusy finds jacuzzi, FALLBACK only when full-text finds nothing, length-aware threshold pinned, private menu still hidden, MV path covered; phonetic: kafÃ© finds cafÃ© with prior proof trigrams alone cannot, phonetic-only collision rejected, word-level confirmation trap)"
+      - name: "global + fuzzy + phonetic search test (§109 14y / §197 16k2 / §199 16k3 — search_document: amenities/dishes/dietary/description surface in global mode, name mode not broadened, private menu excluded, relevance ranking; fuzzy: search_document_text filled by the same triggers, jaccusy finds jacuzzi, FALLBACK only when full-text finds nothing, length-aware threshold pinned, private menu still hidden, MV path covered; phonetic: kafé finds café with prior proof trigrams alone cannot, phonetic-only collision rejected, word-level confirmation trap)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_global_search.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_global_search.sql"
 
-      - name: Section 06 ITI vocab test (Â§111 15e â€” ref_iti_assoc_role seed + iti_difficulty/iti_open_status/iti_stage_kind partitions + house RLS)
+      - name: Section 06 ITI vocab test (§111 15e — ref_iti_assoc_role seed + iti_difficulty/iti_open_status/iti_stage_kind partitions + house RLS)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_iti_section06_vocab.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_iti_section06_vocab.sql"
 
-      - name: "set_itinerary_track test (Â§111 â€” GPX/KML trace ingestion: 2D store + auto distance/elevation/profile + cache-invalidate trigger fix + workspace gate)"
+      - name: "set_itinerary_track test (§111 — GPX/KML trace ingestion: 2D store + auto distance/elevation/profile + cache-invalidate trigger fix + workspace gate)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_set_itinerary_track.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_set_itinerary_track.sql"
 
-      - name: ITI stage geom roundtrip test (Â§111 â€” save_object_itinerary_nested persists stage geom + kind; get_object_resource emits track_geojson + stage lng/lat)
+      - name: ITI stage geom roundtrip test (§111 — save_object_itinerary_nested persists stage geom + kind; get_object_resource emits track_geojson + stage lng/lat)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_iti_stage_geom_roundtrip.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_iti_stage_geom_roundtrip.sql"
 
-      - name: "reference catalog test (I1 â€” list_catalog/list_reference_bundle: whitelist default-deny, uniform shape, i18n fallback, parent resolution, anon-executable)"
+      - name: "reference catalog test (I1 — list_catalog/list_reference_bundle: whitelist default-deny, uniform shape, i18n fallback, parent resolution, anon-executable)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_reference_catalog.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_reference_catalog.sql"
 
-      - name: partner API keys test (R1a â€” internal partner_api_key/_call + fail-closed superuser gate + auth-by-hash/scopes/revoke/log; service-role-only auth)
+      - name: partner API keys test (R1a — internal partner_api_key/_call + fail-closed superuser gate + auth-by-hash/scopes/revoke/log; service-role-only auth)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_partner_api_keys.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_partner_api_keys.sql"
 
-      - name: "partner rate-limit test (R2 â€” partner_rate_bucket + partner_rate_check fixed-window: under limit allowed, over denied + retry_after; service-role-only)"
+      - name: "partner rate-limit test (R2 — partner_rate_bucket + partner_rate_check fixed-window: under limit allowed, over denied + retry_after; service-role-only)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_partner_rate_limit.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_partner_rate_limit.sql"
 
-      - name: partner i18n=all test (C-5 â€” strip_markdown_i18n per-language strip/lowercase/empty-drop + get_object_i18n_all overlay->canonical, public-only, published gate, map-only, service-role-only)
+      - name: partner i18n=all test (C-5 — strip_markdown_i18n per-language strip/lowercase/empty-drop + get_object_i18n_all overlay->canonical, public-only, published gate, map-only, service-role-only)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_partner_i18n_all.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_partner_i18n_all.sql"
 
-      - name: "open-status tri-state test (Â§133 â€” refresh_open_status: no opening_period -> NULL (no pill), open-without-hours today -> TRUE, hours on another day -> FALSE)"
+      - name: "open-status tri-state test (§133 — refresh_open_status: no opening_period -> NULL (no pill), open-without-hours today -> TRUE, hours on another day -> FALSE)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_open_status_tristate.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_open_status_tristate.sql"
 
-      - name: "object JSON-LD schema.org test (I4 â€” ref_interop_crosswalk table-driven @type + get_object_jsonld: published gate, public-only contacts/website/sameAs, PostalAddress/geo, strip_markdown description, unmapped profile/unknown id -> NULL, service-role-only)"
+      - name: "object JSON-LD schema.org test (I4 — ref_interop_crosswalk table-driven @type + get_object_jsonld: published gate, public-only contacts/website/sameAs, PostalAddress/geo, strip_markdown description, unmapped profile/unknown id -> NULL, service-role-only)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_object_jsonld_schemaorg.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_object_jsonld_schemaorg.sql"
 
-      - name: "interop profiles test (I4b â€” datatourisme/apidae/tourinsoft: crosswalk class per profile, interop_object_core shared reader, per-format shape, address/geo, public-only contacts, published/unknown/unmapped -> NULL, service-role-only)"
+      - name: "interop profiles test (I4b — datatourisme/apidae/tourinsoft: crosswalk class per profile, interop_object_core shared reader, per-format shape, address/geo, public-only contacts, published/unknown/unmapped -> NULL, service-role-only)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_interop_profiles.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_interop_profiles.sql"
 
-      - name: "interop batch test (I4c â€” get_objects_interop_batch: published-only map, draft/unknown absent, per-profile dispatch, dedup, 200-id clamp, NULL/empty/unmapped -> empty map, service-role-only)"
+      - name: "interop batch test (I4c — get_objects_interop_batch: published-only map, draft/unknown absent, per-profile dispatch, dedup, 200-id clamp, NULL/empty/unmapped -> empty map, service-role-only)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_interop_batch.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_interop_batch.sql"
 
-      - name: "Tourinsoft Reunion export test (I4e â€” opt-in variant, legacy parity, public-only projection, HOT/HLO/CAMP, unit/batch parity)"
+      - name: "Tourinsoft Reunion export test (I4e — opt-in variant, legacy parity, public-only projection, HOT/HLO/CAMP, unit/batch parity)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_tourinsoft_reunion_export_v1.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_tourinsoft_reunion_export_v1.sql"
 
-      - name: "Tourinsoft Reunion regional export test (I4f â€” six exact feeds, fail-closed routing, allowlisted round-trip, public-only projection)"
+      - name: "Tourinsoft Reunion regional export test (I4f — six exact feeds, fail-closed routing, allowlisted round-trip, public-only projection)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_tourinsoft_reunion_regional_v1.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_tourinsoft_reunion_regional_v1.sql"
 
-      - name: "partition maintenance hardening test (16e Â§146 â€” born-gated creators: fresh object_version/audit partitions get RLS + wrapped policy; maintain_partitions covers both parents; no bare partition; default partition empty)"
+      - name: "partition maintenance hardening test (16e §146 — born-gated creators: fresh object_version/audit partitions get RLS + wrapped policy; maintain_partitions covers both parents; no bare partition; default partition empty)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_partition_maintenance_hardening.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_partition_maintenance_hardening.sql"
 
-      - name: "ref_code duplicate-policy cleanup test (16f Â§146 â€” the 6 partitions carry EXACTLY the house pair; the 12 legacy duplicate policies are gone)"
+      - name: "ref_code duplicate-policy cleanup test (16f §146 — the 6 partitions carry EXACTLY the house pair; the 12 legacy duplicate policies are gone)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_ref_code_dup_policy_cleanup.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ref_code_dup_policy_cleanup.sql"
 
-      - name: "FK covering indexes test (16g Â§146 â€” every FK on object_taxonomy/object_web_channel/object_relation/crm_interaction/object_membership/object_menu_item/object_private_description has a covering index)"
+      - name: "FK covering indexes test (16g §146 — every FK on object_taxonomy/object_web_channel/object_relation/crm_interaction/object_membership/object_menu_item/object_private_description has a covering index)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_fk_covering_indexes.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_fk_covering_indexes.sql"
 
-      - name: "RLS initplan guard (16h Â§146 â€” PERMANENT GATE: zero policies in public/audit with unwrapped auth.uid/role/jwt/email; any migration creating a raw-auth policy fails here â€” CLAUDE.md Â§39)"
+      - name: "RLS initplan guard (16h §146 — PERMANENT GATE: zero policies in public/audit with unwrapped auth.uid/role/jwt/email; any migration creating a raw-auth policy fails here — CLAUDE.md §39)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_rls_initplan_broad_sweep.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_rls_initplan_broad_sweep.sql"
 
-      - name: "open_at + event filters test (16i Â§157 â€” compute_open_status(now) parity with cached_is_open_now, open_at(now)==open_now filter parity, tri-state NULL never matched, FMA event range overlap/disjoint via rollback fixture)"
+      - name: "open_at + event filters test (16i §157 — compute_open_status(now) parity with cached_is_open_now, open_at(now)==open_now filter parity, tri-state NULL never matched, FMA event range overlap/disjoint via rollback fixture)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_filters_open_at_event.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_filters_open_at_event.sql"
 
-      - name: "accessibility label filter test (16j Â§162 â€” accessibility_any = Ã©quipement OU label T&H granted ; disability_types_any bras label + couverture inconnue ; amenity_families_any reste Ã©quipement-pur ; bypass MV prouvÃ© par fixtures en transaction)"
+      - name: "accessibility label filter test (16j §162 — accessibility_any = équipement OU label T&H granted ; disability_types_any bras label + couverture inconnue ; amenity_families_any reste équipement-pur ; bypass MV prouvé par fixtures en transaction)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_accessibility_label_filter.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_accessibility_label_filter.sql"
 
-      - name: "org onboarding test (ORG1 â€” rpc_create_org: superuser crÃ©e une ORG published + org_config, id ORGRUNâ€¦; gardes FORBIDDEN/MISSING_REQUIRED_FIELD/DUPLICATE_ORG/INVALID_ACCESS_SCOPE; rpc_list_orgs superuser-only avec memberCount)"
+      - name: "org onboarding test (ORG1 — rpc_create_org: superuser crée une ORG published + org_config, id ORGRUN…; gardes FORBIDDEN/MISSING_REQUIRED_FIELD/DUPLICATE_ORG/INVALID_ACCESS_SCOPE; rpc_list_orgs superuser-only avec memberCount)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_org_onboarding.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_org_onboarding.sql"
 
-      - name: "org branding per-org test (ORG2 â€” get_app_branding rÃ©sout la surcharge ORG selon le membership, hÃ©ritage champ par champ + fallback plateforme, markerStyles plateforme, orgObjectId; gates upsert superuser|org_admin>=30, cross-org refusÃ©; reset; get_public_branding inchangÃ©e; anon 0 ligne)"
+      - name: "org branding per-org test (ORG2 — get_app_branding résout la surcharge ORG selon le membership, héritage champ par champ + fallback plateforme, markerStyles plateforme, orgObjectId; gates upsert superuser|org_admin>=30, cross-org refusé; reset; get_public_branding inchangée; anon 0 ligne)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_org_branding.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_org_branding.sql"
 
-      - name: "label section filter test (16k Â§173 â€” exact_only exclut les Ã©quivalents + tri label_rank prioritaire sous recherche + meta.label_rank_counts prÃ©sent)"
+      - name: "label section filter test (16k §173 — exact_only exclut les équivalents + tri label_rank prioritaire sous recherche + meta.label_rank_counts présent)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_label_filter_sections.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_label_filter_sections.sql"
 
-      - name: "classification graded-label group test (16lÂ§175â†’16mÂ§176 â€” gites_epics + clevacances_keys + logis en graded_label Â« Labels notÃ©s Â», hors official_classification ET quality_label: distinctions notÃ©es de rÃ©seau privÃ© â‰  classement officiel Atout France â‰  label binaire)"
+      - name: "classification graded-label group test (16l§175→16m§176 — gites_epics + clevacances_keys + logis en graded_label « Labels notés », hors official_classification ET quality_label: distinctions notées de réseau privé ≠ classement officiel Atout France ≠ label binaire)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_classification_regroup_network_labels.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_classification_regroup_network_labels.sql"
 
-      - name: "Â§211 E1 â€” dynamic-list resolver split (internal engine reaches 205, public contract still capped at 200, internal helper not executable by anon/authenticated)"
+      - name: "§211 E1 — dynamic-list resolver split (internal engine reaches 205, public contract still capped at 200, internal helper not executable by anon/authenticated)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_list_resolver_internal.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_list_resolver_internal.sql"
 
       # The historical 17k/17l contract runs in the manifest BEFORE 19d.
       # After 19d, personal visibility and published-only items are intentional.
-      - name: "19d â€” Listes personnelles, une, retention, couvertures et isolation"
+      - name: "19d — Listes personnelles, une, retention, couvertures et isolation"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: |
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_listes_cycle_vie.sql"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_listes_dynamic_cover_realm.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_listes_cycle_vie.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_listes_dynamic_cover_realm.sql"
 
-      - name: "19e â€” Inbox des propositions de listes (reviewers actuels, dedupe, no-mail, resolution)"
+      - name: "19e — Inbox des propositions de listes (reviewers actuels, dedupe, no-mail, resolution)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_list_feature_notifications.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_list_feature_notifications.sql"
 
-      - name: "Â§211 E2 â€” bulk email export (operatorâ†’object cascade, publisher scope isolates a PUBLISHED foreign-ORG object, expired/future/private/non-operator links ignored, consent refusal honoured, PT400/PT404/PT413 contracts, reader refused)"
+      - name: "§211 E2 — bulk email export (operator→object cascade, publisher scope isolates a PUBLISHED foreign-ORG object, expired/future/private/non-operator links ignored, consent refusal honoured, PT400/PT404/PT413 contracts, reader refused)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_selection_emails.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_selection_emails.sql"
 
-      - name: "moderation RPCs test (P2.1 Â§120 + Â§182 section F â€” user_can_moderate_object/submit/list/approve/reject, whitelist re-dispatch â€” save_object_rooms EXCLU, cf. 18a Â§7)"
+      - name: "moderation RPCs test (P2.1 §120 + §182 section F — user_can_moderate_object/submit/list/approve/reject, whitelist re-dispatch — save_object_rooms EXCLU, cf. 18a §7)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_moderation_rpcs.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_moderation_rpcs.sql"
 
       - name: "Internal moderation notifications (rights, coalescing, bell, email, lifecycle, portal isolation)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_internal_pending_change_notifications.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_internal_pending_change_notifications.sql"
 
-      - name: "SURF1-3 test (Â§182 â€” activity equipment-details contract, save_object_places reconcile incl. coordinate range, save_object_rooms full-column round-trip + atomicity)"
+      - name: "SURF1-3 test (§182 — activity equipment-details contract, save_object_places reconcile incl. coordinate range, save_object_rooms full-column round-trip + atomicity)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_surface_base_front_fix.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_surface_base_front_fix.sql"
 
       - name: "CRM actor prospects + private document library test"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_actor_prospects_documents.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_actor_prospects_documents.sql"
 
-      - name: "ref_amenity visit modes test (18b â€” seed visite_libre/visite_guidee/audioguide, famille visit_mediation ; rÃ©pare le blocage de sauvegarde Â§06 BlockVIS sans mÃ©langer avec accessibility)"
+      - name: "ref_amenity visit modes test (18b — seed visite_libre/visite_guidee/audioguide, famille visit_mediation ; répare le blocage de sauvegarde §06 BlockVIS sans mélanger avec accessibility)"
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_ref_amenity_visit_modes.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ref_amenity_visit_modes.sql"
 
-      - name: "RGPD erasure test (api.rpc_gdpr_erase_subject Art. 17 â€” anonymisation acteur, canaux supprimÃ©s, interaction dÃ©liÃ©e, journal d'audit rÃ©digÃ©). Garde qui EXISTAIT au dÃ©pÃ´t sans Ãªtre jouÃ©e nulle part : ni ci_fresh_apply.sql ni ce workflow ne la rÃ©fÃ©renÃ§aient."
+      - name: "RGPD erasure test (api.rpc_gdpr_erase_subject Art. 17 — anonymisation acteur, canaux supprimés, interaction déliée, journal d'audit rédigé). Garde qui EXISTAIT au dépôt sans être jouée nulle part : ni ci_fresh_apply.sql ni ce workflow ne la référençaient."
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_gdpr_erasure.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_gdpr_erasure.sql"
 
-      # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-      # Garde d'alignement du miroir RGPD (18a Â§8.5).
+      # ─────────────────────────────────────────────────────────────────────────
+      # Garde d'alignement du miroir RGPD (18a §8.5).
       #
-      # api.rpc_gdpr_erase_subject vit en DEUX exemplaires au dÃ©pÃ´t qui doivent rester
-      # identiques : schema_unified.sql (le miroir, jouÃ© en Ã©tape 1 du manifeste) et
-      # migration_actor_portal.sql (18a, jouÃ© en fin de manifeste). Sur une base fraÃ®che
-      # 18a passe APRÃˆS et gagne : une divergence du miroir ne produirait AUCUNE erreur
-      # de fresh-apply, et l'Ã©cart ne se verrait qu'Ã  la prochaine install qui rejouerait
+      # api.rpc_gdpr_erase_subject vit en DEUX exemplaires au dépôt qui doivent rester
+      # identiques : schema_unified.sql (le miroir, joué en étape 1 du manifeste) et
+      # migration_actor_portal.sql (18a, joué en fin de manifeste). Sur une base fraîche
+      # 18a passe APRÈS et gagne : une divergence du miroir ne produirait AUCUNE erreur
+      # de fresh-apply, et l'écart ne se verrait qu'à la prochaine install qui rejouerait
       # schema_unified seul. Ce step compare les deux corps octet pour octet.
       #
-      # Le dÃ©pÃ´t porte une TROISIÃˆME rÃ©daction, migration_gdpr_erasure.sql, sans la
+      # Le dépôt porte une TROISIÈME rédaction, migration_gdpr_erasure.sql, sans la
       # branche acteur : elle est volontairement absente de ci_fresh_apply.sql, car
-      # rejouÃ©e aprÃ¨s 18a elle EFFACERAIT le dÃ©liage du compte portail sans lever.
-      # Le second test le vÃ©rifie.
-      # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-      - name: "RGPD mirror alignment (schema_unified.sql â‰¡ migration_actor_portal.sql pour api.rpc_gdpr_erase_subject ; migration_gdpr_erasure.sql hors manifeste)"
+      # rejouée après 18a elle EFFACERAIT le déliage du compte portail sans lever.
+      # Le second test le vérifie.
+      # ─────────────────────────────────────────────────────────────────────────
+      - name: "RGPD mirror alignment (schema_unified.sql ≡ migration_actor_portal.sql pour api.rpc_gdpr_erase_subject ; migration_gdpr_erasure.sql hors manifeste)"
         run: |
           set -euo pipefail
           extract() {
             awk '/^CREATE OR REPLACE FUNCTION api\.rpc_gdpr_erase_subject\(/{f=1} f{print} f&&/^\$\$;$/{exit}' "$1"
           }
-          # PrÃ©misse de NON-VACUITÃ‰ : sans elle, un renommage de la fonction ferait rendre
-          # DEUX extractions vides â€” donc deux md5 Ã©gaux â€” et la garde passerait au vert
+          # Prémisse de NON-VACUITÉ : sans elle, un renommage de la fonction ferait rendre
+          # DEUX extractions vides — donc deux md5 égaux — et la garde passerait au vert
           # en ne comparant plus rien.
-          NA=$(extract "Base de donnÃ©e DLL et API/schema_unified.sql" | wc -l)
-          NB=$(extract "Base de donnÃ©e DLL et API/migration_actor_portal.sql" | wc -l)
+          NA=$(extract "Base de donnée DLL et API/schema_unified.sql" | wc -l)
+          NB=$(extract "Base de donnée DLL et API/migration_actor_portal.sql" | wc -l)
           if [ "$NA" -lt 50 ] || [ "$NB" -lt 50 ]; then
-            echo "::error::extraction vide ou tronquÃ©e (schema_unified: $NA lignes, migration_actor_portal: $NB) â€” le marqueur 'CREATE OR REPLACE FUNCTION api.rpc_gdpr_erase_subject(' a bougÃ©. RÃ©parer ce step AVANT de croire son verdict."
+            echo "::error::extraction vide ou tronquée (schema_unified: $NA lignes, migration_actor_portal: $NB) — le marqueur 'CREATE OR REPLACE FUNCTION api.rpc_gdpr_erase_subject(' a bougé. Réparer ce step AVANT de croire son verdict."
             exit 1
           fi
-          A=$(extract "Base de donnÃ©e DLL et API/schema_unified.sql" | md5sum | cut -d' ' -f1)
-          B=$(extract "Base de donnÃ©e DLL et API/migration_actor_portal.sql" | md5sum | cut -d' ' -f1)
+          A=$(extract "Base de donnée DLL et API/schema_unified.sql" | md5sum | cut -d' ' -f1)
+          B=$(extract "Base de donnée DLL et API/migration_actor_portal.sql" | md5sum | cut -d' ' -f1)
           echo "schema_unified.sql        : $A ($NA lignes)"
           echo "migration_actor_portal.sql: $B ($NB lignes)"
           if [ "$A" != "$B" ]; then
-            echo "::error::api.rpc_gdpr_erase_subject a DIVERGÃ‰ entre schema_unified.sql et migration_actor_portal.sql (18a Â§8.5). Sur base fraÃ®che 18a Ã©crase le miroir : la divergence ne lÃ¨ve nulle part, elle se paie Ã  la prochaine install. RÃ©aligner les deux corps."
+            echo "::error::api.rpc_gdpr_erase_subject a DIVERGÉ entre schema_unified.sql et migration_actor_portal.sql (18a §8.5). Sur base fraîche 18a écrase le miroir : la divergence ne lève nulle part, elle se paie à la prochaine install. Réaligner les deux corps."
             exit 1
           fi
-          # On cherche une INCLUSION (\i / \ir), pas une mention : le \echo de l'Ã©tape 18a
-          # nomme ce fichier pour dire prÃ©cisÃ©ment qu'il ne doit PAS Ãªtre jouÃ©.
-          if grep -qE '^[[:space:]]*\\ir?[[:space:]]+migration_gdpr_erasure\.sql' "Base de donnÃ©e DLL et API/ci_fresh_apply.sql"; then
-            echo "::error::migration_gdpr_erasure.sql est entrÃ© dans ci_fresh_apply.sql. Cette rÃ©daction ignore la branche acteur de 18a Â§8.5 et effacerait le dÃ©liage du compte portail SANS lever. La retirer du manifeste, ou l'aligner d'abord."
+          # On cherche une INCLUSION (\i / \ir), pas une mention : le \echo de l'étape 18a
+          # nomme ce fichier pour dire précisément qu'il ne doit PAS être joué.
+          if grep -qE '^[[:space:]]*\\ir?[[:space:]]+migration_gdpr_erasure\.sql' "Base de donnée DLL et API/ci_fresh_apply.sql"; then
+            echo "::error::migration_gdpr_erasure.sql est entré dans ci_fresh_apply.sql. Cette rédaction ignore la branche acteur de 18a §8.5 et effacerait le déliage du compte portail SANS lever. La retirer du manifeste, ou l'aligner d'abord."
             exit 1
           fi
           echo "RGPD mirror alignment OK."
@@ -659,8 +659,8 @@ jobs:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: |
           node --test tools/private-media/prepare-cutover.test.mjs
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_private_object_document_access.sql"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_private_object_document_legal_access.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_private_object_document_access.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_private_object_document_legal_access.sql"
 
       - name: AI and list-mail source and upgrade provenance (offline only)
         run: node --test tools/ai-quota/mcp-packaging.test.mjs tools/list-email/mcp-packaging.test.mjs
@@ -672,7 +672,7 @@ jobs:
           AI_QUOTA_DISPOSABLE: 'true'
           AI_QUOTA_SUPABASE_WORKDIR: ${{ runner.temp }}/bertel-fresh
         run: |
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_distributed_ai_admission.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_distributed_ai_admission.sql"
           node --test tools/ai-quota/distributed-admission.test.mjs
           node --test tools/ai-quota/postgrest-admission.test.mjs
 
@@ -681,8 +681,8 @@ jobs:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: |
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f "tests/test_privileged_mfa.sql"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_ai_provider_boundary.sql"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnÃ©e DLL et API/tests/test_advisor_function_contract_hardening.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ai_provider_boundary.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_advisor_function_contract_hardening.sql"
 
       - name: Global AI budget SQL upgrade and concurrent reservations (isolated ledger)
         env:
@@ -736,7 +736,7 @@ jobs:
       - name: Current rights after committed revocation (same claims, fresh requests)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -v current_rights_disposable=true -f "Base de donnÃ©e DLL et API/tests/test_object_current_rights_committed_revocation.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -v current_rights_disposable=true -f "Base de donnée DLL et API/tests/test_object_current_rights_committed_revocation.sql"
 
       - name: Current rights through real GoTrue and PostgREST (same JWT after COMMIT)
         env:

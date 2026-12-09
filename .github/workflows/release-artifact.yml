@@ -2,9 +2,9 @@ name: Release candidate archive
 
 on:
   push:
-    paths: ['tools/release-artifact/**', '.github/workflows/release-artifact.yml', 'bertel-tourism-ui/docker-compose*.yml']
+    paths: ['tools/release-artifact/**', 'tools/security/**', '.github/workflows/release-artifact.yml', 'bertel-tourism-ui/docker-compose*.yml']
   pull_request:
-    paths: ['tools/release-artifact/**', '.github/workflows/release-artifact.yml', 'bertel-tourism-ui/docker-compose*.yml']
+    paths: ['tools/release-artifact/**', 'tools/security/**', '.github/workflows/release-artifact.yml', 'bertel-tourism-ui/docker-compose*.yml']
   workflow_dispatch:
     inputs:
       expected_source_sha:
@@ -24,11 +24,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Receiver guards (isolated Linux, synthetic fixtures only)
@@ -50,14 +52,26 @@ jobs:
       EXPECTED_SOURCE_SHA: ${{ inputs.expected_source_sha }}
       MANUAL_EMAIL_PROFILE: ${{ inputs.manual_email_profile }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Validate immutable source and capture only the public runtime configuration
         run: node tools/release-artifact/candidate.mjs prepare
       - name: Build the reviewed non-demo image away from production
         run: node tools/release-artifact/candidate.mjs build
+      - name: Scan the exact candidate before qualification and export
+        run: bash ./tools/security/scan-image.sh "bertel-candidate:${{ github.sha }}" "$RUNNER_TEMP/bertel-image-vulnerabilities.json"
+      - name: Preserve image vulnerability findings separately from the release bundle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-vulnerabilities-${{ github.workflow }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bertel-image-vulnerabilities.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Check final native runtime and tooling copies
         shell: bash
         run: |
@@ -72,7 +86,7 @@ jobs:
       - name: Private-loopback smoke with public parameters only, without a service credential
         run: node tools/release-artifact/candidate.mjs smoke
       - name: Check out the real ungated calibration source separately
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: '686b5815199b8a78484a23126c93c745c0ec3ff1'
           path: '.release-work/calibration-source'
@@ -81,7 +95,7 @@ jobs:
       - name: Qualify the same final image in four runtime modes and reject the real ungated calibration
         run: node tools/release-artifact/manual-email-runtime.mjs qualify
       - name: Upload separate manual email qualification proof (outside the historical two-file bundle)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: bertel-manual-email-proof-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .release-work/manual-email-proof.json
@@ -90,7 +104,7 @@ jobs:
           retention-days: 1
       - name: Export bounded image and source/checksum manifest
         run: node tools/release-artifact/candidate.mjs export
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: bertel-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

@@ -16,6 +16,8 @@ END $$;
 INSERT INTO public.app_user_profile(id, role)
  VALUES ('00000000-0000-4000-8000-000000000001', 'owner')
  ON CONFLICT (id) DO UPDATE SET role=EXCLUDED.role;
+INSERT INTO public.app_user_profile(id,role)
+ VALUES ('00000000-0000-4000-8000-000000000002','tourism_agent') ON CONFLICT(id) DO NOTHING;
 SELECT set_config('request.jwt.claims', '{}', true);
 DO $$ BEGIN
  IF api.privileged_mfa_allowed(false) OR api.privileged_mfa_allowed(true) THEN
@@ -80,13 +82,23 @@ DO $$ BEGIN
    RAISE EXCEPTION 'AAL1 accepted after activation';
  END IF;
  BEGIN
-   UPDATE public.app_user_profile SET role='super_admin' WHERE id=auth.uid();
+   UPDATE public.app_user_profile SET role='super_admin'
+    WHERE id='00000000-0000-4000-8000-000000000002';
    RAISE EXCEPTION 'direct/RPC table role write bypassed MFA';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
 END $$;
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000001","aal":"aal2","role":"authenticated"}', true);
-UPDATE public.app_user_profile SET role='super_admin' WHERE id=auth.uid();
+-- The historical role guard permits an owner to manage another account, never
+-- its own profile. This positive AAL2 path keeps that independent guard intact.
+UPDATE public.app_user_profile SET role='super_admin'
+ WHERE id='00000000-0000-4000-8000-000000000002';
+-- Prepare the ownerless scenario as an operator, without claiming that an
+-- authenticated owner may change its own role through the profile table.
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+UPDATE public.app_user_profile SET role='super_admin'
+ WHERE id='00000000-0000-4000-8000-000000000001';
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000001","aal":"aal2","role":"authenticated"}', true);
 
 -- No owner exists now. The existing super_admin cannot use the owner-only API.
 DO $$ BEGIN

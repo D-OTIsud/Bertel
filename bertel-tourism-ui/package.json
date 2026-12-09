@@ -107,6 +107,8 @@
     "yaml": "2.9.0"
   },
   "overrides": {
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.1",
     "@storybook/builder-webpack5@10.6.2": {
       "webpack-dev-middleware": "7.4.6"
     },

@@ -25,6 +25,7 @@ export async function resolveActiveAiProvider(server: SupabaseClient, signal?: A
   const parsed = providerSchema.safeParse(row);
   if (!parsed.success) return null;
   const provider = parsed.data;
+  if (canonicalAiProviderUrl(provider.base_url) === 'https://api.openai.com/v1' && !provider.api_key?.trim()) return null;
   return {
     config: {
       apiKind: provider.api_kind,

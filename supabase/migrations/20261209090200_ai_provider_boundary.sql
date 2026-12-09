@@ -109,7 +109,7 @@ BEGIN
  IF NOT coalesce(api.is_platform_superuser(),false) OR NOT coalesce(api.privileged_mfa_allowed(true),false) THEN RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE='42501'; END IF;
  PERFORM pg_advisory_xact_lock(94261001);
  IF NOT EXISTS (SELECT 1 FROM public.app_ai_provider_config c JOIN public.ai_approved_destination d USING(base_url)
-   WHERE c.id=p_id AND (c.key_secret_id IS NULL OR (c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind))) THEN
+   WHERE c.id=p_id AND ((c.key_secret_id IS NULL AND c.base_url<>'https://api.openai.com/v1') OR (c.key_secret_id IS NOT NULL AND c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind))) THEN
    RAISE EXCEPTION 'Invalid provider' USING ERRCODE='22023';
  END IF;
  UPDATE public.app_ai_provider_config SET is_active=false,updated_at=now() WHERE is_active AND id<>p_id;
@@ -140,7 +140,7 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,api,vault AS $$
  FROM public.app_ai_provider_config c JOIN public.ai_approved_destination a USING(base_url)
  LEFT JOIN vault.decrypted_secrets ds ON ds.id=c.key_secret_id
  WHERE c.is_active AND c.api_kind='openai_compatible'
- AND (c.key_secret_id IS NULL OR (c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind AND ds.id IS NOT NULL))
+ AND ((c.key_secret_id IS NULL AND c.base_url<>'https://api.openai.com/v1') OR (c.key_secret_id IS NOT NULL AND c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind AND ds.id IS NOT NULL))
  LIMIT 1
 $$;
 REVOKE ALL ON FUNCTION api.get_budgeted_ai_provider_secret() FROM PUBLIC,anon,authenticated;
@@ -167,7 +167,7 @@ BEGIN
      AND d.day=(clock_timestamp() AT TIME ZONE b.timezone)::date
    WHERE b.singleton AND b.enabled AND c.base_url=ANY(p_approved_base_urls)
      AND m.valid_until>clock_timestamp() AND m.max_output_tokens>=c.max_output_tokens
-     AND (c.key_secret_id IS NULL OR (c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind
+     AND ((c.key_secret_id IS NULL AND c.base_url<>'https://api.openai.com/v1') OR (c.key_secret_id IS NOT NULL AND c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind
        AND EXISTS(SELECT 1 FROM vault.secrets v WHERE v.id=c.key_secret_id)))
      AND coalesce(d.charged_microusd,0)+m.max_cost_microusd<=b.daily_limit_microusd
  );

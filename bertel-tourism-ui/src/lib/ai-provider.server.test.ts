@@ -68,3 +68,12 @@ it('fails availability closed when monetary readiness is false or unavailable', 
   await expect(isAiServiceReady(server,signal)).resolves.toBe(false);
   delete process.env.AI_BUDGET_ALERT_WEBHOOK_URL;
 });
+
+it.each([null, '', '   '])('refuses official OpenAI without a nonempty key: %p', async (api_key) => {
+  rpc.mockReturnValue({abortSignal:async()=>({data:[{...valid,base_url:'https://api.openai.com/v1',api_key}],error:null})});
+  await expect(resolveActiveAiProvider(server,signal)).resolves.toBeNull();
+});
+it('accepts official OpenAI with a nonempty key from the bound reader', async () => {
+  rpc.mockReturnValue({abortSignal:async()=>({data:[{...valid,base_url:'https://api.openai.com/v1',api_key:'fixture-key'}],error:null})});
+  await expect(resolveActiveAiProvider(server,signal)).resolves.toMatchObject({apiKey:'fixture-key'});
+});

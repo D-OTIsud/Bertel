@@ -1,4 +1,4 @@
-FROM node:22-alpine3.24 AS builder
+FROM node:22-alpine3.24@sha256:8c7ad0093e7838e84a018eded5e2cde4d15d092acb5a9b0f1bb34b7949317e71 AS builder
 WORKDIR /app
 
 # Build-time env for Next.js (required for npm run build)
@@ -19,7 +19,10 @@ ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
     NEXT_TELEMETRY_DISABLED=1
 
 # Common runtime compatibility for Next.js deps on Alpine (e.g. sharp)
-RUN apk add --no-cache libc6-compat
+# Reviewed Alpine 3.24 security floors; fail the build if fixes are unavailable.
+RUN apk add --no-cache libc6-compat \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0'
 
 COPY package.json package-lock.json ./
 # The reviewed file dependency is already patched; installation needs no hook.
@@ -30,8 +33,10 @@ RUN npm ci --legacy-peer-deps
 COPY . .
 RUN npm run build
 
-FROM node:22-alpine3.24 AS runner
-RUN apk add --no-cache gettext libc6-compat
+FROM node:22-alpine3.24@sha256:8c7ad0093e7838e84a018eded5e2cde4d15d092acb5a9b0f1bb34b7949317e71 AS runner
+RUN apk add --no-cache gettext libc6-compat \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0'
 
 # The standalone server starts with node directly. Package managers are build
 # tools, and their global dependency trees are not part of the runtime contract.

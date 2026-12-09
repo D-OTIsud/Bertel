@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
 import { isSandboxDiscoveryUser } from '@/lib/sandbox-effects';
+import { requirePrivilegedMfa } from '@/lib/privileged-mfa';
 
 /** Rang d'administration d'ORG minimal pour les routes /api/admin/*. */
 export const MIN_ADMIN_RANK = 30;
@@ -40,12 +41,12 @@ export async function authorizeAdminRoute(req: NextRequest): Promise<AdminAuth> 
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').trim();
   const anon = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
   const asCaller = createCallerClient(url, anon, jwt);
-  const [{ data: isSuper }, { data: rank }] = await Promise.all([
+  const [{ data: isSuper, error: superError }, { data: rank, error: rankError }] = await Promise.all([
     asCaller.schema('api').rpc('is_platform_superuser'),
     asCaller.schema('api').rpc('current_user_admin_rank'),
   ]);
-  const numericRank = typeof rank === 'number' ? rank : 0;
-  if (isSuper !== true && numericRank < MIN_ADMIN_RANK) {
+  const numericRank = typeof rank === 'number' && Number.isFinite(rank) ? rank : 0;
+  if (superError || rankError || (isSuper !== true && numericRank < MIN_ADMIN_RANK)) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -55,6 +56,10 @@ export async function authorizeAdminRoute(req: NextRequest): Promise<AdminAuth> 
     };
   }
 
+  const mfa = await requirePrivilegedMfa(asCaller, false);
+  if (!mfa.ok) {
+    return { ok: false, response: NextResponse.json({ error: mfa.error, detail: 'Validez votre second facteur dans Paramètres > Profil.' }, { status: mfa.status }) };
+  }
   return { ok: true, server, asCaller, callerId: caller.user.id, isSuper: isSuper === true, rank: numericRank, isSandboxDiscovery: isSandboxDiscoveryUser(caller.user) };
 }
 

@@ -11,6 +11,7 @@ const provider = { config: { apiKind: 'openai_compatible' as const, baseUrl: 'u'
 
 function deps(over: Partial<OrchestrateDeps>): OrchestrateDeps {
   return {
+    fetchImpl: jest.fn(),
     getActiveProvider: async () => provider,
     callProvider: (async () => ({ text: '{"title":"X","dishes":[{"name":"Cari","section":"Plats"}]}' })) as OrchestrateDeps['callProvider'],
     ...over,

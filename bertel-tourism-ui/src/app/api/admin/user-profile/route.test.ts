@@ -36,15 +36,18 @@ function getReq(userId: string, headers: Record<string, string> = { authorizatio
  * 4 : un copier-coller qui swap `is_platform_owner` → `is_platform_superuser` doit faire rougir
  * un test, pas rester invisible derrière un mock ordinal).
  */
-function callerProbe(opts: { isSuper?: boolean; rank?: number | null; isOwner?: boolean | null }) {
+function callerProbe(opts: { isSuper?: boolean; rank?: number | null; isOwner?: boolean | null; mfa?: boolean }) {
   // `isOwner` distingue "non fourni" (undefined ⇒ false, valeur par défaut des tests qui ne
   // testent pas cette sonde) de "fourni à NULL" (api.is_platform_owner est à TROIS valeurs en
   // base : `??` collapserait `null` sur `false` et rendrait le cas NULL impossible à représenter).
   const isOwner = opts.isOwner === undefined ? false : opts.isOwner;
-  const rpc = jest.fn()
-    .mockResolvedValueOnce({ data: opts.isSuper ?? false, error: null })
-    .mockResolvedValueOnce({ data: opts.rank ?? null, error: null })
-    .mockResolvedValueOnce({ data: isOwner, error: null });
+  const rpc = jest.fn(async (name: string) => {
+    if (name === 'is_platform_superuser') return { data: opts.isSuper ?? false, error: null };
+    if (name === 'current_user_admin_rank') return { data: opts.rank ?? null, error: null };
+    if (name === 'privileged_mfa_allowed') return { data: opts.mfa ?? true, error: null };
+    if (name === 'is_platform_owner') return { data: isOwner, error: null };
+    throw new Error(`Unexpected caller RPC ${name}`);
+  });
   return { schema: () => ({ rpc }), rpc };
 }
 
@@ -603,8 +606,8 @@ describe('PATCH /api/admin/user-profile', () => {
     mockedCreate.mockReturnValue(probe as never);
     const res = await PATCH(patchReq({ userId: TARGET, email: 'nouvelle@oti.re', platformRole: 'owner' }));
     expect(res.status).toBe(200);
-    expect(probe.rpc).toHaveBeenCalledTimes(3); // is_platform_superuser, current_user_admin_rank, is_platform_owner
-    expect(probe.rpc).toHaveBeenNthCalledWith(3, 'is_platform_owner');
+    expect(probe.rpc).toHaveBeenCalledTimes(4); // role, rank, MFA, owner
+    expect(probe.rpc).toHaveBeenNthCalledWith(4, 'is_platform_owner');
   });
 
   // ===========================================================================================
@@ -774,4 +777,14 @@ describe('PATCH /api/admin/user-profile', () => {
     expect(res.status).toBe(200);
     expect(ilike).toHaveBeenCalledWith('value', 'jean\\_dupont@oti.re');
   });
+});
+
+it('refuses missing MFA before profile writes', async () => {
+  const upsert=jest.fn().mockResolvedValue({error:null});const updateUserById=jest.fn().mockResolvedValue({error:null});
+  mockedServer.mockReturnValue(serverMock({upsert,updateUserById}) as never);
+  const probe=callerProbe({isSuper:true,mfa:false});mockedCreate.mockReturnValue(probe as never);
+  const response=await PATCH(patchReq({userId:TARGET,displayName:'fixture'}));
+  expect(response.status).toBe(403);expect((await response.json()).error).toBe('mfa_required');
+  expect(probe.rpc).toHaveBeenCalledWith('privileged_mfa_allowed',{p_strict:false});
+  expect(upsert).not.toHaveBeenCalled();expect(updateUserById).not.toHaveBeenCalled();
 });

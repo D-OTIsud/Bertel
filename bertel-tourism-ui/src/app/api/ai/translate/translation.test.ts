@@ -25,7 +25,7 @@ describe('translation provider', () => {
     expect(init.signal).toBe(signal);
     expect(init.redirect).toBe('error');
     expect(init.headers.get('Authorization')).toBe('Bearer provider-secret');
-    expect(init.headers.get('X-Title')).toBe('Bertel');
+    expect(init.headers.get('X-Title')).toBeNull();
     const body = JSON.parse(init.body);
     expect(body.model).toBe('translation-model');
     expect(body.max_tokens).toBe(2048);
@@ -102,4 +102,14 @@ describe('translation validation', () => {
     expect(translationRequestSchema.parse({ ...input, sourceLanguage: 'FR', targetLanguage: 'EN', fields: { name: ' Text\n' } }))
       .toMatchObject({ sourceLanguage: 'fr', targetLanguage: 'en', fields: { name: ' Text\n' } });
   });
+});
+
+it('requires an injected secure transport without a global fetch fallback', async () => {
+  const original=global.fetch;const send=jest.fn();global.fetch=send;
+  try {
+    await expect(translateFields({objectId:'HOTRUN0000000001',sourceLanguage:'fr',targetLanguage:'en',fields:{description:'fixture'}},
+      {apiKind:'openai_compatible',baseUrl:'https://api.openai.com/v1',model:'fixture',maxOutputTokens:256},null,
+      {signal:new AbortController().signal} as never)).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  } finally {global.fetch=original;}
 });

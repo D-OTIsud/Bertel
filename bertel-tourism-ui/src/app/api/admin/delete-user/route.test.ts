@@ -29,11 +29,14 @@ function req(headers: Record<string, string>, body: unknown): never {
  * si fournie, sert à la sonde `is_platform_owner` que la route appelle elle-même pour une cible
  * super_admin.
  */
-function callerClient(isSuper: boolean, rank: number | null, isOwner?: boolean | null, ownerError?: string) {
-  const rpc = jest.fn()
-    .mockResolvedValueOnce({ data: isSuper, error: null })
-    .mockResolvedValueOnce({ data: rank, error: null });
-  if (isOwner !== undefined) rpc.mockResolvedValueOnce({ data: isOwner, error: ownerError ? { message: ownerError } : null });
+function callerClient(isSuper: boolean, rank: number | null, isOwner?: boolean | null, ownerError?: string, mfa = true) {
+  const rpc = jest.fn(async (name: string) => {
+    if (name === 'is_platform_superuser') return { data: isSuper, error: null };
+    if (name === 'current_user_admin_rank') return { data: rank, error: null };
+    if (name === 'privileged_mfa_allowed') return { data: mfa, error: null };
+    if (name === 'is_platform_owner') return { data: isOwner, error: ownerError ? { message: ownerError } : null };
+    throw new Error(`Unexpected caller RPC ${name}`);
+  });
   return { schema: () => ({ rpc }) };
 }
 
@@ -260,4 +263,13 @@ describe('POST /api/admin/delete-user', () => {
     expect(res.status).toBe(403);
     expect(deleteUser).not.toHaveBeenCalled();
   });
+});
+
+it('refuses missing MFA before deleting an Auth user', async () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL='https://x.supabase.co';process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='anon';
+  const deleteUser=jest.fn().mockResolvedValue({error:null});
+  mockedServer.mockReturnValue(serverMock(CALLER_SUPERADMIN,{deleteUser}) as never);
+  mockedCreate.mockReturnValue(callerClient(true,null,undefined,undefined,false) as never);
+  const response=await POST(req({authorization:'Bearer t'},{userId:TARGET_ORDINARY}));
+  expect(response.status).toBe(403);expect((await response.json()).error).toBe('mfa_required');expect(deleteUser).not.toHaveBeenCalled();
 });

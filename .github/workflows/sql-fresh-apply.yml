@@ -185,9 +185,12 @@ jobs:
         env:
           CURRENT_RIGHTS_DISPOSABLE: 'true'
           CURRENT_RIGHTS_SUPABASE_WORKDIR: ${{ runner.temp }}/bertel-fresh
+          CURRENT_RIGHTS_START_EXCLUDE: studio,logflare,vector,edge-runtime,supavisor
         # Native startup normally prints generated keys. Keep its raw streams in
         # memory, never in Actions output or an uploaded diagnostic file.
-        run: node tools/current-rights/start-disposable.mjs
+        run: |
+          node --test tools/current-rights/startup-failure.test.mjs
+          node tools/current-rights/start-disposable.mjs
 
       - name: Verify newly started list-email stack ownership before fresh SQL
         id: list_email_owned_stack
@@ -256,7 +259,7 @@ jobs:
         # The manifest already runs the before/after public-reader differential
         # in one session. This independently repeats the rolled-back behavior
         # suite after the complete fresh installation; no opt-in flag is needed.
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -v album_post_acc08=on -v album_post_photo_claim=on -f "Base de donnée DLL et API/tests/test_partner_photo_album_fresh.sql"
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -v album_post_acc08=on -v album_post_photo_claim=on -v album_post_advisor=on -f "Base de donnée DLL et API/tests/test_partner_photo_album_fresh.sql"
 
       # Current-rights core/surfaces and the eight adapted legacy probes run
       # exactly once, together after the final overlay inside the manifest.
@@ -673,6 +676,24 @@ jobs:
           node --test tools/ai-quota/distributed-admission.test.mjs
           node --test tools/ai-quota/postgrest-admission.test.mjs
 
+      - name: Privileged MFA and destination binding (synthetic identities only)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "tests/test_privileged_mfa.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_ai_provider_boundary.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/test_advisor_function_contract_hardening.sql"
+
+      - name: Global AI budget SQL upgrade and concurrent reservations (isolated ledger)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          AI_BUDGET_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/bertel_budget_test
+          AI_BUDGET_DISPOSABLE: 'true'
+        run: |
+          createdb --maintenance-db="$DB_URL" bertel_budget_test
+          psql "$AI_BUDGET_TEST_DB_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA api; CREATE SCHEMA internal; GRANT USAGE ON SCHEMA api TO service_role;'
+          psql "$AI_BUDGET_TEST_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209190000_global_ai_budget.sql
+          node --test tools/ai-quota/global-budget.test.mjs
       - name: Attest owned list-mail disposable target (no product fixture yet)
         timeout-minutes: 5
         env:
@@ -852,7 +873,9 @@ jobs:
       - name: Start disposable Supabase with generated keys withheld
         env:
           CURRENT_RIGHTS_SUPABASE_WORKDIR: ${{ runner.temp }}/bertel-storage
-        run: node tools/current-rights/start-disposable.mjs
+        run: |
+          node --test tools/current-rights/startup-failure.test.mjs
+          node tools/current-rights/start-disposable.mjs
 
       - name: DB07 private copy profile on Storage v1.41.8
         if: ${{ inputs.storage_db07_profile == true }}

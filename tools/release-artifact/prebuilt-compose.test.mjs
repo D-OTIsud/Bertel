@@ -16,6 +16,7 @@ const runtimeKeys = [
   'NEXT_PUBLIC_ENABLE_DEMO_MODE', 'NEXT_PUBLIC_MAP_STYLE_CLASSIC',
   'NEXT_PUBLIC_MAP_STYLE_SATELLITE', 'NEXT_PUBLIC_MAP_STYLE_TOPO',
   'SUPABASE_SERVICE_ROLE_KEY', 'THESAURUS_CURSOR_SECRET', 'LIST_EMAIL_MODE',
+  'BERTEL_AI_MODE', 'BERTEL_AI_APPROVED_BASE_URLS', 'AI_BUDGET_ALERT_WEBHOOK_URL',
 ];
 const fixture = {
   NEXT_PUBLIC_APP_URL: 'https://synthetic.example.invalid',
@@ -28,6 +29,9 @@ const fixture = {
   SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-placeholder-not-a-credential',
   THESAURUS_CURSOR_SECRET: 'synthetic-cursor-placeholder-not-a-secret',
   LIST_EMAIL_MODE: 'closed',
+  BERTEL_AI_MODE: 'closed',
+  BERTEL_AI_APPROVED_BASE_URLS: '[]',
+  AI_BUDGET_ALERT_WEBHOOK_URL: '',
 };
 const temporaryRoot = await realpath(tmpdir());
 const folder = await mkdtemp(join(temporaryRoot, 'bertel-prebuilt-compose-test-'));
@@ -50,9 +54,9 @@ function docker(args) {
   assert.ifError(result.error);
   return result;
 }
-async function render(file, sha, mode = fixture.LIST_EMAIL_MODE) {
+async function render(file, sha, mode = fixture.LIST_EMAIL_MODE, extraEnvironment = {}) {
   const envFile = join(folder, 'synthetic.env');
-  const values = { ...fixture, ...(sha === undefined ? {} : { SOURCE_COMMIT: sha }) };
+  const values = { ...fixture, ...extraEnvironment, ...(sha === undefined ? {} : { SOURCE_COMMIT: sha }) };
   if (mode === null) delete values.LIST_EMAIL_MODE;
   else values.LIST_EMAIL_MODE = mode;
   await writeFile(envFile, `${Object.entries(values).map(([key, value]) => `${key}=${value}`).join('\n')}\n`);
@@ -91,6 +95,9 @@ test('native rendering adds only image, pull policy and reviewed prebuilt resour
   }
   assert.equal(current.services[serviceName].environment.THESAURUS_CURSOR_SECRET, fixture.THESAURUS_CURSOR_SECRET);
   assert.equal(current.services[serviceName].environment.LIST_EMAIL_MODE, 'closed');
+  assert.equal(current.services[serviceName].environment.BERTEL_AI_MODE, 'closed');
+  assert.equal(current.services[serviceName].environment.BERTEL_AI_APPROVED_BASE_URLS, '[]');
+  assert.equal(current.services[serviceName].environment.AI_BUDGET_ALERT_WEBHOOK_URL, '');
   const expected = structuredClone(current);
   delete expected.services[serviceName].build;
   expected.services[serviceName].image = `bertel-candidate:${sourceSha}`;
@@ -122,15 +129,24 @@ test('a second exact commit chooses its matching local tag without changing runt
 
 test('B1 rescue pins its image and source and stays closed despite the current checkout environment', async () => {
   const candidate = parsed(await render(prebuilt, sourceSha));
-  const rescue = parsed(await render(closedB1, 'b'.repeat(40), 'protocol-v1'));
+  const rescue = parsed(await render(closedB1, 'b'.repeat(40), 'protocol-v1', {
+    BERTEL_AI_MODE: 'open',
+    BERTEL_AI_APPROVED_BASE_URLS: '["https://synthetic-approved.example.invalid/v1"]',
+    AI_BUDGET_ALERT_WEBHOOK_URL: 'https://synthetic-alert.example.invalid',
+    AI_BUDGET_DAILY_LIMIT_MICROUSD: '123456789',
+  }));
   const expected = structuredClone(candidate);
   const service = expected.services[serviceName];
-  // The historical B1 rescue stays unchanged; these caps apply to the current prebuilt service.
+  // B1 retains its immutable image pins; only the current image has these caps.
   for (const key of ['cpus', 'mem_limit', 'pids_limit']) delete service[key];
   service.image = 'bertel-candidate:a6be99c970e5a0cc5a30e26b39a38a461766b9b6';
   service.environment.SOURCE_COMMIT = 'a6be99c970e5a0cc5a30e26b39a38a461766b9b6';
   service.environment.LIST_EMAIL_MODE = 'closed';
-  assert.deepEqual(rescue, expected, 'only the B1 pins, closed mode and current prebuilt resource caps may differ');
+  service.environment.BERTEL_AI_MODE = 'closed';
+  delete service.environment.BERTEL_AI_APPROVED_BASE_URLS;
+  delete service.environment.AI_BUDGET_ALERT_WEBHOOK_URL;
+  assert.deepEqual(rescue, expected, 'B1 pins closed modes and receives no current-image destination/budget configuration');
+  assert.equal(Object.keys(rescue.services[serviceName].environment).some(key => key.startsWith('AI_BUDGET_')), false);
   assert.deepEqual(new Set(rescue.services[serviceName].ports.map(({ host_ip }) => host_ip)),
     new Set(['127.0.0.1', '::1']));
   for (const { published, target, protocol } of rescue.services[serviceName].ports) {

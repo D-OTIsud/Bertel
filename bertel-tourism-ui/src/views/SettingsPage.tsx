@@ -25,6 +25,7 @@ import { OrgsPanel } from '../features/orgs/OrgsPanel';
 import { OrgBrandingForm } from '../features/orgs/OrgBrandingForm';
 import { ActorSectionVisibilityForm } from '../features/orgs/ActorSectionVisibilityForm';
 import { ProfileEditModal } from '../features/settings/ProfileEditModal';
+import { MfaSettings } from '../features/settings/MfaSettings';
 import { SettingsRail } from './SettingsRail';
 import { buildSettingsNav, resolveSettingsSection } from './settings-nav';
 import TeamAdminPage from './TeamAdminPage';
@@ -49,6 +50,7 @@ function buildDrafts(markerStyles: ReturnType<typeof useUiStore.getState>['marke
 export default function SettingsPage() {
   const queryClient = useQueryClient();
   const role = useSessionStore((state) => state.role);
+  const mfaAccountId = useSessionStore((state) => state.authAuthority?.userId ?? state.userId);
   const langPrefs = useSessionStore((state) => state.langPrefs);
   const demoMode = useSessionStore((state) => state.demoMode);
   const status = useSessionStore((state) => state.status);
@@ -699,6 +701,7 @@ export default function SettingsPage() {
           </div>
         </div>
         <ProfileEditModal open={profileModalOpen} onOpenChange={setProfileModalOpen} />
+        <MfaSettings key={mfaAccountId ?? 'signed-out'} disabled={demoMode || status !== 'ready'} />
       </section>
       )}
 

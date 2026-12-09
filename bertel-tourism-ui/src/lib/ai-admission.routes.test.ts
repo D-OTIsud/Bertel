@@ -32,6 +32,8 @@ function request(body: unknown, signal?: AbortSignal) {
   }) as NextRequest;
 }
 beforeEach(() => {
+    process.env.BERTEL_AI_MODE = 'open';
+    process.env.BERTEL_AI_APPROVED_BASE_URLS = JSON.stringify(['https://provider.example/v1','https://synthetic.invalid','https://api.example.com/v1']);
   jest.clearAllMocks();
   mockQuota.mockReset().mockResolvedValue(ALLOWED);
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://synthetic.invalid';
@@ -129,3 +131,5 @@ it('a new route module/worker obeys the same shared refusal instead of resetting
   expect(mockTranslate).toHaveBeenCalledTimes(12);
   expect(mockRpc).toHaveBeenLastCalledWith('admit_ai_request', { p_user_id: UID, p_route: 'translate' });
 });
+
+afterEach(() => { delete process.env.BERTEL_AI_MODE; delete process.env.BERTEL_AI_APPROVED_BASE_URLS; });

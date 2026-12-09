@@ -30,6 +30,8 @@ function req(value: unknown = body, headers: Record<string, string> = { Authoriz
 
 describe('POST /api/ai/translate', () => {
   beforeEach(() => {
+    process.env.BERTEL_AI_MODE = 'open';
+    process.env.BERTEL_AI_APPROVED_BASE_URLS = JSON.stringify(['https://provider.example/v1','https://synthetic.invalid','https://api.example.com/v1']);
     jest.clearAllMocks();
     jest.mocked(admitAiRequest).mockReset().mockResolvedValue({ allowed: true, remaining: 11, retryAfter: 0 });
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
@@ -63,7 +65,7 @@ describe('POST /api/ai/translate', () => {
     }));
     expect(callerRpc).toHaveBeenCalledTimes(1);
     expect(callerRpc).toHaveBeenCalledWith('user_can_write_object_canonical', { p_object_id: body.objectId });
-    expect(providerRpc).toHaveBeenCalledWith('get_active_ai_provider_secret');
+    expect(providerRpc).toHaveBeenCalledWith('get_budgeted_ai_provider_secret');
     expect(mockedTranslate).toHaveBeenCalledWith(body, expect.objectContaining({ model: 'test-model' }), 'vault-secret', expect.any(Object));
   });
 
@@ -201,3 +203,5 @@ describe('POST /api/ai/translate', () => {
     expect((await POST(req())).status).toBe(200);
   });
 });
+
+afterEach(() => { delete process.env.BERTEL_AI_MODE; delete process.env.BERTEL_AI_APPROVED_BASE_URLS; });

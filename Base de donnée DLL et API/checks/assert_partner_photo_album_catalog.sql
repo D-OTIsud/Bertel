@@ -13,10 +13,18 @@ SELECT set_config('bertel.album_post_acc08', :'album_post_acc08', true) AS album
 \set album_post_photo_claim off
 \endif
 SELECT set_config('bertel.album_post_photo_claim', :'album_post_photo_claim', true) AS album_photo_claim_phase \gset
+-- The historical pre-Advisor oracle remains exact by default. Only the final
+-- installation witness opts into the reviewed pure-helper path hardening.
+\if :{?album_post_advisor}
+\else
+\set album_post_advisor off
+\endif
+SELECT set_config('bertel.album_post_advisor', :'album_post_advisor', true) AS album_advisor_phase \gset
 DO $catalog_contract$
 DECLARE v record; v_json jsonb; v_expected jsonb; v_active boolean;
  v_post_acc08 boolean := current_setting('bertel.album_post_acc08')::boolean;
  v_post_photo_claim boolean := current_setting('bertel.album_post_photo_claim')::boolean;
+ v_post_advisor boolean := current_setting('bertel.album_post_advisor')::boolean;
  v_portal_module_helper regprocedure := to_regprocedure('internal.portal_submission_module(text,text,jsonb)');
  v_contract constant jsonb := $contract$
 {
@@ -3257,6 +3265,9 @@ BEGIN
   SELECT jsonb_build_object('owner',pg_get_userbyid(p.proowner),'language',l.lanname,'returns',pg_get_function_result(p.oid),'arguments',pg_get_function_arguments(p.oid),'definer',p.prosecdef,'volatility',p.provolatile,'strict',p.proisstrict,'leakproof',p.proleakproof,'parallel',p.proparallel,'kind',p.prokind,'config',COALESCE((SELECT jsonb_agg(regexp_replace(x,'[[:space:]]','','g') ORDER BY regexp_replace(x,'[[:space:]]','','g')) FROM unnest(p.proconfig) x),'[]'::jsonb),'acl',(SELECT jsonb_agg(jsonb_build_array(CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,pg_get_userbyid(a.grantor),a.privilege_type,a.is_grantable) ORDER BY a.grantee=0,pg_get_userbyid(a.grantee),a.privilege_type,a.is_grantable) FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a)) INTO v_json FROM pg_proc p JOIN pg_language l ON l.oid=p.prolang WHERE p.oid=to_regprocedure(v.signature);
   v_expected:=v.catalog;
   IF v_active THEN v_expected:=jsonb_set(v_expected,'{acl}',v.active_acl); END IF;
+  IF v_post_advisor AND v.signature='api.actor_portal_floor_modules()' THEN
+   v_expected:=jsonb_set(v_expected,'{config}','["search_path=pg_catalog"]'::jsonb);
+  END IF;
   IF v_json IS DISTINCT FROM v_expected THEN
    RAISE EXCEPTION 'Photo function attributes/required ACL differ (%)',v.signature;
   END IF;

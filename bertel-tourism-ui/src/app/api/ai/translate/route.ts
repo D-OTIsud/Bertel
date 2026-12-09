@@ -1,3 +1,5 @@
+import { budgetedAiFetch, aiBudgetFailure } from '@/lib/ai-fetch.server';
+import { isAiOperationEnabled } from '@/lib/ai-provider-policy.server';
 import { createCallerClient } from '@/lib/supabase-caller.server';
 import { NextResponse, type NextRequest } from 'next/server';
 
@@ -40,6 +42,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const { data, error } = await server.auth.getUser(jwt);
     if (error || !data?.user) return errorResponse('unauthenticated', 'Reconnectez-vous pour utiliser la traduction IA.', 401);
     if (isSandboxDiscoveryUser(data.user)) return errorResponse(SANDBOX_EXTERNAL_EFFECTS_ERROR, SANDBOX_AI_DETAIL, 403);
+    if (!isAiOperationEnabled('general')) return errorResponse('ai_disabled', 'Le service IA est fermé.', 503);
     let admission;
     try {
       admission = await admitAiRequest(server, data.user.id, 'translate', req.signal);
@@ -99,13 +102,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           model: provider.config.model,
           maxOutputTokens: provider.config.maxOutputTokens,
           extra: provider.config.extra,
-        }, provider.apiKey, { signal: controller.signal });
+        }, provider.apiKey, { signal: controller.signal, fetchImpl: budgetedAiFetch(server, provider.config.baseUrl) });
         return NextResponse.json({ translations }, { headers: { 'Cache-Control': 'no-store' } });
       } catch (error) {
+        const budgetFailure = aiBudgetFailure(error);
+        if (budgetFailure) return errorResponse(budgetFailure.error, budgetFailure.detail, budgetFailure.status);
         if (controller.signal.aborted) return errorResponse('translation_timeout', 'La traduction prend trop de temps. Réessayez.', 504);
         if (error instanceof TranslationError) {
           const status = error.code === 'unsupported_provider' ? 503 : 502;
-          return errorResponse(error.code, error.message, status);
+          return errorResponse(error.code, 'La traduction IA est indisponible ou illisible. Réessayez.', status);
         }
         return errorResponse('translation_failed', 'La traduction a échoué. Réessayez dans un instant.', 502);
       } finally {

@@ -29,6 +29,7 @@ function req(body: unknown, requestHeaders: Record<string, string> = headers): n
 
 function fixture(options: {
   platform?: boolean;
+  mfa?: boolean;
   rank?: number;
   callerOrg?: string;
   callerOrgRanks?: Record<string, number | null>;
@@ -58,6 +59,7 @@ function fixture(options: {
     : { data: { user: { id: options.returnedUserId ?? 'new-user' } }, error: null });
   const deleteUser = jest.fn().mockResolvedValue({ error: null });
   const rpc = jest.fn(async (name: string) => {
+    if (name === 'privileged_mfa_allowed') return { data: options.mfa ?? true, error: null };
     if (name === 'is_platform_superuser') return { data: options.platform === true, error: null };
     if (name === 'current_user_admin_rank') return { data: options.rank ?? 30, error: null };
     if (name === 'current_user_org_id') return { data: options.callerOrg ?? 'ORG1', error: null };
@@ -567,4 +569,13 @@ describe('POST /api/admin/invite/v2', () => {
       warn.mockRestore();
     }
   });
+});
+
+it('refuses missing MFA before account lookup or invitation', async () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL='https://x.supabase.co';process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='anon';
+  const {listUsers,inviteUserByEmail,rpc}=fixture({platform:true,mfa:false});
+  const response=await POST(req(target));
+  expect(response.status).toBe(403);expect((await response.json()).error).toBe('mfa_required');
+  expect(rpc).toHaveBeenCalledWith('privileged_mfa_allowed',{p_strict:false});
+  expect(listUsers).not.toHaveBeenCalled();expect(inviteUserByEmail).not.toHaveBeenCalled();
 });

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
 import { isSandboxDiscoveryUser } from '@/lib/sandbox-effects';
-import { resolveActiveAiProvider } from '@/lib/ai-provider.server';
+import { isAiServiceReady } from '@/lib/ai-provider.server';
 import { resolveSmtpConfig } from '@/lib/smtp-settings.server';
 
 export const runtime = 'nodejs';
@@ -11,7 +11,7 @@ function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-/** Configuration presence only: never probes a provider or SMTP connection. */
+/** Readiness metadata only: never probes a provider or SMTP connection. */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const jwt = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]?.trim();
   if (!jwt) return json(unavailable, 401);
@@ -26,10 +26,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   }
   // A failed AI lookup must not disable a separately configured SMTP server.
   const [ai, smtp] = await Promise.allSettled([
-    resolveActiveAiProvider(server, req.signal),
+    isAiServiceReady(server, req.signal),
     resolveSmtpConfig(),
   ]);
-  const aiAvailable = ai.status === 'fulfilled' && ai.value !== null;
+  const aiAvailable = ai.status === 'fulfilled' && ai.value === true;
   return json({
     translation: aiAvailable,
     imageAnalysis: aiAvailable,

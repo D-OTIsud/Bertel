@@ -25,6 +25,7 @@ export interface OrchestrateDeps {
   getActiveProvider: () => Promise<{ config: ProviderConfig; apiKey: string | null } | null>;
   callProvider?: typeof callVisionExtraction;
   signal?: AbortSignal;
+  fetchImpl: typeof fetch;
 }
 
 export type OrchestrateResult =
@@ -52,10 +53,13 @@ export async function orchestrateExtraction(
   });
 
   async function attempt(userPrompt: string) {
-    const { text } = await callProvider(provider!.config, provider!.apiKey, input.images, {
+    // Re-resolve before each physical call, including repair, so deactivation takes effect.
+    const current = await deps.getActiveProvider();
+    if (!current) throw new ProviderError('Le service IA est indisponible.');
+    const { text } = await callProvider(current.config, current.apiKey, input.images, {
       system: prompt.system,
       user: userPrompt,
-    }, { signal: deps.signal });
+    }, { signal: deps.signal, fetchImpl: deps.fetchImpl });
     return parseExtraction(text);
   }
 
@@ -64,11 +68,11 @@ export async function orchestrateExtraction(
     if (!parsed.ok) {
       // one repair retry — tell the model exactly what was wrong
       parsed = await attempt(
-        `${prompt.user}\n\nTon précédent retour n'était pas un JSON valide (${parsed.error}). Réponds UNIQUEMENT avec le JSON conforme au schéma.`,
+        `${prompt.user}\n\nTon précédent retour n'était pas un JSON valide (réponse non conforme). Réponds UNIQUEMENT avec le JSON conforme au schéma.`,
       );
     }
     if (!parsed.ok) {
-      return { ok: false, code: 'unparseable', detail: parsed.error };
+      return { ok: false, code: 'unparseable', detail: 'La réponse IA est illisible.' };
     }
     const { menu, suggestedDietaryByDish } = mapExtractionToMenu(parsed.data, {
       menuTitle: input.menuTitle,

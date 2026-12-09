@@ -887,6 +887,24 @@ COMMIT;
 \ir tests/test_object_main_location_required.sql
 \ir tests/test_test_org_isolation.sql
 
+\echo '== Privileged MFA enrollment and strict AI guard =='
+\ir ../supabase/migrations/20261209020100_privileged_mfa.sql
+
+\echo '== AI destination approval and credential binding =='
+\ir ../supabase/migrations/20261209090200_ai_provider_boundary.sql
+\ir tests/test_ai_provider_boundary.sql
+
+\echo '== Fresh-only historical ORG SMTP schema prerequisite =='
+\ir bootstrap_org_smtp_advisor.sql
+
+\echo '== Advisor: fixed pure helper paths and trigger-only client ACLs =='
+\ir ../supabase/migrations/20261209184326_advisor_function_contract_hardening.sql
+\ir tests/test_advisor_function_contract_hardening.sql
+
+
+\echo '== Global AI budget, closed until certified configuration =='
+\ir ../supabase/migrations/20261209190000_global_ai_budget.sql
+
 \echo '== MV refresh (non-concurrent) =='
 REFRESH MATERIALIZED VIEW internal.mv_ref_data_json;
 REFRESH MATERIALIZED VIEW internal.mv_filtered_objects;

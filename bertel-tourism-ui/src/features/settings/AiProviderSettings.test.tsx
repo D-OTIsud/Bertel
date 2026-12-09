@@ -117,3 +117,27 @@ describe('AiProviderSettings', () => {
     expect(screen.getByText(/laisser vide pour conserver/)).toBeInTheDocument();
   });
 });
+
+it('shows the exact HTTPS OpenAI example and warns when a saved key changes destination', async () => {
+  render(<AiProviderSettings />);
+  await screen.findByText('OpenRouter');
+  expect(screen.getByPlaceholderText('https://api.openai.com/v1')).toHaveAttribute('type','url');
+  fireEvent.click(screen.getAllByRole('button',{name:'Modifier'})[0]);
+  expect(screen.getByText(/laisser vide pour conserver/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Base URL/),{target:{value:'https://api.openai.com/v1'}});
+  expect(screen.queryByText(/laisser vide pour conserver/)).not.toBeInTheDocument();
+  expect(screen.getByText(/la clé actuelle sera dissociée/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Base URL/),{target:{value:'https://or/v1'}});
+  expect(screen.getByText(/laisser vide pour conserver/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Type d.API/),{target:{value:'anthropic'}});
+  expect(screen.getByText(/la clé actuelle sera dissociée/)).toBeInTheDocument();
+});
+it('refuses HTTP before saving a provider', async () => {
+  render(<AiProviderSettings />);
+  await screen.findByText('OpenRouter');
+  fireEvent.click(screen.getAllByRole('button',{name:'Modifier'})[0]);
+  fireEvent.change(screen.getByLabelText(/Base URL/),{target:{value:'http://provider.invalid/v1'}});
+  fireEvent.click(screen.getByRole('button',{name:'Enregistrer'}));
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('HTTPS'));
+  expect(upsertAiProvider).not.toHaveBeenCalled();
+});

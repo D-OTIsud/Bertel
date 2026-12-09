@@ -129,10 +129,13 @@ function serverMock(opts: {
  * appels `.rpc(...)` avant de les attendre — cf. `authorizeAdminRoute`). `rpc` doit être déclaré
  * HORS de la fabrique `schema()` : `schema('api')` est appelé une fois par élément du tableau, et
  * une fabrique qui recrée `rpc` à chaque appel perdrait la file `mockResolvedValueOnce`. */
-function adminProbeMock(isSuper: boolean, rank: number) {
-  const rpc = jest.fn()
-    .mockResolvedValueOnce({ data: isSuper, error: null })
-    .mockResolvedValueOnce({ data: rank, error: null });
+function adminProbeMock(isSuper: boolean, rank: number, mfa = true) {
+  const rpc = jest.fn(async (name: string) => {
+    if (name === 'is_platform_superuser') return { data: isSuper, error: null };
+    if (name === 'current_user_admin_rank') return { data: rank, error: null };
+    if (name === 'privileged_mfa_allowed') return { data: mfa, error: null };
+    throw new Error(`Unexpected caller RPC ${name}`);
+  });
   return { schema: () => ({ rpc }) } as never;
 }
 
@@ -553,4 +556,13 @@ it('keeps the public decode message on a rejected image', async () => {
   expect(await res.json()).toEqual({ error: 'decode', detail: 'Image illisible.' });
   expect(res.headers.has('x-request-id')).toBe(false);
   expect(server.__upload).not.toHaveBeenCalled();
+});
+
+it('refuses missing admin MFA before image processing or storage writes', async () => {
+  const server=serverMock({});mockedServer.mockReturnValue(server as never);
+  mockedCreate.mockReturnValue(adminProbeMock(true,30,false));
+  jest.mocked(processImage).mockClear();
+  const response=await POST(req({targetUserId:TARGET}));
+  expect(response.status).toBe(403);expect((await response.json()).error).toBe('mfa_required');
+  expect(processImage).not.toHaveBeenCalled();expect(server.__upload).not.toHaveBeenCalled();expect(server.__upsert).not.toHaveBeenCalled();
 });

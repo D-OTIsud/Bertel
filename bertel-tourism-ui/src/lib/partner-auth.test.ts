@@ -43,7 +43,7 @@ describe('partner-auth', () => {
     expect(PUBLIC_RPC_ALLOWLIST.has('rpc_issue_partner_key')).toBe(false);
     expect(PUBLIC_RPC_ALLOWLIST.has('save_object_commercial')).toBe(false);
     expect(PUBLIC_RPC_ALLOWLIST.has('rpc_delete_object')).toBe(false);
-    expect(PUBLIC_RPC_ALLOWLIST.has('get_active_ai_provider_secret')).toBe(false);
+    expect(PUBLIC_RPC_ALLOWLIST.has('get_budgeted_ai_provider_secret')).toBe(false);
     expect(PUBLIC_RPC_ALLOWLIST.has('partner_authenticate')).toBe(false);
   });
 

@@ -1,3 +1,6 @@
+import { readBoundedJson } from '@/lib/request-body.server';
+import { aiChatCompletionsUrl } from '@/lib/ai-provider-url';
+import { AiBudgetError } from '@/lib/ai-budget-error';
 /**
  * Provider adapter for /api/menu/extract (Phase 2). The OpenAI-compatible Chat Completions vision
  * schema is the lingua franca that covers OpenAI, OpenRouter, Groq, vLLM, Ollama, Kimi/Moonshot,
@@ -29,22 +32,6 @@ export class ProviderError extends Error {
   }
 }
 
-function joinUrl(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
-}
-
-function extraHeaders(extra: ProviderConfig['extra']): Record<string, string> {
-  const h = extra && typeof extra === 'object' ? (extra as Record<string, unknown>).headers : undefined;
-  if (h && typeof h === 'object') {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
-      if (typeof v === 'string') out[k] = v;
-    }
-    return out;
-  }
-  return {};
-}
-
 /**
  * Call a vision model with the carte images + extraction prompt; return the raw text completion.
  * Validation/parsing of that text is the caller's job (parseExtraction).
@@ -54,7 +41,7 @@ export async function callVisionExtraction(
   apiKey: string | null,
   images: VisionImage[],
   prompt: { system: string; user: string },
-  opts?: { fetchImpl?: typeof fetch; signal?: AbortSignal },
+  opts: { fetchImpl: typeof fetch; signal?: AbortSignal },
 ): Promise<{ text: string; usage?: unknown }> {
   if (config.apiKind === 'anthropic') {
     throw new ProviderError(
@@ -62,10 +49,10 @@ export async function callVisionExtraction(
     );
   }
 
-  const fetchImpl = opts?.fetchImpl ?? fetch;
+  if (typeof opts?.fetchImpl !== 'function') throw new ProviderError('Transport IA sécurisé requis.');
+  const fetchImpl = opts.fetchImpl;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...extraHeaders(config.extra),
   };
   if (apiKey && apiKey.trim()) headers['Authorization'] = `Bearer ${apiKey.trim()}`;
 
@@ -87,29 +74,25 @@ export async function callVisionExtraction(
 
   let resp: Response;
   try {
-    resp = await fetchImpl(joinUrl(config.baseUrl, 'chat/completions'), {
+    resp = await fetchImpl(aiChatCompletionsUrl(config.baseUrl), {
       method: 'POST',
+      redirect: 'error',
       headers,
       body: JSON.stringify(body),
       signal: opts?.signal,
     });
   } catch (err) {
-    throw new ProviderError(`appel fournisseur échoué: ${err instanceof Error ? err.message : 'inconnu'}`);
+    if (err instanceof AiBudgetError) throw err;
+    throw new ProviderError('Le service IA est indisponible.');
   }
 
   if (!resp.ok) {
-    let detail = '';
-    try {
-      detail = (await resp.text()).slice(0, 500);
-    } catch {
-      /* ignore */
-    }
-    throw new ProviderError(`fournisseur a répondu ${resp.status}: ${detail}`, resp.status);
+    throw new ProviderError('Le service IA est indisponible.', resp.status);
   }
 
   let data: { choices?: Array<{ message?: { content?: unknown } }>; usage?: unknown };
   try {
-    data = await resp.json();
+    data = await readBoundedJson(resp as unknown as Request, 512 * 1024) as typeof data;
   } catch {
     throw new ProviderError('réponse du fournisseur illisible (JSON attendu)');
   }

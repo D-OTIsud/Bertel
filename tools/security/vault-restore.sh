@@ -76,7 +76,9 @@ END $$;
 COMMIT;
 SQL
 echo 'Vault restore: original rows removed'
-sql -c 'COPY vault.secrets FROM STDIN WITH (FORMAT binary)' < "$backup_dir/vault.bin"
+# Vault direct insertion belongs to the local database operator, not the exposed
+# postgres role. Restore ciphertext as that operator without changing client ACLs.
+docker exec -i supabase_db_bertel psql -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 -c 'COPY vault.secrets FROM STDIN WITH (FORMAT binary)' < "$backup_dir/vault.bin"
 sql -c 'COPY public.app_ai_provider_config FROM STDIN WITH (FORMAT binary)' < "$backup_dir/provider.bin"
 sql <<'SQL'
 BEGIN;

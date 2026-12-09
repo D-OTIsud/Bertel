@@ -21,6 +21,8 @@ on:
       - 'tools/tourinsoft/**'
       - 'tools/private-media/**'
       - 'tools/ai-quota/**'
+      - 'tools/security/vault-restore.sh'
+      - 'tools/security/VAULT_RESTORE.md'
       - 'tools/list-email/**'
       - 'tools/current-rights/**'
       - 'docs/SQL_ROLLOUT_RUNBOOK.md'
@@ -34,6 +36,8 @@ on:
       - 'tools/tourinsoft/**'
       - 'tools/private-media/**'
       - 'tools/ai-quota/**'
+      - 'tools/security/vault-restore.sh'
+      - 'tools/security/VAULT_RESTORE.md'
       - 'tools/list-email/**'
       - 'tools/current-rights/**'
       - 'docs/SQL_ROLLOUT_RUNBOOK.md'
@@ -694,6 +698,14 @@ jobs:
           psql "$AI_BUDGET_TEST_DB_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA api; CREATE SCHEMA internal; GRANT USAGE ON SCHEMA api TO service_role;'
           psql "$AI_BUDGET_TEST_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209190000_global_ai_budget.sql
           node --test tools/ai-quota/global-budget.test.mjs
+      - name: Restore real Vault ciphertext and provider binding (disposable only)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          VAULT_RESTORE_DISPOSABLE: 'true'
+        run: |
+          bash -n tools/security/vault-restore.sh
+          bash tools/security/vault-restore.sh
+
       - name: Attest owned list-mail disposable target (no product fixture yet)
         timeout-minutes: 5
         env:

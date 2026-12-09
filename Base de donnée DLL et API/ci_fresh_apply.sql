@@ -888,7 +888,7 @@ COMMIT;
 \ir tests/test_test_org_isolation.sql
 
 \echo '== Privileged MFA enrollment and strict AI guard =='
-\ir ../supabase/migrations/20261209020100_privileged_mfa.sql
+\ir ../supabase/migrations/20261209194228_privileged_mfa.sql
 
 \echo '== AI destination approval and credential binding =='
 \ir ../supabase/migrations/20261209090200_ai_provider_boundary.sql

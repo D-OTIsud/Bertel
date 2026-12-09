@@ -1,4 +1,4 @@
--- Run only against the disposable fixture, after 20261209020100_privileged_mfa.sql.
+-- Run only against the disposable fixture, after 20261209194228_privileged_mfa.sql.
 -- Uses no real user, factor or key. Rolls all scenario changes back.
 BEGIN;
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);

@@ -14,13 +14,22 @@ ALTER FUNCTION api.list_is_archived(boolean, timestamptz) SET search_path = pg_c
 
 -- PostgreSQL rejects direct invocation of RETURNS trigger functions. Existing
 -- triggers do not need the caller's EXECUTE privilege at firing time. Preserve
--- service_role and owner ACLs; revoke inherited PUBLIC as well as explicit roles.
+-- service_role and owner access; revoke inherited PUBLIC as well as explicit roles.
 REVOKE EXECUTE ON FUNCTION api.check_org_branding_org_type() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION api.check_org_smtp_org_type() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION api.log_crm_interaction_status_event() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION api.trg_object_deletion_log_is_test() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION api.trg_object_org_link_is_test() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION api.trg_org_config_is_test() FROM PUBLIC, anon, authenticated;
+-- The six API functions previously had NULL ACL: service_role inherited EXECUTE
+-- from PUBLIC. Preserve that effective access explicitly in this transaction.
+GRANT EXECUTE ON FUNCTION api.check_org_branding_org_type() TO service_role;
+GRANT EXECUTE ON FUNCTION api.check_org_smtp_org_type() TO service_role;
+GRANT EXECUTE ON FUNCTION api.log_crm_interaction_status_event() TO service_role;
+GRANT EXECUTE ON FUNCTION api.trg_object_deletion_log_is_test() TO service_role;
+GRANT EXECUTE ON FUNCTION api.trg_object_org_link_is_test() TO service_role;
+GRANT EXECUTE ON FUNCTION api.trg_org_config_is_test() TO service_role;
+
 REVOKE EXECUTE ON FUNCTION public.fiche_submission_after_review() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.save_object_version() FROM PUBLIC, anon, authenticated;
 

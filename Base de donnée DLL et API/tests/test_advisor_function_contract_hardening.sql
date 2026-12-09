@@ -26,7 +26,8 @@ BEGIN
     fn := sig::regprocedure;
     IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=fn AND prosecdef AND prorettype='trigger'::regtype)
        OR has_function_privilege('anon',fn,'EXECUTE')
-       OR has_function_privilege('authenticated',fn,'EXECUTE') THEN
+       OR has_function_privilege('authenticated',fn,'EXECUTE')
+       OR NOT has_function_privilege('service_role',fn,'EXECUTE') THEN
       RAISE EXCEPTION 'Trigger client ACL or signature regression: %', sig;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgfoid=fn AND NOT tgisinternal) THEN

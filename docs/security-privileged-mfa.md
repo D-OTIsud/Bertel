@@ -14,7 +14,7 @@ stockage local ni export. Un changement de compte remonte le panneau.
 
 ## Déploiement en deux temps
 
-1. Appliquer `20261209020100_privileged_mfa.sql` avant de livrer l’application.
+1. Appliquer `20261209194228_privileged_mfa.sql` avant de livrer l’application.
    La ligne privée démarre avec `enforced=false, recovery_ready=false`.
    Les gardes administratives continuent d’appliquer identité, rôle et périmètre,
    mais permettent provisoirement AAL1 pour préserver le compte privilégié existant.

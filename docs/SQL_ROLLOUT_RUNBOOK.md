@@ -3,54 +3,70 @@
 ## Sécurité administrative et IA : ordre de livraison
 
 Ce lot se prépare IA fermée. Les identifiants ci-dessous sont les versions exactes
-des fichiers du dépôt, **pas une attestation de date ou d’application sur une cible**.
-Sur base existante, contrôler le registre des migrations puis appliquer les versions
-manquantes dans cet ordre, avant l’image applicative compatible ; ne pas rejouer le
-manifeste d’installation fraîche :
+des fichiers du dépôt ; leur présence ne prouve pas une application sur une cible.
+Sur base existante, contrôler le registre puis appliquer uniquement les migrations
+manquantes avant l’image compatible. L’ordre du manifeste neuf est explicite ; ne
+pas le reconstruire à partir des seules dates des fichiers :
 
-1. `20261209020100_privileged_mfa.sql`
+1. `20261209194228_privileged_mfa.sql`
 2. `20261209090200_ai_provider_boundary.sql`
 3. `20261209184326_advisor_function_contract_hardening.sql`
 4. `20261209190000_global_ai_budget.sql`
 
-Avant la fenêtre, relever en contexte opérateur les versions, corps/attributs et droits
-effectifs des fonctions concernées, l’état de la politique MFA et des compteurs, et les
-références de configuration/Vault sans afficher les secrets. Vérifier la compatibilité
-avec la cible réelle et l’image précédente. Une sauvegarde de la base seule ne prouve
-pas la restauration de Vault : exiger une sauvegarde cohérente, l’accès aux matériaux
-de restauration nécessaires et une répétition réussie de la restauration et des droits
-dans une cible isolée ; si cette preuve manque, elle reste un prérequis bloquant. Les
-tests synthétiques ne prouvent ni Vault réel ni une restauration réelle. Conserver ces
-preuves et les définitions de retour hors du dépôt public, sans inventaire privé ici.
+Une application fournisseur interrompue sans enregistrement confirmé reste à
+reprendre et à vérifier ; le budget attend cette confirmation. Ne pas attribuer de
+nouvelle version effective à ces deux fichiers préparés par anticipation, ni
+rejouer le manifeste d’installation fraîche sur une base existante.
 
-Livrer ensuite l’image avec `BERTEL_AI_MODE=closed` explicite, sans clé fournisseur
-dans l’environnement. Une variable absente ferme le nouveau code, mais ne prouve pas
-la fermeture d’une ancienne image qui l’ignore : vérifier le comportement effectif.
-En postcontrôle, vérifier registre et signatures, ACL effectives (y compris les grants
-hérités), chemins de recherche, RLS/triggers, conservation de l’état MFA et des données
-de budget. Vérifier réellement la préservation des secrets Vault et de leurs droits
-d’accès, sans en exporter le contenu ; distinguer la conservation du secret de sa
-liaison fournisseur, volontairement non reprise automatiquement pour les anciennes
-clés. Aucun test payant ni ouverture implicite ne fait partie de ce postcontrôle.
+Avant la fenêtre, relever en contexte opérateur les versions, corps/attributs et
+droits effectifs, la politique MFA, les compteurs et les références Vault, sans
+afficher les secrets ni publier d’inventaire propre à une cible. Vérifier la
+compatibilité avec la cible réelle et l’image précédente.
+
+Une installation sans fournisseur configuré et sans clé fournisseur réelle peut
+être livrée et rester IA fermée. Cet état n’exige pas de répétition de restauration
+physique pour autoriser la livraison fermée. Ne pas créer une première clé réelle
+pour faire passer un contrôle. Avant de confier une première clé fournisseur réelle,
+exiger une sauvegarde cohérente, l’accès aux matériaux nécessaires à sa restauration,
+et une répétition réussie de la récupération et des droits dans une cible isolée.
+L’absence de cette preuve bloque cette prise en charge de clé et l’ouverture payante.
+
+Le [témoin de restauration Vault](../tools/security/VAULT_RESTORE.md) utilise la vraie
+extension avec un secret synthétique : sauvegarde logique des lignes chiffrées et de
+leur liaison fournisseur, suppression confirmée, restauration et contrôle des droits
+sur la même instance et la même clé racine. Il ne qualifie ni une restauration
+physique Supabase, ni la récupération de la clé racine, ni son transfert vers un autre
+projet. Conserver les preuves opérateur et les définitions de retour hors du dépôt
+public.
+
+Livrer l’image avec `BERTEL_AI_MODE=closed` explicite, sans clé fournisseur dans
+l’environnement. Une variable absente ferme le nouveau code, mais ne prouve pas la
+fermeture d’une ancienne image qui l’ignore. En postcontrôle, vérifier registre et
+signatures, ACL effectives et héritées, chemins de recherche, RLS/triggers et
+conservation des états MFA et budget. Sans fournisseur, vérifier que les contrôles
+n’en créent aucun et n’ajoutent aucune clé réelle. Avec des secrets préexistants,
+vérifier réellement leur préservation et leurs droits sans exporter leur contenu ;
+distinguer conservation du secret et liaison fournisseur, volontairement non reprise
+automatiquement pour les anciennes clés. Aucun test payant ni ouverture implicite
+ne fait partie de ce postcontrôle.
 
 L’enrôlement personnel TOTP reste accessible IA fermée. Organiser si nécessaire une
-formation courte sur l’authentificateur, le secours, les invitations et les refus MFA.
-Activer l’enforcement seulement après préparation de tous les comptes privilégiés et
-secours attesté ; l’ouverture IA vient séparément, après validation des destinations,
-des coûts bornés et des alertes. Les procédures détaillées restent dans
-[MFA](security-privileged-mfa.md), [frontière fournisseur](security/ai-provider-boundary.md)
-et [budget global](AI_GLOBAL_BUDGET.md).
+formation sur l’authentificateur, le secours, les invitations et les refus MFA.
+Activer l’enforcement après préparation de tous les comptes privilégiés et secours
+attesté ; ouvrir l’IA séparément après validation des destinations, coûts bornés et
+alertes. Les détails restent dans [MFA](security-privileged-mfa.md),
+[frontière fournisseur](security/ai-provider-boundary.md) et
+[budget global](AI_GLOBAL_BUDGET.md).
 
 En repli, fermer d’abord le trafic et les accès privilégiés concernés, désactiver
 l’IA/configuration active par le circuit opérateur autorisé puis vérifier l’absence
 effective d’appel fournisseur avant de démarrer une ancienne image. Ne pas propager
-les paramètres financiers ou destinations approuvées aux images qui ne portent pas
-ces gardes. Après enforcement, **une image qui ignore MFA ne peut plus servir de
-repli en service**, même si l’IA y est fermée : conserver une image compatible ou
-maintenir le service concerné fermé. Toute restauration SQL exige la preuve de
-restauration et les contrôles ci-dessus ; conserver secrets, audit et comptabilité,
-sans remettre à zéro les compteurs ni désactiver MFA pour contourner ce prérequis.
-
+les paramètres financiers ou destinations approuvées aux images qui ignorent ces
+gardes. Après enforcement, **une image qui ignore MFA ne peut plus servir de repli
+en service**, même si l’IA y est fermée : conserver une image compatible ou maintenir
+le service concerné fermé. La restauration de données réelles conserve les exigences
+de preuve et de contrôle ci-dessus ; préserver secrets, audit et comptabilité sans
+remettre à zéro les compteurs ni désactiver MFA pour contourner ces prérequis.
 
 ## Création avec commune et code postal obligatoires — 2026-11-27
 

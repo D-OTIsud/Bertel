@@ -7,7 +7,7 @@ une nouvelle connexion AAL1, le même panneau permet de valider un facteur exist
 Le mode IA fermé (`BERTEL_AI_MODE` absent/fermé) n’intervient pas dans ce parcours :
 `/settings?section=profile` demande uniquement une session connectée du compte
 back-office, sans appel aux routes administratives ni au fournisseur IA. Le
-propriétaire existant peut donc enrôler TOTP avant toute ouverture IA et avant
+compte privilégié existant peut donc enrôler TOTP avant toute ouverture IA et avant
 l’enforcement global ; aucune action sur un compte existant n’a été effectuée.
 La clé TOTP reste uniquement dans l’état React de ce panneau, sans journal,
 stockage local ni export. Un changement de compte remonte le panneau.
@@ -17,19 +17,36 @@ stockage local ni export. Un changement de compte remonte le panneau.
 1. Appliquer `20261209020100_privileged_mfa.sql` avant de livrer l’application.
    La ligne privée démarre avec `enforced=false, recovery_ready=false`.
    Les gardes administratives continuent d’appliquer identité, rôle et périmètre,
-   mais permettent provisoirement AAL1 pour préserver le propriétaire existant.
+   mais permettent provisoirement AAL1 pour préserver le compte privilégié existant.
    Une migration absente/une panne RPC provoque un refus applicatif.
-2. Chaque administrateur associe et valide son propre TOTP. Le propriétaire
-   configure un second facteur sur un support indépendant, ou un second compte
-   owner détenu par une autre personne identifiée et enrôlé personnellement.
+2. Chaque administrateur associe et valide son propre TOTP. Le titulaire du
+   compte privilégié configure un second facteur sur un support indépendant,
+   ou dispose d’un autre administrateur déjà autorisé et enrôlé personnellement.
+   Cette procédure ne demande ni nouveau compte ni promotion en owner.
    Répéter une connexion AAL1 puis validation AAL2 avec le secours ; vérifier
    également que l’opérateur conserve l’accès de récupération Supabase.
 3. Après la répétition de secours, l’opérateur DB atteste sa disponibilité :
    `UPDATE private.privileged_mfa_policy SET recovery_ready=true WHERE singleton;`.
    Cette table n’est accessible ni à `anon` ni à `authenticated` (RLS sans policy).
-4. Le propriétaire, dans sa session utilisateur AAL2, appelle
+4. Si un owner existe, il peut appeler, depuis sa session utilisateur AAL2,
    `supabase.schema('api').rpc('activate_privileged_mfa')`.
-   La fonction refuse les non-owners, AAL1 et le secours non attesté.
+   La fonction refuse les non-owners et AAL1. Dans une installation sans owner
+   (modèle observé au préflight : un super_admin), l’opérateur DB déjà souverain
+   exécute directement :
+   `SELECT private.activate_privileged_mfa_by_operator();`.
+   Cette fonction privée `SECURITY INVOKER` n’accorde aucune autorité nouvelle :
+   aucun droit d’exécution n’est accordé à `anon`, `authenticated` ou
+   `service_role`, ni à un autre rôle applicatif. Elle ne s’appelle pas depuis
+   le client navigateur ou une route Next ; seule l’autorité DB propriétaire
+   existante l’exécute dans son outil SQL sécurisé. Aucune promotion n’est faite.
+   Les deux chemins refusent l’activation tant que le secours n’est pas attesté
+   et tant que chacun des profils owner/super_admin et des administrateurs ORG
+   actifs de rang >= 20 n’a pas un facteur **TOTP vérifié** dans Auth. Les comptes
+   ordinaires ne sont pas inclus ; les facteurs non vérifiés ne suffisent pas.
+   La présence d’au moins un compte privilégié est requise. L’état d’enforcement
+   et l’attestation sont conservés ; l’instant, le rôle DB opérateur (ou l’UUID
+   de l’owner) et le chemin de la
+   première activation sont enregistrés sans être réécrits lors d’un nouvel appel.
    L’application ne propose aucune désactivation. L’activation est globale :
    tous les administrateurs doivent être informés et disposer d’un facteur avant elle.
 5. Vérifier les refus AAL1 et succès AAL2 sur invitation, rôles élevés et

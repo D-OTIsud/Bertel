@@ -55,12 +55,15 @@ DO $$ BEGIN
  END;
 END $$;
 UPDATE private.privileged_mfa_policy SET recovery_ready = true WHERE singleton;
+INSERT INTO auth.mfa_factors(id, user_id, factor_type, status, created_at, updated_at)
+ VALUES ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000001', 'totp', 'verified', now(), now());
 SELECT api.activate_privileged_mfa();
 DO $$ BEGIN
  IF NOT api.privileged_mfa_allowed(false) OR NOT api.privileged_mfa_allowed(true) THEN
    RAISE EXCEPTION 'AAL2 rejected';
  END IF;
  IF has_table_privilege('authenticated', 'private.privileged_mfa_policy', 'UPDATE')
+ OR has_table_privilege('service_role', 'private.privileged_mfa_policy', 'UPDATE')
  OR has_function_privilege('anon', 'api.privileged_mfa_allowed(boolean)', 'EXECUTE') THEN
    RAISE EXCEPTION 'policy/bypass privileges leaked';
  END IF;
@@ -84,4 +87,80 @@ DO $$ BEGIN
 END $$;
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000001","aal":"aal2","role":"authenticated"}', true);
 UPDATE public.app_user_profile SET role='super_admin' WHERE id=auth.uid();
+
+-- No owner exists now. The existing super_admin cannot use the owner-only API.
+DO $$ BEGIN
+ BEGIN
+   PERFORM api.activate_privileged_mfa();
+   RAISE EXCEPTION 'super_admin was promoted implicitly to owner';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ IF has_function_privilege('authenticated', 'private.activate_privileged_mfa_by_operator()', 'EXECUTE')
+ OR has_function_privilege('service_role', 'private.activate_privileged_mfa_by_operator()', 'EXECUTE')
+ OR has_function_privilege('anon', 'private.activate_privileged_mfa_by_operator()', 'EXECUTE')
+ OR has_function_privilege('authenticated', 'private.assert_privileged_mfa_ready()', 'EXECUTE') THEN
+   RAISE EXCEPTION 'operator authority leaked to application role';
+ END IF;
+END $$;
+
+-- Reset only this rolled-back fixture; activation functions never disable MFA.
+SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
+UPDATE private.privileged_mfa_policy SET enforced=false, recovery_ready=false,
+ activated_at=null, activated_by=null, activation_method=null WHERE singleton;
+DO $$ BEGIN
+ BEGIN
+   PERFORM private.activate_privileged_mfa_by_operator();
+   RAISE EXCEPTION 'operator bypassed recovery attestation';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $$;
+UPDATE private.privileged_mfa_policy SET recovery_ready=true WHERE singleton;
+UPDATE auth.mfa_factors SET status='unverified'
+ WHERE id='00000000-0000-4000-8000-000000000101';
+DO $$ BEGIN
+ BEGIN
+   PERFORM private.activate_privileged_mfa_by_operator();
+   RAISE EXCEPTION 'unverified TOTP admitted';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ IF EXISTS (SELECT 1 FROM private.privileged_mfa_policy WHERE enforced OR activated_at IS NOT NULL) THEN
+   RAISE EXCEPTION 'failed activation modified policy';
+ END IF;
+END $$;
+UPDATE auth.mfa_factors SET status='verified'
+ WHERE id='00000000-0000-4000-8000-000000000101';
+-- Every privileged account must be prepared; ordinary accounts need no factor.
+INSERT INTO public.app_user_profile(id, role)
+ VALUES ('00000000-0000-4000-8000-000000000002', 'super_admin')
+ ON CONFLICT (id) DO UPDATE SET role=EXCLUDED.role;
+DO $$ BEGIN
+ BEGIN
+   PERFORM private.activate_privileged_mfa_by_operator();
+   RAISE EXCEPTION 'a second unprepared privileged account was ignored';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $$;
+INSERT INTO auth.mfa_factors(id, user_id, factor_type, status, created_at, updated_at)
+ VALUES ('00000000-0000-4000-8000-000000000102', '00000000-0000-4000-8000-000000000002', 'totp', 'verified', now(), now());
+SELECT private.activate_privileged_mfa_by_operator();
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM private.privileged_mfa_policy
+   WHERE enforced AND recovery_ready AND activated_at IS NOT NULL
+     AND activated_by = CURRENT_USER::text AND activation_method = 'database_operator') THEN
+   RAISE EXCEPTION 'operator activation/audit missing';
+ END IF;
+ IF EXISTS (SELECT 1 FROM public.app_user_profile WHERE role::text='owner') THEN
+   RAISE EXCEPTION 'operator activation changed application governance';
+ END IF;
+END $$;
+CREATE TEMP TABLE mfa_activation_snapshot ON COMMIT DROP AS
+ SELECT activated_at, activated_by, activation_method FROM private.privileged_mfa_policy;
+SELECT private.activate_privileged_mfa_by_operator();
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM private.privileged_mfa_policy p, mfa_activation_snapshot s
+   WHERE (p.activated_at, p.activated_by, p.activation_method)
+     IS DISTINCT FROM (s.activated_at, s.activated_by, s.activation_method)) THEN
+   RAISE EXCEPTION 'repeated activation rewrote activation audit';
+ END IF;
+END $$;
 ROLLBACK;

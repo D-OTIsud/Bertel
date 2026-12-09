@@ -45,8 +45,20 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      # Audit the committed resolution without installing or running package scripts.
-      # Includes build tooling: it runs in CI and participates in the production build.
-      - name: Audit the locked dependency tree
+      - name: Install the locked tree without lifecycle scripts
         working-directory: bertel-tourism-ui
-        run: npm audit --package-lock-only --legacy-peer-deps --audit-level=high
+        run: npm ci --legacy-peer-deps --ignore-scripts
+      - name: Verify dependency fixes and the narrow backport advisory guard
+        working-directory: bertel-tourism-ui
+        run: node --test scripts/dependency-security.test.cjs scripts/production-advisories.test.mjs
+      # Audit all dependencies, including build tools. The existing guard permits
+      # only the exact MapLibre advisory after checking the installed vendor hashes.
+      - name: Audit the complete locked dependency tree
+        working-directory: bertel-tourism-ui
+        shell: bash
+        run: |
+          set -euo pipefail
+          audit_status=0
+          audit_report="$RUNNER_TEMP/bertel-all-dependencies-audit.json"
+          npm audit --package-lock-only --legacy-peer-deps --audit-level=low --json --fetch-retries=1 --fetch-timeout=20000 > "$audit_report" || audit_status=$?
+          node scripts/check-production-advisories.mjs "$audit_report" "$audit_status"

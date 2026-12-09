@@ -133,7 +133,7 @@ END $$;
 REVOKE ALL ON FUNCTION api.delete_ai_provider(uuid) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION api.delete_ai_provider(uuid) TO authenticated;
 
-CREATE OR REPLACE FUNCTION api.get_active_ai_provider_secret()
+CREATE OR REPLACE FUNCTION api.get_budgeted_ai_provider_secret()
 RETURNS TABLE(id uuid,label text,api_kind text,base_url text,model text,max_output_tokens integer,extra jsonb,api_key text)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,api,vault AS $$
  SELECT c.id,c.label,c.api_kind,c.base_url,c.model,c.max_output_tokens,c.extra-'headers',ds.decrypted_secret
@@ -143,6 +143,37 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,api,vault AS $$
  AND (c.key_secret_id IS NULL OR (c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind AND ds.id IS NOT NULL))
  LIMIT 1
 $$;
+REVOKE ALL ON FUNCTION api.get_budgeted_ai_provider_secret() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION api.get_budgeted_ai_provider_secret() TO service_role;
+-- Legacy binaries do not know budget admission: never give them credentials/config.
+CREATE OR REPLACE FUNCTION api.get_active_ai_provider_secret()
+RETURNS TABLE(id uuid,label text,api_kind text,base_url text,model text,max_output_tokens integer,extra jsonb,api_key text)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT NULL::uuid,NULL::text,NULL::text,NULL::text,NULL::text,NULL::integer,NULL::jsonb,NULL::text WHERE false
+$$;
 REVOKE ALL ON FUNCTION api.get_active_ai_provider_secret() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION api.get_active_ai_provider_secret() TO service_role;
+-- Readiness is an advisory metadata boolean, never a secret read or reservation.
+-- The budget tables arrive in the later budget migration; absent tables fail closed.
+CREATE OR REPLACE FUNCTION api.ai_service_ready(p_approved_base_urls text[])
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+ RETURN EXISTS (
+   SELECT 1 FROM internal.ai_budget_config b
+   JOIN public.app_ai_provider_config c ON c.is_active AND c.api_kind='openai_compatible'
+   JOIN public.ai_approved_destination a ON a.base_url=c.base_url
+   JOIN internal.ai_budget_model m ON m.provider=c.base_url AND m.model=c.model
+   LEFT JOIN internal.ai_budget_day d ON d.timezone=b.timezone
+     AND d.day=(clock_timestamp() AT TIME ZONE b.timezone)::date
+   WHERE b.singleton AND b.enabled AND c.base_url=ANY(p_approved_base_urls)
+     AND m.valid_until>clock_timestamp() AND m.max_output_tokens>=c.max_output_tokens
+     AND (c.key_secret_id IS NULL OR (c.key_base_url=c.base_url AND c.key_api_kind=c.api_kind
+       AND EXISTS(SELECT 1 FROM vault.secrets v WHERE v.id=c.key_secret_id)))
+     AND coalesce(d.charged_microusd,0)+m.max_cost_microusd<=b.daily_limit_microusd
+ );
+EXCEPTION WHEN OTHERS THEN RETURN false;
+END $$;
+REVOKE ALL ON FUNCTION api.ai_service_ready(text[]) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION api.ai_service_ready(text[]) TO service_role;
+
 COMMIT;

@@ -65,7 +65,7 @@ describe('POST /api/ai/translate', () => {
     }));
     expect(callerRpc).toHaveBeenCalledTimes(1);
     expect(callerRpc).toHaveBeenCalledWith('user_can_write_object_canonical', { p_object_id: body.objectId });
-    expect(providerRpc).toHaveBeenCalledWith('get_active_ai_provider_secret');
+    expect(providerRpc).toHaveBeenCalledWith('get_budgeted_ai_provider_secret');
     expect(mockedTranslate).toHaveBeenCalledWith(body, expect.objectContaining({ model: 'test-model' }), 'vault-secret', expect.any(Object));
   });
 

@@ -25,7 +25,7 @@ export interface OrchestrateDeps {
   getActiveProvider: () => Promise<{ config: ProviderConfig; apiKey: string | null } | null>;
   callProvider?: typeof callVisionExtraction;
   signal?: AbortSignal;
-  fetchImpl?: typeof fetch;
+  fetchImpl: typeof fetch;
 }
 
 export type OrchestrateResult =
@@ -68,11 +68,11 @@ export async function orchestrateExtraction(
     if (!parsed.ok) {
       // one repair retry — tell the model exactly what was wrong
       parsed = await attempt(
-        `${prompt.user}\n\nTon précédent retour n'était pas un JSON valide (${parsed.error}). Réponds UNIQUEMENT avec le JSON conforme au schéma.`,
+        `${prompt.user}\n\nTon précédent retour n'était pas un JSON valide (réponse non conforme). Réponds UNIQUEMENT avec le JSON conforme au schéma.`,
       );
     }
     if (!parsed.ok) {
-      return { ok: false, code: 'unparseable', detail: parsed.error };
+      return { ok: false, code: 'unparseable', detail: 'La réponse IA est illisible.' };
     }
     const { menu, suggestedDietaryByDish } = mapExtractionToMenu(parsed.data, {
       menuTitle: input.menuTitle,

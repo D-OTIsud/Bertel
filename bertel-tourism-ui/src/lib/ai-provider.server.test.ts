@@ -1,6 +1,6 @@
 /** @jest-environment node */
 jest.mock('server-only', () => ({}));
-import { resolveActiveAiProvider } from './ai-provider.server';
+import { resolveActiveAiProvider, isAiServiceReady } from './ai-provider.server';
 
 const rpc = jest.fn();
 const server = { schema: () => ({ rpc }) } as never;
@@ -47,4 +47,24 @@ it('returns null when no provider is active and surfaces only the generic config
   await expect(resolveActiveAiProvider(server, signal)).resolves.toBeNull();
   rpc.mockReturnValueOnce({ abortSignal: jest.fn().mockResolvedValue({ data: null, error: { message: 'secret detail' } }) });
   await expect(resolveActiveAiProvider(server, signal)).rejects.toThrow('La configuration IA est indisponible.');
+});
+
+it('uses only readiness metadata, never the secret reader or Vault, for availability', async () => {
+  process.env.AI_BUDGET_ALERT_WEBHOOK_URL='https://alerts.invalid';
+  rpc.mockReturnValue({abortSignal:async()=>({data:true,error:null})});
+  await expect(isAiServiceReady(server,signal)).resolves.toBe(true);
+  expect(rpc).toHaveBeenCalledWith('ai_service_ready',{p_approved_base_urls:expect.arrayContaining(['https://api.openai.com/v1'])});
+  expect(rpc).toHaveBeenCalledTimes(1);
+  rpc.mockClear();process.env.BERTEL_AI_MODE='admin_test';
+  await expect(isAiServiceReady(server,signal)).resolves.toBe(false);expect(rpc).not.toHaveBeenCalled();
+  process.env.BERTEL_AI_MODE='open';delete process.env.AI_BUDGET_ALERT_WEBHOOK_URL;
+  await expect(isAiServiceReady(server,signal)).resolves.toBe(false);expect(rpc).not.toHaveBeenCalled();
+});
+it('fails availability closed when monetary readiness is false or unavailable', async () => {
+  process.env.AI_BUDGET_ALERT_WEBHOOK_URL='https://alerts.invalid';
+  rpc.mockReturnValue({abortSignal:async()=>({data:false,error:null})});
+  await expect(isAiServiceReady(server,signal)).resolves.toBe(false);
+  rpc.mockReturnValue({abortSignal:async()=>({data:true,error:{message:'unavailable'}})});
+  await expect(isAiServiceReady(server,signal)).resolves.toBe(false);
+  delete process.env.AI_BUDGET_ALERT_WEBHOOK_URL;
 });

@@ -22,7 +22,7 @@ Exemple symbolique pour une grille par tokens : si les bornes fournisseur vérif
 
 Les prix de rapprochement sont facultatifs. `usage_complete` doit rester faux tant que l'exploitant n'a pas vérifié que `usage.prompt_tokens` inclut **toutes** les entrées facturées, images et tokens cachés compris ; que `completion_tokens` inclut toute sortie/raisonnement facturée ; que les tokens en cache ne sont jamais plus chers que le tarif standard ; et qu'aucun autre frais, multiplicateur ou paiement différé ne s'applique. Le calcul conserve l'arrondi supérieur au microUSD. Les champs et tarifs sont figés dans chaque réservation : changer un tarif ne modifie pas une requête en cours.
 
-Le fuseau est gelé par un trigger dès la première réservation. Une modification de configuration ne peut donc pas ouvrir une autre enveloppe quotidienne. Toute transition de fuseau nécessite une migration explicitement revue, après désactivation et rapprochement, à une frontière comptable. Une modification manuelle des compteurs ou bornes relève exclusivement de l'exploitation privilégiée.
+Le fuseau est validé à chaque insertion ou modification de configuration, puis gelé dès la première réservation. La réservation n'effectue aucune consultation du catalogue des fuseaux sous son verrou global. Une modification de configuration ne peut pas ouvrir une autre enveloppe quotidienne. Toute transition de fuseau nécessite une migration explicitement revue, après désactivation et rapprochement, à une frontière comptable. Une modification manuelle des compteurs ou bornes relève exclusivement de l'exploitation privilégiée.
 
 ## Comportement et limites
 

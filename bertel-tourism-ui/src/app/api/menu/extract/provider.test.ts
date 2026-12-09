@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { callVisionExtraction, ProviderError, type ProviderConfig } from './provider';
 
 const OAI: ProviderConfig = {
@@ -10,12 +11,7 @@ const IMAGES = [{ mime: 'image/jpeg', base64: 'AAAA' }];
 const PROMPT = { system: 'sys', user: 'usr' };
 
 function okResponse(content: string) {
-  return {
-    ok: true,
-    status: 200,
-    json: async () => ({ choices: [{ message: { content } }] }),
-    text: async () => JSON.stringify({ choices: [{ message: { content } }] }),
-  } as unknown as Response;
+  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { headers: { 'Content-Type': 'application/json' } });
 }
 
 describe('callVisionExtraction — openai_compatible', () => {
@@ -111,4 +107,14 @@ it('rejects unsafe saved destinations before invoking fetch', async () => {
     await expect(callVisionExtraction({...OAI,baseUrl},'fixture-key',IMAGES,PROMPT,{fetchImpl:send})).rejects.toThrow();
   }
   expect(send).not.toHaveBeenCalled();
+});
+
+it('requires an injected secure transport and bounds provider responses', async () => {
+  const original=global.fetch; const send=jest.fn(); global.fetch=send;
+  try {
+    await expect(callVisionExtraction(OAI,'fixture-key',IMAGES,PROMPT,undefined as never)).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+    const oversized=jest.fn(async()=>new Response('x'.repeat(512*1024+1)));
+    await expect(callVisionExtraction(OAI,'fixture-key',IMAGES,PROMPT,{fetchImpl:oversized})).rejects.toBeInstanceOf(ProviderError);
+  } finally {global.fetch=original;}
 });

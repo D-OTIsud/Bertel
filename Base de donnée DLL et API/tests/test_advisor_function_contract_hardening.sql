@@ -1,4 +1,4 @@
--- Run after 20261209174802_advisor_function_contract_hardening.sql.
+-- Run after 20261209184326_advisor_function_contract_hardening.sql.
 -- Metadata + pure synthetic calls only; no application rows or identities.
 BEGIN;
 DO $test$

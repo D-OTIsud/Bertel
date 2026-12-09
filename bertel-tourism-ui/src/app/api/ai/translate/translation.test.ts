@@ -103,3 +103,13 @@ describe('translation validation', () => {
       .toMatchObject({ sourceLanguage: 'fr', targetLanguage: 'en', fields: { name: ' Text\n' } });
   });
 });
+
+it('requires an injected secure transport without a global fetch fallback', async () => {
+  const original=global.fetch;const send=jest.fn();global.fetch=send;
+  try {
+    await expect(translateFields({objectId:'HOTRUN0000000001',sourceLanguage:'fr',targetLanguage:'en',fields:{description:'fixture'}},
+      {apiKind:'openai_compatible',baseUrl:'https://api.openai.com/v1',model:'fixture',maxOutputTokens:256},null,
+      {signal:new AbortController().signal} as never)).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  } finally {global.fetch=original;}
+});

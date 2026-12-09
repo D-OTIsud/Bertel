@@ -46,9 +46,20 @@ test('real PostgreSQL global ceiling, concurrent workers, restart, exact reconci
     for (const worker of [holder, first, second]) await worker.query('SET ROLE service_role');
     assert.equal(await first.query('SELECT current_user'), 'service_role');
     assert.equal((await reserve(first)).reason, 'unavailable');
+    assert.equal(await first.query(`DO $guard$ BEGIN
+      BEGIN INSERT INTO internal.ai_budget_config VALUES(true,true,150,'Invalid/BertelTimezone',0.5);
+      EXCEPTION WHEN invalid_parameter_value THEN RETURN; END;
+      RAISE EXCEPTION 'invalid initial timezone unexpectedly allowed' USING ERRCODE='check_violation';
+      END $guard$; SELECT count(*) FROM internal.ai_budget_config`), '0', 'invalid initial configuration cannot be installed');
     await admin.query(`INSERT INTO internal.ai_budget_config VALUES(true,true,150,'UTC',0.5);
       INSERT INTO internal.ai_budget_model(provider,model,max_input_bytes,max_images,max_output_tokens,max_cost_microusd,pricing_version,valid_until,usage_complete,input_microusd_per_million,output_microusd_per_million)
       VALUES('https://synthetic.invalid/v1','synthetic',1000,1,256,100,'synthetic-v1',clock_timestamp()+interval '1 hour',true,1000000,1000000)`);
+    assert.equal(await first.query(`DO $guard$ BEGIN
+      BEGIN UPDATE internal.ai_budget_config SET timezone='Invalid/BertelTimezone';
+      EXCEPTION WHEN invalid_parameter_value THEN RETURN; END;
+      RAISE EXCEPTION 'invalid timezone update unexpectedly allowed' USING ERRCODE='check_violation';
+      END $guard$; SELECT timezone FROM internal.ai_budget_config`), 'UTC', 'invalid timezone update is rejected before the first reservation');
+    assert.equal(await first.query(`UPDATE internal.ai_budget_config SET enabled=false; UPDATE internal.ai_budget_config SET enabled=true; SELECT timezone FROM internal.ai_budget_config`), 'UTC', 'ordinary configuration updates retain a valid initial timezone');
     assert.equal((await reserve(first, randomUUID(), 1001)).reason, 'unbounded');
     assert.equal(JSON.parse(await first.query(`SELECT api.reserve_ai_budget('${randomUUID()}','https://synthetic.invalid/v1','unknown',100,1,256)`)).reason, 'unbounded');
     assert.equal(JSON.parse(await first.query(`SELECT api.reserve_ai_budget('${randomUUID()}','https://synthetic.invalid/v1','synthetic',100,2,256)`)).reason, 'unbounded');

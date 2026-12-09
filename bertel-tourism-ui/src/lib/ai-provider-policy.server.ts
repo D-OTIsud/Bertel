@@ -8,13 +8,18 @@ export function isAiOperationEnabled(operation: AiOperation): boolean {
   return mode === 'open' || (mode === 'admin_test' && operation === 'admin_test');
 }
 /** Compatibility destinations require independent deployment approval, never settings.extra. */
+export function approvedAiProviderUrls(): string[] {
+  const defaults = ['https://api.openai.com/v1'];
+  try {
+    const values: unknown = JSON.parse(process.env.BERTEL_AI_APPROVED_BASE_URLS ?? '[]');
+    if (!Array.isArray(values)) return defaults;
+    return [...new Set([...defaults, ...values.flatMap(value => {
+      const canonical = typeof value === 'string' ? canonicalAiProviderUrl(value) : null;
+      return canonical ? [canonical] : [];
+    })])];
+  } catch { return defaults; }
+}
 export function isApprovedAiProviderUrl(value: string): boolean {
   const canonical = canonicalAiProviderUrl(value);
-  if (!canonical) return false;
-  if (canonical === 'https://api.openai.com/v1') return true;
-  try {
-    const approved: unknown = JSON.parse(process.env.BERTEL_AI_APPROVED_BASE_URLS ?? '[]');
-    return Array.isArray(approved) && approved.some((url) => typeof url === 'string'
-      && canonicalAiProviderUrl(url) === canonical);
-  } catch { return false; }
+  return canonical !== null && approvedAiProviderUrls().includes(canonical);
 }

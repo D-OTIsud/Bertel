@@ -2,7 +2,7 @@ import 'server-only';
 import { z, integerTypeError } from '@/lib/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { canonicalAiProviderUrl } from './ai-provider-url';
-import { isApprovedAiProviderUrl, isAiOperationEnabled, type AiOperation } from './ai-provider-policy.server';
+import { approvedAiProviderUrls, isApprovedAiProviderUrl, isAiOperationEnabled, type AiOperation } from './ai-provider-policy.server';
 
 const providerSchema = z.object({
   api_kind: z.literal('openai_compatible'),
@@ -17,7 +17,7 @@ const providerSchema = z.object({
 
 export async function resolveActiveAiProvider(server: SupabaseClient, signal?: AbortSignal, operation: AiOperation = 'general') {
   if (!isAiOperationEnabled(operation)) return null;
-  const request = server.schema('api').rpc('get_active_ai_provider_secret');
+  const request = server.schema('api').rpc('get_budgeted_ai_provider_secret');
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw new Error('La configuration IA est indisponible.');
   const row = Array.isArray(data) ? data[0] : data;
@@ -35,4 +35,16 @@ export async function resolveActiveAiProvider(server: SupabaseClient, signal?: A
     },
     apiKey: provider.api_key,
   };
+}
+
+/** Advisory metadata only; never reads/decrypts a Vault credential or reserves budget. */
+export async function isAiServiceReady(server: SupabaseClient, signal?: AbortSignal): Promise<boolean> {
+  if (!isAiOperationEnabled('general')) return false;
+  try {
+    const endpoint = new URL(process.env.AI_BUDGET_ALERT_WEBHOOK_URL ?? '');
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.hash) return false;
+    const request = server.schema('api').rpc('ai_service_ready', { p_approved_base_urls: approvedAiProviderUrls() });
+    const { data, error } = await (signal ? request.abortSignal(signal) : request);
+    return !error && data === true;
+  } catch { return false; }
 }

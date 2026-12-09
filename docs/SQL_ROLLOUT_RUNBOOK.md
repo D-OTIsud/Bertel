@@ -1,5 +1,56 @@
 # SQL Rollout Runbook (Bertel3.0)
 
+## Sécurité administrative et IA : ordre de livraison
+
+Ce lot se prépare IA fermée. Les identifiants ci-dessous sont les versions exactes
+des fichiers du dépôt, **pas une attestation de date ou d’application sur une cible**.
+Sur base existante, contrôler le registre des migrations puis appliquer les versions
+manquantes dans cet ordre, avant l’image applicative compatible ; ne pas rejouer le
+manifeste d’installation fraîche :
+
+1. `20261209020100_privileged_mfa.sql`
+2. `20261209090200_ai_provider_boundary.sql`
+3. `20261209184326_advisor_function_contract_hardening.sql`
+4. `20261209190000_global_ai_budget.sql`
+
+Avant la fenêtre, relever en contexte opérateur les versions, corps/attributs et droits
+effectifs des fonctions concernées, l’état de la politique MFA et des compteurs, et les
+références de configuration/Vault sans afficher les secrets. Vérifier la compatibilité
+avec la cible réelle et l’image précédente. Une sauvegarde de la base seule ne prouve
+pas la restauration de Vault : exiger une sauvegarde cohérente, l’accès aux matériaux
+de restauration nécessaires et une répétition réussie de la restauration et des droits
+dans une cible isolée ; si cette preuve manque, elle reste un prérequis bloquant. Les
+tests synthétiques ne prouvent ni Vault réel ni une restauration réelle. Conserver ces
+preuves et les définitions de retour hors du dépôt public, sans inventaire privé ici.
+
+Livrer ensuite l’image avec `BERTEL_AI_MODE=closed` explicite, sans clé fournisseur
+dans l’environnement. Une variable absente ferme le nouveau code, mais ne prouve pas
+la fermeture d’une ancienne image qui l’ignore : vérifier le comportement effectif.
+En postcontrôle, vérifier registre et signatures, ACL effectives (y compris les grants
+hérités), chemins de recherche, RLS/triggers, conservation de l’état MFA et des données
+de budget. Vérifier réellement la préservation des secrets Vault et de leurs droits
+d’accès, sans en exporter le contenu ; distinguer la conservation du secret de sa
+liaison fournisseur, volontairement non reprise automatiquement pour les anciennes
+clés. Aucun test payant ni ouverture implicite ne fait partie de ce postcontrôle.
+
+L’enrôlement personnel TOTP reste accessible IA fermée. Organiser si nécessaire une
+formation courte sur l’authentificateur, le secours, les invitations et les refus MFA.
+Activer l’enforcement seulement après préparation de tous les comptes privilégiés et
+secours attesté ; l’ouverture IA vient séparément, après validation des destinations,
+des coûts bornés et des alertes. Les procédures détaillées restent dans
+[MFA](security-privileged-mfa.md), [frontière fournisseur](security/ai-provider-boundary.md)
+et [budget global](AI_GLOBAL_BUDGET.md).
+
+En repli, fermer d’abord le trafic et les accès privilégiés concernés, désactiver
+l’IA/configuration active par le circuit opérateur autorisé puis vérifier l’absence
+effective d’appel fournisseur avant de démarrer une ancienne image. Ne pas propager
+les paramètres financiers ou destinations approuvées aux images qui ne portent pas
+ces gardes. Après enforcement, **une image qui ignore MFA ne peut plus servir de
+repli en service**, même si l’IA y est fermée : conserver une image compatible ou
+maintenir le service concerné fermé. Toute restauration SQL exige la preuve de
+restauration et les contrôles ci-dessus ; conserver secrets, audit et comptabilité,
+sans remettre à zéro les compteurs ni désactiver MFA pour contourner ce prérequis.
+
 
 ## Création avec commune et code postal obligatoires — 2026-11-27
 

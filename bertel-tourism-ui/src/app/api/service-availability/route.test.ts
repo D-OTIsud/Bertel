@@ -1,23 +1,22 @@
 /** @jest-environment node */
 import { GET } from './route';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
-import { resolveActiveAiProvider } from '@/lib/ai-provider.server';
+import { isAiServiceReady } from '@/lib/ai-provider.server';
 import { resolveSmtpConfig } from '@/lib/smtp-settings.server';
 
 jest.mock('@/lib/supabase-server', () => ({ getServerSupabaseClient: jest.fn() }));
-jest.mock('@/lib/ai-provider.server', () => ({ resolveActiveAiProvider: jest.fn() }));
+jest.mock('@/lib/ai-provider.server', () => ({ isAiServiceReady: jest.fn() }));
 jest.mock('@/lib/smtp-settings.server', () => ({ resolveSmtpConfig: jest.fn() }));
 
 const mockedServer = jest.mocked(getServerSupabaseClient);
-const mockedAi = jest.mocked(resolveActiveAiProvider);
+const mockedAi = jest.mocked(isAiServiceReady);
 const mockedSmtp = jest.mocked(resolveSmtpConfig);
-const validAi = { config: { apiKind: 'openai_compatible' as const, baseUrl: 'https://provider.example/v1', model: 'm', maxOutputTokens: 256, extra: null }, apiKey: null };
 function request(headers: Record<string, string> = {}) { return new Request('http://internal/api/service-availability', { headers }) as never; }
 
 beforeEach(() => {
   jest.resetAllMocks();
   mockedServer.mockReturnValue({ auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: 'u1' } }, error: null }) } } as never);
-  mockedAi.mockResolvedValue(validAi);
+  mockedAi.mockResolvedValue(true);
   mockedSmtp.mockResolvedValue({ host: 'smtp.example', port: 587, secure: false, fromEmail: 'from@example.com', fromName: 'Bertel', user: null, pass: null });
 });
 

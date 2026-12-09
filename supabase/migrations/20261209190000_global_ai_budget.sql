@@ -58,12 +58,17 @@ CREATE TABLE internal.ai_budget_reservation (
 CREATE FUNCTION internal.guard_ai_budget_timezone()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog,pg_temp AS $$
 BEGIN
+  -- Configuration writes are rare; validate the catalog here, never while each
+  -- physical request holds the global reservation lock.
+  IF NEW.timezone IS NULL OR NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name=NEW.timezone) THEN
+    RAISE EXCEPTION 'Invalid AI budget timezone' USING ERRCODE='invalid_parameter_value';
+  END IF;
   IF EXISTS (SELECT 1 FROM internal.ai_budget_reservation WHERE timezone <> NEW.timezone) THEN
     RAISE EXCEPTION 'AI budget timezone is frozen after first reservation';
   END IF;
   RETURN NEW;
 END $$;
-CREATE TRIGGER freeze_ai_budget_timezone BEFORE INSERT OR UPDATE OF timezone ON internal.ai_budget_config
+CREATE TRIGGER freeze_ai_budget_timezone BEFORE INSERT OR UPDATE ON internal.ai_budget_config
 FOR EACH ROW EXECUTE FUNCTION internal.guard_ai_budget_timezone();
 REVOKE ALL ON FUNCTION internal.guard_ai_budget_timezone() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION internal.guard_ai_budget_timezone() TO service_role;
@@ -75,7 +80,6 @@ BEGIN
   -- Global serialization also protects configuration changes and simultaneous day rollover.
   SELECT * INTO c FROM internal.ai_budget_config WHERE singleton FOR UPDATE;
   IF NOT FOUND OR NOT c.enabled THEN RETURN jsonb_build_object('allowed',false,'reason','unavailable'); END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name=c.timezone) THEN RETURN jsonb_build_object('allowed',false,'reason','unavailable'); END IF;
   SELECT * INTO m FROM internal.ai_budget_model WHERE provider=p_provider AND model=p_model FOR SHARE;
   IF NOT FOUND OR m.valid_until <= clock_timestamp() OR p_input_bytes IS NULL OR p_images IS NULL OR p_output_tokens IS NULL
     OR p_input_bytes <= 0 OR p_input_bytes > m.max_input_bytes OR p_images < 0 OR p_images > m.max_images

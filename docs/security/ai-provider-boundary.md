@@ -32,3 +32,13 @@ Provider bodies, raw network errors and arbitrary headers never enter route erro
 Local validation uses mocked network requests and synthetic key placeholders only.
 No production deployment, external credential validation or external key revocation
 is performed by this change.
+
+The new image reads credentials only through `api.get_budgeted_ai_provider_secret()`.
+The legacy `api.get_active_ai_provider_secret()` keeps its signature but returns no
+rows, so rolling back to a binary without monetary admission cannot retrieve a key.
+Availability uses only `api.ai_service_ready(text[])` metadata and never decrypts
+Vault values. It remains false before budget tables/configuration are ready, in
+admin_test/closed modes, or when the required alert endpoint is absent. Readiness is
+advisory; every actual provider call still performs its own monetary reservation.
+Both extraction (including its single repair) and translation bound provider JSON
+to 512 KiB and require an injected transport; neither falls back to global fetch.

@@ -64,12 +64,13 @@ export async function translateFields(
   request: TranslationRequest,
   config: ProviderConfig,
   apiKey: string | null,
-  options: { signal: AbortSignal; fetchImpl?: typeof fetch },
+  options: { signal: AbortSignal; fetchImpl: typeof fetch },
 ): Promise<Record<string, string>> {
   if (config.apiKind !== 'openai_compatible') {
     throw new TranslationError('unsupported_provider', 'Le fournisseur IA actif doit utiliser une API OpenAI-compatible.');
   }
 
+  if (typeof options?.fetchImpl !== 'function') throw new TranslationError('provider_error', 'Transport IA sécurisé requis.');
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (apiKey?.trim()) headers.set('Authorization', `Bearer ${apiKey.trim()}`);
 
@@ -85,7 +86,7 @@ export async function translateFields(
 
   let payload: unknown;
   try {
-    const response = await (options.fetchImpl ?? fetch)(aiChatCompletionsUrl(config.baseUrl), {
+    const response = await options.fetchImpl(aiChatCompletionsUrl(config.baseUrl), {
       method: 'POST',
       headers,
       redirect: 'error', // Never forward the provider credential through a redirect.

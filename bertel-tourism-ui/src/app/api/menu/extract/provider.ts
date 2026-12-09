@@ -1,3 +1,4 @@
+import { readBoundedJson } from '@/lib/request-body.server';
 import { aiChatCompletionsUrl } from '@/lib/ai-provider-url';
 import { AiBudgetError } from '@/lib/ai-budget-error';
 /**
@@ -40,7 +41,7 @@ export async function callVisionExtraction(
   apiKey: string | null,
   images: VisionImage[],
   prompt: { system: string; user: string },
-  opts?: { fetchImpl?: typeof fetch; signal?: AbortSignal },
+  opts: { fetchImpl: typeof fetch; signal?: AbortSignal },
 ): Promise<{ text: string; usage?: unknown }> {
   if (config.apiKind === 'anthropic') {
     throw new ProviderError(
@@ -48,7 +49,8 @@ export async function callVisionExtraction(
     );
   }
 
-  const fetchImpl = opts?.fetchImpl ?? fetch;
+  if (typeof opts?.fetchImpl !== 'function') throw new ProviderError('Transport IA sécurisé requis.');
+  const fetchImpl = opts.fetchImpl;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -90,7 +92,7 @@ export async function callVisionExtraction(
 
   let data: { choices?: Array<{ message?: { content?: unknown } }>; usage?: unknown };
   try {
-    data = await resp.json();
+    data = await readBoundedJson(resp as unknown as Request, 512 * 1024) as typeof data;
   } catch {
     throw new ProviderError('réponse du fournisseur illisible (JSON attendu)');
   }

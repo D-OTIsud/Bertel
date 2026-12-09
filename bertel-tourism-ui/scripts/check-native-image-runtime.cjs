@@ -6,6 +6,9 @@ const { execFileSync } = require('node:child_process');
 async function main() {
   assert.equal(process.getuid(), 1000, 'the final image must run as the node user');
   assert.equal(process.versions.node.split('.')[0], '22');
+  const alpine = fs.readFileSync('/etc/alpine-release', 'utf8').trim();
+  assert.match(alpine, /^3\.24\./, 'the final image must use the reviewed Alpine 3.24 branch');
+  const busybox = execFileSync('/sbin/apk', ['info', '-v', 'busybox'], { encoding: 'utf8' }).trim();
   assert.equal(sharp.versions.sharp, '0.35.5');
   for (const name of ['npm', 'npx', 'corepack', 'yarn', 'yarnpkg', 'pnpm', 'pnpx']) {
     assert.ok(!fs.existsSync(`/usr/local/bin/${name}`), `Unexpected runtime package manager: ${name}`);
@@ -24,7 +27,7 @@ async function main() {
     assert.equal(decoded.info.height, 6);
     assert.equal(decoded.info.format, 'jpeg');
   }
-  console.log(JSON.stringify({ node: process.versions.node, codecs: sharp.versions, formats: ['jpeg', 'png', 'webp'] }));
+  console.log(JSON.stringify({ node: process.versions.node, alpine, busybox, codecs: sharp.versions, formats: ['jpeg', 'png', 'webp'] }));
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -16,4 +16,24 @@ printf '%s  %s\n' \
   "$work/grype.tar.gz" | sha256sum --check --strict
 tar -xzf "$work/grype.tar.gz" -C "$work" grype
 # Includes unfixed high/critical findings. Database/download errors also fail.
-"$work/grype" "docker:$image" --fail-on high --output json --file "$report"
+status=0
+"$work/grype" "docker:$image" --fail-on high --output json --file "$report" || status=$?
+if test -f "$report"; then
+  python3 - "$report" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    report = json.load(source)
+findings = sorted({
+    (match["artifact"]["name"], match["artifact"]["version"],
+     match["vulnerability"]["id"], match["vulnerability"]["severity"])
+    for match in report.get("matches", [])
+    if match["vulnerability"]["severity"] in ("High", "Critical")
+})
+print(f"High/critical package findings: {len(findings)}")
+for finding in findings[:200]:
+    print("\t".join(finding))
+if len(findings) > 200:
+    print("Additional findings are preserved in the JSON report.")
+PY
+fi
+exit "$status"

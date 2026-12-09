@@ -1,0 +1,34 @@
+name: Resolve security lock (temporary)
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'bertel-tourism-ui/package.json'
+      - '.github/workflows/resolve-security-lock.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    if: github.head_ref == 'security/verification-ci-20261209'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Resolve lock without installation scripts and emit only public lock diff
+        working-directory: bertel-tourism-ui
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit --fund=false
+          sha256sum package-lock.json
+          echo BERTEL_LOCK_DIFF_BEGIN
+          git diff --binary -- package-lock.json | base64 -w 120
+          echo BERTEL_LOCK_DIFF_END

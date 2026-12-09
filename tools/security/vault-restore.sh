@@ -7,6 +7,11 @@ umask 077
 backup_dir=$(mktemp -d /tmp/bertel-vault-restore.XXXXXXXX)
 fixture_created=false
 sql() { psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
+operator_sql() {
+  docker exec -i supabase_db_bertel sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -w -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 "$@"' sh "$@"
+}
+# Prove the restoration authority before creating or removing any fixture.
+[[ "$(operator_sql -tAc "SELECT has_table_privilege(current_user,'vault.secrets','INSERT')")" == t ]] || { echo 'Local Vault operator unavailable' >&2; exit 1; }
 cleanup() {
   if [[ "$fixture_created" == true ]]; then
     sql >/dev/null 2>&1 <<'SQL' || true
@@ -78,7 +83,7 @@ SQL
 echo 'Vault restore: original rows removed'
 # Vault direct insertion belongs to the local database operator, not the exposed
 # postgres role. Restore ciphertext as that operator without changing client ACLs.
-docker exec -i supabase_db_bertel psql -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 -c 'COPY vault.secrets FROM STDIN WITH (FORMAT binary)' < "$backup_dir/vault.bin"
+operator_sql -c 'COPY vault.secrets FROM STDIN WITH (FORMAT binary)' < "$backup_dir/vault.bin"
 sql -c 'COPY public.app_ai_provider_config FROM STDIN WITH (FORMAT binary)' < "$backup_dir/provider.bin"
 sql <<'SQL'
 BEGIN;

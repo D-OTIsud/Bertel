@@ -1,6 +1,9 @@
 name: Production image runtime
 
 on:
+  schedule:
+    - cron: '43 5 * * 1'
+  workflow_dispatch:
   push:
     paths:
       - 'bertel-tourism-ui/package*.json'
@@ -18,6 +21,7 @@ on:
       - 'bertel-tourism-ui/scripts/*supabase-cli*'
       - 'bertel-tourism-ui/scripts/check-native-image-runtime.cjs'
       - '.github/workflows/image-runtime.yml'
+      - 'tools/security/**'
   pull_request:
     paths:
       - 'bertel-tourism-ui/package*.json'
@@ -35,6 +39,7 @@ on:
       - 'bertel-tourism-ui/scripts/*supabase-cli*'
       - 'bertel-tourism-ui/scripts/check-native-image-runtime.cjs'
       - '.github/workflows/image-runtime.yml'
+      - 'tools/security/**'
 
 permissions:
   contents: read
@@ -51,7 +56,9 @@ jobs:
       run:
         working-directory: bertel-tourism-ui
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Build the actual Alpine builder
         run: docker build --target builder --build-arg NEXT_PUBLIC_ENABLE_DEMO_MODE=true -t bertel-image-builder .
       - name: Reproduce and exercise the installed backport on Node 22 Alpine
@@ -69,6 +76,16 @@ jobs:
           src/app/api/document/upload/process-document.test.ts
       - name: Build the production runtime
         run: docker build --build-arg NEXT_PUBLIC_ENABLE_DEMO_MODE=true -t bertel-image-runtime .
+      - name: Scan the actual final image for high and critical vulnerabilities
+        run: bash ../tools/security/scan-image.sh "bertel-image-runtime" "$RUNNER_TEMP/bertel-image-vulnerabilities.json"
+      - name: Preserve image vulnerability findings separately from the release bundle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-vulnerabilities-${{ github.workflow }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bertel-image-vulnerabilities.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify native codecs in the final non-root image
         run: >-
           docker run --rm --entrypoint node
@@ -79,7 +96,7 @@ jobs:
           docker run --rm --entrypoint node
           -v "$PWD/scripts/check-tooling-runtime.cjs:/app/check-tooling-runtime.cjs:ro"
           bertel-image-runtime check-tooling-runtime.cjs /app
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
@@ -108,7 +125,7 @@ jobs:
             npm run playwright -- test tests/e2e/pdf-runtime.spec.ts tests/e2e/map-runtime.spec.ts --project=chromium --workers=1 --retries=0
       - name: Upload browser proof diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: image-browser-proof
           path: |

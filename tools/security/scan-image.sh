@@ -25,7 +25,10 @@ with open(sys.argv[1], encoding="utf-8") as source:
     report = json.load(source)
 findings = sorted({
     (match["artifact"]["name"], match["artifact"]["version"],
-     match["vulnerability"]["id"], match["vulnerability"]["severity"])
+     match["vulnerability"]["id"], match["vulnerability"]["severity"],
+     match["vulnerability"].get("fix", {}).get("state", "unknown"),
+     ",".join(match["vulnerability"].get("fix", {}).get("versions", [])),
+     ",".join(sorted({location.get("path", "") for location in match["artifact"].get("locations", [])})))
     for match in report.get("matches", [])
     if match["vulnerability"]["severity"] in ("High", "Critical")
 })

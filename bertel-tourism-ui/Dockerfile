@@ -33,6 +33,17 @@ RUN npm run build
 FROM node:22-alpine AS runner
 RUN apk add --no-cache gettext libc6-compat
 
+# The standalone server starts with node directly. Package managers are build
+# tools, and their global dependency trees are not part of the runtime contract.
+# Keep Node, the shell, envsubst and wget used by entrypoint/healthcheck.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/pnpm /usr/local/bin/pnpx \
+    && command -v node \
+    && command -v sh \
+    && command -v envsubst \
+    && command -v wget
+
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0

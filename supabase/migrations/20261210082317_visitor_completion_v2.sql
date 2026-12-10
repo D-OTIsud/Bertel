@@ -342,8 +342,14 @@ BEGIN
   END IF;
 END $view_postimage$;
 
--- Owner and ACL are not fingerprinted by the routine guard. Preserve and check
--- their existing postgres / authenticated / service_role contracts explicitly.
+-- Match the live grants on fresh installs as well. The historical dashboard
+-- bootstrap grants authenticated/service_role without revoking PUBLIC.
+REVOKE EXECUTE ON FUNCTION api.get_dashboard_completeness(
+  public.object_type[],public.object_status[],jsonb,date,date,integer) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION internal.capture_dashboard_realm_snapshots(date,boolean)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Owner and ACL are outside the routine fingerprint.
 DO $metadata$
 BEGIN
   IF EXISTS (
@@ -354,8 +360,12 @@ BEGIN
       AND pg_catalog.pg_get_userbyid(p.proowner)<>'postgres'
   ) OR NOT pg_catalog.has_function_privilege('authenticated',
     'api.get_dashboard_completeness(public.object_type[],public.object_status[],jsonb,date,date,integer)','EXECUTE')
+    OR NOT pg_catalog.has_function_privilege('service_role',
+    'api.get_dashboard_completeness(public.object_type[],public.object_status[],jsonb,date,date,integer)','EXECUTE')
     OR pg_catalog.has_function_privilege('anon',
     'api.get_dashboard_completeness(public.object_type[],public.object_status[],jsonb,date,date,integer)','EXECUTE')
+    OR pg_catalog.has_function_privilege('anon',
+    'internal.capture_dashboard_realm_snapshots(date,boolean)','EXECUTE')
     OR pg_catalog.has_function_privilege('authenticated',
     'internal.capture_dashboard_realm_snapshots(date,boolean)','EXECUTE')
     OR pg_catalog.has_function_privilege('service_role',

@@ -20,7 +20,7 @@ INSERT INTO pna_completion_witness VALUES
  ('PNARUN999999NC07','PNA','no_photo'),
  ('PNARUN999999NC08','PNA','test_realm');
 INSERT INTO pna_completion_witness
-SELECT type::text||'RUN999999NC99',type,'other_type'
+SELECT left(type::text,3)||'RUN999999NC99',type,'other_type'
 FROM unnest(enum_range(NULL::public.object_type)) type WHERE type NOT IN ('ORG','PNA');
 INSERT INTO public.object(id,object_type,name,status)
 VALUES ('ORGRUN999999NC99','ORG','Qzpnacontact synthetic test organization','published');

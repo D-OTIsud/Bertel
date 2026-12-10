@@ -1,0 +1,1390 @@
+{
+  "_capture": {
+    "scope": "routine-definition-guard; body-free targeted production catalogue",
+    "captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "project_ref": "ryycrdhlkmzpxwwwwupy",
+    "database_name": "postgres",
+    "transport": "Production metadata via the Bertel Supabase MCP connection"
+  },
+  "functions": [
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "",
+      "kind": "f",
+      "name": "after_ddl",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "event_trigger",
+      "identity": "routine_guard.after_ddl()",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM affected",
+          "identifier": "affected"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN affected",
+          "identifier": "affected"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN LATERAL",
+          "identifier": "lateral"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_depend",
+          "identifier": "pg_catalog.pg_depend"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_event_trigger_ddl_commands",
+          "identifier": "pg_catalog.pg_event_trigger_ddl_commands"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN pg_catalog.pg_namespace",
+          "identifier": "pg_catalog.pg_namespace"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN pg_catalog.pg_proc",
+          "identifier": "pg_catalog.pg_proc"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.fingerprint_oid",
+          "identifier": "routine_guard.fingerprint_oid"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.history",
+          "identifier": "routine_guard.history"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.legacy_body_history",
+          "identifier": "routine_guard.legacy_body_history"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM unnest",
+          "identifier": "unnest"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM v_old.definition_sha256",
+          "identifier": "v_old.definition_sha256"
+        },
+        {
+          "kind": "writes",
+          "evidence": "INSERT INTO routine_guard.history",
+          "identifier": "routine_guard.history"
+        },
+        {
+          "kind": "writes",
+          "evidence": "INSERT INTO routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        },
+        {
+          "kind": "writes",
+          "evidence": "UPDATE routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        }
+      ],
+      "volatility": "v",
+      "body_md5_lf": "ee72d37cadba337aa031fbbf2dca5dab",
+      "body_sha256": "6c0fb246ea3fc2d64118f42c016e9061b3dd760b6471972cb8150f43d201c847",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": true,
+      "definition_sha256": "2307225970aa2393c5a6a1f01cb5d5a462f36eff79b2791df9d203d1195fedab",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "",
+      "kind": "f",
+      "name": "assert_final_target",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "trigger",
+      "identity": "routine_guard.assert_final_target()",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.current_fingerprint",
+          "identifier": "routine_guard.current_fingerprint"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.fingerprint_oid",
+          "identifier": "routine_guard.fingerprint_oid"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM v_plan.target_sha256",
+          "identifier": "v_plan.target_sha256"
+        },
+        {
+          "kind": "writes",
+          "evidence": "UPDATE routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        }
+      ],
+      "volatility": "v",
+      "body_md5_lf": "340130cc85edb3cf46962d7a9cc584fb",
+      "body_sha256": "f43c68904cd114347d9325c2d9f8a2472ea2d7df35da7cdbb50f5f409fbc60d6",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": true,
+      "definition_sha256": "197cf1803cbd84df540109111f7ad90ff3d64641476f48518ed648120c9ab6c2",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text",
+      "kind": "f",
+      "name": "assert_plan",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "void",
+      "identity": "routine_guard.assert_plan(bigint,text,text,text,text,text)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM coalesce",
+          "identifier": "coalesce"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM p_previous_sha256",
+          "identifier": "p_previous_sha256"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.history",
+          "identifier": "routine_guard.history"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.legacy_body_history",
+          "identifier": "routine_guard.legacy_body_history"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        },
+        {
+          "kind": "writes",
+          "evidence": "UPDATE routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        }
+      ],
+      "volatility": "v",
+      "body_md5_lf": "3aa06a90084e49ce30c4706190c4fa72",
+      "body_sha256": "0209c7ed621310d43b660642a63a55b44c82e3061c6c43ac81031c67a9da40a9",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "ad25fa5902d577bb3b6c531ae57f1d706ab5b11a0b93b6b1d0cf66d760ee3b95",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "",
+      "kind": "f",
+      "name": "before_ddl",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "event_trigger",
+      "identity": "routine_guard.before_ddl()",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [],
+      "volatility": "v",
+      "body_md5_lf": "10910c91bf685b4935ac945b7c23fb13",
+      "body_sha256": "0a94e783cd79cba3923ae2b5a5fdf7522f480d48adf3fa8d26363f3fc93273eb",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": true,
+      "definition_sha256": "5d0c6b8da978f009477dd5c7e0a0218bcf84fda1b8b1f0686236ea69fe7e72a4",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_oid oid",
+      "kind": "f",
+      "name": "body_text",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "text",
+      "identity": "routine_guard.body_text(oid)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM E",
+          "identifier": "e"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_proc",
+          "identifier": "pg_catalog.pg_proc"
+        }
+      ],
+      "volatility": "s",
+      "body_md5_lf": "999ab93389e46eefd4316c44f51a5b2b",
+      "body_sha256": "9b5d3ae62c9188afd866cfe6c35627b0c71af4bac9a54af89c3f8367955bd813",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "dd680000fc663b37ef860e3ceb791efd88f8fa2ed50e40f6b605cc10bce4ce9c",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_identity text",
+      "kind": "f",
+      "name": "current_fingerprint",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "TABLE(identity text, definition_sha256 text, body_sha256 text)",
+      "identity": "routine_guard.current_fingerprint(text)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.fingerprint_oid",
+          "identifier": "routine_guard.fingerprint_oid"
+        }
+      ],
+      "volatility": "s",
+      "body_md5_lf": "987ff78da5c4d4695f313e5611db457f",
+      "body_sha256": "e29ceb44333669f89b45e74bc690e1c7fb8d2fc4b41123164f5235a702247234",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "95df6fbff0154a4080422d83444f1141673ffa14ba1b2a687db1692c43aa041b",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "",
+      "kind": "f",
+      "name": "current_state",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)",
+      "identity": "routine_guard.current_state()",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "JOIN LATERAL",
+          "identifier": "lateral"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_depend",
+          "identifier": "pg_catalog.pg_depend"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN pg_catalog.pg_namespace",
+          "identifier": "pg_catalog.pg_namespace"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_proc",
+          "identifier": "pg_catalog.pg_proc"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        }
+      ],
+      "volatility": "s",
+      "body_md5_lf": "66723768f4dffded840f8252288d790f",
+      "body_sha256": "344f6cd7b1ea2e94f4eecafd7ffa58555dbece10b8c704e12904fff75fe0fead",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "cdd06ace61ff6b35de572b271099a035febdde1f142ece82f2ae7c2e115975d4",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_identity text, p_expected_sha256 text, p_target_sha256 text, p_operation text DEFAULT 'replace'::text, p_target_identity text DEFAULT NULL::text, p_rollback_request text DEFAULT NULL::text",
+      "kind": "f",
+      "name": "declare_change",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "void",
+      "identity": "routine_guard.declare_change(text,text,text,text,text,text)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM p_expected_sha256",
+          "identifier": "p_expected_sha256"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.fingerprint_oid",
+          "identifier": "routine_guard.fingerprint_oid"
+        },
+        {
+          "kind": "writes",
+          "evidence": "INSERT INTO routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        }
+      ],
+      "volatility": "v",
+      "body_md5_lf": "1257d1097b61dcafa77b8a57b9ba2127",
+      "body_sha256": "26ba09eb67b343b24562b127491b38871084178380cca350d2f165ac4978b9b5",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "91b65fae561634c8cf69eff17f1735d85ba34d1e19651afc3a65da53f3cbf857",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_oid oid",
+      "kind": "f",
+      "name": "definition_text",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "text",
+      "identity": "routine_guard.definition_text(oid)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_aggregate",
+          "identifier": "pg_catalog.pg_aggregate"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_proc",
+          "identifier": "pg_catalog.pg_proc"
+        }
+      ],
+      "volatility": "s",
+      "body_md5_lf": "426292e8a1ed061b8f10dcd6e783c11f",
+      "body_sha256": "6481f16a4a1f9fc031ff848062e9833e41c1d4993a7ba03a8f4bae22c448f0bd",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "89db1972257c5399f5e8dc832e79c87e584775c5a53a7e7cd72d0973964ffd83",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_oid oid",
+      "kind": "f",
+      "name": "fingerprint_oid",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)",
+      "identity": "routine_guard.fingerprint_oid(oid)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "JOIN LATERAL",
+          "identifier": "lateral"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_proc",
+          "identifier": "pg_catalog.pg_proc"
+        }
+      ],
+      "volatility": "s",
+      "body_md5_lf": "b3cd6374a89085695d492237970ebe80",
+      "body_sha256": "6a2a01dd340c880ec928d25620a24c88689165d53b8c7b10fa14ee28bd392b56",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "6d079d810cd94e1418a24b68ea5b3f2de2950b4e729f3941a63b3b7d6804a482",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "p_namespace oid",
+      "kind": "f",
+      "name": "managed_namespace",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "boolean",
+      "identity": "routine_guard.managed_namespace(oid)",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_depend",
+          "identifier": "pg_catalog.pg_depend"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_namespace",
+          "identifier": "pg_catalog.pg_namespace"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.managed_schemas",
+          "identifier": "routine_guard.managed_schemas"
+        }
+      ],
+      "volatility": "s",
+      "body_md5_lf": "c9699c5a54f72b06048e5c8c4df3d482",
+      "body_sha256": "06666b80a0187dd03f8d70c3e72b0d11b15a27f287babff10b3b0c1df19358aa",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": false,
+      "definition_sha256": "eb24aca5f3003f1498c0b88ea043e5526df99d8cf0214fd3172101dbd7ca70b1",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "args": "",
+      "kind": "f",
+      "name": "on_drop",
+      "owner": "postgres",
+      "schema": "routine_guard",
+      "strict": false,
+      "comment": null,
+      "returns": "event_trigger",
+      "identity": "routine_guard.on_drop()",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "references": [
+        {
+          "kind": "reads",
+          "evidence": "from ANY",
+          "identifier": "any"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM pg_catalog.pg_event_trigger_dropped_objects",
+          "identifier": "pg_catalog.pg_event_trigger_dropped_objects"
+        },
+        {
+          "kind": "reads",
+          "evidence": "FROM routine_guard.change_plan",
+          "identifier": "routine_guard.change_plan"
+        },
+        {
+          "kind": "reads",
+          "evidence": "JOIN routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        },
+        {
+          "kind": "writes",
+          "evidence": "UPDATE routine_guard.registry",
+          "identifier": "routine_guard.registry"
+        }
+      ],
+      "volatility": "v",
+      "body_md5_lf": "fd9e756c5cb5105052ef0903327137f9",
+      "body_sha256": "10c3c98602beb5630fcf055d495005b248c614aaad17f81315c117fc1fdcbe88",
+      "dynamic_sql": false,
+      "execute_roles": [
+        "postgres"
+      ],
+      "security_definer": true,
+      "definition_sha256": "d7089e5456642cb1f7a7e3d65ed4d6737a9d529ed5f89c8b3a6bb8de8a82eb8d",
+      "effective_execute": {
+        "anon": false,
+        "service_role": false,
+        "authenticated": false
+      }
+    }
+  ],
+  "migrations": [
+    {
+      "name": "routine_definition_guard",
+      "version": "20261210071932"
+    },
+    {
+      "name": "routine_definition_history_seed",
+      "version": "20261210071947"
+    }
+  ],
+  "table_catalog": {
+    "tables": [
+      {
+        "name": "routine_guard.managed_schemas",
+        "type": "BASE TABLE",
+        "columns": [
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": false
+          }
+        ],
+        "indexes": [
+          {
+            "def": "CREATE UNIQUE INDEX managed_schemas_pkey ON routine_guard.managed_schemas USING btree (name)",
+            "name": "managed_schemas_pkey",
+            "table": "routine_guard.managed_schemas",
+            "columns": [
+              "name"
+            ]
+          }
+        ],
+        "triggers": [],
+        "constraints": [
+          {
+            "def": "PRIMARY KEY (name)",
+            "name": "managed_schemas_pkey",
+            "type": "PRIMARY KEY",
+            "table": "routine_guard.managed_schemas",
+            "columns": [
+              "name"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          }
+        ]
+      },
+      {
+        "name": "routine_guard.registry",
+        "type": "BASE TABLE",
+        "columns": [
+          {
+            "name": "lineage",
+            "type": "bigint",
+            "nullable": false,
+            "extra_def": "GENERATED ALWAYS AS IDENTITY"
+          },
+          {
+            "name": "routine_oid",
+            "type": "oid",
+            "nullable": true
+          },
+          {
+            "name": "identity",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "definition_sha256",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "body_sha256",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "definition",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "last_plan",
+            "type": "bigint",
+            "nullable": true
+          }
+        ],
+        "indexes": [
+          {
+            "def": "CREATE UNIQUE INDEX registry_pkey ON routine_guard.registry USING btree (lineage)",
+            "name": "registry_pkey",
+            "table": "routine_guard.registry",
+            "columns": [
+              "lineage"
+            ]
+          },
+          {
+            "def": "CREATE UNIQUE INDEX registry_routine_oid_key ON routine_guard.registry USING btree (routine_oid)",
+            "name": "registry_routine_oid_key",
+            "table": "routine_guard.registry",
+            "columns": [
+              "routine_oid"
+            ]
+          },
+          {
+            "def": "CREATE UNIQUE INDEX registry_active_identity ON routine_guard.registry USING btree (identity) WHERE (routine_oid IS NOT NULL)",
+            "name": "registry_active_identity",
+            "table": "routine_guard.registry",
+            "columns": [
+              "identity"
+            ]
+          },
+          {
+            "def": "CREATE INDEX registry_identity_history ON routine_guard.registry USING btree (identity, lineage DESC)",
+            "name": "registry_identity_history",
+            "table": "routine_guard.registry",
+            "columns": [
+              "identity",
+              "lineage"
+            ]
+          }
+        ],
+        "triggers": [],
+        "constraints": [
+          {
+            "def": "PRIMARY KEY (lineage)",
+            "name": "registry_pkey",
+            "type": "PRIMARY KEY",
+            "table": "routine_guard.registry",
+            "columns": [
+              "lineage"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "UNIQUE (routine_oid)",
+            "name": "registry_routine_oid_key",
+            "type": "UNIQUE",
+            "table": "routine_guard.registry",
+            "columns": [
+              "routine_oid"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          }
+        ]
+      },
+      {
+        "name": "routine_guard.history",
+        "type": "BASE TABLE",
+        "columns": [
+          {
+            "name": "lineage",
+            "type": "bigint",
+            "nullable": false
+          },
+          {
+            "name": "identity",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "definition_sha256",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "body_sha256",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "definition",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "observed_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "nullable": false
+          }
+        ],
+        "indexes": [
+          {
+            "def": "CREATE UNIQUE INDEX history_pkey ON routine_guard.history USING btree (lineage, identity, definition_sha256)",
+            "name": "history_pkey",
+            "table": "routine_guard.history",
+            "columns": [
+              "lineage",
+              "identity",
+              "definition_sha256"
+            ]
+          },
+          {
+            "def": "CREATE INDEX history_identity_definition ON routine_guard.history USING btree (identity, definition_sha256)",
+            "name": "history_identity_definition",
+            "table": "routine_guard.history",
+            "columns": [
+              "identity",
+              "definition_sha256"
+            ]
+          },
+          {
+            "def": "CREATE INDEX history_identity_body ON routine_guard.history USING btree (identity, body_sha256)",
+            "name": "history_identity_body",
+            "table": "routine_guard.history",
+            "columns": [
+              "identity",
+              "body_sha256"
+            ]
+          }
+        ],
+        "triggers": [],
+        "constraints": [
+          {
+            "def": "FOREIGN KEY (lineage) REFERENCES routine_guard.registry(lineage)",
+            "name": "history_lineage_fkey",
+            "type": "FOREIGN KEY",
+            "table": "routine_guard.history",
+            "columns": [
+              "lineage"
+            ],
+            "referenced_table": "routine_guard.registry",
+            "referenced_columns": [
+              "lineage"
+            ]
+          },
+          {
+            "def": "PRIMARY KEY (lineage, identity, definition_sha256)",
+            "name": "history_pkey",
+            "type": "PRIMARY KEY",
+            "table": "routine_guard.history",
+            "columns": [
+              "lineage",
+              "identity",
+              "definition_sha256"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          }
+        ]
+      },
+      {
+        "name": "routine_guard.legacy_body_history",
+        "type": "BASE TABLE",
+        "columns": [
+          {
+            "name": "identity",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "body_sha256",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "provenance",
+            "type": "text",
+            "nullable": false
+          }
+        ],
+        "indexes": [
+          {
+            "def": "CREATE UNIQUE INDEX legacy_body_history_pkey ON routine_guard.legacy_body_history USING btree (identity, body_sha256)",
+            "name": "legacy_body_history_pkey",
+            "table": "routine_guard.legacy_body_history",
+            "columns": [
+              "identity",
+              "body_sha256"
+            ]
+          }
+        ],
+        "triggers": [],
+        "constraints": [
+          {
+            "def": "CHECK ((body_sha256 ~ '^[0-9a-f]{64}$'::text))",
+            "name": "legacy_body_history_body_sha256_check",
+            "type": "CHECK",
+            "table": "routine_guard.legacy_body_history",
+            "columns": [
+              "body_sha256"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "CHECK ((btrim(provenance) <> ''::text))",
+            "name": "legacy_body_history_provenance_check",
+            "type": "CHECK",
+            "table": "routine_guard.legacy_body_history",
+            "columns": [
+              "provenance"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "PRIMARY KEY (identity, body_sha256)",
+            "name": "legacy_body_history_pkey",
+            "type": "PRIMARY KEY",
+            "table": "routine_guard.legacy_body_history",
+            "columns": [
+              "identity",
+              "body_sha256"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          }
+        ]
+      },
+      {
+        "name": "routine_guard.change_plan",
+        "type": "BASE TABLE",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "nullable": false,
+            "extra_def": "GENERATED ALWAYS AS IDENTITY"
+          },
+          {
+            "name": "transaction_id",
+            "type": "xid8",
+            "nullable": false
+          },
+          {
+            "name": "identity",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "original_oid",
+            "type": "oid",
+            "nullable": true
+          },
+          {
+            "name": "original_body_sha256",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "expected_sha256",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "target_sha256",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "target_identity",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "operation",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "rollback_request",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "touched",
+            "type": "boolean",
+            "default": "false",
+            "nullable": false
+          },
+          {
+            "name": "completed",
+            "type": "boolean",
+            "default": "false",
+            "nullable": false
+          },
+          {
+            "name": "declared_at",
+            "type": "timestamp with time zone",
+            "default": "clock_timestamp()",
+            "nullable": false
+          }
+        ],
+        "indexes": [
+          {
+            "def": "CREATE UNIQUE INDEX change_plan_pkey ON routine_guard.change_plan USING btree (id)",
+            "name": "change_plan_pkey",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "id"
+            ]
+          },
+          {
+            "def": "CREATE UNIQUE INDEX change_plan_transaction_id_identity_key ON routine_guard.change_plan USING btree (transaction_id, identity)",
+            "name": "change_plan_transaction_id_identity_key",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "transaction_id",
+              "identity"
+            ]
+          },
+          {
+            "def": "CREATE UNIQUE INDEX change_plan_transaction_id_target_identity_key ON routine_guard.change_plan USING btree (transaction_id, target_identity)",
+            "name": "change_plan_transaction_id_target_identity_key",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "transaction_id",
+              "target_identity"
+            ]
+          }
+        ],
+        "triggers": [
+          {
+            "def": "CREATE CONSTRAINT TRIGGER routine_guard_final_target AFTER INSERT ON routine_guard.change_plan DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION routine_guard.assert_final_target()",
+            "name": "routine_guard_final_target"
+          }
+        ],
+        "constraints": [
+          {
+            "def": "CHECK (((operation = 'drop'::text) = (target_sha256 IS NULL)))",
+            "name": "change_plan_check",
+            "type": "CHECK",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "operation",
+              "target_sha256"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "CHECK (((operation <> 'rollback'::text) OR (NULLIF(btrim(rollback_request), ''::text) IS NOT NULL)))",
+            "name": "change_plan_check1",
+            "type": "CHECK",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "operation",
+              "rollback_request"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "CHECK (((expected_sha256 IS NULL) OR (expected_sha256 ~ '^[0-9a-f]{64}$'::text)))",
+            "name": "change_plan_expected_sha256_check",
+            "type": "CHECK",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "expected_sha256"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "CHECK ((operation = ANY (ARRAY['replace'::text, 'drop'::text, 'rollback'::text])))",
+            "name": "change_plan_operation_check",
+            "type": "CHECK",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "operation"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "CHECK (((target_sha256 IS NULL) OR (target_sha256 ~ '^[0-9a-f]{64}$'::text)))",
+            "name": "change_plan_target_sha256_check",
+            "type": "CHECK",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "target_sha256"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "CREATE CONSTRAINT TRIGGER routine_guard_final_target AFTER INSERT ON routine_guard.change_plan DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION routine_guard.assert_final_target()",
+            "name": "routine_guard_final_target",
+            "type": "TRIGGER",
+            "table": "routine_guard.change_plan",
+            "columns": [],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "PRIMARY KEY (id)",
+            "name": "change_plan_pkey",
+            "type": "PRIMARY KEY",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "id"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "UNIQUE (transaction_id, identity)",
+            "name": "change_plan_transaction_id_identity_key",
+            "type": "UNIQUE",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "transaction_id",
+              "identity"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          },
+          {
+            "def": "UNIQUE (transaction_id, target_identity)",
+            "name": "change_plan_transaction_id_target_identity_key",
+            "type": "UNIQUE",
+            "table": "routine_guard.change_plan",
+            "columns": [
+              "transaction_id",
+              "target_identity"
+            ],
+            "referenced_table": "",
+            "referenced_columns": []
+          }
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "def": "FOREIGN KEY (lineage) REFERENCES routine_guard.registry(lineage)",
+        "table": "routine_guard.history",
+        "columns": [
+          "lineage"
+        ],
+        "parent_table": "routine_guard.registry",
+        "parent_columns": [
+          "lineage"
+        ]
+      }
+    ]
+  },
+  "event_triggers": [
+    {
+      "name": "bertel_routine_guard_drop",
+      "tags": null,
+      "event": "sql_drop",
+      "owner": "postgres",
+      "enabled": "O",
+      "function_identity": "routine_guard.on_drop()"
+    },
+    {
+      "name": "bertel_routine_guard_end",
+      "tags": [
+        "CREATE FUNCTION",
+        "CREATE PROCEDURE",
+        "CREATE AGGREGATE",
+        "ALTER FUNCTION",
+        "ALTER PROCEDURE",
+        "ALTER ROUTINE",
+        "ALTER AGGREGATE",
+        "ALTER SCHEMA",
+        "ALTER TYPE",
+        "ALTER DOMAIN",
+        "CREATE TYPE",
+        "ALTER TABLE",
+        "ALTER FOREIGN TABLE",
+        "ALTER VIEW",
+        "ALTER MATERIALIZED VIEW"
+      ],
+      "event": "ddl_command_end",
+      "owner": "postgres",
+      "enabled": "O",
+      "function_identity": "routine_guard.after_ddl()"
+    },
+    {
+      "name": "bertel_routine_guard_start",
+      "tags": [
+        "CREATE FUNCTION",
+        "CREATE PROCEDURE",
+        "CREATE AGGREGATE",
+        "ALTER FUNCTION",
+        "ALTER PROCEDURE",
+        "ALTER ROUTINE",
+        "ALTER AGGREGATE",
+        "CREATE TYPE"
+      ],
+      "event": "ddl_command_start",
+      "owner": "postgres",
+      "enabled": "O",
+      "function_identity": "routine_guard.before_ddl()"
+    }
+  ],
+  "table_security": [
+    {
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "name": "routine_guard.change_plan",
+      "owner": "postgres",
+      "policies": [],
+      "rls_forced": false,
+      "rls_enabled": true,
+      "effective_privileges": {
+        "anon": {
+          "write": false,
+          "select": false
+        },
+        "service_role": {
+          "write": false,
+          "select": false
+        },
+        "authenticated": {
+          "write": false,
+          "select": false
+        }
+      }
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "name": "routine_guard.history",
+      "owner": "postgres",
+      "policies": [],
+      "rls_forced": false,
+      "rls_enabled": true,
+      "effective_privileges": {
+        "anon": {
+          "write": false,
+          "select": false
+        },
+        "service_role": {
+          "write": false,
+          "select": false
+        },
+        "authenticated": {
+          "write": false,
+          "select": false
+        }
+      }
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "name": "routine_guard.legacy_body_history",
+      "owner": "postgres",
+      "policies": [],
+      "rls_forced": false,
+      "rls_enabled": true,
+      "effective_privileges": {
+        "anon": {
+          "write": false,
+          "select": false
+        },
+        "service_role": {
+          "write": false,
+          "select": false
+        },
+        "authenticated": {
+          "write": false,
+          "select": false
+        }
+      }
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "name": "routine_guard.managed_schemas",
+      "owner": "postgres",
+      "policies": [],
+      "rls_forced": false,
+      "rls_enabled": true,
+      "effective_privileges": {
+        "anon": {
+          "write": false,
+          "select": false
+        },
+        "service_role": {
+          "write": false,
+          "select": false
+        },
+        "authenticated": {
+          "write": false,
+          "select": false
+        }
+      }
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "name": "routine_guard.registry",
+      "owner": "postgres",
+      "policies": [],
+      "rls_forced": false,
+      "rls_enabled": true,
+      "effective_privileges": {
+        "anon": {
+          "write": false,
+          "select": false
+        },
+        "service_role": {
+          "write": false,
+          "select": false
+        },
+        "authenticated": {
+          "write": false,
+          "select": false
+        }
+      }
+    }
+  ],
+  "registry_counts": {
+    "active_routines": 727,
+    "managed_schemas": [
+      "api",
+      "audit",
+      "crm",
+      "internal",
+      "private",
+      "public",
+      "ref",
+      "staging",
+      "storage_reservation_api",
+      "storage_reservation_private",
+      "thesaurus"
+    ],
+    "observed_versions": 727,
+    "historical_body_fingerprints": 1371
+  },
+  "schema_security": {
+    "acl": "{postgres=UC/postgres}",
+    "owner": "postgres",
+    "effective_usage": {
+      "anon": false,
+      "service_role": false,
+      "authenticated": false
+    }
+  }
+}

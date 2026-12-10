@@ -19,6 +19,23 @@
 
 \set ON_ERROR_STOP on
 
+-- Installation sequencing for the owned disposable Actions stack only. Its
+-- legacy replay/mutation fixtures run before the guard is first installed; the
+-- workflow must then run install_routine_definition_guard.sql as its final SQL
+-- stage. This is not a guard bypass: an already guarded database is refused
+-- before any bootstrap statement, and no trigger is disabled or removed.
+\if :{?ci_defer_routine_guard_install}
+\else
+  \set ci_defer_routine_guard_install false
+\endif
+DO $fresh_guard_preflight$
+BEGIN
+  IF to_regnamespace('routine_guard') IS NOT NULL THEN
+    RAISE EXCEPTION 'Fresh installation requires a blank disposable database; routine_guard is already installed';
+  END IF;
+END
+$fresh_guard_preflight$;
+
 -- 0. Extensions. pg_cron is intentionally OMITTED: schema_unified.sql references
 --    it only in comments (freshness-strategy docs), never as executed DDL.
 CREATE SCHEMA IF NOT EXISTS extensions;
@@ -908,5 +925,15 @@ COMMIT;
 \echo '== MV refresh (non-concurrent) =='
 REFRESH MATERIALIZED VIEW internal.mv_ref_data_json;
 REFRESH MATERIALIZED VIEW internal.mv_filtered_objects;
+
+\echo '== Verify final Explorer completeness and hotel positioning filters =='
+\ir ../supabase/migrations/20261210070416_restore_explorer_filter_contract.sql
+\ir tests/test_explorer_filter_contract.sql
+
+\if :ci_defer_routine_guard_install
+  \echo '== Disposable CI: guard installation is the final stage after historical replay/mutation fixtures =='
+\else
+  \ir install_routine_definition_guard.sql
+\endif
 
 \echo '== Fresh apply complete =='

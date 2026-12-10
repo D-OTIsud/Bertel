@@ -1,0 +1,34 @@
+-- Final stage of the normal fresh-install manifest. The owned disposable CI
+-- stack invokes this same file after its historical replay/mutation fixtures.
+-- There is no runtime bypass and no removal/reinstallation of an active guard.
+\set ON_ERROR_STOP on
+
+\echo '== Install private routine version guard after all historical setup =='
+\ir ../supabase/migrations/20261210071932_routine_definition_guard.sql
+
+\echo '== Import historical body fingerprints without installing old definitions =='
+\ir ../supabase/migrations/20261210071947_routine_definition_history_seed.sql
+
+\echo '== Verify routine version guard with real transactional DDL =='
+\ir tests/test_routine_definition_guard.sql
+
+\echo '== Verify Explorer behavior with the routine version guard active =='
+\ir tests/test_explorer_filter_contract.sql
+
+\echo '== Missing Photos means zero attached photos, applied through the active guard =='
+\ir ../supabase/migrations/20261210072731_explorer_zero_attached_photos.sql
+\ir tests/test_explorer_zero_photos.sql
+
+DO $guard_final_state$
+BEGIN
+  IF (SELECT count(*) FROM pg_catalog.pg_event_trigger
+      WHERE evtname IN ('bertel_routine_guard_start','bertel_routine_guard_end','bertel_routine_guard_drop')
+        AND evtenabled IN ('O','A')) <> 3 THEN
+    RAISE EXCEPTION 'Fresh installation must finish with all three routine guard event triggers active';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM routine_guard.registry WHERE routine_oid IS NOT NULL)
+    OR NOT EXISTS (SELECT 1 FROM routine_guard.legacy_body_history) THEN
+    RAISE EXCEPTION 'Fresh installation must finish with enrolled routines and historical fingerprints';
+  END IF;
+END
+$guard_final_state$;

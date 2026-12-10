@@ -56,7 +56,7 @@ BEGIN
   INSERT INTO object_description (object_id, description, description_chapo)
     VALUES ('RMPLIS9999999901', 'Descriptif complet.', 'Chapo.');
   INSERT INTO media (object_id, media_type_id, url)          -- cible HLO = 4
-    SELECT 'RMPLIS9999999901', (SELECT id FROM ref_code WHERE domain = 'media_type' LIMIT 1),
+    SELECT 'RMPLIS9999999901', (SELECT id FROM ref_code WHERE domain = 'media_type' AND code = 'photo'),
            'https://exemple.test/' || g
     FROM generate_series(1, 4) g;
   INSERT INTO object_capacity (object_id, metric_id, value_integer)

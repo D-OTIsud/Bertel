@@ -23,6 +23,7 @@ on:
       - 'tools/ai-quota/**'
       - 'tools/security/vault-restore.sh'
       - 'tools/security/VAULT_RESTORE.md'
+      - 'tools/sql/**'
       - 'tools/list-email/**'
       - 'tools/current-rights/**'
       - 'docs/SQL_ROLLOUT_RUNBOOK.md'
@@ -38,6 +39,7 @@ on:
       - 'tools/ai-quota/**'
       - 'tools/security/vault-restore.sh'
       - 'tools/security/VAULT_RESTORE.md'
+      - 'tools/sql/**'
       - 'tools/list-email/**'
       - 'tools/current-rights/**'
       - 'docs/SQL_ROLLOUT_RUNBOOK.md'
@@ -205,10 +207,13 @@ jobs:
           LIST_EMAIL_SUPABASE_WORKDIR: ${{ runner.temp }}/bertel-fresh
         run: node tools/list-email/init-disposable.mjs --verify-start
 
-      - name: Apply the canonical fresh-install manifest (aborts on first error)
+      - name: Apply the canonical fresh-install manifest before legacy fixtures (aborts on first error)
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/ci_fresh_apply.sql"
+        # Install sequencing only: no guard exists yet on this owned blank stack.
+        # Every historical replay/mutation witness below must finish before the
+        # mandatory final guard stage. The ordinary manifest installs it itself.
+        run: psql "$DB_URL" -X -v ON_ERROR_STOP=1 -v ci_defer_routine_guard_install=true -f "Base de donnée DLL et API/ci_fresh_apply.sql"
 
       - name: Smoke — assert the manifest produced the expected schema
         env:
@@ -848,6 +853,13 @@ jobs:
           CURRENT_RIGHTS_SUPABASE_WORKDIR: ${{ runner.temp }}/bertel-fresh
           CURRENT_RIGHTS_REALTIME_SECURITY: 'true'
         run: node --test tools/current-rights/postgrest-rights.test.mjs
+
+      - name: Install routine version guard and historical fingerprints after all legacy fixtures
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        # This is deliberately the last SQL stage. It never removes or disables
+        # an installed guard; successful CI ends with the production guard active.
+        run: psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/install_routine_definition_guard.sql"
 
       - name: PostgreSQL diagnostics on failure
         if: ${{ failure() && steps.list_email_owned_stack.outcome == 'success' }}

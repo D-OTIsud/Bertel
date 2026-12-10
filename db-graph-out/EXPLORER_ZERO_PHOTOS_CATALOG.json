@@ -1,0 +1,77 @@
+{
+  "scope": "Targeted final Explorer zero-attached-photos contract; no routine bodies or business rows",
+  "functions": [
+    {
+      "acl": null,
+      "cost": 100,
+      "kind": "f",
+      "name": "get_filtered_object_ids",
+      "rows": 1000,
+      "owner": "postgres",
+      "schema": "api",
+      "strict": false,
+      "returns": "TABLE(object_id text, label_rank integer, label_match jsonb, relevance real)",
+      "features": {
+        "cuisine": true,
+        "test_realm": true,
+        "editor_gate": true,
+        "literal_name": true,
+        "provider_scope": true,
+        "read_authority": true,
+        "hotel_positioning": true,
+        "thesaurus_expansion": true,
+        "zero_attached_photos": true,
+        "missing_essentials_any": true,
+        "missing_essentials_buckets": true
+      },
+      "identity": "api.get_filtered_object_ids(jsonb,public.object_type[],public.object_status[],text)",
+      "language": "sql",
+      "parallel": "u",
+      "settings": [
+        "search_path=pg_catalog, public, api, internal, extensions, auth, audit, crm, ref"
+      ],
+      "arguments": "p_filters jsonb, p_types object_type[], p_status object_status[], p_search text DEFAULT NULL::text",
+      "volatility": "s",
+      "body_md5_lf": "b028cd03b49c6654cd19ff0779d57868",
+      "body_sha256": "9e49582f60541d6b57d57cdfd01b2924a6468e82ebfa3c7dc203611c46690c4a",
+      "default_count": 1,
+      "security_definer": true,
+      "definition_md5_lf": "321ffc27084b5784cef53cb0a36d7c8f",
+      "definition_sha256": "f274ee7fc18e125aeb28c8214b5032799d74723f3c3c03462181b660e906c8d0",
+      "effective_execute": {
+        "anon": true,
+        "service_role": true,
+        "authenticated": true
+      }
+    }
+  ],
+  "migrations": [
+    {
+      "name": "restore_explorer_filter_contract",
+      "version": "20261210070416"
+    },
+    {
+      "name": "explorer_zero_attached_photos",
+      "version": "20261210072731"
+    }
+  ],
+  "captured_at": "2026-12-10T07:28:25.724731+00:00",
+  "project_ref": "ryycrdhlkmzpxwwwwupy",
+  "direct_callers": [
+    "api.get_dashboard_actualisation(object_type[],object_status[],jsonb,date,date,integer)",
+    "api.get_dashboard_city_distribution(object_type[],object_status[],jsonb,date,date,integer)",
+    "api.get_dashboard_completeness(object_type[],object_status[],jsonb,date,date,integer)",
+    "api.get_dashboard_distinction_overview(object_type[],object_status[],jsonb,date,date)",
+    "api.get_dashboard_scorecards(object_type[],object_status[],jsonb,date,date)",
+    "api.get_dashboard_type_breakdown(object_type[],object_status[],jsonb,date,date)",
+    "api.list_object_markers(object_type[],object_status[],jsonb,text)",
+    "api.list_object_resources_filtered_page(text,text[],integer,jsonb,object_type[],object_status[],text,text,boolean,text,text)",
+    "api.list_object_resources_filtered_since_fast(timestamp with time zone,text,boolean,text[],integer,jsonb,object_type[],object_status[],text,text,boolean,text,text)",
+    "api.list_objects_map_view(text[],text[],jsonb,text[],integer,integer)",
+    "api.list_partner_objects_with_vocabulary(text,text[],integer,text[],text[],text,text,text,text,text,text[],boolean)",
+    "api.list_partner_selection_objects_with_vocabulary(jsonb,text,text,text,text,text[],integer,text,text,text,text,text[])",
+    "internal.partner_selection_memberships(text[])",
+    "internal.resolve_list_object_ids(jsonb,boolean,integer)"
+  ],
+  "transport": "Production metadata via the Bertel Supabase MCP connection"
+}

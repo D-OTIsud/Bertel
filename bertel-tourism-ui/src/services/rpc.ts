@@ -2,7 +2,7 @@ import { parsePnaSiteAccess, type PnaSiteAccess } from '../lib/pna-site-access';
 import { filterMockCards, mockAuditQuestions, mockCards, mockObjectDetails, mockPublicationCards } from '../data/mock';
 import { getApiClient, getSupabaseClient } from '../lib/supabase';
 import { useSessionStore } from '../store/session-store';
-import type { AuditQuestion, BackendObjectTypeCode, ExplorerBucketKey, ExplorerFilters, ObjectCard, ObjectDetail, PublicationCard, RpcPageResponse } from '../types/domain';
+import type { AuditQuestion, BackendObjectTypeCode, ExplorerBucketKey, ExplorerCompletionModel, ExplorerFilters, ObjectCard, ObjectDetail, PublicationCard, RpcPageResponse } from '../types/domain';
 import { buildBucketRpcFilters, canMergeExplorerBuckets, dedupeExplorerCards, getEffectiveBackendTypesForBucket, getEffectiveSelectedBuckets, sortExplorerCards } from '../utils/facets';
 import { normalizeExplorerCards } from '../utils/explorer-card';
 import { normalizeObjectDetailPayload } from './object-detail';
@@ -207,19 +207,22 @@ async function listExplorerPageForTypes(
   const pStatus = statuses.length > 0 ? statuses : null;
 
   const { data, error } = await withAbort(
-    client.schema('api').rpc('list_object_resources_filtered_page', {
-      p_cursor: input.cursor ?? null,
-      p_lang_prefs: input.langPrefs,
-      p_page_size: input.pageSize,
-      p_filters: rpcFilters,
-      // Subtypes are pushed into p_types (server-side) instead of being filtered client-side,
-      // so lazy server pagination returns exactly the rows the user asked for (§125).
-      p_types: types,
-      p_status: pStatus,
-      p_search: input.filters.common.search || null,
-      p_track_format: 'none',
-      p_view: 'card',
-    }),
+    client.schema('api').rpc(
+      rpcFilters.completion_model === 'v4' ? 'list_object_resources_filtered_page_v4' : 'list_object_resources_filtered_page',
+      {
+        p_cursor: input.cursor ?? null,
+        p_lang_prefs: input.langPrefs,
+        p_page_size: input.pageSize,
+        p_filters: rpcFilters,
+        // Subtypes are pushed into p_types (server-side) instead of being filtered client-side,
+        // so lazy server pagination returns exactly the rows the user asked for (§125).
+        p_types: types,
+        p_status: pStatus,
+        p_search: input.filters.common.search || null,
+        p_track_format: 'none',
+        p_view: 'card',
+      },
+    ),
     input.signal,
   );
 
@@ -390,12 +393,15 @@ export async function listObjectMarkers(
       return [] as ObjectCard[];
     }
     const { data, error } = await withAbort(
-      client.schema('api').rpc('list_object_markers', {
-        p_types: types,
-        p_status: pStatus,
-        p_filters: rpcFilters,
-        p_search: filters.common.search || null,
-      }),
+      client.schema('api').rpc(
+        rpcFilters.completion_model === 'v4' ? 'list_object_markers_v4' : 'list_object_markers',
+        {
+          p_types: types,
+          p_status: pStatus,
+          p_filters: rpcFilters,
+          p_search: filters.common.search || null,
+        },
+      ),
       signal,
     );
     if (error) {
@@ -445,6 +451,7 @@ export async function listExplorerCardsByIds(
   ids: string[],
   langPrefs: string[],
   signal?: AbortSignal,
+  completionModel?: ExplorerCompletionModel,
 ): Promise<ObjectCard[]> {
   const wanted = [...new Set(ids.map((id) => String(id).trim()).filter(Boolean))];
   if (wanted.length === 0) {
@@ -477,7 +484,10 @@ export async function listExplorerCardsByIds(
       signal,
     ),
     withAbort(
-      client.schema('api').rpc('object_missing_essentials', { p_object_ids: wanted }),
+      client.schema('api').rpc(
+        completionModel === 'v4' ? 'object_missing_essentials_v4' : 'object_missing_essentials',
+        { p_object_ids: wanted },
+      ),
       signal,
     ),
   ]);

@@ -64,6 +64,7 @@ export function mergedFilters(branch: SelectionBranch, common: ExplorerFilters):
   filters.common.statuses = [];
   filters.common.missingEssentialsAny = [];
   filters.common.missingEssentialsBuckets = [];
+  delete filters.common.missingEssentialsModel;
   filters.common.bbox = null;
   filters.common.polygon = null;
   return filters;

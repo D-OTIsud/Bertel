@@ -2,6 +2,7 @@ import { getApiClient } from '../lib/supabase';
 import { useSessionStore } from '../store/session-store';
 import type { DashboardStatsParams } from '../lib/dashboard-stats-params';
 import { DASHBOARD_CRM_AGE_BUCKETS } from '../types/dashboard';
+import { VISITOR_COMPLETION_MODEL_V4 } from '../types/metric-snapshot';
 import type {
   DashboardActualisation,
   DashboardCityDistribution,
@@ -42,6 +43,29 @@ export async function getDashboardScorecards(
   const { data, error } = await client
     .schema('api')
     .rpc('get_dashboard_scorecards', params);
+
+  if (error) throw error;
+  return data as DashboardScorecards;
+}
+
+/**
+ * Bandeau calculé avec la v4 (seul `avg_completeness` change de formule).
+ * Même forme que la v3 : la réponse ne porte pas de model_version à vérifier,
+ * c'est le nom de la RPC qui fixe la version.
+ */
+export async function getDashboardScorecardsV4(
+  params: DashboardStatsParams,
+): Promise<DashboardScorecards> {
+  const { demoMode } = useSessionStore.getState();
+  if (demoMode) {
+    const { mockDashboardData } = await import('../data/mock-dashboard');
+    return mockDashboardData.scorecards;
+  }
+
+  const client = requireDashboardRpcClient();
+  const { data, error } = await client
+    .schema('api')
+    .rpc('get_dashboard_scorecards_v4', params);
 
   if (error) throw error;
   return data as DashboardScorecards;
@@ -211,4 +235,34 @@ export async function getDashboardCompleteness(
 
   if (error) throw error;
   return data as DashboardCompleteness;
+}
+
+/**
+ * Remplissage par type selon le calcul v4 (RPC distincte, même signature que la v3).
+ * La réponse DOIT annoncer `visitor-completion-v4` : un autre modèle (ou aucun) est
+ * une erreur remontée au widget, jamais un repli silencieux sur une autre version.
+ */
+export async function getDashboardCompletenessV4(
+  params: DashboardStatsParams,
+): Promise<DashboardCompleteness> {
+  const { demoMode } = useSessionStore.getState();
+  if (demoMode) {
+    const { mockDashboardData } = await import('../data/mock-dashboard');
+    return { ...mockDashboardData.completeness, model_version: VISITOR_COMPLETION_MODEL_V4 };
+  }
+
+  const client = requireDashboardRpcClient();
+  const { data, error } = await client
+    .schema('api')
+    .rpc('get_dashboard_completeness_v4', params);
+
+  if (error) throw error;
+  const payload = data as DashboardCompleteness | null;
+  if (payload?.model_version !== VISITOR_COMPLETION_MODEL_V4) {
+    throw new Error(
+      `Calcul de remplissage inattendu : ${VISITOR_COMPLETION_MODEL_V4} attendu, `
+      + `${payload?.model_version ?? 'aucune version'} reçu.`,
+    );
+  }
+  return payload;
 }

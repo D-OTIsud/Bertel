@@ -41,6 +41,14 @@
 \ir ../supabase/migrations/20261210110000_pna_visitor_completion.sql
 \ir tests/test_pna_visitor_completion.sql
 
+\echo '== Stage additive R1 essential completion v4 without activating production captures =='
+\ir ../supabase/migrations/20261210143749_essential_completion_v4.sql
+\ir tests/test_essential_completion_v4_stage.sql
+\ir ../supabase/migrations/20261210144708_essential_completion_v4_explorer.sql
+\ir tests/test_essential_completion_v4.sql
+\ir tests/test_essential_completion_v4_explorer.sql
+\ir tests/test_essential_completion_v4_dashboard.sql
+
 DO $guard_final_state$
 BEGIN
   IF (SELECT count(*) FROM pg_catalog.pg_event_trigger

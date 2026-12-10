@@ -87,6 +87,10 @@ export interface ObjectWorkspacePositionings {
 
 export interface ObjectWorkspaceTaxonomyModule {
   domains: ObjectWorkspaceTaxonomyDomain[];
+  /** Registry/rule evidence from the live catalogue, independent of editor filter choices. */
+  completionCategory?: { status: 'configured'; assignableNodeIds: string[] }
+    | { status: 'not_configured' }
+    | { status: 'unavailable' };
   unitTypes: ObjectWorkspaceUnitTypes;
   /** Optionnel pour préserver les brouillons/imports créés avant cet axe. */
   positionings?: ObjectWorkspacePositionings;
@@ -116,6 +120,8 @@ export interface ObjectWorkspaceLocationForm {
   postcode: string;
   city: string;
   codeInsee: string;
+  /** Main commune confirmed by the saved location projection. */
+  authoritativeCommuneCode?: string;
   lieuDit: string;
   direction: string;
   latitude: string;

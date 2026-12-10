@@ -135,6 +135,17 @@ function stripModuleCatalogs(module: unknown, moduleKey?: string): unknown {
   if (moduleKey === 'contacts') {
     delete out.publicContactReadUnavailable;
   }
+  if (moduleKey === 'descriptions') {
+    delete out.canonicalTextEvidence;
+  }
+  if (moduleKey === 'taxonomy') {
+    delete out.completionCategory;
+  }
+  if (moduleKey === 'location' && isObject(out.main)) {
+    const main = { ...out.main };
+    delete main.authoritativeCommuneCode;
+    out.main = main;
+  }
   for (const key of Object.keys(out)) {
     if (isCatalogKey(key, moduleKey) && Array.isArray(out[key])) {
       out[key] = [];
@@ -177,6 +188,23 @@ function restoreModuleCatalogs(incoming: unknown, draftModule: unknown, moduleKe
     if (draft.publicContactReadUnavailable === true) {
       out.publicContactReadUnavailable = true;
     }
+  }
+  if (moduleKey === 'descriptions') {
+    delete out.canonicalTextEvidence;
+    if (draft.canonicalTextEvidence === 'unavailable' || draft.canonicalTextEvidence === 'absent_with_fallback') {
+      out.canonicalTextEvidence = draft.canonicalTextEvidence;
+    }
+  }
+  if (moduleKey === 'taxonomy') {
+    delete out.completionCategory;
+    if (isObject(draft.completionCategory)) out.completionCategory = draft.completionCategory;
+  }
+  if (moduleKey === 'location' && isObject(out.main)) {
+    const main = { ...out.main };
+    const live = isObject(draft.main) ? draft.main : {};
+    delete main.authoritativeCommuneCode;
+    if (typeof live.authoritativeCommuneCode === 'string') main.authoritativeCommuneCode = live.authoritativeCommuneCode;
+    out.main = main;
   }
 
   for (const key of Object.keys(out)) {

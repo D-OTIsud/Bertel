@@ -1216,8 +1216,13 @@ export async function getObjectWorkspaceTaxonomyModule(
   // Registre depuis le cache de session ; les filtres is_taxonomy / is_active
   // etaient faits cote serveur, ils le sont desormais en memoire. Ce saut
   // sérialisé disparait : le module passe de 3 hops a 2.
-  const domainRegistryRows = (catalogs.tables.ref_code_domain_registry ?? [])
+  const registry = catalogs.tables.ref_code_domain_registry;
+  const registryAvailable = Array.isArray(registry) && !catalogs.failedTables?.includes('ref_code_domain_registry');
+  const domainRegistryRows = (registry ?? [])
     .filter((row) => row.is_taxonomy === true && row.is_active === true);
+  const canonicalDomain = `taxonomy_${resolvedObjectType.toLowerCase()}`;
+  const categoryConfigured = domainRegistryRows.some(({ domain, object_type }) =>
+    domain === canonicalDomain && (object_type == null || object_type === resolvedObjectType));
 
   const domainRefs = domainRegistryRows
     .map(normalizeTaxonomyDomainRef)
@@ -1249,7 +1254,8 @@ export async function getObjectWorkspaceTaxonomyModule(
     };
   }
 
-  const nodeRefs = ((nodeRefsResult.data ?? []) as Record<string, unknown>[]).map(normalizeTaxonomyNodeRef);
+  const rawNodes = (nodeRefsResult.data ?? []) as Record<string, unknown>[];
+  const nodeRefs = rawNodes.map(normalizeTaxonomyNodeRef);
   const knownNodeIds = new Set(nodeRefs.map((node) => node.id));
   const unresolvedAssignment = ((assignmentsResult.data ?? []) as Record<string, unknown>[])
     .some((row) => domainCodes.includes(readString(row.domain)) && !knownNodeIds.has(readString(row.ref_code_id)));
@@ -1271,8 +1277,20 @@ export async function getObjectWorkspaceTaxonomyModule(
     loadAccommodationUnitTypes(client, objectId, resolvedObjectType, catalogs),
     loadHotelPositionings(client, objectId, resolvedObjectType, catalogs),
   ]);
+  let completionCategory: ObjectWorkspaceTaxonomyModule['completionCategory'];
+  if (!registryAvailable) completionCategory = { status: 'unavailable' };
+  else if (!categoryConfigured) completionCategory = { status: 'not_configured' };
+  else {
+    completionCategory = {
+      status: 'configured',
+      assignableNodeIds: rawNodes
+        .filter((node) => node.domain === canonicalDomain && node.is_assignable === true)
+        .map((node) => readString(node.id)),
+    };
+  }
 
   return {
+    completionCategory,
     domains: [
       ...domainRefs.map((domainRef) =>
         reconcileTaxonomyAssignment({
@@ -1620,9 +1638,9 @@ export function normalizeWorkspaceMediaItem(params: {
     descriptionTranslations: readRecord(params.row.description_i18n) as Record<string, string>,
     url: readString(params.row.url),
     credit: readString(params.row.credit),
-    // No 'public' default — keep a NULL DB visibility as '' so saves don't widen it
-    // (the 8t read gate treats NULL as extended-scope-only). INSERTs default at the call site.
     visibility: readString(params.row.visibility),
+    ...(params.row.visibility === null || typeof params.row.visibility === 'string'
+      ? { rawVisibility: params.row.visibility } : {}),
     position: readString(params.row.position),
     width: readString(params.row.width),
     height: readString(params.row.height),

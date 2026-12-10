@@ -4,7 +4,7 @@ import { hasText } from './editor-text';
 
 export const VISIT_MODE_CODES = ['visite_libre', 'visite_guidee', 'audioguide'] as const;
 export const PUBLIC_CONTACT_CONFLICT_MESSAGE =
-  'Un contact public est renseigné. Désactivez « Aucun contact public dédié » ou modifiez le contact.';
+  'Un contact public est renseigné. Vérifiez le choix d’applicabilité ou modifiez le contact.';
 
 export function contactScope(draft: ObjectWorkspaceModules, typeCode?: string) {
   const isNaturalSite = typeCode === 'PNA';

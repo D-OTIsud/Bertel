@@ -17,12 +17,12 @@ describe('editor publication validation', () => {
 
     draft.contacts.publicContactReadUnavailable = true;
     draft.visitorInformation.hasPublicContact = true;
-    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Désactivez') }));
+    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Vérifiez le choix') }));
     draft.contacts.publicContactReadUnavailable = false;
     expect(warningsFor('PNA')).not.toContainEqual(expect.objectContaining({ section: '03' }));
 
     draft.contacts.objectItems = [publicContact];
-    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Désactivez') }));
+    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Vérifiez le choix') }));
     expect(validateForPublication(draft, allowAll, 'VIS', 'PNA').blockers)
       .not.toContainEqual(expect.objectContaining({ section: '03' }));
   });

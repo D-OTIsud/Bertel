@@ -39,6 +39,8 @@ import { FilterColumnGroup } from '../common/FilterColumnGroup';
 import {
   REMPLISSAGE_BUCKET_OPTIONS,
   REMPLISSAGE_ESSENTIAL_OPTIONS,
+  REMPLISSAGE_V4_ESSENTIAL_OPTIONS,
+  resolveExplorerCompletionModel,
 } from '../../utils/remplissage';
 import { GradeBar } from './GradeBar';
 import { tagChipStyle } from '../../utils/explorer-card';
@@ -97,6 +99,7 @@ const DIFFICULTY_SEGMENTS: Array<{ label: string; min?: number; max?: number }> 
 
 interface FiltersPanelProps {
   references?: ExplorerReferences;
+  completionV4?: boolean;
   /** Hook de store à piloter — défaut = singleton Explorer (Explorer & tests inchangés). */
   useStore?: typeof useExplorerStore;
   /** Rendre les sections de facettes SPÉCIFIQUES par type (capacité, ITI, EVT…). Défaut true.
@@ -188,7 +191,7 @@ function filterSustainabilityActions(
   );
 }
 
-export function FiltersPanel({ references, useStore = useExplorerStore, typeSpecificFacets = true, includeArchivedStatus = true, contextPage = 'explorer', onReset, periodActive = false, resetButtonRef, selectionScope, lockedCommonGroups = [], visibleSelectionGroups }: FiltersPanelProps) {
+export function FiltersPanel({ references, completionV4 = false, useStore = useExplorerStore, typeSpecificFacets = true, includeArchivedStatus = true, contextPage = 'explorer', onReset, periodActive = false, resetButtonRef, selectionScope, lockedCommonGroups = [], visibleSelectionGroups }: FiltersPanelProps) {
   const sharedVisible = (group: string) => (!selectionScope || !visibleSelectionGroups || visibleSelectionGroups.includes(group)) && (selectionScope !== 'branch' || !lockedCommonGroups.includes(group));
   const [accommodationQuery, setAccommodationQuery] = useState('');
   const [openAccommodationFamily, setOpenAccommodationFamily] = useState<string | null>('locatif');
@@ -197,6 +200,7 @@ export function FiltersPanel({ references, useStore = useExplorerStore, typeSpec
   const [openAccommodationSubtrees, setOpenAccommodationSubtrees] = useState<string[]>([]);
   const selectedBuckets = useStore((state) => state.selectedBuckets);
   const common = useStore((state) => state.common);
+  const completionModel = resolveExplorerCompletionModel(common, completionV4);
   const cities = common.cities ?? [];
   const tagsAny = common.tagsAny ?? [];
   const rankedLabelSchemeCode = common.rankedLabelSchemeCode ?? null;
@@ -1041,7 +1045,7 @@ export function FiltersPanel({ references, useStore = useExplorerStore, typeSpec
             <div className="space-y-3">
               <div>
                 <span className="mb-1.5 block text-sm leading-5 font-semibold text-ink-2">
-                  Essentiels visiteur manquants
+                  {completionV4 && completionModel === 'v3' ? 'Essentiels manquants · ancien calcul' : 'Essentiels visiteur manquants'}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {REMPLISSAGE_BUCKET_OPTIONS.map((option) => {
@@ -1056,6 +1060,7 @@ export function FiltersPanel({ references, useStore = useExplorerStore, typeSpec
                             active
                               ? common.missingEssentialsBuckets.filter((code) => code !== option.code)
                               : [...common.missingEssentialsBuckets, option.code],
+                            completionModel,
                           )
                         }
                         aria-pressed={active}
@@ -1072,10 +1077,10 @@ export function FiltersPanel({ references, useStore = useExplorerStore, typeSpec
                   mode="multi"
                   placeholder="N'importe quel essentiel"
                   allLabel="N'importe quel essentiel"
-                  options={REMPLISSAGE_ESSENTIAL_OPTIONS.map((o) => ({ code: o.code, label: o.label }))}
+                  options={[...(completionModel === 'v4' ? REMPLISSAGE_V4_ESSENTIAL_OPTIONS : REMPLISSAGE_ESSENTIAL_OPTIONS)]}
                   selected={common.missingEssentialsAny}
                   onChange={(vals) =>
-                    setMissingEssentialsAny(vals as typeof common.missingEssentialsAny)
+                    setMissingEssentialsAny(vals as typeof common.missingEssentialsAny, completionModel)
                   }
                 />
               </div>

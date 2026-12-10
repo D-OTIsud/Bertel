@@ -84,6 +84,14 @@ describe('listExplorerCardsByIds (§125 bis — cartes sélectionnées réclamé
     expect(cards[0]).not.toHaveProperty('missing_essentials');
   });
 
+  it('lit les manques v4 de la sélection lorsque la liste utilise la v4', async () => {
+    respond({ cards: [card('a')], essentials: [{ object_id: 'a', missing: ['public_media'] }] });
+    const cards = await listExplorerCardsByIds(['a'], ['fr'], undefined, 'v4');
+    expect(rpc).toHaveBeenCalledWith('object_missing_essentials_v4', { p_object_ids: ['a'] });
+    expect(rpc).not.toHaveBeenCalledWith('object_missing_essentials', expect.anything());
+    expect(cards[0].missing_essentials).toEqual(['public_media']);
+  });
+
   it('propage une erreur du volet cartes', async () => {
     rpc.mockImplementation((name: string) =>
       Promise.resolve(

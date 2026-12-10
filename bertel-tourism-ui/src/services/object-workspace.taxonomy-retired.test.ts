@@ -54,10 +54,21 @@ it('loads inactive selected taxonomy, units and positionings from the same relea
   expect(loaded.domains[0]).toMatchObject({ domain: 'taxonomy_hot', label: 'Hôtellerie', objectType: 'HOT' });
   expect(loaded.domains[0].assignment).toMatchObject({ nodeId: nature.id, label: nature.name });
   expect(loaded.domains[0].nodes[0]).toMatchObject({ isAssignable: false, isActive: false });
+  expect(loaded.completionCategory).toEqual({ status: 'configured', assignableNodeIds: [] });
   expect(loaded.unitTypes.selectedCodes).toEqual([unit.code]);
   expect(loaded.unitTypes.options[0]).toMatchObject({ code: unit.code, isAssignable: false });
   expect(loaded.positionings?.selectedCodes).toEqual([positioning.code]);
   expect(from.mock.calls.map(([table]) => table)).not.toContain('ref_code');
+});
+
+it('distinguishes a loaded empty registry from a failed registry read for completion', async () => {
+  mockDatabase(false);
+  const withoutDomain = { ...catalogs, tables: { ref_code_domain_registry: [] } };
+  await expect(getObjectWorkspaceTaxonomyModule('o1', empty(), withoutDomain, 'PNA'))
+    .resolves.toMatchObject({ completionCategory: { status: 'not_configured' } });
+  await expect(getObjectWorkspaceTaxonomyModule('o1', empty(), {
+    ...withoutDomain, failedTables: ['ref_code_domain_registry'],
+  }, 'PNA')).resolves.toMatchObject({ completionCategory: { status: 'unavailable' } });
 });
 
 it('preserves every unchanged inactive join without rewriting or deleting it', async () => {

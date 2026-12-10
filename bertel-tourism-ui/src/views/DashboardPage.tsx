@@ -8,10 +8,12 @@ import { useExplorerReferencesQuery } from '../hooks/useExplorerQueries';
 import { dashboardStatsParams } from '../lib/dashboard-stats-params';
 import {
   getDashboardScorecards,
+  getDashboardScorecardsV4,
   getDashboardTypeBreakdown,
   getDashboardCityDistribution,
   getDashboardActualisation,
   getDashboardCompleteness,
+  getDashboardCompletenessV4,
   getDashboardDistinctionOverview,
   getDashboardCrmActivity,
   getDashboardCrmOpen,
@@ -19,10 +21,12 @@ import {
 } from '../services/dashboard-rpc';
 import { useDashboardQuery, DASHBOARD_STALE_TIME_MS } from '../hooks/useDashboardQuery';
 import { useMetricSnapshotSeries } from '../hooks/useMetricSnapshotSeries';
+import { useVisitorCompletionModel } from '../hooks/useVisitorCompletionModel';
 import {
-  CURRENT_COMPLETENESS_METRIC_KEY,
+  COMPLETENESS_V2_METRIC_KEY,
+  COMPLETENESS_V3_METRIC_KEY,
+  COMPLETENESS_V4_METRIC_KEY,
   LEGACY_COMPLETENESS_METRIC_KEY,
-  PREVIOUS_COMPLETENESS_METRIC_KEY,
 } from '../types/metric-snapshot';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
 import { ExplorerActiveFilters } from '../components/explorer/ExplorerActiveFilters';
@@ -41,6 +45,8 @@ import { DistinctionOverview } from '../components/dashboard/DistinctionOverview
 import { DashboardTabs } from '../components/dashboard/DashboardTabs';
 import { TimeseriesWidget } from '../components/dashboard/TimeseriesWidget';
 import { WidgetFrame } from '../components/dashboard/WidgetFrame';
+
+const PERCENT = { unit: ' %', decimals: 1 } as const;
 
 export default function DashboardPage() {
   const activeTab = useDashboardFilterStore((s) => s.activeTab);
@@ -79,8 +85,16 @@ export default function DashboardPage() {
     [selectedBuckets, common, hot, iti, res, evt, vis, srv, updatedAtFrom, updatedAtTo],
   );
 
+  // v3 par défaut : seule une activation explicite (isV4 === true) bascule sur la v4.
+  // Une erreur ou une attente côté hook laisse donc l'ancien comportement intact.
+  const completionModel = useVisitorCompletionModel();
+  const isV4 = completionModel.isV4 === true;
+
   // Héro permanent ; les widgets d'onglet ne fetchent que quand leur onglet est visible.
-  const scorecards = useDashboardQuery('scorecards', params, getDashboardScorecards);
+  // Deux clés séparées : la moyenne de remplissage v3 n'est jamais servie comme v4.
+  const scorecardsV3 = useDashboardQuery('scorecards', params, getDashboardScorecards, !isV4);
+  const scorecardsV4 = useDashboardQuery('scorecards-v4', params, getDashboardScorecardsV4, isV4);
+  const scorecards = isV4 ? scorecardsV4 : scorecardsV3;
   // Le périmètre prestataires agit aussi sur l'activité. Les autres facettes
   // restent propres aux objets : elles n'entrent pas dans ces clés de cache.
   const crmOpen = useQuery({
@@ -90,13 +104,35 @@ export default function DashboardPage() {
   });
   const typeBreakdown = useDashboardQuery('type-breakdown', params, getDashboardTypeBreakdown, activeTab === 'quality');
   const actualisation = useDashboardQuery('actualisation', params, getDashboardActualisation, activeTab === 'quality');
-  const completeness = useDashboardQuery('completeness', params, getDashboardCompleteness, activeTab === 'quality');
-  const previousCompleteness = useMetricSnapshotSeries(
-    { metricKey: PREVIOUS_COMPLETENESS_METRIC_KEY, scope: 'global', grain: 'week' },
+  // Deux clés de cache distinctes : un payload v3 ne peut jamais être servi comme v4.
+  const completenessV3 = useDashboardQuery(
+    'completeness', params, getDashboardCompleteness, activeTab === 'quality' && !isV4,
+  );
+  const completenessV4 = useDashboardQuery(
+    'completeness-v4', params, getDashboardCompletenessV4, activeTab === 'quality' && isV4,
+  );
+  const completeness = isV4 ? completenessV4 : completenessV3;
+  const v2Completeness = useMetricSnapshotSeries(
+    { metricKey: COMPLETENESS_V2_METRIC_KEY, scope: 'global', grain: 'week' },
     activeTab === 'quality' && !providerOnly,
   );
-  const hasPreviousCompleteness = !previousCompleteness.isPlaceholderData
-    && Boolean(previousCompleteness.data?.points.length);
+  const hasV2Completeness = !v2Completeness.isPlaceholderData
+    && Boolean(v2Completeness.data?.points.length);
+  // Chaque version reste une série séparée, sélectionnable seule (aucune concaténation).
+  const completenessMetrics = isV4
+    ? [
+      { key: COMPLETENESS_V4_METRIC_KEY, label: 'Remplissage (calcul v4)', ...PERCENT },
+      { key: COMPLETENESS_V3_METRIC_KEY, label: 'Calcul v3', ...PERCENT },
+      ...(hasV2Completeness ? [{ key: COMPLETENESS_V2_METRIC_KEY, label: 'Calcul v2', ...PERCENT }] : []),
+      { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', ...PERCENT },
+      { key: 'classified_count', label: 'Classés' },
+    ]
+    : [
+      { key: COMPLETENESS_V3_METRIC_KEY, label: 'Remplissage', ...PERCENT },
+      ...(hasV2Completeness ? [{ key: COMPLETENESS_V2_METRIC_KEY, label: 'Calcul précédent', ...PERCENT }] : []),
+      { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', ...PERCENT },
+      { key: 'classified_count', label: 'Classés' },
+    ];
   // Même périmètre que la carte CRM ; fetch uniquement sur l'onglet visible.
   const teamActivity = useQuery({
     queryKey: ['dashboard', 'team-activity', providerOnly],
@@ -126,6 +162,7 @@ export default function DashboardPage() {
             // p_status à published/draft, la chip serait un contrôle mort.
             includeArchivedStatus={false}
             contextPage="dashboard"
+            completionV4={isV4}
             onReset={resetFilters}
             periodActive={Boolean(updatedAtFrom || updatedAtTo)}
             resetButtonRef={resetButtonRef}
@@ -152,20 +189,16 @@ export default function DashboardPage() {
           {activeTab === 'quality' && (
             <section className="dashboard-panel" role="tabpanel" id="dashboard-panel-quality" aria-labelledby="dashboard-tab-quality">
               <TimeseriesWidget
+                // Le widget mémorise sa métrique active au montage : on le remonte
+                // quand le modèle change pour ouvrir la série de la version en vigueur.
+                key={isV4 ? 'completion-v4' : 'completion-v3'}
                 eyebrow="Qualité"
                 title="Remplissage dans le temps"
                 providerOnly={providerOnly}
                 subtitle="Chaque version du calcul affiche ses propres relevés."
                 scope="global"
                 enabled={activeTab === 'quality'}
-                metrics={[
-                  { key: CURRENT_COMPLETENESS_METRIC_KEY, label: 'Remplissage', unit: ' %', decimals: 1 },
-                  ...(hasPreviousCompleteness ? [
-                    { key: PREVIOUS_COMPLETENESS_METRIC_KEY, label: 'Calcul précédent', unit: ' %', decimals: 1 },
-                  ] : []),
-                  { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', unit: ' %', decimals: 1 },
-                  { key: 'classified_count', label: 'Classés' },
-                ]}
+                metrics={completenessMetrics}
               />
               {/* Ordre maquette 5.1 : corpus par type → complétude par type → actualisation. */}
               <WidgetFrame

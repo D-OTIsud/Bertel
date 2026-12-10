@@ -1,0 +1,26 @@
+{
+  "scope": "R1 additive essential completion staging; no production writes or publication changes",
+  "hash_catalog": "blank synthetic PostgreSQL 17 database, no production data",
+  "behavior_catalog": "existing isolated PostgreSQL 17 v3 catalog, one transaction rolled back",
+  "guard": "All literal routine target pins and deferred target checks passed with the installed version guard active",
+  "view_sha256": "f7c00e1db22d01c5b93bf5d140de6fdf9e3f82b3a7848c95e763d9b61718572b",
+  "changed_existing_routines": {
+    "internal.capture_dashboard_realm_snapshots(date,boolean)": {
+      "predecessor": "be85faceec0de4abecb0496aa8220347ed18a3230429914260d58b12ff65b9db",
+      "target": "a60d8dde96b36b0ff0bd6d1fe6d1ba1aaef660fa410d80793a445cba42aa2ada"
+    },
+    "api.capture_metric_snapshots(date)": {
+      "predecessor": "055dd82f1ede7d3694671d8474beca7c6ae0d8640290572e80cd9b5447c23657",
+      "target": "9b5f1011779713c101ae17f03db2a38a8245adba3f57cfcdf86e546d7f098e78"
+    }
+  },
+  "checks": [
+    "44 synthetic core witnesses including all 18 non-ORG object types",
+    "Canonical identity/category, same-language public description, public photo/video URL and rights, contact applicability, current positive capacity, dated events and real itinerary geometry",
+    "Archive drift rejection, one reviewed activation, first current-day v4 capture, idempotent retry and immutable old completion observations",
+    "Real/test realm isolation and explicit noncurrent date captures retaining only unrelated KPIs after activation",
+    "Versioned Explorer service/editor/reader membership, pagination, markers and selected-card missing criteria",
+    "Dashboard v4 type rows and headline use the same filtered score, with unrelated headline metrics unchanged",
+    "Final deferred integrity constraints and rollback of all synthetic witnesses and activation state"
+  ]
+}

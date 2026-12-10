@@ -111,6 +111,23 @@ describe('§204 — remplissage dans l’URL', () => {
     expect(params.get('remplissage')).toBeNull();
     expect(params.get('manque')).toBeNull();
   });
+
+  it('conserve explicitement les filtres v4 et préserve les anciens signets', () => {
+    const parsed = parseSearchParams(new URLSearchParams('remplissageMode=v4&manque=public_media,tags,photos'));
+    expect(parsed.common).toMatchObject({
+      missingEssentialsModel: 'v4',
+      missingEssentialsAny: ['public_media', 'photos'],
+    });
+    const params = buildSearchParams({
+      ...DEFAULT_EXPLORER_FILTERS,
+      common: { ...DEFAULT_EXPLORER_FILTERS.common, ...parsed.common },
+    });
+    expect(params.get('remplissageMode')).toBe('v4');
+    expect(params.get('manque')).toBe('public_media,photos');
+    const legacy = parseSearchParams(new URLSearchParams('manque=public_media,tags,photos'));
+    expect(legacy.common?.missingEssentialsAny).toEqual(['tags', 'photos']);
+    expect(legacy.common?.missingEssentialsModel).toBeUndefined();
+  });
 });
 
 // §205 — le statut « archived » circule dans l'URL comme sélection explicite

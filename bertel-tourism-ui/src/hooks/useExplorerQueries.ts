@@ -4,13 +4,15 @@ import {
   saveObjectWorkspaceVisitorInformation,
   type ObjectWorkspaceVisitorInformation,
 } from '../services/object-visitor-information';
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { assertWorkspaceSaveAvailable } from '../services/object-workspace-safety';
 import { assertWriteCompatible, readWriteCompatibility, type WriteCompatibility } from '../services/write-compatibility';
 import { useExplorerStore } from '../store/explorer-store';
 import { useSessionStore } from '../store/session-store';
 import { useDebouncedValue } from './useDebouncedValue';
+import { useVisitorCompletionModel } from './useVisitorCompletionModel';
+import { resolveExplorerCompletionModel } from '../utils/remplissage';
 import { listExplorerReferences } from '../services/explorer-reference';
 import { listLocationReferenceOptions } from '../services/location-reference';
 import {
@@ -156,7 +158,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 // les types HLO/HPA/CAMP/RVA n'existaient pas en live) est SUPPRIMÉ — les
 // toggles « Type d'hébergement » du panneau §155 seraient des contrôles morts
 // en production (write-trap de lecture). HOT narrowe désormais comme VIS/SRV.
-function useExplorerQueryFilters() {
+function useExplorerQueryFilters(isV4: boolean) {
   const filters = useExplorerFilters();
   const canEditObjects = useSessionStore((state) => state.canEditObjects);
   // Incident 2026-08-07 — la recherche est le SEUL filtre qui change caractère par
@@ -187,9 +189,11 @@ function useExplorerQueryFilters() {
         // indépendantes, aucune ne suffit seule.
         missingEssentialsBuckets: canEditObjects ? filters.common.missingEssentialsBuckets : [],
         missingEssentialsAny: canEditObjects ? filters.common.missingEssentialsAny : [],
+        missingEssentialsModel: canEditObjects
+          && resolveExplorerCompletionModel(filters.common, isV4) === 'v4' ? 'v4' as const : undefined,
       },
     };
-  }, [canEditObjects, debouncedSearch, filters]);
+  }, [canEditObjects, debouncedSearch, filters, isV4]);
 }
 
 // §125 — lazy, server-paginated card list. Replaces the eager all-pages fetch +
@@ -197,11 +201,13 @@ function useExplorerQueryFilters() {
 // pageParam) so per-bucket filters stay scoped; pages accumulate and load on scroll.
 // All filters run server-side except the polygon refinement (no server equivalent).
 export function useExplorerCardsQuery() {
-  const queryFilters = useExplorerQueryFilters();
+  const { isV4 } = useVisitorCompletionModel();
+  const queryFilters = useExplorerQueryFilters(isV4);
+  const model = queryFilters.common.missingEssentialsModel;
   const langPrefs = useSessionStore((state) => state.langPrefs);
 
   const query = useInfiniteQuery({
-    queryKey: ['explorer-cards', queryFilters, langPrefs],
+    queryKey: ['explorer-cards', queryFilters, langPrefs, model],
     // Le `signal` va jusqu'à supabase-js : une requête rendue obsolète par un
     // changement de filtre est ABANDONNÉE au lieu d'aller au bout. Sans lui, chaque
     // requête dépassée continue de consommer du CPU serveur pour un résultat que
@@ -210,7 +216,7 @@ export function useExplorerCardsQuery() {
     initialPageParam: {} as ExplorerBucketCursorMap,
     getNextPageParam: (lastPage) =>
       explorerCardsHasNextPage(queryFilters, lastPage.cursors) ? lastPage.cursors : undefined,
-    placeholderData: keepPreviousData,
+    placeholderData: (data, previous) => previous?.queryKey[3] === model ? data : undefined,
   });
 
   const data = useMemo(() => {
@@ -240,20 +246,23 @@ export function useExplorerCardsQuery() {
     isRefreshing,
     labelRankCounts,
     totalCount,
+    completionV4: isV4,
   };
 }
 
 // §125 — the MAP's data source: ALL matching geolocated markers in one cheap call
 // per bucket (api.list_object_markers), decoupled from the card pagination above.
 export function useExplorerMarkersQuery() {
-  const queryFilters = useExplorerQueryFilters();
+  const { isV4 } = useVisitorCompletionModel();
+  const queryFilters = useExplorerQueryFilters(isV4);
+  const model = queryFilters.common.missingEssentialsModel;
   const langPrefs = useSessionStore((state) => state.langPrefs);
 
   return useQuery({
     // langPrefs kept in the key for cache correctness even though markers are lang-agnostic today.
-    queryKey: ['explorer-markers', queryFilters, langPrefs],
+    queryKey: ['explorer-markers', queryFilters, langPrefs, model],
     queryFn: ({ signal }) => listObjectMarkers(queryFilters, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: (data, previous) => previous?.queryKey[3] === model ? data : undefined,
   });
 }
 
@@ -272,14 +281,16 @@ export function useExplorerMarkersQuery() {
  */
 export function useExplorerSelectionCardsQuery(ids: string[]) {
   const langPrefs = useSessionStore((state) => state.langPrefs);
-  const queryFilters = useExplorerQueryFilters();
+  const { isV4 } = useVisitorCompletionModel();
+  const queryFilters = useExplorerQueryFilters(isV4);
+  const model = queryFilters.common.missingEssentialsModel;
   const cacheKeyIds = useMemo(() => [...ids].sort(), [ids]);
 
   const query = useQuery({
-    queryKey: ['explorer-selection-cards', cacheKeyIds, langPrefs],
-    queryFn: ({ signal }) => listExplorerCardsByIds(cacheKeyIds, langPrefs, signal),
+    queryKey: ['explorer-selection-cards', cacheKeyIds, langPrefs, model],
+    queryFn: ({ signal }) => listExplorerCardsByIds(cacheKeyIds, langPrefs, signal, model),
     enabled: cacheKeyIds.length > 0,
-    placeholderData: keepPreviousData,
+    placeholderData: (data, previous) => previous?.queryKey[3] === model ? data : undefined,
   });
 
   // Même raffinement client que la liste (`useExplorerCardsQuery`) : le filtre polygone
@@ -648,6 +659,16 @@ export function invalidateObjectWorkspaceCaches(queryClient: QueryClient, object
   void queryClient.invalidateQueries({ queryKey: ['object-workspace', objectId] });
   void queryClient.invalidateQueries({ queryKey: ['object-detail', objectId] });
   void queryClient.invalidateQueries({ queryKey: ['location-reference-options'] });
+  invalidateLiveCompletionCaches(queryClient);
+}
+
+function invalidateLiveCompletionCaches(queryClient: QueryClient): void {
+  for (const key of ['explorer-cards', 'explorer-markers', 'explorer-selection-cards']) {
+    void queryClient.invalidateQueries({ queryKey: [key] });
+  }
+  for (const key of ['completeness', 'completeness-v4', 'scorecards', 'scorecards-v4']) {
+    void queryClient.invalidateQueries({ queryKey: ['dashboard', key] });
+  }
 }
 
 export function usePublishObjectWorkspaceMutation(objectId: string | null) {
@@ -676,6 +697,7 @@ export function usePublishObjectWorkspaceMutation(objectId: string | null) {
       void queryClient.invalidateQueries({ queryKey: ['object-workspace', publishedObjectId] });
       void queryClient.invalidateQueries({ queryKey: ['object-detail', publishedObjectId] });
       void queryClient.invalidateQueries({ queryKey: ['object-lifecycle-details', publishedObjectId] });
+      invalidateLiveCompletionCaches(queryClient);
     },
   });
 }
@@ -705,6 +727,7 @@ export function useSetObjectStatusMutation(objectId: string | null) {
         queryClient.invalidateQueries({ queryKey: ['object-detail', changedObjectId] }),
         queryClient.invalidateQueries({ queryKey: ['object-lifecycle-details', changedObjectId] }),
       ]);
+      invalidateLiveCompletionCaches(queryClient);
     },
   });
 }
@@ -887,6 +910,7 @@ export function useRestoreObjectVersionMutation(objectId: string | null) {
       // The workspace loader reuses object-detail. Mark/refetch that dependency
       // first, otherwise a fresh cached A can rebuild the workspace after restore B.
       await queryClient.invalidateQueries({ queryKey: ['object-workspace', restoredObjectId] });
+      invalidateLiveCompletionCaches(queryClient);
     },
   });
   const capture = (versionNumber: number) => ({

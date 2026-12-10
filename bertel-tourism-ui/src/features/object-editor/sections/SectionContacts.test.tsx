@@ -30,6 +30,29 @@ function modulesWithContacts(
 }
 
 describe('SectionContacts', () => {
+  it('moves the positive v4 applicability switch to the header without adding another switch', () => {
+    const modules = modulesWithContacts({ objectItems: [contact({ isPublic: false })] });
+    modules.visitorInformation.hasPublicContact = false;
+    const { result } = renderHook(() => useObjectEditorState('pna-contact-v4', modules));
+    const section = () => (
+      <SectionContacts editor={result.current} permissions={allowAll} typeCode="PNA" essentialCompletionV4 />
+    );
+    const view = render(section());
+    const header = screen.getByRole('heading', { name: /Contacts & présence web/ }).closest('.fs__head');
+    expect(header).not.toBeNull();
+    const control = within(header as HTMLElement).getByRole('switch', { name: 'Contact public dédié applicable' });
+    expect(control).toBeChecked();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    fireEvent.click(control);
+    expect(result.current.draft.visitorInformation.publicContactNotApplicable).toBe(true);
+
+    view.rerender(section());
+    expect(control).not.toBeChecked();
+    expect(screen.getByText('Interne')).toBeInTheDocument();
+    fireEvent.click(control);
+    expect(result.current.draft.visitorInformation.publicContactNotApplicable).toBeNull();
+  });
+
   it('lets a natural site record and clear the absence of a public contact without hiding other contacts', () => {
     const modules = modulesWithContacts({ objectItems: [contact({ isPublic: false })] });
     modules.visitorInformation.hasPublicContact = false;

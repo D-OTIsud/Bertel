@@ -46,7 +46,7 @@ function ChannelValue({ value }: { value: string }) {
 /** Section 03 — contact channels + §90 web presence. Rows are compact read-only
  *  displays; add/edit happens in a focused modal (mirrors §08 and the rest of the
  *  editor). The inline Public / ★ pills stay as one-click shortcuts. */
-export function SectionContacts({ editor, folded, permissions, typeCode }: SectionProps) {
+export function SectionContacts({ editor, folded, permissions, typeCode, essentialCompletionV4 }: SectionProps) {
   const { contacts, visitorInformation } = editor.draft;
   const naturalSite = typeCode === 'PNA';
   const scope = contactScope(editor.draft, typeCode);
@@ -54,6 +54,18 @@ export function SectionContacts({ editor, folded, permissions, typeCode }: Secti
     && !contacts.publicContactReadUnavailable;
   const showContactSwitch = naturalSite && !visitorInformation?.unavailableReason
     && (scope.answer || typeof visitorInformation?.hasPublicContact === 'boolean');
+  const contactSwitch = showContactSwitch && (
+    <SectionApplicabilitySwitch
+      label={essentialCompletionV4 ? 'Contact public dédié applicable' : 'Aucun contact public dédié'}
+      applicable={essentialCompletionV4 ? !scope.answer : scope.answer}
+      disabled={!canEditVisitorInformation(permissions) || (!scope.answer
+        && (!canVerifyContact || scope.hasContact !== false))}
+      onChange={(checked) => {
+        const applicable = essentialCompletionV4 ? checked : !checked;
+        editor.patchModule('visitorInformation', { publicContactNotApplicable: applicable ? null : true });
+      }}
+    />
+  );
   const kindOptionsAvailable = contacts.kindOptions.length > 0;
   const linkedContactsCount =
     (contacts.relatedActorContactsCount ?? 0) + (contacts.relatedOrganizationContactsCount ?? 0);
@@ -150,6 +162,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode }: Secti
       title="Contacts & présence web"
       sub="Téléphones, e-mail · présence en ligne & réservation"
       folded={folded}
+      headerAction={essentialCompletionV4 ? contactSwitch : undefined}
       pill={naturalSite ? undefined : { tone: 'ok', label: 'OK' }}
     >
       <div className="contacts-layout">
@@ -162,15 +175,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode }: Secti
 
         <div className="contacts-group">
           <h4 className="contacts-group__title">Coordonnées</h4>
-          {showContactSwitch && (
-            <SectionApplicabilitySwitch
-              label="Aucun contact public dédié"
-              applicable={scope.answer}
-              disabled={!canEditVisitorInformation(permissions) || (!scope.answer
-                && (!canVerifyContact || scope.hasContact !== false))}
-              onChange={(checked) => editor.patchModule('visitorInformation', { publicContactNotApplicable: checked ? true : null })}
-            />
-          )}
+          {!essentialCompletionV4 && contactSwitch}
           {scope.conflict && <p className="contacts-notice" role="status">{PUBLIC_CONTACT_CONFLICT_MESSAGE}</p>}
           {contacts.objectItems.length === 0 ? (
             !naturalSite && <p className="muted contacts-empty">Aucun canal de contact pour l'instant.</p>

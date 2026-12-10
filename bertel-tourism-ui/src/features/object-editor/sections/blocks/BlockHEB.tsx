@@ -72,7 +72,7 @@ function createMeetingRoom(): ObjectWorkspaceMeetingRoomItem {
   };
 }
 
-export function BlockHEB({ editor, folded, typeCode }: SectionProps) {
+export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: SectionProps) {
   const rooms = editor.draft.rooms;
   const meetingRooms = editor.draft.meetingRooms;
   const capacity = editor.draft.capacityPolicies;
@@ -197,8 +197,9 @@ export function BlockHEB({ editor, folded, typeCode }: SectionProps) {
         </div>
       )}
       <p className="muted" style={{ margin: '0 0 14px', fontSize: 12 }}>
-        Capacité d'accueil totale. Détaillez les chambres pour la calculer automatiquement
-        (ajustez au besoin — lit d'appoint).
+        {essentialCompletionV4
+          ? 'Renseignez le nombre maximal de personnes ou détaillez le nombre d’unités et leur capacité.'
+          : "Capacité d'accueil totale. Détaillez les chambres pour la calculer automatiquement (ajustez au besoin — lit d'appoint)."}
       </p>
 
       {/* §46 type-gated rooms module — notice INSTEAD of controls when gated */}

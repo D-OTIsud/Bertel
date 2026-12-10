@@ -86,6 +86,7 @@ export function withGalleryWriteSnapshot(input: ObjectWorkspaceMediaModule, rows
       title: text(row.title), titleTranslations: map(row.title_i18n),
       description: text(row.description), descriptionTranslations: map(row.description_i18n),
       url: text(row.url), credit: text(row.credit), visibility: text(row.visibility),
+      ...(row.visibility === null || typeof row.visibility === 'string' ? { rawVisibility: row.visibility } : {}),
       position: text(row.position), width: text(row.width), height: text(row.height),
       rightsExpiresAt: text(row.rights_expires_at), kind: text(row.kind),
       isMain: row.is_main === true, isPublished: row.is_published !== false, tags: previous?.tags ?? [],

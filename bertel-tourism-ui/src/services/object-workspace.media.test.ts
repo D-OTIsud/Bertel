@@ -59,7 +59,7 @@ test('la suppression est explicite, limitée au cliché chargé et garde son upd
 test('le reçu actualise seulement la galerie racine et conserve les sous-lieux et tags',()=>{
  const input=module();input.placeItems=[item({id:'place-photo',scope:'place',placeId:'place'})];
  const output=withGalleryWriteSnapshot(input,[raw({title:'Titre confirmé'})]);
- expect(output.objectItems[0]).toMatchObject({title:'Titre confirmé',tags:['prefere'],visibility:''});
+ expect(output.objectItems[0]).toMatchObject({title:'Titre confirmé',tags:['prefere'],visibility:'',rawVisibility:null});
  expect(output.placeItems).toBe(input.placeItems);expect(output.galleryWriteBaseline?.readId).not.toBe(input.galleryWriteBaseline?.readId);
 });
 test('une lecture partielle ou une baseline absente interdit toute écriture',async()=>{

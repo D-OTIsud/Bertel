@@ -6,6 +6,7 @@ import type {
   MissingEssentialCode,
 } from '@/types/domain';
 import { DEFAULT_EXPLORER_FILTERS, EXPLORER_BUCKET_OPTIONS, EXPLORER_STATUS_OPTIONS, normalizeExplorerFilters } from '@/utils/facets';
+import { REMPLISSAGE_V4_ESSENTIAL_OPTIONS } from '@/utils/remplissage';
 
 const EXPLORER_BUCKETS: ExplorerBucketKey[] = EXPLORER_BUCKET_OPTIONS.map((bucket) => bucket.code);
 // §205 — dérivée du vocabulaire unique ; un statut hors liste est
@@ -82,16 +83,16 @@ export function parseSearchParams(searchParams: URLSearchParams): Partial<Explor
       .filter((item): item is MissingEssentialBucket =>
         (['complete', 'few', 'many'] as readonly string[]).includes(item),
       ) ?? undefined;
+  const missingEssentialsModel = searchParams.get('remplissageMode') === 'v4' ? 'v4' : 'v3';
+  const validEssentialCodes: readonly string[] = missingEssentialsModel === 'v4'
+    ? REMPLISSAGE_V4_ESSENTIAL_OPTIONS.map((option) => option.code)
+    : ['name', 'subcategory', 'location', 'contact', 'description', 'photos', 'type_block', 'tags'];
   const missingEssentialsAny =
     searchParams
       .get('manque')
       ?.split(',')
       .map((item) => item.trim())
-      .filter((item): item is MissingEssentialCode =>
-        (
-          ['name', 'subcategory', 'location', 'contact', 'description', 'photos', 'type_block', 'tags'] as readonly string[]
-        ).includes(item),
-      ) ?? undefined;
+      .filter((item): item is MissingEssentialCode => validEssentialCodes.includes(item)) ?? undefined;
   const hotSubtypes = searchParams.get('hotSubtypes')?.split(',').filter(Boolean) ?? undefined;
   const visSubtypes = searchParams.get('visSubtypes')?.split(',').filter(Boolean) ?? undefined;
   const srvSubtypes = searchParams.get('srvSubtypes')?.split(',').filter(Boolean) ?? undefined;
@@ -169,6 +170,7 @@ export function parseSearchParams(searchParams: URLSearchParams): Partial<Explor
     ...(statuses !== undefined && { statuses }),
     ...(missingEssentialsBuckets !== undefined && { missingEssentialsBuckets }),
     ...(missingEssentialsAny !== undefined && { missingEssentialsAny }),
+    ...(missingEssentialsModel === 'v4' && { missingEssentialsModel: 'v4' as const }),
   };
 
   const itiPatch = {
@@ -333,6 +335,10 @@ export function buildSearchParams(filters: ExplorerFilters): URLSearchParams {
   }
   if (normalizedFilters.common.missingEssentialsAny.length > 0) {
     p.set('manque', normalizedFilters.common.missingEssentialsAny.join(','));
+  }
+  if (normalizedFilters.common.missingEssentialsModel === 'v4'
+    && (p.has('remplissage') || p.has('manque'))) {
+    p.set('remplissageMode', 'v4');
   }
   if (normalizedFilters.hot.subtypes.length > 0) {
     p.set('hotSubtypes', normalizedFilters.hot.subtypes.join(','));

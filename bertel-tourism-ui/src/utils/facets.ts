@@ -189,6 +189,7 @@ export function normalizeExplorerFilters(
       statuses: common.statuses ?? [],
       missingEssentialsBuckets: common.missingEssentialsBuckets ?? [],
       missingEssentialsAny: common.missingEssentialsAny ?? [],
+      ...(common.missingEssentialsModel === 'v4' ? { missingEssentialsModel: 'v4' } : {}),
     },
     hot: {
       ...hot,
@@ -614,6 +615,9 @@ export function buildBucketRpcFilters(filters: ExplorerFilters, bucket: Explorer
   }
   if (common.missingEssentialsAny.length > 0) {
     payload.missing_essentials_any = [...common.missingEssentialsAny];
+  }
+  if (common.missingEssentialsModel === 'v4') {
+    payload.completion_model = 'v4';
   }
 
   const accessibilityAmenityCodes = common.accessibilityAmenityCodesAny.map(cleanString).filter(Boolean);

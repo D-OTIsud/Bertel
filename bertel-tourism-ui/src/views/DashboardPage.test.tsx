@@ -4,14 +4,23 @@ import DashboardPage from './DashboardPage';
 import { useDashboardFilterStore } from '../store/dashboard-filter-store';
 import { useDashboardExplorerStore, useExplorerStore } from '../store/explorer-store';
 import {
+  getDashboardCompleteness,
+  getDashboardCompletenessV4,
   getDashboardCrmActivity,
   getDashboardCrmOpen,
   getDashboardScorecards,
+  getDashboardScorecardsV4,
   getDashboardTeamActivity,
 } from '../services/dashboard-rpc';
 import { getMetricSnapshotSeries } from '../services/metric-snapshot-rpc';
+import { useVisitorCompletionModel } from '../hooks/useVisitorCompletionModel';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+
+// Modèle v3 par défaut, comme le hook tant que la base n'a pas activé la v4.
+jest.mock('../hooks/useVisitorCompletionModel', () => ({
+  useVisitorCompletionModel: jest.fn(() => ({ isV4: false, asOf: undefined })),
+}));
 
 jest.mock('../services/explorer-reference', () => ({
   listExplorerReferences: jest.fn().mockResolvedValue({
@@ -24,6 +33,12 @@ jest.mock('../services/explorer-reference', () => ({
 jest.mock('../services/dashboard-rpc', () => ({
   getDashboardScorecards: jest.fn().mockResolvedValue({
     total: 10, published: 8, published_pct: 80, avg_completeness: 92,
+    distinctions: 4, distinctions_pct: 40,
+    pending_changes: 1, delta_30d: 2, delta_pct: null, avg_processing_days: null,
+  }),
+  // Même forme que la v3 ; seule la moyenne de remplissage diffère.
+  getDashboardScorecardsV4: jest.fn().mockResolvedValue({
+    total: 10, published: 8, published_pct: 80, avg_completeness: 96,
     distinctions: 4, distinctions_pct: 40,
     pending_changes: 1, delta_30d: 2, delta_pct: null, avg_processing_days: null,
   }),
@@ -40,6 +55,10 @@ jest.mock('../services/dashboard-rpc', () => ({
   }),
   getDashboardCompleteness: jest.fn().mockResolvedValue({
     rows: [{ type: 'HOT', total: 10, avg_score: 95, complete_pct: 80, missing_top_field: 'photos', below_80: [] }],
+  }),
+  getDashboardCompletenessV4: jest.fn().mockResolvedValue({
+    rows: [{ type: 'HOT', total: 10, avg_score: 97, complete_pct: 90, missing_top_field: 'photos', below_80: [] }],
+    model_version: 'visitor-completion-v4',
   }),
   getDashboardDistinctionOverview: jest.fn().mockResolvedValue({
     total_scoped: 10, with_distinction: 4, without_distinction: 6, distinction_pct: 40,
@@ -88,18 +107,127 @@ jest.mock('../services/metric-snapshot-rpc', () => ({
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = () => (
     <QueryClientProvider client={client}>
       <DashboardPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const result = render(view());
+  return { ...result, rerenderPage: () => result.rerender(view()), client };
 }
+
+const completionModel = jest.mocked(useVisitorCompletionModel);
 
 describe('DashboardPage — onglets', () => {
   beforeEach(() => {
+    completionModel.mockReturnValue({ isV4: false, asOf: undefined });
     useDashboardFilterStore.setState({ updatedAtFrom: null, updatedAtTo: null, activeTab: 'quality' });
     useDashboardExplorerStore.getState().setProviderOnly(false);
     act(() => useDashboardExplorerStore.getState().resetAll());
+  });
+
+  it('modèle v3 (défaut) : RPC v3 seules (bandeau + tableau), aucune série ni RPC v4', async () => {
+    const v3 = jest.mocked(getDashboardCompleteness);
+    const v4 = jest.mocked(getDashboardCompletenessV4);
+    const cardsV3 = jest.mocked(getDashboardScorecards);
+    const cardsV4 = jest.mocked(getDashboardScorecardsV4);
+    const fetchSeries = jest.mocked(getMetricSnapshotSeries);
+    v3.mockClear(); v4.mockClear(); cardsV3.mockClear(); cardsV4.mockClear(); fetchSeries.mockClear();
+    renderPage();
+    await waitFor(() => expect(v3).toHaveBeenCalledTimes(1));
+    await screen.findByRole('button', { name: 'Remplissage' });
+    expect(cardsV3).toHaveBeenCalledTimes(1);
+    expect(cardsV4).not.toHaveBeenCalled();
+    expect(v4).not.toHaveBeenCalled();
+    expect(fetchSeries).not.toHaveBeenCalledWith(expect.objectContaining({ metricKey: 'completeness_v4_avg' }));
+    expect(screen.queryByRole('button', { name: /calcul v4/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Chaque version du calcul affiche ses propres relevés.')).toBeInTheDocument();
+  });
+
+  it('modèle v4 actif : RPC v4 (bandeau + tableau), série v4 en tête, chaque version précédente sélectionnable seule', async () => {
+    completionModel.mockReturnValue({ isV4: true, asOf: '2026-12-15T00:00:00Z' });
+    const v3 = jest.mocked(getDashboardCompleteness);
+    const v4 = jest.mocked(getDashboardCompletenessV4);
+    const cardsV3 = jest.mocked(getDashboardScorecards);
+    const cardsV4 = jest.mocked(getDashboardScorecardsV4);
+    const fetchSeries = jest.mocked(getMetricSnapshotSeries);
+    v3.mockClear(); v4.mockClear(); cardsV3.mockClear(); cardsV4.mockClear(); fetchSeries.mockClear();
+    const { client } = renderPage();
+
+    await waitFor(() => expect(v4).toHaveBeenCalledTimes(1));
+    expect(v3).not.toHaveBeenCalled();
+    await waitFor(() => expect(cardsV4).toHaveBeenCalledTimes(1));
+    expect(cardsV3).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ metricKey: 'completeness_v4_avg' }),
+    ));
+    expect(await screen.findByRole('button', { name: 'Remplissage (calcul v4)' })).toHaveAttribute('aria-pressed', 'true');
+    // asOf est la date métier du calcul, pas celle du changement de version : jamais affichée ici.
+    expect(screen.getByText('Chaque version du calcul affiche ses propres relevés.')).toBeInTheDocument();
+    expect(screen.queryByText(/en vigueur/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/décembre 2026/)).not.toBeInTheDocument();
+    // Clés de cache isolées : un payload v4 ne partage jamais l'entrée de la v3.
+    // (Une requête désactivée garde une entrée vide : on vérifie donc les données.)
+    const cache = client.getQueryCache();
+    expect(cache.findAll({ queryKey: ['dashboard', 'completeness-v4'] }).map((q) => q.state.data))
+      .toEqual([expect.objectContaining({ model_version: 'visitor-completion-v4' })]);
+    expect(cache.findAll({ queryKey: ['dashboard', 'completeness'] }).every((q) => q.state.data === undefined)).toBe(true);
+    expect(cache.findAll({ queryKey: ['dashboard', 'scorecards-v4'] }).map((q) => q.state.data))
+      .toEqual([expect.objectContaining({ avg_completeness: 96 })]);
+    expect(cache.findAll({ queryKey: ['dashboard', 'scorecards'] }).every((q) => q.state.data === undefined)).toBe(true);
+
+    for (const [label, metricKey] of [
+      ['Calcul v3', 'completeness_v3_avg'],
+      ['Calcul v2', 'completeness_v2_avg'],
+      ['Ancien calcul', 'completeness_avg'],
+    ] as const) {
+      fireEvent.click(await screen.findByRole('button', { name: label }));
+      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+      await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(expect.objectContaining({ metricKey })));
+    }
+  });
+
+  it('bascule sur la v4 quand l’activation arrive après le premier rendu', async () => {
+    const v4 = jest.mocked(getDashboardCompletenessV4);
+    const cardsV4 = jest.mocked(getDashboardScorecardsV4);
+    const fetchSeries = jest.mocked(getMetricSnapshotSeries);
+    v4.mockClear(); cardsV4.mockClear(); fetchSeries.mockClear();
+    const { rerenderPage } = renderPage();
+    expect(await screen.findByRole('button', { name: 'Remplissage' })).toHaveAttribute('aria-pressed', 'true');
+    expect(v4).not.toHaveBeenCalled();
+    expect(cardsV4).not.toHaveBeenCalled();
+
+    completionModel.mockReturnValue({ isV4: true, asOf: undefined });
+    rerenderPage();
+
+    await waitFor(() => expect(v4).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(cardsV4).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('button', { name: 'Remplissage (calcul v4)' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ metricKey: 'completeness_v4_avg' }),
+    ));
+  });
+
+  it('une erreur de la RPC v4 est affichée, sans repli silencieux sur la v3', async () => {
+    completionModel.mockReturnValue({ isV4: true, asOf: undefined });
+    const v3 = jest.mocked(getDashboardCompleteness);
+    const v4 = jest.mocked(getDashboardCompletenessV4);
+    v3.mockClear();
+    v4.mockRejectedValueOnce(new Error('Calcul de remplissage inattendu'));
+    renderPage();
+    expect(await screen.findByText('Impossible de charger ce widget.')).toBeInTheDocument();
+    expect(v3).not.toHaveBeenCalled();
+  });
+
+  it('une erreur du bandeau v4 est affichée, sans repli silencieux sur le bandeau v3', async () => {
+    completionModel.mockReturnValue({ isV4: true, asOf: undefined });
+    const cardsV3 = jest.mocked(getDashboardScorecards);
+    const cardsV4 = jest.mocked(getDashboardScorecardsV4);
+    cardsV3.mockClear();
+    cardsV4.mockRejectedValueOnce(new Error('boom'));
+    renderPage();
+    expect(await screen.findByText('Impossible de charger ce widget.')).toBeInTheDocument();
+    expect(cardsV3).not.toHaveBeenCalled();
   });
 
   it('opens v3 history and keeps each previous calculation separately available', async () => {

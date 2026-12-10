@@ -1,4 +1,4 @@
-import type { MissingEssentialBucket, MissingEssentialCode } from '../types/domain';
+import type { ExplorerCommonFilters, ExplorerCompletionModel, MissingEssentialBucket, MissingEssentialCode } from '../types/domain';
 
 /**
  * §204 — vocabulaire du filtre « Remplissage », partagé par le panneau de filtres,
@@ -42,8 +42,31 @@ export const REMPLISSAGE_ESSENTIAL_OPTIONS: ReadonlyArray<{
   { code: 'subcategory', label: 'Sous-catégorie' },
 ];
 
+export const REMPLISSAGE_V4_ESSENTIAL_OPTIONS: typeof REMPLISSAGE_ESSENTIAL_OPTIONS = [
+  { code: 'identity', label: 'Identité et catégorie' },
+  { code: 'location', label: 'Localisation' },
+  { code: 'contact', label: 'Contact public' },
+  { code: 'description', label: 'Accroche et descriptif' },
+  { code: 'public_media', label: 'Média publiable' },
+  { code: 'capacity', label: 'Capacité d’accueil' },
+  { code: 'event_date', label: 'Date de l’événement' },
+  { code: 'itinerary', label: 'Tracé de l’itinéraire' },
+  // This long-standing work-list filter means zero attached photos, independently of v4.
+  { code: 'photos', label: 'Photos' },
+];
+
+export function resolveExplorerCompletionModel(
+  common: Pick<ExplorerCommonFilters, 'missingEssentialsAny' | 'missingEssentialsBuckets' | 'missingEssentialsModel'>,
+  activeV4: boolean,
+): ExplorerCompletionModel {
+  if (common.missingEssentialsAny.length || common.missingEssentialsBuckets.length) {
+    return common.missingEssentialsModel === 'v4' ? 'v4' : 'v3';
+  }
+  return activeV4 ? 'v4' : 'v3';
+}
+
 const ESSENTIAL_LABELS: Record<string, string> = Object.fromEntries([
-  ...REMPLISSAGE_ESSENTIAL_OPTIONS.map((o) => [o.code, o.label]),
+  ...[...REMPLISSAGE_V4_ESSENTIAL_OPTIONS, ...REMPLISSAGE_ESSENTIAL_OPTIONS].map((o) => [o.code, o.label]),
   ['name', 'Nom'],
 ]);
 

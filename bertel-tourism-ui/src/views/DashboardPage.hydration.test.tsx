@@ -21,6 +21,9 @@ jest.mock('../services/dashboard-rpc', () => ({
   getDashboardCrmActivity: jest.fn().mockResolvedValue({}),
 }));
 jest.mock('../components/dashboard/TimeseriesWidget', () => ({ TimeseriesWidget: () => null }));
+jest.mock('../hooks/useVisitorCompletionModel', () => ({
+  useVisitorCompletionModel: () => ({ isV4: false, asOf: undefined }),
+}));
 
 const references: ExplorerReferences = {
   cities: ['Le Tampon'], lieuDits: [], taxonomies: [], accessibilityDisabilityTypes: [], accessibilityAmenities: [],

@@ -142,7 +142,7 @@ export default function ExplorerPage() {
 
   const renderMobilePanel = (panel: ExplorerPanelKey) => {
     if (panel === 'filters') {
-      return <FiltersPanel references={filtersReferences} />;
+      return <FiltersPanel references={filtersReferences} completionV4={cardsQuery.completionV4} />;
     }
     if (panel === 'results') {
       return (
@@ -267,7 +267,7 @@ export default function ExplorerPage() {
             GRID_BY_MODE[viewMode],
           )}
         >
-          <FiltersPanel references={filtersReferences} resetButtonRef={resetButtonRef} />
+          <FiltersPanel references={filtersReferences} completionV4={cardsQuery.completionV4} resetButtonRef={resetButtonRef} />
           {viewMode === 'split' || viewMode === 'liste' ? (
             <ResultsList
               cards={cards}

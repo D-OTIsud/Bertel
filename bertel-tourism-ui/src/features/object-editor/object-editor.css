@@ -1293,6 +1293,206 @@
   white-space: nowrap;
 }
 
+.object-editor .essential-completion {
+  container: essential-completion / inline-size;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.object-editor .essential-completion__score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.object-editor .essential-completion__percent {
+  color: var(--ink);
+  font: 800 2rem/1.05 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.object-editor .essential-completion__percent small {
+  color: var(--ink-2);
+  font-size: .5em;
+}
+.object-editor .essential-completion__count,
+.object-editor .essential-completion__extra-count {
+  color: var(--ink-2);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+@container essential-completion (min-width: 13.25rem) {
+  .object-editor .essential-completion__percent { font-size: 2.25rem; }
+}
+.object-editor .essential-completion__track {
+  position: relative;
+  margin-block: 8px;
+  border-radius: 4px;
+  overflow: clip;
+}
+.object-editor .essential-completion__track[data-segmented]::after {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(100% / var(--essential-segments) - 2px),
+    var(--surface) calc(100% / var(--essential-segments) - 2px) calc(100% / var(--essential-segments))
+  );
+  content: '';
+  pointer-events: none;
+}
+.object-editor .essential-completion progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 11px;
+  appearance: none;
+  border: 0;
+  background: repeating-linear-gradient(135deg, var(--line) 0 2px, var(--bg-tint) 2px 6px);
+}
+.object-editor .essential-completion progress::-webkit-progress-bar { background: transparent; }
+.object-editor .essential-completion progress::-webkit-progress-value { background: var(--accent-deep); }
+.object-editor .essential-completion progress::-moz-progress-bar { background: var(--accent-deep); }
+.object-editor .essential-completion__unavailable {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+  font-size: .8125rem;
+}
+.object-editor .essential-completion__missing {
+  display: grid;
+  position: relative;
+  align-content: center;
+  inline-size: 100%;
+  min-block-size: 44px;
+  margin-block: 0 8px;
+  padding: 6px 8px 6px 30px;
+  border: 1px solid var(--warn-border, #ecd3a6);
+  border-radius: 8px;
+  background: var(--warn-bg, #fbf0dd);
+  color: var(--warn-ink, #7a4e12);
+  text-align: start;
+  font-size: .75rem;
+  line-height: 1.3;
+}
+.object-editor .essential-completion__missing::before {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 8px;
+  inline-size: 14px;
+  block-size: 10px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  content: '';
+}
+.object-editor .essential-completion__missing strong {
+  color: var(--ink);
+  font-size: .8125rem;
+}
+.object-editor .essential-completion button { cursor: pointer; }
+.object-editor .essential-completion button:hover strong,
+.object-editor .essential-completion__criteria button:hover { text-decoration: underline; }
+.object-editor .essential-completion button:focus-visible,
+.object-editor .essential-completion summary:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.object-editor .essential-completion__details {
+  border-block-start: 1px solid var(--line-soft);
+}
+.object-editor .essential-completion__details summary {
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  align-items: center;
+  min-block-size: 44px;
+  gap: 2px 8px;
+  padding-block: 6px;
+  padding-inline-end: 14px;
+  list-style: none;
+  color: var(--ink);
+  font-size: .8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.object-editor .essential-completion__details summary::-webkit-details-marker { display: none; }
+.object-editor .essential-completion__details summary::after {
+  position: absolute;
+  inset-inline-end: 2px;
+  inline-size: 6px;
+  block-size: 6px;
+  border-block-end: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
+  content: '';
+  transform: rotate(45deg);
+}
+.object-editor .essential-completion__details[open] summary::after { transform: rotate(225deg); }
+.object-editor .essential-completion__criteria,
+.object-editor .essential-completion__extras ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: .8125rem;
+}
+.object-editor .essential-completion__criteria li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+.object-editor .essential-completion__criteria li::before {
+  inline-size: 8px;
+  block-size: 6px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  content: '';
+}
+.object-editor .essential-completion__criteria li[data-status='complete']::before {
+  border-color: var(--accent-deep);
+  background: var(--accent-deep);
+}
+.object-editor .essential-completion__criteria li[data-status='not_applicable']::before {
+  block-size: 0;
+  border-width: 1px 0 0;
+}
+.object-editor .essential-completion__criteria :is(button, li > div) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 5px 0;
+}
+.object-editor .essential-completion__criteria button {
+  min-block-size: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--warn-ink, #7a4e12);
+  font: inherit;
+  text-align: start;
+}
+.object-editor .essential-completion__criteria li span { font-size: .75rem; }
+.object-editor .essential-completion__extras {
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line-soft);
+}
+.object-editor .essential-completion__extras h5 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 700;
+}
+.object-editor .essential-completion__extras li { padding-block: 2px; }
+.object-editor .essential-completion__extras li::before {
+  margin-inline-end: 8px;
+  color: var(--accent-deep);
+  content: '+';
+}
+@media (forced-colors: active) {
+  .object-editor .essential-completion__track[data-segmented]::after { display: none; }
+  .object-editor .essential-completion progress { appearance: auto; }
+}
+
 .object-editor .issue {
   display: grid;
   grid-template-columns: 8px 1fr auto;

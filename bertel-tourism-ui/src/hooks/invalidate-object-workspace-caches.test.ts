@@ -15,5 +15,10 @@ describe('invalidateObjectWorkspaceCaches', () => {
     expect(keys).toContain(JSON.stringify(['object-detail', 'RESRUN0000000001']));
     expect(keys).toContain(JSON.stringify(['object-workspace', 'RESRUN0000000001']));
     expect(keys).toContain(JSON.stringify(['location-reference-options']));
+    expect(keys).toContain(JSON.stringify(['explorer-cards']));
+    expect(keys).toContain(JSON.stringify(['explorer-selection-cards']));
+    expect(keys).toContain(JSON.stringify(['dashboard', 'completeness-v4']));
+    expect(keys).toContain(JSON.stringify(['dashboard', 'scorecards-v4']));
+    expect(keys.some((key) => key.includes('metric-snapshot'))).toBe(false);
   });
 });

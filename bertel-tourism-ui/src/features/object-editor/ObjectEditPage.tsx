@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useUiStore } from '../../store/ui-store';
 import { useSessionStore } from '../../store/session-store';
 import { sessionQueryScopeKey } from '../../app/session-query-cache';
 import { useToast } from '../../hooks/useToast';
+import { useVisitorCompletionModel } from '../../hooks/useVisitorCompletionModel';
 import { loadObjectWorkspace, useObjectWorkspaceQuery, usePublishObjectWorkspaceMutation, useSetObjectStatusMutation, useObjectVersionsQuery, useRestoreObjectVersionMutation } from '../../hooks/useExplorerQueries';
 import type { ObjectWorkspaceResource, WorkspaceModuleId } from '../../services/object-workspace';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
@@ -22,6 +23,8 @@ import {
   computeSectionCompletions,
   type SectionCompletion,
 } from './editor-completion';
+import { evaluateEssentialCompletion } from './editor-essential-completion';
+import { visitScope } from './section-applicability';
 import { validateForPublication, type Issue } from './editor-validation';
 import { saveResultToIssues, publishErrorToIssue } from './save-issues';
 import { BlockersModal } from './widgets/BlockersModal';
@@ -125,12 +128,18 @@ function sectionStateFrom(
   draft: ObjectWorkspaceModules,
   archetype: ArchetypeCode,
   typeCode: string,
+  essentialCompletionV4: boolean,
 ): Record<string, EditorNavSectionState> {
   const blockerSections = new Set(validation.blockers.map((issue) => issue.section));
   const warningSections = new Set(validation.warnings.map((issue) => issue.section));
 
   return Object.fromEntries(
     completions.map((completion) => {
+      if (essentialCompletionV4 && typeCode === 'PNA' && completion.num === '06'
+        && !draft.visitorInformation?.pnaAccess && !visitScope(draft).conflict
+        && !blockerSections.has('06') && !warningSections.has('06')) {
+        return [completion.num, { pct: null, status: 'quiet', hint: '' }];
+      }
       const status = blockerSections.has(completion.num)
         ? 'req'
         : warningSections.has(completion.num)
@@ -484,6 +493,32 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const sections = useMemo(() => getRegisteredSections(meta.archetype), [meta.archetype]);
   const sectionNums = useMemo(() => sections.map((section) => section.num), [sections]);
   const { mainRef, activeNum, scrollToSection } = useEditorScrollSpy(sectionNums);
+  const pendingEssentialSection = useRef<string | null>(null);
+  const goToEssentialSection = useCallback((num: string) => {
+    const section = document.getElementById(`section-${num}`);
+    if (!section) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    scrollToSection(num, reduceMotion ? 'instant' : 'smooth');
+    const heading = section.querySelector<HTMLElement>('h3');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, [scrollToSection]);
+  function followEssentialCriterion(num: string) {
+    if (mode === 'rapide' && !MODE_ESSENTIAL.has(num)) {
+      pendingEssentialSection.current = num;
+      setMode('complet');
+    } else {
+      goToEssentialSection(num);
+    }
+  }
+  useEffect(() => {
+    const destination = pendingEssentialSection.current;
+    if (mode !== 'complet' || !destination) return;
+    pendingEssentialSection.current = null;
+    goToEssentialSection(destination);
+  }, [mode, goToEssentialSection]);
   const dirtyCount = Object.values(editor.dirtySections).filter(Boolean).length;
   // Realtime collaboration: who else is on this fiche, on which section, and the
   // "a peer just saved" conflict signal (§ collab presence design).
@@ -493,6 +528,12 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     dirtySections: editor.dirtySections,
   });
   const typeCode = resource.type ?? '';
+  const { isV4, asOf } = useVisitorCompletionModel();
+  const essentialCompletion = useMemo(
+    () => isV4 && asOf ? evaluateEssentialCompletion(editor.draft, typeCode, { asOf }) : undefined,
+    [editor.draft, typeCode, isV4, asOf],
+  );
+  const essentialCompletionV4 = essentialCompletion !== undefined;
   const sectionCompletions = useMemo(
     () => computeSectionCompletions(editor.draft, navItems, meta.archetype, typeCode),
     [editor.draft, navItems, meta.archetype, typeCode],
@@ -506,8 +547,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     [editor.draft, meta.archetype, resource.permissions, typeCode],
   );
   const navSectionState = useMemo(
-    () => sectionStateFrom(sectionCompletions, validation, editor.draft, meta.archetype, typeCode),
-    [sectionCompletions, validation, editor.draft, meta.archetype, typeCode],
+    () => sectionStateFrom(sectionCompletions, validation, editor.draft, meta.archetype, typeCode, essentialCompletionV4),
+    [sectionCompletions, validation, editor.draft, meta.archetype, typeCode, essentialCompletionV4],
   );
   const validationIssues = useMemo(
     () => [...validation.blockers, ...validation.warnings],
@@ -789,6 +830,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
                 objectId={objectId}
                 typeCode={typeCode}
                 archetype={meta.archetype}
+                essentialCompletionV4={essentialCompletionV4}
                 folded={mode === 'rapide' && !MODE_ESSENTIAL.has(num)}
               />
             </div>
@@ -798,11 +840,14 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           objectId={objectId}
           status={editor.draft.generalInfo.status || 'draft'}
           overallCompletion={overallCompletion}
+          essentialCompletion={essentialCompletion}
+          sectionNums={sectionNums}
           publishable={validation.blockers.length === 0}
           sections={sectionCompletions}
           issues={validationIssues}
           historyItems={historyItems}
           onGoToSection={scrollToSection}
+          onGoToEssentialSection={followEssentialCriterion}
         />
       </div>
       <VersionHistoryModal

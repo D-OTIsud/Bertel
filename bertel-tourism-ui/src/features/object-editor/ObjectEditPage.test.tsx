@@ -3,8 +3,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ObjectEditPage } from './ObjectEditPage';
 import type { ObjectEditorState } from './useObjectEditorState';
 import type { ObjectWorkspaceResource } from '../../services/object-workspace';
+import type { SectionCompletion } from './editor-completion';
+import type { EssentialCompletion } from './editor-essential-completion';
+import type { EditorNavSectionState } from './shell/EditorNav';
+import type { EditorMode } from './shell/EditorTopbar';
+import { fullModulesFixture } from './sections/section-fixture.test-utils';
 
 const mockRefetch = jest.fn();
+const mockEvaluateEssentialCompletion = jest.fn();
+let mockSectionCompletions: SectionCompletion[];
+let mockCompletionModel: { isV4: boolean; asOf: string | undefined };
 let mockQuery: { data?: ObjectWorkspaceResource; isError: boolean; error?: Error; refetch: typeof mockRefetch; isFetching: boolean };
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -23,14 +31,19 @@ jest.mock('../../store/session-store', () => ({
   ),
 }));
 jest.mock('../../hooks/useToast', () => ({ useToast: () => jest.fn() }));
+jest.mock('../../hooks/useVisitorCompletionModel', () => ({ useVisitorCompletionModel: () => mockCompletionModel }));
 jest.mock('./useUnsavedDraftGuard', () => ({ useUnsavedDraftGuard: () => ({ confirmLeave: jest.fn() }) }));
 jest.mock('./useEditorSave', () => ({ useEditorSave: () => ({ save: jest.fn(), saving: false }) }));
 jest.mock('./presence/useEditorPresence', () => ({
   useEditorPresence: () => ({ roster: [], peersBySection: {} }),
 }));
 jest.mock('./editor-completion', () => ({
-  computeSectionCompletions: () => [],
+  computeSectionCompletions: () => mockSectionCompletions,
   computeOverallCompletion: () => ({}),
+  computeNavHint: (num: string) => num === '06' ? 'Accès à renseigner' : '',
+}));
+jest.mock('./editor-essential-completion', () => ({
+  evaluateEssentialCompletion: (...args: unknown[]) => mockEvaluateEssentialCompletion(...args),
 }));
 jest.mock('./editor-validation', () => ({ validateForPublication: () => ({ blockers: [], warnings: [] }) }));
 jest.mock('./section-config', () => ({ makeSections: () => [] }));
@@ -38,18 +51,45 @@ jest.mock('./sections/section-registry', () => ({
   MODE_ESSENTIAL: new Set(),
   getRegisteredSections: () => [{
     num: '01',
-    Component: ({ editor }: { editor: ObjectEditorState }) => (
-      <input
-        aria-label="Nom commercial"
-        value={editor.draft.generalInfo.name}
-        onChange={(event) => editor.patchModule('generalInfo', { name: event.target.value })}
-      />
+    Component: ({ editor, folded }: { editor: ObjectEditorState; folded: boolean }) => (
+      <section id="section-01">
+        <h3>Identité et catégorie</h3>
+        {!folded && (
+          <input
+            aria-label="Nom commercial"
+            value={editor.draft.generalInfo.name}
+            onChange={(event) => editor.patchModule('generalInfo', { name: event.target.value })}
+          />
+        )}
+      </section>
     ),
   }],
 }));
-jest.mock('./shell/EditorTopbar', () => ({ EditorTopbar: () => null }));
-jest.mock('./shell/EditorNav', () => ({ EditorNav: () => null }));
-jest.mock('./shell/EditorRail', () => ({ EditorRail: () => null }));
+jest.mock('./shell/EditorTopbar', () => ({
+  EditorTopbar: ({ onModeChange }: { onModeChange: (mode: EditorMode) => void }) => (
+    <button type="button" onClick={() => onModeChange('rapide')}>Rapide</button>
+  ),
+}));
+jest.mock('./shell/EditorNav', () => ({
+  EditorNav: ({ sectionState }: { sectionState: Record<string, EditorNavSectionState> }) => {
+    const access = sectionState['06'];
+    return access ? <output aria-label="Section 06" data-status={access.status}>{access.hint}</output> : null;
+  },
+}));
+jest.mock('./shell/EditorRail', () => ({
+  EditorRail: ({
+    essentialCompletion,
+    sectionNums,
+    onGoToEssentialSection,
+  }: { essentialCompletion?: EssentialCompletion; sectionNums: string[]; onGoToEssentialSection: (num: string) => void }) => {
+    const { EssentialCompletionCard } = jest.requireActual<typeof import('./widgets/EssentialCompletionCard')>(
+      './widgets/EssentialCompletionCard',
+    );
+    return essentialCompletion
+      ? <EssentialCompletionCard completion={essentialCompletion} sectionNums={sectionNums} onGoToSection={onGoToEssentialSection} />
+      : null;
+  },
+}));
 jest.mock('./widgets/BlockersModal', () => ({ BlockersModal: () => null }));
 jest.mock('./widgets/VersionHistoryModal', () => ({ VersionHistoryModal: () => null }));
 jest.mock('./widgets/ImportExportModal', () => ({ ImportExportModal: () => null }));
@@ -70,7 +110,71 @@ const resource = {
 
 beforeEach(() => {
   mockRefetch.mockReset();
+  mockEvaluateEssentialCompletion.mockReset();
+  mockSectionCompletions = [];
+  mockCompletionModel = { isV4: false, asOf: undefined };
   mockQuery = { data: resource, isError: false, refetch: mockRefetch, isFetching: false };
+});
+
+it('keeps the existing PNA access hint only while v3 is shown', () => {
+  const modules = fullModulesFixture();
+  mockQuery = { ...mockQuery, data: { ...resource, type: 'PNA', modules } };
+  mockSectionCompletions = [{ num: '06', label: 'Visite & médiation', pct: 0, stat: 'warn' }];
+  mockEvaluateEssentialCompletion.mockReturnValue({
+    score: 100, applicable: 4, complete: 4, criteria: [], enrichments: [],
+  } satisfies EssentialCompletion);
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><ObjectEditPage objectId="HOTRUN1" /></QueryClientProvider>;
+  const { rerender } = render(page());
+  expect(screen.getByText('Accès à renseigner')).toHaveAttribute('data-status', 'warn');
+
+  mockCompletionModel = { isV4: true, asOf: '2026-12-10' };
+  rerender(page());
+  expect(screen.queryByText('Accès à renseigner')).not.toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Section 06' })).toBeEmptyDOMElement();
+  expect(screen.getByRole('status', { name: 'Section 06' })).toHaveAttribute('data-status', 'quiet');
+});
+
+it('gates v4 on the server date, recomputes from the unsaved draft, and unfolds and focuses a missing criterion', () => {
+  const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() });
+  try {
+    mockCompletionModel = { isV4: true, asOf: undefined };
+    mockEvaluateEssentialCompletion.mockImplementation((draft) => {
+      const completed = Boolean(draft.generalInfo.name);
+      return {
+        score: completed ? 100 : 0,
+        complete: completed ? 1 : 0,
+        applicable: 1,
+        criteria: [{ code: 'identity', label: 'Identité et catégorie', section: '01', status: completed ? 'complete' : 'missing' }],
+        enrichments: [],
+      } satisfies EssentialCompletion;
+    });
+    const client = new QueryClient();
+    const page = () => <QueryClientProvider client={client}><ObjectEditPage objectId="HOTRUN1" /></QueryClientProvider>;
+    const { rerender } = render(page());
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(mockEvaluateEssentialCompletion).not.toHaveBeenCalled();
+
+    mockCompletionModel = { isV4: true, asOf: '2026-12-10' };
+    rerender(page());
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '100');
+    expect(mockEvaluateEssentialCompletion).toHaveBeenLastCalledWith(expect.anything(), 'HOT', { asOf: '2026-12-10' });
+    fireEvent.change(screen.getByLabelText('Nom commercial'), { target: { value: '' } });
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rapide' }));
+    expect(screen.queryByLabelText('Nom commercial')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /À compléter.*Identité et catégorie/ }));
+    expect(screen.getByRole('heading', { name: 'Identité et catégorie' })).toHaveFocus();
+    expect(screen.getByLabelText('Nom commercial')).toHaveValue('');
+  } finally {
+    if (scrollDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollDescriptor);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  }
 });
 
 it('preserves the unsaved draft while a failed permissions refresh pauses editor interaction', () => {

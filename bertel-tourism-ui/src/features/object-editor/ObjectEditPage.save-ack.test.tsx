@@ -82,6 +82,9 @@ jest.mock('./shell/EditorTopbar', () => ({ EditorTopbar: (props: {
 </> }));
 jest.mock('./shell/EditorNav', () => ({ EditorNav: () => null }));
 jest.mock('./shell/EditorRail', () => ({ EditorRail: () => null }));
+jest.mock('../../hooks/useVisitorCompletionModel', () => ({
+  useVisitorCompletionModel: () => ({ isV4: false, asOf: undefined }),
+}));
 jest.mock('./widgets/BlockersModal', () => ({ BlockersModal: (props: { open: boolean; context: string }) => props.open ? <div role="dialog" aria-label={props.context} /> : null }));
 jest.mock('./widgets/VersionHistoryModal', () => ({ VersionHistoryModal: () => null }));
 jest.mock('./widgets/ImportExportModal', () => ({ ImportExportModal: () => null }));

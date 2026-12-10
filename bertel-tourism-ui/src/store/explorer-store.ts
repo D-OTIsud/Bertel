@@ -5,6 +5,7 @@ import type {
   CapacityFilter,
   ExplorerFilters,
   ExplorerBucketKey,
+  ExplorerCompletionModel,
   ExplorerStatusFilter,
   ExplorerTagFilter,
   GeoPolygon,
@@ -68,9 +69,9 @@ export interface ExplorerState extends ExplorerFilters {
   toggleStatus: (status: ExplorerStatusFilter) => void;
   setStatuses: (statuses: ExplorerStatusFilter[]) => void;
   /** §204 — paliers de remplissage (éditeurs). */
-  setMissingEssentialsBuckets: (buckets: MissingEssentialBucket[]) => void;
+  setMissingEssentialsBuckets: (buckets: MissingEssentialBucket[], model?: ExplorerCompletionModel) => void;
   /** §204 — essentiels manquants recherchés (éditeurs). */
-  setMissingEssentialsAny: (codes: MissingEssentialCode[]) => void;
+  setMissingEssentialsAny: (codes: MissingEssentialCode[], model?: ExplorerCompletionModel) => void;
   toggleSelectedObject: (objectId: string) => void;
   addSelectedObjects: (objectIds: string[]) => void;
   /** D9 : restauration de la sélection précédente (« Annuler » du toast). */
@@ -365,13 +366,21 @@ export const createExplorerStore = () => create<ExplorerState>((set) => ({
     set((state) => ({
       common: { ...state.common, statuses: [...new Set(statuses)] },
     })),
-  setMissingEssentialsBuckets: (buckets) =>
+  setMissingEssentialsBuckets: (buckets, model) =>
     set((state) => ({
-      common: { ...state.common, missingEssentialsBuckets: [...new Set(buckets)] },
+      common: {
+        ...state.common,
+        missingEssentialsBuckets: [...new Set(buckets)],
+        missingEssentialsModel: model ?? state.common.missingEssentialsModel,
+      },
     })),
-  setMissingEssentialsAny: (codes) =>
+  setMissingEssentialsAny: (codes, model) =>
     set((state) => ({
-      common: { ...state.common, missingEssentialsAny: [...new Set(codes)] },
+      common: {
+        ...state.common,
+        missingEssentialsAny: [...new Set(codes)],
+        missingEssentialsModel: model ?? state.common.missingEssentialsModel,
+      },
     })),
   toggleSelectedObject: (objectId) =>
     set((state) => {

@@ -11,4 +11,5 @@ export interface SectionProps {
   typeCode?: string;
   archetype?: ArchetypeCode;
   folded?: boolean;
+  essentialCompletionV4?: boolean;
 }

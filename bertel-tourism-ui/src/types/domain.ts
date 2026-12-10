@@ -162,7 +162,14 @@ export type MissingEssentialCode =
   | 'description'
   | 'photos'
   | 'type_block'
-  | 'tags';
+  | 'tags'
+  | 'identity'
+  | 'public_media'
+  | 'capacity'
+  | 'event_date'
+  | 'itinerary';
+
+export type ExplorerCompletionModel = 'v3' | 'v4';
 
 export interface ExplorerCommonFilters {
   /** Périmètre prestataires ; absent dans les anciennes URLs/listes enregistrées. */
@@ -258,6 +265,8 @@ export interface ExplorerCommonFilters {
   missingEssentialsBuckets: MissingEssentialBucket[];
   /** §204 — quels essentiels manquent (OU interne, ET avec le palier). */
   missingEssentialsAny: MissingEssentialCode[];
+  /** An unversioned saved filter retains its original v3 semantics. */
+  missingEssentialsModel?: ExplorerCompletionModel;
   bbox?: [number, number, number, number] | null;
   polygon?: GeoPolygon | null;
 }

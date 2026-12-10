@@ -49,6 +49,22 @@ describe('dashboard-rpc getters', () => {
     expect(rpc).toHaveBeenCalledWith('get_dashboard_scorecards', PARAMS);
   });
 
+  it('getDashboardScorecardsV4 appelle la RPC v4 avec les mêmes params', async () => {
+    mockClient();
+    const { getDashboardScorecardsV4 } = await import('./dashboard-rpc');
+    await getDashboardScorecardsV4(PARAMS);
+    expect(schema).toHaveBeenCalledWith('api');
+    expect(rpc).toHaveBeenCalledWith('get_dashboard_scorecards_v4', PARAMS);
+    expect(rpc).not.toHaveBeenCalledWith('get_dashboard_scorecards', expect.anything());
+  });
+
+  it('getDashboardScorecardsV4 propage l’erreur RPC au lieu de l’avaler', async () => {
+    mockClient();
+    rpc.mockResolvedValue({ data: null, error: new Error('boom') });
+    const { getDashboardScorecardsV4 } = await import('./dashboard-rpc');
+    await expect(getDashboardScorecardsV4(PARAMS)).rejects.toThrow('boom');
+  });
+
   it('getDashboardTypeBreakdown passe les params tels quels au RPC', async () => {
     mockClient();
     const { getDashboardTypeBreakdown } = await import('./dashboard-rpc');
@@ -89,6 +105,46 @@ describe('dashboard-rpc getters', () => {
     const { getDashboardCompleteness } = await import('./dashboard-rpc');
     await getDashboardCompleteness(PARAMS);
     expect(rpc).toHaveBeenCalledWith('get_dashboard_completeness', PARAMS);
+  });
+
+  it('getDashboardCompletenessV4 appelle la RPC v4 avec les mêmes params et vérifie le modèle', async () => {
+    mockClient();
+    const payload = { rows: [], model_version: 'visitor-completion-v4' };
+    rpc.mockResolvedValue({ data: payload, error: null });
+    const { getDashboardCompletenessV4 } = await import('./dashboard-rpc');
+
+    await expect(getDashboardCompletenessV4(PARAMS)).resolves.toEqual(payload);
+    expect(schema).toHaveBeenCalledWith('api');
+    expect(rpc).toHaveBeenCalledWith('get_dashboard_completeness_v4', PARAMS);
+    expect(rpc).not.toHaveBeenCalledWith('get_dashboard_completeness', expect.anything());
+  });
+
+  it.each([
+    ['une autre version', { rows: [], model_version: 'visitor-completion-v3' }, /visitor-completion-v3 reçu/],
+    ['aucune version', { rows: [] }, /aucune version reçu/],
+    ['une réponse vide', null, /aucune version reçu/],
+  ])('getDashboardCompletenessV4 refuse %s au lieu de l’afficher comme v4', async (_label, data, message) => {
+    mockClient();
+    rpc.mockResolvedValue({ data, error: null });
+    const { getDashboardCompletenessV4 } = await import('./dashboard-rpc');
+
+    await expect(getDashboardCompletenessV4(PARAMS)).rejects.toThrow(message);
+  });
+
+  it('getDashboardCompletenessV4 propage l’erreur RPC au lieu de l’avaler', async () => {
+    mockClient();
+    rpc.mockResolvedValue({ data: null, error: new Error('boom') });
+    const { getDashboardCompletenessV4 } = await import('./dashboard-rpc');
+
+    await expect(getDashboardCompletenessV4(PARAMS)).rejects.toThrow('boom');
+  });
+
+  it('getDashboardCompleteness (v3) ne vérifie pas de version : comportement historique inchangé', async () => {
+    mockClient();
+    rpc.mockResolvedValue({ data: { rows: [] }, error: null });
+    const { getDashboardCompleteness } = await import('./dashboard-rpc');
+
+    await expect(getDashboardCompleteness(PARAMS)).resolves.toEqual({ rows: [] });
   });
 
   it('getDashboardCrmOpen appelle la RPC sans aucun paramètre', async () => {

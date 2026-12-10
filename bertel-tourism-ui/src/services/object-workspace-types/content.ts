@@ -7,6 +7,8 @@ export interface ObjectWorkspaceDescriptionScope {
   placeId: string | null;
   label: string;
   visibility: string;
+  /** Distinguishes the publicly readable legacy NULL from a stored blank or an unknown value. */
+  rawVisibility?: string | null;
   description: WorkspaceTranslatableField;
   chapo: WorkspaceTranslatableField;
   adaptedDescription: WorkspaceTranslatableField;
@@ -21,6 +23,8 @@ export interface ObjectWorkspaceDescriptionsModule {
   object: ObjectWorkspaceDescriptionScope;
   /** Current user's organisation overlay (null when none / not enrichable). */
   orgOverlay: ObjectWorkspaceDescriptionScope | null;
+  /** Identifies when the rendered text cannot stand in for the canonical record. */
+  canonicalTextEvidence?: 'absent_with_fallback' | 'unavailable';
   /** @deprecated Secondary sites live in the `places` module — kept empty at parse time. */
   places: ObjectWorkspaceDescriptionScope[];
 }
@@ -111,6 +115,8 @@ export interface ObjectWorkspaceMediaItem {
   url: string;
   credit: string;
   visibility: string;
+  /** Retains the persisted read audience independently of the editor display value. */
+  rawVisibility?: string | null;
   position: string;
   width: string;
   height: string;

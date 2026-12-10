@@ -217,12 +217,13 @@ function readPosition(value: unknown, fallback = 0): number {
   return fallback;
 }
 
-function readTextMap(value: unknown): Record<string, string> {
+function readTextMap(value: unknown, requireString = false): Record<string, string> {
   if (!isRecord(value)) {
     return {};
   }
 
   return Object.entries(value).reduce<Record<string, string>>((acc, [key, entryValue]) => {
+    if (requireString && typeof entryValue !== 'string') return acc;
     const normalized = readString(entryValue).trim();
     if (normalized) {
       acc[key] = normalized;
@@ -234,7 +235,7 @@ function readTextMap(value: unknown): Record<string, string> {
 function toTranslatableField(baseValue: unknown, translatedValue: unknown): WorkspaceTranslatableField {
   return {
     baseValue: readString(baseValue),
-    values: readTextMap(translatedValue),
+    values: readTextMap(translatedValue, true),
   };
 }
 
@@ -307,6 +308,8 @@ export function parseMainLocation(raw: Record<string, unknown>): ObjectWorkspace
   const mainCandidate = candidates.find((candidate) => Object.keys(candidate).length > 0 && candidate.is_main_location !== false) ?? {};
   const mainLocationRecord = readRecord(mainCandidate);
   const parsed = parseLocationRecord(mainLocationRecord);
+  const savedCommuneCode = pickFirstText(addressRecord.code_insee,
+    mainLocationRecord.is_main_location === true ? mainLocationRecord.code_insee : '');
   const geometryRecord = readRecord(locationRecord.geometry ?? mainLocationRecord.geometry ?? raw.geometry);
   const coordinateSource = Array.isArray(locationRecord.coordinates)
     ? locationRecord.coordinates
@@ -336,6 +339,8 @@ export function parseMainLocation(raw: Record<string, unknown>): ObjectWorkspace
       raw.postcode,
     ),
     city: pickFirstText(parsed.city, addressRecord.city, mainLocationRecord.city, locationRecord.city, raw.city),
+    codeInsee: pickFirstText(parsed.codeInsee, addressRecord.code_insee),
+    ...(savedCommuneCode ? { authoritativeCommuneCode: savedCommuneCode } : {}),
     lieuDit: pickFirstText(parsed.lieuDit, addressRecord.lieu_dit, mainLocationRecord.lieu_dit, raw.lieu_dit),
     direction: pickFirstText(
       parsed.direction,
@@ -456,9 +461,9 @@ function parseDescriptionScope(params: {
     scope: params.scope,
     placeId: params.placeId ?? null,
     label: params.label,
-    // No 'public' default -- keep a NULL DB visibility as '' so saves don't widen it
-    // (the 8t read gate treats NULL as extended-scope-only). INSERTs default at the call site.
     visibility: readString(params.record.visibility),
+    ...(params.record.visibility === null || typeof params.record.visibility === 'string'
+      ? { rawVisibility: params.record.visibility } : {}),
     description: toTranslatableField(base(params.record.description_raw, params.record.description), params.record.description_i18n),
     chapo: toTranslatableField(base(params.record.description_chapo_raw, params.record.description_chapo), params.record.description_chapo_i18n),
     adaptedDescription: toTranslatableField(base(params.record.description_adapted_raw, params.record.description_adapted), params.record.description_adapted_i18n),
@@ -523,9 +528,9 @@ export function parseWorkspaceMediaItem(params: {
     descriptionTranslations: readTextMap(params.record.description_i18n),
     url: readString(params.record.url, readString(params.record.secure_url)),
     credit: readString(params.record.credit, readString(params.record.author)),
-    // No 'public' default — keep a NULL DB visibility as '' so saves don't widen it
-    // (the 8t read gate treats NULL as extended-scope-only). INSERTs default at the call site.
     visibility: readString(params.record.visibility),
+    ...(params.record.visibility === null || typeof params.record.visibility === 'string'
+      ? { rawVisibility: params.record.visibility } : {}),
     position: readString(params.record.position),
     width: readString(params.record.width),
     height: readString(params.record.height),
@@ -2552,8 +2557,15 @@ export function parseObjectWorkspace(detail: ObjectDetail, langPrefs: string[]):
   const mainLocation = parseMainLocation(raw);
   const placesModule = parseWorkspacePlacesModule(raw);
   const canonicalRecord = readRecord(raw.canonical_description);
+  const hasCanonicalRecord = Object.keys(canonicalRecord).length > 0;
+  const selectedDescription = hasCanonicalRecord ? canonicalRecord : pickDescriptionSource(raw);
+  const canonicalTextEvidence = hasCanonicalRecord
+    ? undefined
+    : raw.canonical_description === null
+      ? Object.keys(selectedDescription).length > 0 ? 'absent_with_fallback' : undefined
+      : 'unavailable';
   const objectDescription = parseDescriptionScope({
-    record: Object.keys(canonicalRecord).length > 0 ? canonicalRecord : pickDescriptionSource(raw),
+    record: selectedDescription,
     scope: 'object',
     label: 'Objet principal',
   });
@@ -2641,6 +2653,7 @@ export function parseObjectWorkspace(detail: ObjectDetail, langPrefs: string[]):
       availableLanguages,
       object: objectDescription,
       orgOverlay,
+      canonicalTextEvidence,
       places: placeDescriptions,
     },
     media: {

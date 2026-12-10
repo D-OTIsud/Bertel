@@ -856,11 +856,12 @@ jobs:
           CURRENT_RIGHTS_REALTIME_SECURITY: 'true'
         run: node --test tools/current-rights/postgrest-rights.test.mjs
 
-      - name: Install routine version guard and historical fingerprints after all legacy fixtures
+      - name: Install guarded forward migrations and verify PNA completion history
         env:
           DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         # This is deliberately the last SQL stage. It never removes or disables
         # an installed guard; successful CI ends with the production guard active.
+        # PNA v2/v3 differential witnesses run in the same psql session here.
         run: psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/install_routine_definition_guard.sql"
 
       - name: Rehearse guarded AI upgrade from reviewed predecessors (isolated synthetic database)

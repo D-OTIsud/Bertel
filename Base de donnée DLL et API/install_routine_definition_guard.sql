@@ -35,6 +35,12 @@
 \ir ../supabase/migrations/20261210082900_guarded_ai_closed_prerequisites.sql
 \ir tests/test_ai_provider_boundary.sql
 
+\echo '== PNA visitor completion v3, scoped contact applicability and immutable prior history =='
+-- Keep both witnesses in this psql session to compare v2 non-PNA behavior with v3.
+\ir tests/fixtures/pna_completion_before.sql
+\ir ../supabase/migrations/20261210110000_pna_visitor_completion.sql
+\ir tests/test_pna_visitor_completion.sql
+
 DO $guard_final_state$
 BEGIN
   IF (SELECT count(*) FROM pg_catalog.pg_event_trigger

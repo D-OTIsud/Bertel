@@ -64,6 +64,18 @@ describe('SectionContacts', () => {
     expect(screen.getByText(/Un contact public est renseigné/)).toBeInTheDocument();
   });
 
+  it('only lets the editor clear a recovered declaration when the older server lacks contact evidence', () => {
+    const modules = modulesWithContacts({ objectItems: [] });
+    const { result } = renderHook(() => useObjectEditorState('pna-contact-legacy', modules));
+    const section = () => <SectionContacts editor={result.current} permissions={allowAll} typeCode="PNA" />;
+    const view = render(section());
+    expect(screen.queryByRole('switch', { name: 'Aucun contact public dédié' })).not.toBeInTheDocument();
+    act(() => result.current.patchModule('visitorInformation', { publicContactNotApplicable: true }));
+    view.rerender(section());
+    fireEvent.click(screen.getByRole('switch', { name: 'Aucun contact public dédié' }));
+    expect(result.current.draft.visitorInformation.publicContactNotApplicable).toBeNull();
+  });
+
   it('populates the contact type dropdown from kindOptions (in the add modal)', () => {
     const { result } = renderHook(() => useObjectEditorState('o1', modulesWithContacts()));
     render(<SectionContacts editor={result.current} permissions={allowAll} />);

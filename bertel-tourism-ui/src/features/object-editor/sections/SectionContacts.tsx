@@ -50,8 +50,10 @@ export function SectionContacts({ editor, folded, permissions, typeCode }: Secti
   const { contacts, visitorInformation } = editor.draft;
   const naturalSite = typeCode === 'PNA';
   const scope = contactScope(editor.draft, typeCode);
+  const canVerifyContact = typeof visitorInformation?.hasPublicContact === 'boolean'
+    && !contacts.publicContactReadUnavailable;
   const showContactSwitch = naturalSite && !visitorInformation?.unavailableReason
-    && typeof visitorInformation?.hasPublicContact === 'boolean';
+    && (scope.answer || typeof visitorInformation?.hasPublicContact === 'boolean');
   const kindOptionsAvailable = contacts.kindOptions.length > 0;
   const linkedContactsCount =
     (contacts.relatedActorContactsCount ?? 0) + (contacts.relatedOrganizationContactsCount ?? 0);
@@ -165,7 +167,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode }: Secti
               label="Aucun contact public dédié"
               applicable={scope.answer}
               disabled={!canEditVisitorInformation(permissions) || (!scope.answer
-                && (scope.hasContact !== false || contacts.publicContactReadUnavailable))}
+                && (!canVerifyContact || scope.hasContact !== false))}
               onChange={(checked) => editor.patchModule('visitorInformation', { publicContactNotApplicable: checked ? true : null })}
             />
           )}

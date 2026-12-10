@@ -9,9 +9,6 @@
 \echo '== Import historical body fingerprints without installing old definitions =='
 \ir ../supabase/migrations/20261210071947_routine_definition_history_seed.sql
 
-\echo '== Verify routine version guard with real transactional DDL =='
-\ir tests/test_routine_definition_guard.sql
-
 \echo '== Verify Explorer behavior with the routine version guard active =='
 \ir tests/test_explorer_filter_contract.sql
 
@@ -28,6 +25,15 @@
 \echo '== Applicable visitor information and versioned completion history =='
 \ir ../supabase/migrations/20261210082317_visitor_completion_v2.sql
 \ir tests/test_visitor_completion_v2.sql
+
+\echo '== Qualify narrowly witnessed unreleased Git sources under the active guard =='
+\ir ../supabase/migrations/20261210082700_routine_guard_release_provenance.sql
+\ir tests/test_routine_definition_guard.sql
+\ir tests/test_routine_guard_git_provenance.sql
+
+\echo '== Verify guarded AI prerequisite overlay preserves the final fresh-installed contract =='
+\ir ../supabase/migrations/20261210082900_guarded_ai_closed_prerequisites.sql
+\ir tests/test_ai_provider_boundary.sql
 
 DO $guard_final_state$
 BEGIN

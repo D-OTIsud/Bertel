@@ -1,0 +1,94 @@
+{
+  "candidate_qualification": "2026-12-10-ai-forward-qualification.sql",
+  "local_server": "PostgreSQL 17.10; temporary functions only; synthetic Vault relation for parsing only",
+  "routines": [
+    {
+      "identity": "api.ai_destination_approved(text)",
+      "body_sha256": "cbc39f4398692a685df31e259999691d81e768802da382c4ec0c1b8b2daf7bfd",
+      "definition_sha256": "109c286418550f97d5174c445c3250737bb1423ac18d4c628001477b4c2236e7",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "109c286418550f97d5174c445c3250737bb1423ac18d4c628001477b4c2236e7",
+      "kind": "verified_pending_first_install"
+    },
+    {
+      "identity": "api.ai_service_ready(text[])",
+      "body_sha256": "d19990cb2d088a5537168540b4064eaa497fac7ad9f1654c65c2027e54bb0b11",
+      "definition_sha256": "8963227a736e9e8ba3be4562ce385c8da2b879cd6adfa5be6bed1fdcc9229652",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "8963227a736e9e8ba3be4562ce385c8da2b879cd6adfa5be6bed1fdcc9229652",
+      "kind": "verified_pending_first_install"
+    },
+    {
+      "identity": "api.delete_ai_provider(uuid)",
+      "body_sha256": "ea64ea865e97094e437b7ac367f1e57b7b5d5ce052b4719e405d9c5f7a7e4d02",
+      "definition_sha256": "343a8eab2eef0321eff6b5e67613e2f25deea379960e9ade414f9b49f7753662",
+      "predecessor_definition_sha256": "9ae857c936c00a1ed702448d9bdc2d279f0f4cfa1193189ecac1acf12812fef4",
+      "accepted_fresh_definition_sha256": "87a414dea7e1dcd8905648d8e011e8679465dbb0a3778eb12a38fb4e692cf8c0",
+      "kind": "merge_current_production"
+    },
+    {
+      "identity": "api.get_active_ai_provider_secret()",
+      "body_sha256": "4c064696d74d0d21a008aaaf545a31a9eb185911bfff167a8c849ff597fb2c4a",
+      "definition_sha256": "4a4c03a4c965d7808fcb1f30602b19637ce3bde7451eb758bde17071ad1f850c",
+      "predecessor_definition_sha256": "242534af6108b3f818110bc972e91191da4d48c13fb619d300c29640a16c3e00",
+      "accepted_fresh_definition_sha256": "a64766aabff45d21417ee525b33d915de6e053f4779946494be699be27d102ad",
+      "kind": "merge_current_production"
+    },
+    {
+      "identity": "api.get_budgeted_ai_provider_secret()",
+      "body_sha256": "32f2149a3bb476fc11172b691cc35cf598ada02b95969eccfc296c50bc21ca65",
+      "definition_sha256": "55b349b05d7967ed840300f6734cc60621648cc6409fc2fc7d198691ae1d505f",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "55b349b05d7967ed840300f6734cc60621648cc6409fc2fc7d198691ae1d505f",
+      "kind": "verified_pending_first_install"
+    },
+    {
+      "identity": "api.reconcile_ai_budget(uuid,bigint,bigint)",
+      "body_sha256": "e33f768e1f35cac2e31ac61e7305dfc972dfcb9faf559a6e42c758ad75eeab1a",
+      "definition_sha256": "3ff1546ddba5b01da28a90c01a47f1dd00007fc11469b02077bdf7eabf395cbc",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "3ff1546ddba5b01da28a90c01a47f1dd00007fc11469b02077bdf7eabf395cbc",
+      "kind": "verified_pending_first_install"
+    },
+    {
+      "identity": "api.reserve_ai_budget(uuid,text,text,integer,integer,integer)",
+      "body_sha256": "1ed6facd503b19e76866c52f14f7bc77b7470b71566fe73ab83d593f5c6e4c85",
+      "definition_sha256": "c347f3558e5600cbd341044e83651aa10513d47eee65d201dd6922771a7784a7",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "c347f3558e5600cbd341044e83651aa10513d47eee65d201dd6922771a7784a7",
+      "kind": "verified_pending_first_install"
+    },
+    {
+      "identity": "api.set_active_ai_provider(uuid)",
+      "body_sha256": "593c871693ae7d820133e200ec17404bd2b0daff5bb078f2d7bcda7748058fe7",
+      "definition_sha256": "1827a7bb70523c6940cbd456dd255f283fa259e0370c977dd70993b4c11e604e",
+      "predecessor_definition_sha256": "5764c537e867d35ec04fe3fbc956d444530fed886ae938eed0eeb6e8de1c574c",
+      "accepted_fresh_definition_sha256": "5c64731fab3ac9fa5527700af8b6af4bc89593b22e8c4bd7183fd2dca189c266",
+      "kind": "merge_current_production"
+    },
+    {
+      "identity": "api.upsert_ai_provider(uuid,text,text,text,text,integer,boolean,jsonb,text)",
+      "body_sha256": "32ea42df4a33844c05bd50c996fe2ee9efe8fb3c142f5a8db9561932d656cfef",
+      "definition_sha256": "f32988d094217b02c0a9752756a7c1fd3b49b4a26da0827fe8ccceb426d75605",
+      "predecessor_definition_sha256": "54f8d0fc6b7fca0ccb8f70b8eb188dff24d4edbbfdb6284e1123362e98d73457",
+      "accepted_fresh_definition_sha256": "5e23cf48b63d82dfd164f20a061c70aa034d0978b69f8a07468c49a29523365d",
+      "kind": "merge_current_production"
+    },
+    {
+      "identity": "internal.guard_ai_budget_timezone()",
+      "body_sha256": "3ef09478928c221783fab410433453f69a0ac759949833cbbf8e92524180d708",
+      "definition_sha256": "a7e40c3b3599088bb43c996b84e79a426422656b36977a306a76bfb35d2f6437",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "a7e40c3b3599088bb43c996b84e79a426422656b36977a306a76bfb35d2f6437",
+      "kind": "verified_pending_first_install"
+    },
+    {
+      "identity": "public.enforce_ai_provider_binding()",
+      "body_sha256": "2d22b387aeff304be88e8ec6738f25a10eeab3912a7c6722f843a23cbd57ee5e",
+      "definition_sha256": "97ae81ed99d4246c56ffa6cc3a6eb8e20626c442fa51f8c16dfce32220beca92",
+      "predecessor_definition_sha256": null,
+      "accepted_fresh_definition_sha256": "97ae81ed99d4246c56ffa6cc3a6eb8e20626c442fa51f8c16dfce32220beca92",
+      "kind": "verified_pending_first_install"
+    }
+  ]
+}

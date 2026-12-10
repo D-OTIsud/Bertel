@@ -1,0 +1,108 @@
+{
+  "target": "Bertel V3; production read-only metadata",
+  "captured_on": "2026-12-10",
+  "routines": [
+    {
+      "identity": "api.delete_ai_provider(uuid)",
+      "definition": "CREATE OR REPLACE FUNCTION api.delete_ai_provider(p_id uuid)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'auth', 'vault'\nAS $function$\nDECLARE v_secret_id uuid;\nBEGIN\n  IF NOT api.is_platform_superuser() THEN\n    RAISE EXCEPTION 'FORBIDDEN' USING errcode = '42501';\n  END IF;\n  SELECT key_secret_id INTO v_secret_id FROM public.app_ai_provider_config WHERE id = p_id;\n  DELETE FROM public.app_ai_provider_config WHERE id = p_id;\n  IF v_secret_id IS NOT NULL THEN\n    DELETE FROM vault.secrets WHERE id = v_secret_id;\n  END IF;\nEND$function$\n",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=pg_catalog, public, api, auth, vault"
+      ],
+      "provolatile": "v",
+      "proparallel": "u",
+      "proleakproof": false,
+      "proisstrict": false,
+      "procost": 100,
+      "prorows": 0,
+      "support": "-"
+    },
+    {
+      "identity": "api.get_active_ai_provider_secret()",
+      "definition": "CREATE OR REPLACE FUNCTION api.get_active_ai_provider_secret()\n RETURNS TABLE(id uuid, label text, api_kind text, base_url text, model text, max_output_tokens integer, extra jsonb, api_key text)\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'vault', 'extensions'\nAS $function$\nBEGIN\n  RETURN QUERY\n    SELECT c.id, c.label, c.api_kind, c.base_url, c.model, c.max_output_tokens, c.extra,\n           ds.decrypted_secret\n    FROM public.app_ai_provider_config c\n    LEFT JOIN vault.decrypted_secrets ds ON ds.id = c.key_secret_id\n    WHERE c.is_active\n    LIMIT 1;\nEND$function$\n",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,service_role=X/postgres}",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=pg_catalog, public, api, vault, extensions"
+      ],
+      "provolatile": "v",
+      "proparallel": "u",
+      "proleakproof": false,
+      "proisstrict": false,
+      "procost": 100,
+      "prorows": 1000,
+      "support": "-"
+    },
+    {
+      "identity": "api.privileged_mfa_allowed(boolean)",
+      "definition": "CREATE OR REPLACE FUNCTION api.privileged_mfa_allowed(p_strict boolean DEFAULT true)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n SELECT auth.uid() IS NOT NULL AND (\n   COALESCE(auth.jwt()->>'aal', '') = 'aal2'\n   OR (p_strict IS FALSE AND EXISTS (\n     SELECT 1 FROM private.privileged_mfa_policy WHERE singleton AND NOT enforced\n   ))\n );\n$function$\n",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "s",
+      "proparallel": "u",
+      "proleakproof": false,
+      "proisstrict": false,
+      "procost": 100,
+      "prorows": 0,
+      "support": "-"
+    },
+    {
+      "identity": "api.set_active_ai_provider(uuid)",
+      "definition": "CREATE OR REPLACE FUNCTION api.set_active_ai_provider(p_id uuid)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'auth'\nAS $function$\nBEGIN\n  IF NOT api.is_platform_superuser() THEN\n    RAISE EXCEPTION 'FORBIDDEN' USING errcode = '42501';\n  END IF;\n  IF NOT EXISTS (SELECT 1 FROM public.app_ai_provider_config WHERE id = p_id) THEN\n    RAISE EXCEPTION 'unknown provider' USING errcode = '22000';\n  END IF;\n  UPDATE public.app_ai_provider_config SET is_active = false, updated_at = now()\n   WHERE is_active AND id <> p_id;\n  UPDATE public.app_ai_provider_config SET is_active = true, updated_at = now()\n   WHERE id = p_id AND NOT is_active;\nEND$function$\n",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=pg_catalog, public, api, auth"
+      ],
+      "provolatile": "v",
+      "proparallel": "u",
+      "proleakproof": false,
+      "proisstrict": false,
+      "procost": 100,
+      "prorows": 0,
+      "support": "-"
+    },
+    {
+      "identity": "api.upsert_ai_provider(uuid,text,text,text,text,integer,boolean,jsonb,text)",
+      "definition": "CREATE OR REPLACE FUNCTION api.upsert_ai_provider(p_id uuid, p_label text, p_api_kind text, p_base_url text, p_model text, p_max_output_tokens integer, p_is_active boolean, p_extra jsonb DEFAULT '{}'::jsonb, p_api_key text DEFAULT NULL::text)\n RETURNS uuid\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'auth', 'vault', 'extensions'\nAS $function$\nDECLARE\n  v_id        uuid := p_id;\n  v_secret_id uuid;\n  v_label     text := nullif(btrim(p_label), '');\nBEGIN\n  IF NOT api.is_platform_superuser() THEN\n    RAISE EXCEPTION 'FORBIDDEN' USING errcode = '42501';\n  END IF;\n  IF v_label IS NULL THEN\n    RAISE EXCEPTION 'label required' USING errcode = '22000';\n  END IF;\n  IF coalesce(p_api_kind, '') NOT IN ('openai_compatible', 'anthropic') THEN\n    RAISE EXCEPTION 'invalid api_kind: %', p_api_kind USING errcode = '22000';\n  END IF;\n  IF coalesce(btrim(p_base_url), '') = '' OR coalesce(btrim(p_model), '') = '' THEN\n    RAISE EXCEPTION 'base_url and model are required' USING errcode = '22000';\n  END IF;\n\n  IF v_id IS NOT NULL THEN\n    SELECT key_secret_id INTO v_secret_id FROM public.app_ai_provider_config WHERE id = v_id;\n  END IF;\n\n  IF nullif(btrim(p_api_key), '') IS NOT NULL THEN\n    IF v_secret_id IS NULL THEN\n      v_secret_id := vault.create_secret(\n        p_api_key,\n        'ai_provider_' || gen_random_uuid()::text,\n        'AI provider API key (' || v_label || ')',\n        NULL\n      );\n    ELSE\n      PERFORM vault.update_secret(v_secret_id, p_api_key, NULL, NULL, NULL);\n    END IF;\n  END IF;\n\n  IF v_id IS NULL THEN\n    INSERT INTO public.app_ai_provider_config(\n      label, api_kind, base_url, model, key_secret_id, max_output_tokens, is_active, extra)\n    VALUES (v_label, p_api_kind, btrim(p_base_url), btrim(p_model), v_secret_id,\n            coalesce(p_max_output_tokens, 4096), false, coalesce(p_extra, '{}'::jsonb))\n    RETURNING id INTO v_id;\n  ELSE\n    UPDATE public.app_ai_provider_config\n       SET label = v_label, api_kind = p_api_kind, base_url = btrim(p_base_url),\n           model = btrim(p_model), key_secret_id = v_secret_id,\n           max_output_tokens = coalesce(p_max_output_tokens, 4096),\n           extra = coalesce(p_extra, '{}'::jsonb), updated_at = now()\n     WHERE id = v_id;\n  END IF;\n\n  IF coalesce(p_is_active, false) THEN\n    UPDATE public.app_ai_provider_config SET is_active = false, updated_at = now()\n     WHERE is_active AND id <> v_id;\n    UPDATE public.app_ai_provider_config SET is_active = true, updated_at = now()\n     WHERE id = v_id AND NOT is_active;\n  END IF;\n\n  RETURN v_id;\nEND$function$\n",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=pg_catalog, public, api, auth, vault, extensions"
+      ],
+      "provolatile": "v",
+      "proparallel": "u",
+      "proleakproof": false,
+      "proisstrict": false,
+      "procost": 100,
+      "prorows": 0,
+      "support": "-"
+    }
+  ],
+  "guard_definition_fingerprints": {
+    "api.upsert_ai_provider(uuid,text,text,text,text,integer,boolean,jsonb,text)": "54f8d0fc6b7fca0ccb8f70b8eb188dff24d4edbbfdb6284e1123362e98d73457",
+    "api.set_active_ai_provider(uuid)": "5764c537e867d35ec04fe3fbc956d444530fed886ae938eed0eeb6e8de1c574c",
+    "api.delete_ai_provider(uuid)": "9ae857c936c00a1ed702448d9bdc2d279f0f4cfa1193189ecac1acf12812fef4",
+    "api.get_active_ai_provider_secret()": "242534af6108b3f818110bc972e91191da4d48c13fb619d300c29640a16c3e00",
+    "api.privileged_mfa_allowed(boolean)": "4147646e40a8c551cc57a62ebcdde497abd5a057179294e5c3ee57a085f2c0cc"
+  },
+  "provider_count": 0,
+  "active_provider_count": 0,
+  "installed_prerequisites": [
+    "20261209184326",
+    "20261209194228"
+  ],
+  "absent_prerequisites": [
+    "20261209090200",
+    "20261209190000"
+  ]
+}

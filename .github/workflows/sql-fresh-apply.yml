@@ -18,6 +18,7 @@ on:
       - 'supabase/migrations/**.sql'
       - 'supabase/config.toml'
       - 'docs/integrations/tourinsoft/**'
+      - 'docs/releases/2026-12-10-ai-forward-*.json'
       - 'tools/tourinsoft/**'
       - 'tools/private-media/**'
       - 'tools/ai-quota/**'
@@ -34,6 +35,7 @@ on:
       - 'supabase/migrations/**.sql'
       - 'supabase/config.toml'
       - 'docs/integrations/tourinsoft/**'
+      - 'docs/releases/2026-12-10-ai-forward-*.json'
       - 'tools/tourinsoft/**'
       - 'tools/private-media/**'
       - 'tools/ai-quota/**'
@@ -860,6 +862,29 @@ jobs:
         # This is deliberately the last SQL stage. It never removes or disables
         # an installed guard; successful CI ends with the production guard active.
         run: psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/install_routine_definition_guard.sql"
+
+      - name: Rehearse guarded AI upgrade from reviewed predecessors (isolated synthetic database)
+        if: ${{ steps.list_email_owned_stack.outcome == 'success' }}
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          AI_FORWARD_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/bertel_ai_forward_test
+        run: |
+          set -euo pipefail
+          createdb --maintenance-db="$DB_URL" bertel_ai_forward_test
+          psql "$AI_FORWARD_DB_URL" -X -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/tests/fixtures/ai_forward_prerequisites.sql"
+          node tools/ai-quota/print-forward-fixture.mjs docs/releases/2026-12-10-ai-forward-preimage.json |
+            psql "$AI_FORWARD_DB_URL" -X -v ON_ERROR_STOP=1 -f -
+          psql "$AI_FORWARD_DB_URL" -X -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261210071932_routine_definition_guard.sql \
+            -f supabase/migrations/20261210071947_routine_definition_history_seed.sql \
+            -f supabase/migrations/20261210082700_routine_guard_release_provenance.sql \
+            -f supabase/migrations/20261210082800_ai_source_provenance.sql \
+            -f supabase/migrations/20261210082900_guarded_ai_closed_prerequisites.sql \
+            -f "Base de donnée DLL et API/tests/test_ai_closed_forward_prerequisites.sql"
+          psql "$AI_FORWARD_DB_URL" -X -v ON_ERROR_STOP=1 -v ai_expect_initial_approval=false \
+            -c "DELETE FROM public.ai_approved_destination WHERE base_url = 'https://api.openai.com/v1'" \
+            -f supabase/migrations/20261210082900_guarded_ai_closed_prerequisites.sql \
+            -f "Base de donnée DLL et API/tests/test_ai_closed_forward_prerequisites.sql"
 
       - name: PostgreSQL diagnostics on failure
         if: ${{ failure() && steps.list_email_owned_stack.outcome == 'success' }}

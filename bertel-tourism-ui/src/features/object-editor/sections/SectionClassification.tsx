@@ -51,8 +51,9 @@ function repHeader(columns: string, labels: string[]) {
   );
 }
 
-export function SectionClassification({ editor, archetype, folded }: SectionProps) {
+export function SectionClassification({ editor, archetype, folded, typeCode }: SectionProps) {
   const isItinerary = archetype === 'ITI';
+  const naturalSite = typeCode === 'PNA';
   const distinctions = editor.draft.distinctions;
   // §08 surfaces EVERY distinction family — classements, quality, sustainability AND
   // accessibility (Tourisme & Handicap). Accessibility schemes are offered with their value
@@ -115,13 +116,15 @@ export function SectionClassification({ editor, archetype, folded }: SectionProp
       pill={
         gated
           ? { tone: 'warn', label: 'Indisponible' }
+          : naturalSite && visibleRows.length === 0
+          ? undefined
           : {
               tone: granted > 0 ? 'ok' : 'warn',
               label: pending > 0 ? `${granted} accordée(s) · ${pending} en cours` : `${granted} accordée(s)`,
             }
       }
     >
-      <div className="grid-4" style={{ marginBottom: 14 }}>
+      {(!naturalSite || visibleRows.length > 0) && <div className="grid-4" style={{ marginBottom: 14 }}>
         <div className="class-kpi class-kpi--ok">
           <div className="class-kpi__num">{granted}</div>
           <div className="class-kpi__lbl">Accordées</div>
@@ -140,14 +143,14 @@ export function SectionClassification({ editor, archetype, folded }: SectionProp
           </div>
           <div className="class-kpi__lbl">Prochaine échéance</div>
         </div>
-      </div>
+      </div>}
 
       {gated ? (
         <ModuleUnavailableNotice reason={distinctions.unavailableReason ?? ''} />
       ) : (
         <>
           {visibleRows.length === 0 ? (
-            <p className="muted" style={{ margin: '4px 0 12px' }}>
+            !naturalSite && <p className="muted" style={{ margin: '4px 0 12px' }}>
               {isItinerary ? 'Aucun label ou homologation renseigné pour ce parcours. Cette rubrique est facultative.' : 'Aucune classification ou label renseigné. Ajoutez une étoile, un classement officiel ou un label de qualité.'}
             </p>
           ) : (

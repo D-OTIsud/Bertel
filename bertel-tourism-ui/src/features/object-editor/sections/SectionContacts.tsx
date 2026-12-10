@@ -12,6 +12,8 @@ import { resolveWebPlatform } from '../../../lib/web-platform';
 import { reindexContactPositions } from './contacts-reorder';
 import { createContactDraft, createWebChannelDraft, reconcileContactPrimary } from './contacts-edit';
 import { EDITOR_SECTION_REFERENCES } from '../section-config';
+import { SectionApplicabilitySwitch } from '../primitives/SectionApplicabilitySwitch';
+import { canEditVisitorInformation, contactScope, PUBLIC_CONTACT_CONFLICT_MESSAGE } from '../section-applicability';
 
 // Display-row column templates (the leading 14px is the SortableList drag handle).
 const CONTACT_COLS = '14px 132px minmax(0, 1fr) 116px auto auto auto auto';
@@ -44,8 +46,12 @@ function ChannelValue({ value }: { value: string }) {
 /** Section 03 — contact channels + §90 web presence. Rows are compact read-only
  *  displays; add/edit happens in a focused modal (mirrors §08 and the rest of the
  *  editor). The inline Public / ★ pills stay as one-click shortcuts. */
-export function SectionContacts({ editor, folded }: SectionProps) {
-  const contacts = editor.draft.contacts;
+export function SectionContacts({ editor, folded, permissions, typeCode }: SectionProps) {
+  const { contacts, visitorInformation } = editor.draft;
+  const naturalSite = typeCode === 'PNA';
+  const scope = contactScope(editor.draft, typeCode);
+  const showContactSwitch = naturalSite && !visitorInformation?.unavailableReason
+    && typeof visitorInformation?.hasPublicContact === 'boolean';
   const kindOptionsAvailable = contacts.kindOptions.length > 0;
   const linkedContactsCount =
     (contacts.relatedActorContactsCount ?? 0) + (contacts.relatedOrganizationContactsCount ?? 0);
@@ -142,7 +148,7 @@ export function SectionContacts({ editor, folded }: SectionProps) {
       title="Contacts & présence web"
       sub="Téléphones, e-mail · présence en ligne & réservation"
       folded={folded}
-      pill={{ tone: 'ok', label: 'OK' }}
+      pill={naturalSite ? undefined : { tone: 'ok', label: 'OK' }}
     >
       <div className="contacts-layout">
         {!kindOptionsAvailable && (
@@ -154,8 +160,18 @@ export function SectionContacts({ editor, folded }: SectionProps) {
 
         <div className="contacts-group">
           <h4 className="contacts-group__title">Coordonnées</h4>
+          {showContactSwitch && (
+            <SectionApplicabilitySwitch
+              label="Aucun contact public dédié"
+              applicable={scope.answer}
+              disabled={!canEditVisitorInformation(permissions) || (!scope.answer
+                && (scope.hasContact !== false || contacts.publicContactReadUnavailable))}
+              onChange={(checked) => editor.patchModule('visitorInformation', { publicContactNotApplicable: checked ? true : null })}
+            />
+          )}
+          {scope.conflict && <p className="contacts-notice" role="status">{PUBLIC_CONTACT_CONFLICT_MESSAGE}</p>}
           {contacts.objectItems.length === 0 ? (
-            <p className="muted contacts-empty">Aucun canal de contact pour l'instant.</p>
+            !naturalSite && <p className="muted contacts-empty">Aucun canal de contact pour l'instant.</p>
           ) : (
             <SortableList
               items={contacts.objectItems}

@@ -10,7 +10,7 @@ import type { ObjectWorkspaceModules } from '../../services/object-workspace-par
 import { submitPendingChange } from '../../services/moderation';
 import { pingNotifyDrain } from '../../services/notification-delivery';
 import { workspaceSaveBlockedReason } from '../../services/object-workspace-safety';
-import { buildVisitorInformationChanges } from '../../services/object-visitor-information';
+import { buildVisitorInformationChanges, type VisitorInformationChanges } from '../../services/object-visitor-information';
 import { MODULE_KEY_MAP } from './editor-state';
 import { buildContributorSubmission } from './contributor-proposal';
 import { readWriteCompatibility, type WriteCompatibility } from '../../services/write-compatibility';
@@ -78,7 +78,7 @@ export interface EditorSaveResult {
   saved: WorkspaceModuleId[];
   /** P1.3 — modules submitted to the moderation queue as pending changes (contributor). */
   submitted: WorkspaceModuleId[];
-  failed: { module: WorkspaceModuleId; message: string }[];
+  failed: { module: WorkspaceModuleId; message: string; nums?: string[] }[];
   blocked: { module: WorkspaceModuleId; reason: string }[];
 }
 
@@ -122,12 +122,12 @@ function buildSaveArg(
   }
 }
 
-function visitorInformationDependencies(baseline: ObjectWorkspaceModules, draft: ObjectWorkspaceModules): WorkspaceModuleId[] {
-  const { patch } = buildVisitorInformationChanges(baseline.visitorInformation, draft.visitorInformation);
+function visitorInformationDependencies(patch: VisitorInformationChanges['patch']): WorkspaceModuleId[] {
   const dependencies: WorkspaceModuleId[] = [];
   if ('visit_no_offer' in patch) dependencies.push('characteristics');
   if ('sustainability_not_applicable' in patch) dependencies.push('sustainability');
   if ('wheelchair_access' in patch) dependencies.push('distinctions');
+  if (patch.no_public_contact === true) dependencies.push('contacts');
   return dependencies;
 }
 
@@ -159,7 +159,7 @@ export function useEditorSave(objectId: string) {
       const saved: WorkspaceModuleId[] = [];
       const canonicalModules: import('../../services/workspace-save-result').WorkspaceSaveResult = {};
       const submitted: WorkspaceModuleId[] = [];
-      const failed: { module: WorkspaceModuleId; message: string }[] = [];
+      const failed: EditorSaveResult['failed'] = [];
       setSaving(true);
       try {
         let compatibility: WriteCompatibility | undefined;
@@ -176,7 +176,11 @@ export function useEditorSave(objectId: string) {
           }
         }
         const visitorModule = 'visitor-information';
-        const dependencies = visitorInformationDependencies(baseline, draft);
+        const { patch } = buildVisitorInformationChanges(baseline.visitorInformation, draft.visitorInformation);
+        const dependencies = visitorInformationDependencies(patch);
+        const visitorFailureSections = 'no_public_contact' in patch && Object.keys(patch).length === 1
+          ? { nums: ['03'] }
+          : {};
         const blockedDependency = (completed: readonly WorkspaceModuleId[]) =>
           dependencies.some((module) => dirtyModules.includes(module) && !completed.includes(module));
         const saveModule = (module: WorkspaceModuleId) =>
@@ -198,8 +202,8 @@ export function useEditorSave(objectId: string) {
           }
         });
         if (plan.writable.includes(visitorModule)) {
-          // A negative answer is checked against the current persisted offer/action/label
-          // facts. Apply same-batch changes to those facts first, or keep the answer dirty.
+          // A negative answer is checked against the current persisted facts.
+          // Apply same-batch changes to those facts first, or keep the answer dirty.
           try {
             if (blockedDependency(saved)) {
               throw new Error('Enregistrez d’abord les modifications des rubriques associées à ces réponses.');
@@ -208,7 +212,11 @@ export function useEditorSave(objectId: string) {
             saved.push(visitorModule);
             if (result) Object.assign(canonicalModules, result);
           } catch (reason) {
-            failed.push({ module: visitorModule, message: reason instanceof Error ? reason.message : 'Échec de sauvegarde.' });
+            failed.push({
+              module: visitorModule,
+              message: reason instanceof Error ? reason.message : 'Échec de sauvegarde.',
+              ...visitorFailureSections,
+            });
           }
         }
 
@@ -237,7 +245,11 @@ export function useEditorSave(objectId: string) {
             await submitModule(visitorModule);
             submitted.push(visitorModule);
           } catch (reason) {
-            failed.push({ module: visitorModule, message: reason instanceof Error ? reason.message : 'Échec de la soumission.' });
+            failed.push({
+              module: visitorModule,
+              message: reason instanceof Error ? reason.message : 'Échec de la soumission.',
+              ...visitorFailureSections,
+            });
           }
         }
       } finally {

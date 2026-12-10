@@ -2,8 +2,10 @@
 export type MetricGrain = 'day' | 'week' | 'month';
 
 /** Separate metric identities keep observations from different formulas apart. */
-export const VISITOR_COMPLETION_MODEL_VERSION = 'visitor-completion-v2' as const;
-export const CURRENT_COMPLETENESS_METRIC_KEY = 'completeness_v2_avg' as const;
+export const VISITOR_COMPLETION_MODEL_VERSION = 'visitor-completion-v3' as const;
+export type VisitorCompletionModelVersion = typeof VISITOR_COMPLETION_MODEL_VERSION | 'visitor-completion-v2';
+export const CURRENT_COMPLETENESS_METRIC_KEY = 'completeness_v3_avg' as const;
+export const PREVIOUS_COMPLETENESS_METRIC_KEY = 'completeness_v2_avg' as const;
 export const LEGACY_COMPLETENESS_METRIC_KEY = 'completeness_avg' as const;
 
 /** Un point de série : valeur au dernier relevé du bucket (stock), pas une somme. */

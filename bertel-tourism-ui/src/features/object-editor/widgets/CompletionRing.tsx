@@ -64,7 +64,9 @@ export function CompletionRing({ overall, sections, publishable }: CompletionRin
           <div key={section.label} className="completion-card__row">
             <span className={`edit-nav__dot ${section.stat}`} />
             <span className="completion-card__label">{section.label}</span>
-            <span className="pill-mini">{section.pct === null ? 'Non applicable' : clampPct(section.pct) + '%'}</span>
+            {section.stat !== 'quiet' && (
+              <span className="pill-mini">{section.pct === null ? 'Non applicable' : clampPct(section.pct) + '%'}</span>
+            )}
           </div>
         ))}
       </div>

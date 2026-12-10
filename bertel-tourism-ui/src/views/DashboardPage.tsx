@@ -18,7 +18,12 @@ import {
   getDashboardTeamActivity,
 } from '../services/dashboard-rpc';
 import { useDashboardQuery, DASHBOARD_STALE_TIME_MS } from '../hooks/useDashboardQuery';
-import { CURRENT_COMPLETENESS_METRIC_KEY, LEGACY_COMPLETENESS_METRIC_KEY } from '../types/metric-snapshot';
+import { useMetricSnapshotSeries } from '../hooks/useMetricSnapshotSeries';
+import {
+  CURRENT_COMPLETENESS_METRIC_KEY,
+  LEGACY_COMPLETENESS_METRIC_KEY,
+  PREVIOUS_COMPLETENESS_METRIC_KEY,
+} from '../types/metric-snapshot';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
 import { ExplorerActiveFilters } from '../components/explorer/ExplorerActiveFilters';
 import { DashboardPeriodSection } from '../components/dashboard/DashboardPeriodSection';
@@ -86,6 +91,12 @@ export default function DashboardPage() {
   const typeBreakdown = useDashboardQuery('type-breakdown', params, getDashboardTypeBreakdown, activeTab === 'quality');
   const actualisation = useDashboardQuery('actualisation', params, getDashboardActualisation, activeTab === 'quality');
   const completeness = useDashboardQuery('completeness', params, getDashboardCompleteness, activeTab === 'quality');
+  const previousCompleteness = useMetricSnapshotSeries(
+    { metricKey: PREVIOUS_COMPLETENESS_METRIC_KEY, scope: 'global', grain: 'week' },
+    activeTab === 'quality' && !providerOnly,
+  );
+  const hasPreviousCompleteness = !previousCompleteness.isPlaceholderData
+    && Boolean(previousCompleteness.data?.points.length);
   // Même périmètre que la carte CRM ; fetch uniquement sur l'onglet visible.
   const teamActivity = useQuery({
     queryKey: ['dashboard', 'team-activity', providerOnly],
@@ -144,11 +155,14 @@ export default function DashboardPage() {
                 eyebrow="Qualité"
                 title="Remplissage dans le temps"
                 providerOnly={providerOnly}
-                subtitle="Le remplissage actuel est suivi depuis sa mise en service. Les relevés précédents restent disponibles dans « Ancien calcul »."
+                subtitle="Chaque version du calcul affiche ses propres relevés."
                 scope="global"
                 enabled={activeTab === 'quality'}
                 metrics={[
                   { key: CURRENT_COMPLETENESS_METRIC_KEY, label: 'Remplissage', unit: ' %', decimals: 1 },
+                  ...(hasPreviousCompleteness ? [
+                    { key: PREVIOUS_COMPLETENESS_METRIC_KEY, label: 'Calcul précédent', unit: ' %', decimals: 1 },
+                  ] : []),
                   { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', unit: ' %', decimals: 1 },
                   { key: 'classified_count', label: 'Classés' },
                 ]}

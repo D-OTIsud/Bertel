@@ -201,6 +201,76 @@ describe('useEditorSave.save — fork routing', () => {
     }
   });
 
+  it.each([
+    { canonical: true, success: true },
+    { canonical: true, success: false },
+    { canonical: false, success: true },
+    { canonical: false, success: false },
+  ])('settles the dirty contacts before a negative declaration ($canonical, $success)', async ({ canonical, success }) => {
+    const baseline = makeModules();
+    const draft = makeModules();
+    draft.visitorInformation.publicContactNotApplicable = true;
+    const permissions = { contacts: perm(true), visitorInformation: perm(true) } as ObjectWorkspacePermissions;
+    const { result } = renderHook(() => useEditorSave('PNARUN0000000001'), { wrapper });
+    const order: string[] = [];
+    let settleContacts!: () => void;
+    let startContacts!: () => void;
+    const started = new Promise<void>((resolve) => { startContacts = resolve; });
+    const contacts = new Promise<void>((resolve, reject) => {
+      settleContacts = () => success ? resolve() : reject(new Error('Contacts non enregistrés'));
+    });
+    function run(module: string) {
+      order.push(module);
+      if (module === 'contacts') {
+        startContacts();
+        return contacts;
+      }
+      return Promise.resolve();
+    }
+    mockSaveModule.mockImplementation((_objectId, input) => run(input.moduleId));
+    mockSubmit.mockImplementation((input) => run(input.targetTable === 'object_visitor_information' ? 'visitor-information' : 'contacts'));
+    let outcome!: Awaited<ReturnType<typeof result.current.save>>;
+    await act(async () => {
+      const request = result.current.save(['visitor-information', 'contacts'], permissions, draft, {
+        baseline,
+        canWriteCanonicalDirect: canonical,
+      });
+      await started;
+      expect(order).toEqual(['contacts']);
+      settleContacts();
+      outcome = await request;
+    });
+    if (success) {
+      expect(order).toEqual(['contacts', 'visitor-information']);
+      expect(canonical ? outcome.saved : outcome.submitted).toEqual(order);
+    } else {
+      expect(order).toEqual(['contacts']);
+      expect(outcome.saved).toEqual([]);
+      expect(outcome.submitted).toEqual([]);
+      expect(outcome.failed).toEqual([
+        { module: 'contacts', message: 'Contacts non enregistrés' },
+        { module: 'visitor-information', message: expect.any(String), nums: ['03'] },
+      ]);
+    }
+  });
+
+  it('can clear the declaration even if a separate contact write fails', async () => {
+    const baseline = makeModules();
+    baseline.visitorInformation.publicContactNotApplicable = true;
+    const draft = makeModules();
+    mockSaveModule.mockImplementation((_objectId, input) =>
+      input.moduleId === 'contacts' ? Promise.reject(new Error('Contacts non enregistrés')) : Promise.resolve(),
+    );
+    const permissions = { contacts: perm(true), visitorInformation: perm(true) } as ObjectWorkspacePermissions;
+    const { result } = renderHook(() => useEditorSave('PNARUN0000000001'), { wrapper });
+    let outcome!: Awaited<ReturnType<typeof result.current.save>>;
+    await act(async () => {
+      outcome = await result.current.save(['visitor-information', 'contacts'], permissions, draft, { baseline });
+    });
+    expect(outcome.saved).toEqual(['visitor-information']);
+    expect(outcome.failed).toEqual([{ module: 'contacts', message: 'Contacts non enregistrés' }]);
+  });
+
   it.each([true, false])('never writes or submits a registry-inapplicable module for canonical=%s', async (canonical) => {
     const draft = makeModules();
     draft.rooms.unavailableReason = 'Module non applicable au type ITI';

@@ -6,6 +6,8 @@ import { readTranslatableField } from './sections/descriptions-field';
 import { spokenCodeToDescKey } from './sections/spoken-languages';
 import { hasText } from './editor-text';
 import { isContactValueWellFormed } from './editor-contact-validation';
+import { contactScope, PUBLIC_CONTACT_CONFLICT_MESSAGE } from './section-applicability';
+import { countObjectPhotos } from './sections/media-items';
 
 export type ValidationTone = 'req' | 'warn';
 
@@ -35,6 +37,7 @@ type ValidationRule = (input: {
   draft: ObjectWorkspaceModules;
   permissions: ObjectWorkspacePermissions;
   archetype: ArchetypeCode;
+  typeCode?: string;
 }) => Issue | null;
 
 function hasLongDescription(draft: ObjectWorkspaceModules): boolean {
@@ -154,15 +157,20 @@ const VALIDATION_RULES: ValidationRule[] = [
     hasLongDescription(draft)
       ? null
       : { section: '04', message: 'Le descriptif est court; ajoutez un texte éditorial plus complet.', tone: 'warn' },
-  ({ draft }) =>
-    draft.media.objectItems.length > 0
+  ({ draft, typeCode }) =>
+    (typeCode === 'PNA' ? countObjectPhotos(draft.media) : draft.media.objectItems.length) > 0
       ? null
-      : { section: '05', message: 'Ajoutez au moins un média publié pour améliorer la fiche.', tone: 'warn' },
-  ({ draft }) =>
-    // An internal-only channel is not published — the public card needs a PUBLIC contact.
-    draft.contacts.objectItems.some((item) => hasText(item.value) && item.isPublic)
-      ? null
-      : { section: '03', message: 'Ajoutez au moins un contact public (les canaux internes ne sont pas publiés).', tone: 'warn' },
+      : {
+          section: '05',
+          message: typeCode === 'PNA' ? 'Ajoutez une photo pour améliorer la fiche.' : 'Ajoutez au moins un média publié pour améliorer la fiche.',
+          tone: 'warn',
+        },
+  ({ draft, typeCode }) => {
+    const scope = contactScope(draft, typeCode);
+    if (scope.conflict) return { section: '03', message: PUBLIC_CONTACT_CONFLICT_MESSAGE, tone: 'warn' };
+    if (scope.hasContact === true || scope.excluded) return null;
+    return { section: '03', message: 'Ajoutez au moins un contact public (les canaux internes ne sont pas publiés).', tone: 'warn' };
+  },
   ({ draft }) => {
     const malformed = draft.contacts.objectItems.filter(
       (item) => !isContactValueWellFormed(item.kindCode, item.value),
@@ -175,8 +183,8 @@ const VALIDATION_RULES: ValidationRule[] = [
           tone: 'warn',
         };
   },
-  ({ draft, archetype }) =>
-    archetype === 'ITI' || draft.openings.periods.length > 0
+  ({ draft, archetype, typeCode }) =>
+    archetype === 'ITI' || typeCode === 'PNA' || draft.openings.periods.length > 0
       ? null
       : { section: '14', message: 'Renseignez une période d’ouverture ou une règle de disponibilité.', tone: 'warn' },
 ];
@@ -185,9 +193,10 @@ export function validateForPublication(
   draft: ObjectWorkspaceModules,
   permissions: ObjectWorkspacePermissions,
   archetype: ArchetypeCode,
+  typeCode?: string,
 ): { blockers: Issue[]; warnings: Issue[] } {
   const issues = VALIDATION_RULES
-    .map((rule) => rule({ draft, permissions, archetype }))
+    .map((rule) => rule({ draft, permissions, archetype, typeCode }))
     .filter((issue): issue is Issue => issue !== null);
 
   return {

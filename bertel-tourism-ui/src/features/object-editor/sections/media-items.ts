@@ -11,6 +11,10 @@ import type {
  */
 export const AUTHORABLE_MEDIA_TYPE_CODES: readonly string[] = ['photo', 'video'];
 
+export function countObjectPhotos(media: ObjectWorkspaceMediaModule): number {
+  return media.objectItems.filter((item) => item.typeCode.toLowerCase() === 'photo').length;
+}
+
 function draftId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }

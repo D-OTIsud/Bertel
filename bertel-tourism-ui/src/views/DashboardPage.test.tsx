@@ -102,17 +102,38 @@ describe('DashboardPage — onglets', () => {
     act(() => useDashboardExplorerStore.getState().resetAll());
   });
 
-  it('opens current completion history and keeps the previous calculation separately available', async () => {
+  it('opens v3 history and keeps each previous calculation separately available', async () => {
     const fetchSeries = getMetricSnapshotSeries as jest.Mock;
     fetchSeries.mockClear();
     renderPage();
     await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
-      expect.objectContaining({ metricKey: 'completeness_v2_avg' }),
+      expect.objectContaining({ metricKey: 'completeness_v3_avg' }),
     ));
+    fireEvent.click(await screen.findByRole('button', { name: 'Calcul précédent' }));
+    expect(screen.getByRole('button', { name: 'Calcul précédent' })).toHaveAttribute('aria-pressed', 'true');
+    expect(fetchSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ metricKey: 'completeness_v2_avg' }),
+    );
     fireEvent.click(await screen.findByRole('button', { name: 'Ancien calcul' }));
     await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
       expect.objectContaining({ metricKey: 'completeness_avg' }),
     ));
+  });
+
+  it('omits the v2 control when its historical series has no points', async () => {
+    const fetchSeries = getMetricSnapshotSeries as jest.Mock;
+    const usualResponse = fetchSeries.getMockImplementation();
+    fetchSeries.mockImplementation((args) => args.metricKey === 'completeness_v2_avg'
+      ? Promise.resolve({ points: [], firstSnapshotDate: null, lastSnapshotDate: null })
+      : usualResponse?.(args));
+    try {
+      renderPage();
+      await screen.findByRole('button', { name: 'Ancien calcul' });
+      expect(fetchSeries).toHaveBeenCalledWith(expect.objectContaining({ metricKey: 'completeness_v2_avg' }));
+      expect(screen.queryByRole('button', { name: 'Calcul précédent' })).not.toBeInTheDocument();
+    } finally {
+      if (usualResponse) fetchSeries.mockImplementation(usualResponse);
+    }
   });
 
   it("l'onglet Qualité (défaut) montre corpus + complétude + actualisation, pas les communes", async () => {

@@ -5,6 +5,7 @@ import type { SectionProps } from './section-types';
 import type { ObjectWorkspaceMediaItem } from '../../../services/object-workspace-parser';
 import {
   AUTHORABLE_MEDIA_TYPE_CODES,
+  countObjectPhotos,
   createObjectMediaItem,
   patchObjectMediaItem,
   removeObjectMediaItem,
@@ -12,6 +13,7 @@ import {
 } from './media-items';
 import { MediaEditModal } from '../widgets/MediaEditModal';
 import { ModuleUnavailableNotice } from './blocks/block-notes';
+import { photoTargetFor } from '../editor-completion';
 
 function isVisualMedia(item: ObjectWorkspaceMediaItem) {
   const text = `${item.typeCode} ${item.typeLabel} ${item.kind}`.toLowerCase();
@@ -32,7 +34,7 @@ function titleFallback(item: ObjectWorkspaceMediaItem) {
   return 'sans titre';
 }
 
-export function SectionMedia({ editor, permissions: _permissions, objectId, archetype, folded }: SectionProps) {
+export function SectionMedia({ editor, permissions: _permissions, objectId, archetype, folded, typeCode }: SectionProps) {
   const media = editor.draft.media;
   const [editing, setEditing] = useState<string | null>(null);
   // In-memory draft for the "+ Ajouter un média" flow. The new item lives here
@@ -41,18 +43,19 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
   // through patchObjectMediaItem against the live module.
   const [draftNewItem, setDraftNewItem] = useState<ObjectWorkspaceMediaItem | null>(null);
 
-  const photos = media.objectItems.filter(isVisualMedia);
+  const naturalSite = typeCode === 'PNA';
+  const photoCount = naturalSite ? countObjectPhotos(media) : media.objectItems.filter(isVisualMedia).length;
   const authorableTypeOptions = media.typeOptions.filter((option) =>
     AUTHORABLE_MEDIA_TYPE_CODES.includes(option.code),
   );
-  const recommended = 4;
+  const recommended = naturalSite ? photoTargetFor(archetype, typeCode) : 4;
   const unavailable = Boolean(media.unavailableReason);
-  const pillTone = unavailable || photos.length < recommended ? 'warn' : 'ok';
+  const pillTone = unavailable || photoCount < recommended ? 'warn' : 'ok';
   const pillLabel = unavailable
     ? 'Indisponible'
-    : photos.length >= recommended
-      ? `${photos.length} photo(s)`
-      : `${photos.length} / ${recommended}`;
+    : photoCount >= recommended
+      ? `${photoCount} photo(s)`
+      : `${photoCount} / ${recommended}`;
 
   function handleAdd() {
     const item = createObjectMediaItem(media);
@@ -75,7 +78,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
     <Fs
       num="05"
       title={archetype === 'ITI' ? 'Photos & vidéos' : 'Médias'}
-      sub={archetype === 'ITI' ? 'Paysages, accès et points d’intérêt du parcours — les photos des étapes se rattachent depuis le bloc 6' : "Photos (≥ 4 recommandées) et vidéos — les documents (menus, certificats…) s'ajoutent depuis leurs sections"}
+      sub={naturalSite ? 'Photos et vidéos du site' : archetype === 'ITI' ? 'Paysages, accès et points d’intérêt du parcours — les photos des étapes se rattachent depuis le bloc 6' : "Photos (≥ 4 recommandées) et vidéos — les documents (menus, certificats…) s'ajoutent depuis leurs sections"}
       folded={folded}
       pill={{ tone: pillTone, label: pillLabel }}
     >

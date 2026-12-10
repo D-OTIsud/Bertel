@@ -24,7 +24,7 @@ import { GroupPolicyButton, PetPolicyInline } from './capacity-controls';
  * Booking policy needs its own model (decision log §84). PaymentChips is the §83 payment
  * block (object_payment_method) the PO relocated into §13.
  */
-export function SectionPricing({ editor, permissions, archetype, folded }: SectionProps) {
+export function SectionPricing({ editor, permissions, archetype, folded, typeCode }: SectionProps) {
   const isItinerary = archetype === 'ITI';
   const pricing = editor.draft.pricing;
   const [addingPrice, setAddingPrice] = useState(false);
@@ -87,7 +87,9 @@ export function SectionPricing({ editor, permissions, archetype, folded }: Secti
       title={isItinerary ? 'Accès & conditions' : 'Tarifs, paiement & extras'}
       sub={isItinerary ? 'Animaux, groupes et éventuels droits d’accès au parcours' : 'Tarifs, options, paiement, saisons, publics et conditions'}
       folded={folded}
-      pill={{ tone: 'ok', label: `${pricing.prices.length} ligne(s) · ${pricing.discounts.length} remise(s)` }}
+      pill={typeCode === 'PNA' && pricing.prices.length === 0 && pricing.discounts.length === 0
+        ? undefined
+        : { tone: 'ok', label: `${pricing.prices.length} ligne(s) · ${pricing.discounts.length} remise(s)` }}
     >
       {isItinerary ? <>
         <fieldset className="iti-embedded-fields" disabled={!permissions.capacityPolicies.canDirectWrite && !permissions.capacityPolicies.canPrepareProposal}>

@@ -132,6 +132,9 @@ function stripModuleCatalogs(module: unknown, moduleKey?: string): unknown {
     return module;
   }
   const out: Record<string, unknown> = { ...module };
+  if (moduleKey === 'contacts') {
+    delete out.publicContactReadUnavailable;
+  }
   for (const key of Object.keys(out)) {
     if (isCatalogKey(key, moduleKey) && Array.isArray(out[key])) {
       out[key] = [];
@@ -168,6 +171,13 @@ function restoreModuleCatalogs(incoming: unknown, draftModule: unknown, moduleKe
   }
   const out: Record<string, unknown> = { ...incoming };
   const draft: Record<string, unknown> = isObject(draftModule) ? draftModule : {};
+  if (moduleKey === 'contacts') {
+    // Read availability belongs to the current workspace, never to an imported snapshot.
+    delete out.publicContactReadUnavailable;
+    if (draft.publicContactReadUnavailable === true) {
+      out.publicContactReadUnavailable = true;
+    }
+  }
 
   for (const key of Object.keys(out)) {
     const importedEmpty = Array.isArray(out[key]) && (out[key] as unknown[]).length === 0;

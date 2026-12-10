@@ -172,6 +172,7 @@
 .object-editor .edit-nav__dot.ok { background: var(--green); }
 .object-editor .edit-nav__dot.warn { background: var(--warn); }
 .object-editor .edit-nav__dot.req { background: var(--red); }
+.object-editor .edit-nav__dot.quiet { visibility: hidden; }
 .object-editor .edit-nav__pct,
 .object-editor .edit-nav__stat {
   font-family: var(--font-mono);

@@ -5,9 +5,10 @@ import type { SectionItem } from './section-config';
 import { validateForPublication } from './editor-validation';
 import { hasText } from './editor-text';
 import { parseMainGpsPair } from '../../lib/location-gps';
-import { sustainabilityScope, visitScope } from './section-applicability';
+import { contactScope, sustainabilityScope, visitScope } from './section-applicability';
+import { countObjectPhotos } from './sections/media-items';
 
-export type SectionCompletionStatus = 'ok' | 'warn' | 'na';
+export type SectionCompletionStatus = 'ok' | 'warn' | 'na' | 'quiet';
 
 export interface SectionCompletion {
   num: string;
@@ -25,6 +26,40 @@ interface CompletionRule {
 
 function hasTranslatableText(field: WorkspaceTranslatableField): boolean {
   return hasText(field.baseValue) || Object.values(field.values).some(hasText);
+}
+
+const NATURAL_SITE_OPTIONAL_SECTIONS = new Set(['07', '08', '09', '13', '14']);
+
+export function isQuietNaturalSiteSection(num: string, draft: ObjectWorkspaceModules, typeCode?: string): boolean {
+  if (typeCode !== 'PNA') return false;
+  switch (num) {
+    case '03':
+      return contactScope(draft, typeCode).excluded;
+    case '07': {
+      const { capacityItems, groupPolicy, petPolicy } = draft.capacityPolicies;
+      return !capacityItems.some((item) => hasText(item.value))
+        && !groupPolicy.groupOnly && !hasText(groupPolicy.minSize) && !hasText(groupPolicy.maxSize)
+        && !hasText(groupPolicy.notes) && petPolicy.accepted == null && !hasText(petPolicy.conditions);
+    }
+    case '08':
+      return !draft.distinctions.distinctionGroups.some((group) => group.items.length > 0)
+        && draft.distinctions.accessibilityLabels.length === 0;
+    case '09': {
+      const { distinctions, characteristics, descriptions } = draft;
+      const accessibility = characteristics.amenityGroups.find((group) => group.familyCode === 'accessibility');
+      return !draft.visitorInformation?.wheelchairAccess
+        && distinctions.accessibilityLabels.length === 0
+        && distinctions.accessibilityAmenityCoverage.length === 0
+        && !accessibility?.options.some((option) => characteristics.selectedAmenityCodes.includes(option.code))
+        && !hasTranslatableText(descriptions.object.adaptedDescription);
+    }
+    case '13':
+      return draft.pricing.prices.length === 0 && draft.pricing.discounts.length === 0;
+    case '14':
+      return draft.openings.periods.length === 0;
+    default:
+      return false;
+  }
 }
 
 function allTaxonomyAssigned(draft: ObjectWorkspaceModules): boolean {
@@ -176,6 +211,12 @@ export function computeSectionCompletion(
   if (num === '09' && draft.visitorInformation?.wheelchairAccess) {
     return draft.visitorInformation.wheelchairConflict ? 0 : 100;
   }
+  if (typeCode === 'PNA') {
+    if (isQuietNaturalSiteSection(num, draft, typeCode)) return null;
+    if (num === '03') return contactScope(draft, typeCode).hasContact ? 100 : 0;
+    if (num === '05') return clamp01(countObjectPhotos(draft.media) / photoTargetFor(archetype, typeCode)) * 100;
+    if (NATURAL_SITE_OPTIONAL_SECTIONS.has(num)) return 100;
+  }
   if (num === '10') {
     const scope = sustainabilityScope(draft);
     return scope.excluded ? null : scope.conflict ? 0 : 100;
@@ -207,7 +248,7 @@ export type CompletionStatus = 'red' | 'orange' | 'green';
  * Cible de photos pour le plein crédit de l'essentiel « photos » (richesse min(n/cible, 1)).
  * Défaut 4 (« 4 photos = 100 % », décision PO 2026-06-18). Cibles réduites par archétype où peu de
  * visuels suffisent (décision PO 2026-06-18) : FMA = 1 (une affiche suffit pour un événement) ;
- * SRV = 2 (OT / commerce / service public — toilettes, borne — peu de visuels). Davantage de photos
+ * SRV = 2 (OT / commerce / service public), PNA = 1. Davantage de photos
  * reste un plus mais l'absence au-delà de la cible ne pénalise jamais ces types.
  */
 const PHOTO_TARGET = 4;
@@ -215,8 +256,9 @@ const PHOTO_TARGET_BY_ARCHETYPE: Partial<Record<ArchetypeCode, number>> = {
   FMA: 1,
   SRV: 2,
 };
-function photoTargetFor(archetype: ArchetypeCode): number {
-  return PHOTO_TARGET_BY_ARCHETYPE[archetype] ?? PHOTO_TARGET;
+export function photoTargetFor(archetype?: ArchetypeCode, typeCode?: string): number {
+  if (typeCode === 'PNA') return 1;
+  return (archetype && PHOTO_TARGET_BY_ARCHETYPE[archetype]) || PHOTO_TARGET;
 }
 
 interface VisitorDimension {
@@ -231,10 +273,6 @@ function clamp01(value: number): number {
 
 function bool01(value: boolean): number {
   return value ? 1 : 0;
-}
-
-function countObjectPhotos(draft: ObjectWorkspaceModules): number {
-  return draft.media.objectItems.filter((item) => item.typeCode.toLowerCase() === 'photo').length;
 }
 
 /** Équipements sélectionnés hors famille « accessibility » (évite le double-emploi §06/§09). */
@@ -310,20 +348,32 @@ const ESSENTIAL_DIMENSIONS: VisitorDimension[] = [
     applicable: (d) => d.taxonomy.domains.length > 0,
   },
   { id: 'location', measure: (d) => bool01(hasMainGps(d) && hasCommune(d)) },
-  { id: 'contact', measure: (d) => bool01(d.contacts.objectItems.some((item) => item.isPublic && hasText(item.value))) },
+  {
+    id: 'contact',
+    measure: (d, _a, type) => bool01(contactScope(d, type).hasContact === true),
+    applicable: (d, _a, type) => !contactScope(d, type).excluded,
+  },
   {
     id: 'description',
     measure: (d) =>
       bool01(hasTranslatableText(d.descriptions.object.chapo) && hasTranslatableText(d.descriptions.object.description)),
   },
-  { id: 'photos', measure: (d, a) => clamp01(countObjectPhotos(d) / photoTargetFor(a)) },
+  { id: 'photos', measure: (d, a, type) => clamp01(countObjectPhotos(d.media) / photoTargetFor(a, type)) },
   { id: 'typeBlock', measure: measureTypeBlock, applicable: typeBlockApplicable },
   { id: 'tags', measure: (d) => bool01(d.tags.displayed.length > 0) },
 ];
 
 const COMPLEMENTARY_DIMENSIONS: VisitorDimension[] = [
-  { id: 'pricing', measure: (d) => bool01(d.pricing.prices.length > 0), applicable: (d, a) => a !== 'SRV' && (a !== 'ITI' || d.pricing.prices.length > 0) },
-  { id: 'opening', measure: (d) => bool01(d.openings.periods.length > 0), applicable: (_d, a) => a !== 'ITI' },
+  {
+    id: 'pricing',
+    measure: (d) => bool01(d.pricing.prices.length > 0),
+    applicable: (d, a, type) => a !== 'SRV' && ((a !== 'ITI' && type !== 'PNA') || d.pricing.prices.length > 0),
+  },
+  {
+    id: 'opening',
+    measure: (d) => bool01(d.openings.periods.length > 0),
+    applicable: (d, a, type) => a !== 'ITI' && (type !== 'PNA' || d.openings.periods.length > 0),
+  },
   { id: 'trailStatus', measure: (d) => bool01(hasText(d.itinerary.openStatus) || hasText(d.itinerary.statusNote)), applicable: (_d, a) => a === 'ITI' },
   { id: 'links', measure: (d) => bool01(d.relationships.relatedObjects.length > 0) },
   {
@@ -384,8 +434,8 @@ export function computeOverallCompletion(
 /**
  * Statut tricolore « perçu visiteur », découplé du %.
  *   🔴 rouge  : au moins un bloquant de publication (droits §21 inclus) — via validateForPublication.
- *   🟢 vert   : aucun bloquant ET tous les essentiels applicables présents (≥4 photos inclus).
- *   🟠 orange : aucun bloquant mais un essentiel manque (typiquement < 4 photos).
+ *   🟢 vert   : aucun bloquant ET tous les essentiels applicables présents.
+ *   🟠 orange : aucun bloquant mais un essentiel manque.
  */
 export function computeCompletionStatus(
   draft: ObjectWorkspaceModules,
@@ -393,7 +443,7 @@ export function computeCompletionStatus(
   archetype: ArchetypeCode,
   typeCode?: string,
 ): CompletionStatus {
-  if (validateForPublication(draft, permissions, archetype).blockers.length > 0) {
+  if (validateForPublication(draft, permissions, archetype, typeCode).blockers.length > 0) {
     return 'red';
   }
   const essentials = applicableDimensions(ESSENTIAL_DIMENSIONS, draft, archetype, typeCode);
@@ -410,11 +460,15 @@ export function computeSectionCompletions(
   return items.map((item) => {
     const pct = computeSectionCompletion(item.num, draft, archetype, typeCode);
     const visitConflict = item.num === '06' && archetype === 'VIS' && visitScope(draft).conflict;
+    const contactConflict = item.num === '03' && contactScope(draft, typeCode).conflict;
+    const stat = visitConflict || contactConflict ? 'warn' : isQuietNaturalSiteSection(item.num, draft, typeCode)
+      ? 'quiet'
+      : completionStatusFor(pct);
     return {
       num: item.num,
       label: item.label,
       pct,
-      stat: visitConflict ? 'warn' : completionStatusFor(pct),
+      stat,
     };
   });
 }
@@ -427,6 +481,8 @@ export function computeNavHint(
   archetype?: ArchetypeCode,
   typeCode?: string,
 ): string {
+  if (isQuietNaturalSiteSection(num, draft, typeCode)) return '';
+  if (num === '03' && contactScope(draft, typeCode).conflict) return 'À vérifier';
   if (pct === null) return 'Non applicable';
   if (num === '06' && archetype === 'VIS' && visitScope(draft).conflict) return 'Visite à vérifier';
   if (num === '10' && sustainabilityScope(draft).conflict) return 'À vérifier';
@@ -453,8 +509,8 @@ export function computeNavHint(
     }
   }
   if (num === '05') {
-    const target = archetype ? photoTargetFor(archetype) : PHOTO_TARGET;
-    const photos = countObjectPhotos(draft);
+    const target = photoTargetFor(archetype, typeCode);
+    const photos = countObjectPhotos(draft.media);
     if (photos > 0 && photos < target) {
       return `${photos}/${target}`;
     }

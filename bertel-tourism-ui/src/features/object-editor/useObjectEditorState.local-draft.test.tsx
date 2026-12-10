@@ -24,6 +24,28 @@ it('recovers a draft saved before visitor answers existed and retains the fresh 
   expect(view.result.current.dirtySections['visitor-information']).toBe(false);
 });
 
+it('retains the saved contact answer when recovering a draft from before that answer existed', () => {
+  const modules = fullModulesFixture();
+  const oldSnapshot = JSON.parse(JSON.stringify(modules));
+  delete oldSnapshot.visitorInformation.publicContactNotApplicable;
+  delete oldSnapshot.visitorInformation.publicContactConflict;
+  window.localStorage.setItem(key(), JSON.stringify({
+    schemaVersion: 1,
+    objectId: 'storage-object',
+    baseline: oldSnapshot,
+    draft: { ...oldSnapshot, visitorInformation: { ...oldSnapshot.visitorInformation, pnaAccess: 'restricted' } },
+  }));
+  modules.visitorInformation.publicContactNotApplicable = true;
+  modules.visitorInformation.hasPublicContact = false;
+  const view = renderHook(() => useObjectEditorState('storage-object', modules, 'storage-user'));
+  expect(view.result.current.draft.visitorInformation).toMatchObject({
+    pnaAccess: 'restricted',
+    publicContactNotApplicable: true,
+    hasPublicContact: false,
+  });
+  expect(view.result.current.recoveryConflicts).toEqual([]);
+});
+
 it('retains the last recovery copy and current typing after quota failure, then persists and recovers the next successful edit', () => {
   const modules = fullModulesFixture();
   modules.generalInfo.name = 'A';

@@ -30,6 +30,40 @@ function modulesWithContacts(
 }
 
 describe('SectionContacts', () => {
+  it('lets a natural site record and clear the absence of a public contact without hiding other contacts', () => {
+    const modules = modulesWithContacts({ objectItems: [contact({ isPublic: false })] });
+    modules.visitorInformation.hasPublicContact = false;
+    const { result } = renderHook(() => useObjectEditorState('pna-contact', modules));
+    const view = render(<SectionContacts editor={result.current} permissions={allowAll} typeCode="PNA" />);
+    const contactSwitch = screen.getByRole('switch', { name: 'Aucun contact public dédié' });
+    expect(contactSwitch).not.toBeChecked();
+    fireEvent.click(contactSwitch);
+    expect(result.current.draft.visitorInformation.publicContactNotApplicable).toBe(true);
+
+    view.rerender(<SectionContacts editor={result.current} permissions={allowAll} typeCode="PNA" />);
+    expect(contactSwitch).toBeChecked();
+    expect(screen.getByText('Interne')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ajouter un canal de contact/i })).toBeInTheDocument();
+    fireEvent.click(contactSwitch);
+    expect(result.current.draft.visitorInformation.publicContactNotApplicable).toBeNull();
+
+    view.rerender(<SectionContacts editor={result.current} permissions={allowAll} typeCode="PCU" />);
+    expect(screen.queryByRole('switch', { name: 'Aucun contact public dédié' })).not.toBeInTheDocument();
+  });
+
+  it('disables the declaration when contacts cannot be checked and keeps existing conflicts reversible', () => {
+    const modules = modulesWithContacts({ objectItems: [], publicContactReadUnavailable: true });
+    modules.visitorInformation.hasPublicContact = true;
+    const { result } = renderHook(() => useObjectEditorState('pna-contact-conflict', modules));
+    const view = render(<SectionContacts editor={result.current} permissions={allowAll} typeCode="PNA" />);
+    const contactSwitch = screen.getByRole('switch', { name: 'Aucun contact public dédié' });
+    expect(contactSwitch).toBeDisabled();
+    act(() => result.current.patchModule('visitorInformation', { publicContactNotApplicable: true }));
+    view.rerender(<SectionContacts editor={result.current} permissions={allowAll} typeCode="PNA" />);
+    expect(contactSwitch).toBeEnabled();
+    expect(screen.getByText(/Un contact public est renseigné/)).toBeInTheDocument();
+  });
+
   it('populates the contact type dropdown from kindOptions (in the add modal)', () => {
     const { result } = renderHook(() => useObjectEditorState('o1', modulesWithContacts()));
     render(<SectionContacts editor={result.current} permissions={allowAll} />);

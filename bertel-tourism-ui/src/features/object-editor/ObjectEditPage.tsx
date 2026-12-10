@@ -502,8 +502,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     [editor.draft, meta.archetype, typeCode],
   );
   const validation = useMemo(
-    () => validateForPublication(editor.draft, resource.permissions, meta.archetype),
-    [editor.draft, meta.archetype, resource.permissions],
+    () => validateForPublication(editor.draft, resource.permissions, meta.archetype, typeCode),
+    [editor.draft, meta.archetype, resource.permissions, typeCode],
   );
   const navSectionState = useMemo(
     () => sectionStateFrom(sectionCompletions, validation, editor.draft, meta.archetype, typeCode),

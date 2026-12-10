@@ -171,6 +171,8 @@ export interface ObjectWorkspaceContactsModule {
   kindOptions: WorkspaceReferenceOption[];
   roleOptions: WorkspaceReferenceOption[];
   objectItems: ObjectWorkspaceContactItem[];
+  /** The fallback resource cannot establish the absence of an object-owned public contact. */
+  publicContactReadUnavailable?: boolean;
   /** §90 réseaux sociaux + distribution (object_web_channel). */
   webItems: ObjectWorkspaceWebChannelItem[];
   /** §90 kind catalog for web channels (ref_code social_network + distribution_channel). */

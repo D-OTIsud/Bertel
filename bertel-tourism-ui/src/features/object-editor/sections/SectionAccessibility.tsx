@@ -5,6 +5,7 @@ import type { ObjectWorkspaceDistinctionItem } from '../../../services/object-wo
 import { AdaptedDescriptionField } from '../widgets/AdaptedDescriptionField';
 import { canEditVisitorInformation } from '../section-applicability';
 import { ModuleUnavailableNotice } from './blocks/block-notes';
+import { isQuietNaturalSiteSection } from '../editor-completion';
 
 /**
  * Canonical disability-type set for LBL_TOURISME_HANDICAP / `object_classification` sub-values.
@@ -18,7 +19,7 @@ const DISABILITY_TYPES = [
   { code: 'cognitive', label: 'Mental' },
 ];
 
-export function SectionAccessibility({ editor, permissions, archetype, folded }: SectionProps) {
+export function SectionAccessibility({ editor, permissions, archetype, folded, typeCode }: SectionProps) {
   const distinctions = editor.draft.distinctions;
   const visitorInformation = editor.draft.visitorInformation;
   const wheelchairAnswer = visitorInformation?.wheelchairAccess;
@@ -93,7 +94,7 @@ export function SectionAccessibility({ editor, permissions, archetype, folded }:
       title={archetype === 'ITI' ? 'Accessibilité du parcours' : 'Accessibilité'}
       sub={archetype === 'ITI' ? 'Conditions de cheminement, équipements adaptés et informations par handicap' : 'Équipements PMR (ref_amenity famille accessibility), label Tourisme & Handicap, texte adapté multilingue'}
       folded={folded}
-      pill={{
+      pill={typeCode === 'PNA' && !wheelchairAnswer && selectedAccessibilityCount === 0 ? undefined : {
         tone: wheelchairConflict ? 'warn' : wheelchairAnswer || selectedAccessibilityCount > 0 ? 'ok' : 'warn',
         label: wheelchairConflict ? 'À vérifier'
           : wheelchairAnswer === 'unavailable' ? 'Fauteuil : accès non possible'
@@ -125,11 +126,11 @@ export function SectionAccessibility({ editor, permissions, archetype, folded }:
         </Field>
       )}
       {/* ── KPI stat row — mirrors §11 SectionSustainability pattern ─────────────── */}
-      <div className="sust-kpi">
+      {!isQuietNaturalSiteSection('09', editor.draft, typeCode) && <div className="sust-kpi">
         <StatCard label="Label T&H" value={hasAccessibilityLabel ? '✓' : '✗'} />
         <StatCard label="Équipements accessibles" value={String(accessibleEquipmentCount)} suffix={`/ ${accessibilityOptions.length}`} />
         <StatCard label="Couverture" value={coverageLabel} />
-      </div>
+      </div>}
 
       <Field
         label="Description adaptée"

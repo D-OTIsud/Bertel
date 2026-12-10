@@ -50,7 +50,7 @@ function repHeader(columns: string, labels: string[]) {
   );
 }
 
-export function SectionCapacity({ editor, folded }: SectionProps) {
+export function SectionCapacity({ editor, folded, typeCode }: SectionProps) {
   const capacity = editor.draft.capacityPolicies;
   const characteristics = editor.draft.characteristics;
   const statCards = capacity.capacityItems.slice(0, 4).map((item) => ({
@@ -91,7 +91,7 @@ export function SectionCapacity({ editor, folded }: SectionProps) {
       title="Capacité & accueil"
       sub="Capacité d'accueil, groupes et animaux — alimente les filtres Explorer et la fiche publique. Le prix d'appel se gère dans Tarifs (§13)."
       folded={folded}
-      pill={{
+      pill={typeCode === 'PNA' && filledMetrics === 0 ? undefined : {
         tone: filledMetrics > 0 ? 'ok' : 'warn',
         label: filledMetrics > 0 ? `${filledMetrics} métrique(s)` : 'À compléter',
       }}

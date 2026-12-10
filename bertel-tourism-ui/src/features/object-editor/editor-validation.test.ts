@@ -2,6 +2,31 @@ import { validateForPublication } from './editor-validation';
 import { allowAll, fullModulesFixture } from './sections/section-fixture.test-utils';
 
 describe('editor publication validation', () => {
+  it('only suppresses PNA contact and opening warnings for applicable reasons', () => {
+    const draft = fullModulesFixture();
+    const [publicContact] = draft.contacts.objectItems;
+    draft.openings.periods = [];
+    draft.contacts.objectItems = [];
+    const warningsFor = (typeCode: string) => validateForPublication(draft, allowAll, 'VIS', typeCode).warnings;
+
+    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Ajoutez') }));
+    expect(warningsFor('PNA')).not.toContainEqual(expect.objectContaining({ section: '14' }));
+    draft.visitorInformation.publicContactNotApplicable = true;
+    expect(warningsFor('PNA')).not.toContainEqual(expect.objectContaining({ section: '03' }));
+    expect(warningsFor('PCU')).toContainEqual(expect.objectContaining({ section: '03' }));
+
+    draft.contacts.publicContactReadUnavailable = true;
+    draft.visitorInformation.hasPublicContact = true;
+    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Désactivez') }));
+    draft.contacts.publicContactReadUnavailable = false;
+    expect(warningsFor('PNA')).not.toContainEqual(expect.objectContaining({ section: '03' }));
+
+    draft.contacts.objectItems = [publicContact];
+    expect(warningsFor('PNA')).toContainEqual(expect.objectContaining({ section: '03', message: expect.stringContaining('Désactivez') }));
+    expect(validateForPublication(draft, allowAll, 'VIS', 'PNA').blockers)
+      .not.toContainEqual(expect.objectContaining({ section: '03' }));
+  });
+
   it('returns a blocker when the object name is missing', () => {
     const draft = fullModulesFixture();
     draft.generalInfo.name = '';

@@ -119,7 +119,7 @@ export function saveResultToIssues(result: EditorSaveResult, archetype?: Archety
     section: labelFor(entry.module),
     message: entry.message,
     tone: 'req',
-    nums: moduleSectionNums(entry.module, archetype),
+    nums: entry.nums ?? moduleSectionNums(entry.module, archetype),
   }));
   const blocked: Issue[] = result.blocked.map((entry) => ({
     section: labelFor(entry.module),

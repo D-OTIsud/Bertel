@@ -10,6 +10,7 @@ export interface VisitorInformationAnswers {
   sustainabilityNotApplicable: true | null;
   pnaAccess: NaturalSiteAccess | null;
   wheelchairAccess: VerifiedWheelchairAccess | null;
+  publicContactNotApplicable: true | null;
 }
 
 export interface ObjectWorkspaceVisitorInformation extends VisitorInformationAnswers {
@@ -17,6 +18,8 @@ export interface ObjectWorkspaceVisitorInformation extends VisitorInformationAns
   linkedVisitWarning: boolean;
   sustainabilityConflict: boolean;
   wheelchairConflict: boolean;
+  publicContactConflict: boolean;
+  hasPublicContact?: boolean;
   unavailableReason?: string | null;
 }
 
@@ -25,10 +28,12 @@ export const EMPTY_VISITOR_INFORMATION: ObjectWorkspaceVisitorInformation = {
   sustainabilityNotApplicable: null,
   pnaAccess: null,
   wheelchairAccess: null,
+  publicContactNotApplicable: null,
   ownVisitConflict: false,
   linkedVisitWarning: false,
   sustainabilityConflict: false,
   wheelchairConflict: false,
+  publicContactConflict: false,
 };
 
 const ANSWER_KEYS = {
@@ -36,6 +41,7 @@ const ANSWER_KEYS = {
   sustainabilityNotApplicable: 'sustainability_not_applicable',
   pnaAccess: 'pna_access',
   wheelchairAccess: 'wheelchair_access',
+  publicContactNotApplicable: 'no_public_contact',
 } as const satisfies Record<keyof VisitorInformationAnswers, string>;
 
 const answerKeys = Object.keys(ANSWER_KEYS) as (keyof VisitorInformationAnswers)[];
@@ -49,7 +55,7 @@ export interface VisitorInformationChanges {
 /** Only explicit, recognised answers from an old draft or editor export are restored. */
 export function readVisitorInformationAnswers(value: unknown): Partial<VisitorInformationAnswers> {
   if (!isRecord(value)) return {};
-  const { visitNoOffer, sustainabilityNotApplicable, pnaAccess, wheelchairAccess } = value;
+  const { visitNoOffer, sustainabilityNotApplicable, pnaAccess, wheelchairAccess, publicContactNotApplicable } = value;
   return {
     ...(visitNoOffer === true || visitNoOffer === null ? { visitNoOffer } : {}),
     ...(sustainabilityNotApplicable === true || sustainabilityNotApplicable === null ? { sustainabilityNotApplicable } : {}),
@@ -57,6 +63,8 @@ export function readVisitorInformationAnswers(value: unknown): Partial<VisitorIn
       ? { pnaAccess } : {}),
     ...(wheelchairAccess === null || wheelchairAccess === 'accessible' || wheelchairAccess === 'unavailable'
       ? { wheelchairAccess } : {}),
+    ...(publicContactNotApplicable === true || publicContactNotApplicable === null
+      ? { publicContactNotApplicable } : {}),
   };
 }
 
@@ -82,6 +90,7 @@ export function parseVisitorInformation(value: unknown): ObjectWorkspaceVisitorI
   const {
     visit_no_offer, sustainability_not_applicable, pna_access, wheelchair_access,
     own_visit_conflict, linked_visit_warning, sustainability_conflict, wheelchair_conflict,
+    no_public_contact, public_contact_conflict, has_public_contact,
   } = value;
   if (
     (visit_no_offer !== true && visit_no_offer !== null)
@@ -93,6 +102,12 @@ export function parseVisitorInformation(value: unknown): ObjectWorkspaceVisitorI
     || typeof sustainability_conflict !== 'boolean'
     || typeof wheelchair_conflict !== 'boolean'
   ) return null;
+  const includesContact = 'no_public_contact' in value || 'public_contact_conflict' in value || 'has_public_contact' in value;
+  if (includesContact && (
+    (no_public_contact !== true && no_public_contact !== null)
+    || typeof public_contact_conflict !== 'boolean'
+    || typeof has_public_contact !== 'boolean'
+  )) return null;
   return {
     visitNoOffer: visit_no_offer,
     sustainabilityNotApplicable: sustainability_not_applicable,
@@ -102,11 +117,14 @@ export function parseVisitorInformation(value: unknown): ObjectWorkspaceVisitorI
     linkedVisitWarning: linked_visit_warning,
     sustainabilityConflict: sustainability_conflict,
     wheelchairConflict: wheelchair_conflict,
+    publicContactNotApplicable: no_public_contact === true ? true : null,
+    publicContactConflict: public_contact_conflict === true,
+    ...(typeof has_public_contact === 'boolean' ? { hasPublicContact: has_public_contact } : {}),
   };
 }
 
 export async function getObjectWorkspaceVisitorInformation(objectId: string): Promise<ObjectWorkspaceVisitorInformation> {
-  if (useSessionStore.getState().demoMode) return { ...EMPTY_VISITOR_INFORMATION };
+  if (useSessionStore.getState().demoMode) return { ...EMPTY_VISITOR_INFORMATION, hasPublicContact: false };
   try {
     const client = getApiClient();
     if (client) {
@@ -134,6 +152,9 @@ export async function saveObjectWorkspaceVisitorInformation(
   });
   if (error) throw new Error(error.message);
   const parsed = parseVisitorInformation(data);
-  if (!parsed) throw new Error('Le serveur n’a pas confirmé les informations visiteur enregistrées.');
+  if (!parsed || ('no_public_contact' in changes.patch
+    && (parsed.hasPublicContact === undefined || parsed.publicContactNotApplicable !== changes.patch.no_public_contact))) {
+    throw new Error('Le serveur n’a pas confirmé les informations visiteur enregistrées.');
+  }
   return parsed;
 }

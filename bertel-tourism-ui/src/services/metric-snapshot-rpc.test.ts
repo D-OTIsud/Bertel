@@ -1,5 +1,9 @@
 import type { MetricSeriesArgs } from '../types/metric-snapshot';
-import { CURRENT_COMPLETENESS_METRIC_KEY, LEGACY_COMPLETENESS_METRIC_KEY } from '../types/metric-snapshot';
+import {
+  CURRENT_COMPLETENESS_METRIC_KEY,
+  LEGACY_COMPLETENESS_METRIC_KEY,
+  PREVIOUS_COMPLETENESS_METRIC_KEY,
+} from '../types/metric-snapshot';
 
 const ARGS: MetricSeriesArgs = { metricKey: 'completeness_avg', scope: 'global', grain: 'week' };
 
@@ -48,10 +52,11 @@ describe('metric-snapshot-rpc', () => {
     mockClient();
     const { getMetricSnapshotSeries } = await import('./metric-snapshot-rpc');
     await getMetricSnapshotSeries({ ...ARGS, metricKey: CURRENT_COMPLETENESS_METRIC_KEY });
+    await getMetricSnapshotSeries({ ...ARGS, metricKey: PREVIOUS_COMPLETENESS_METRIC_KEY });
     await getMetricSnapshotSeries({ ...ARGS, metricKey: LEGACY_COMPLETENESS_METRIC_KEY });
 
     expect(rpc.mock.calls.map(([, params]) => params.p_metric_key)).toEqual([
-      'completeness_v2_avg', 'completeness_avg',
+      'completeness_v3_avg', 'completeness_v2_avg', 'completeness_avg',
     ]);
   });
 

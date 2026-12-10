@@ -1823,7 +1823,7 @@ async function getObjectWorkspaceContactsModule(
 
   const client = getSupabaseClient();
   if (!client) {
-    return baseModule;
+    return { ...baseModule, publicContactReadUnavailable: true };
   }
 
   // 3 catalogues depuis le cache de session : 5 requetes -> 2.
@@ -1841,7 +1841,7 @@ async function getObjectWorkspaceContactsModule(
   ]);
 
   if (contactsResult.error) {
-    return baseModule;
+    return { ...baseModule, publicContactReadUnavailable: true };
   }
 
   const kindOptions = kindRefs.map((row) => normalizeReferenceOption(row as unknown as Record<string, unknown>));

@@ -7,6 +7,7 @@ import {
   type ObjectExportEnvelope,
 } from './object-io-serialize';
 import type { ObjectWorkspaceModules } from '../../../services/object-workspace-parser';
+import { EMPTY_VISITOR_INFORMATION } from '../../../services/object-visitor-information';
 
 /** Minimal-but-typed draft: only the fields the serializers touch carry values; the
  *  rest are filled by an `as` cast so the test stays focused on IO behaviour. */
@@ -116,6 +117,33 @@ describe('serializeObjectCsv', () => {
 });
 
 describe('parseImportedObjectJson', () => {
+  it('round-trips an explicit contact answer and discards file-supplied contact evidence', () => {
+    const draft = makeDraft();
+    draft.contacts.publicContactReadUnavailable = true;
+    draft.visitorInformation = {
+      ...EMPTY_VISITOR_INFORMATION,
+      publicContactNotApplicable: true,
+      hasPublicContact: false,
+    };
+    const raw = serializeObjectJson(stripCatalogOptions(draft), { ...META, type: 'PNA' });
+    const parsed = parseImportedObjectJson(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.modules.visitorInformation).toHaveProperty('publicContactNotApplicable', true);
+    expect(parsed.modules.visitorInformation).not.toHaveProperty('hasPublicContact');
+    expect(parsed.modules.contacts).not.toHaveProperty('publicContactReadUnavailable');
+    expect(restoreCatalogOptions(draft.contacts, parsed.modules.contacts, 'contacts'))
+      .not.toHaveProperty('publicContactReadUnavailable');
+    expect(restoreCatalogOptions(parsed.modules.contacts, draft.contacts, 'contacts'))
+      .toHaveProperty('publicContactReadUnavailable', true);
+    const live = { ...EMPTY_VISITOR_INFORMATION, hasPublicContact: true, publicContactConflict: true };
+    expect(restoreCatalogOptions(parsed.modules.visitorInformation, live, 'visitorInformation')).toMatchObject({
+      hasPublicContact: true,
+      publicContactConflict: true,
+      publicContactNotApplicable: true,
+    });
+  });
+
   it('round-trips: parse(serialize(draft)) reproduces the modules exactly', () => {
     const draft = makeDraft();
     const result = parseImportedObjectJson(serializeObjectJson(draft, META));

@@ -104,7 +104,7 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
                   key={m.key}
                   type="button"
                   className="timeseries-metrics__btn"
-                  aria-pressed={m.key === active}
+                  aria-pressed={m.key === metric.key}
                   onClick={() => setActive(m.key)}
                 >
                   {m.label}

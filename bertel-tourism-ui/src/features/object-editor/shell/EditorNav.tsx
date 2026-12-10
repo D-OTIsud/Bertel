@@ -1,7 +1,8 @@
 import type { SectionGroup } from '../section-config';
 import type { EditorToolItem, EditorToolKey } from './editor-tools';
+import type { SectionCompletionStatus } from '../editor-completion';
 
-export type EditorNavStatus = 'ok' | 'warn' | 'req' | 'na';
+export type EditorNavStatus = SectionCompletionStatus | 'req';
 
 export interface EditorNavSectionState {
   pct: number | null;

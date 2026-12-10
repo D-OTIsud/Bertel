@@ -1,4 +1,5 @@
 import type { BackendObjectTypeCode } from './domain';
+import type { VisitorCompletionModelVersion } from './metric-snapshot';
 
 /** Onglets du dashboard — un par vocation (spec 2026-06-11 §3). */
 export type DashboardTabKey = 'quality' | 'offer' | 'activity';
@@ -259,7 +260,7 @@ export interface CompletenessRow {
 export interface DashboardCompleteness {
   rows: CompletenessRow[];
   /** Absent on older servers; v2 evaluates applicable essential information. */
-  model_version?: 'visitor-completion-v2';
+  model_version?: VisitorCompletionModelVersion;
 }
 
 // ─── Provisional types — mock-only, NOT locked ───────────────────────────────

@@ -175,11 +175,72 @@ describe('editor completion — applicable visitor information', () => {
 
   it('treats a verified wheelchair limitation as a documented answer', () => {
     const draft = fullModulesFixture();
+    expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBe(100);
     draft.distinctions.accessibilityLabels = [];
     draft.distinctions.accessibilityAmenityCoverage = [];
-    expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBe(0);
+    draft.descriptions.object.adaptedDescription = {
+      ...draft.descriptions.object.adaptedDescription, baseValue: '', values: {},
+    };
+    expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBeNull();
     draft.visitorInformation.wheelchairAccess = 'unavailable';
     expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBe(100);
+    draft.visitorInformation.wheelchairConflict = true;
+    expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBe(0);
+  });
+
+  it('only exempts a PNA public contact explicitly declared absent and keeps real contacts counted', () => {
+    const draft = withPhotos(fullModulesFixture(), 1);
+    const [publicContact] = draft.contacts.objectItems;
+    draft.contacts.objectItems = [{ ...publicContact, isPublic: false }];
+    draft.visitorInformation.pnaAccess = 'unrestricted';
+    const unanswered = computeOverallCompletion(draft, 'VIS', 'PNA');
+    expect(computeSectionCompletion('03', draft, 'VIS', 'PNA')).toBe(0);
+    expect(computeCompletionStatus(draft, allowAll, 'VIS', 'PNA')).toBe('orange');
+
+    draft.visitorInformation.publicContactNotApplicable = true;
+    const item = { num: '03', label: 'Contacts' };
+    expect(computeSectionCompletions(draft, [item], 'VIS', 'PNA')).toEqual([{ ...item, pct: null, stat: 'quiet' }]);
+    expect(computeNavHint('03', draft, null, 'VIS', 'PNA')).toBe('');
+    expect(computeOverallCompletion(draft, 'VIS', 'PNA')).toBeGreaterThan(unanswered);
+    expect(computeCompletionStatus(draft, allowAll, 'VIS', 'PNA')).toBe('green');
+    expect(computeCompletionStatus(draft, allowAll, 'VIS', 'PCU')).toBe('orange');
+
+    draft.contacts.objectItems = [publicContact];
+    expect(computeSectionCompletions(draft, [item], 'VIS', 'PNA')).toEqual([{ ...item, pct: 100, stat: 'warn' }]);
+    const withContact = computeOverallCompletion(draft, 'VIS', 'PNA');
+    draft.visitorInformation.publicContactNotApplicable = null;
+    expect(computeOverallCompletion(draft, 'VIS', 'PNA')).toBe(withContact);
+  });
+
+  it('leaves blank PNA capacity, labels, rates and periods quiet and needs one photo', () => {
+    const draft = withPhotos(fullModulesFixture(), 1);
+    draft.capacityPolicies.capacityItems = [];
+    draft.capacityPolicies.groupPolicy = { groupOnly: false, minSize: '', maxSize: '', notes: '' };
+    draft.capacityPolicies.petPolicy = { accepted: null, conditions: '' };
+    draft.distinctions.distinctionGroups = [];
+    draft.distinctions.accessibilityLabels = [];
+    draft.openings.periods = [];
+    draft.pricing.prices = [];
+    draft.pricing.discounts = [];
+    for (const num of ['07', '08', '13', '14']) {
+      expect(computeSectionCompletions(draft, [{ num, label: num }], 'VIS', 'PNA'))
+        .toEqual([{ num, label: num, pct: null, stat: 'quiet' }]);
+      expect(computeNavHint(num, draft, null, 'VIS', 'PNA')).toBe('');
+    }
+
+    draft.visitorInformation.pnaAccess = 'unrestricted';
+    expect(computeSectionCompletion('05', draft, 'VIS', 'PNA')).toBe(100);
+    expect(computeNavHint('05', draft, 100, 'VIS', 'PNA')).toBe('');
+    expect(computeCompletionStatus(draft, allowAll, 'VIS', 'PNA')).toBe('green');
+    const withEnrichment = fullModulesFixture();
+    withEnrichment.visitorInformation.pnaAccess = 'unrestricted';
+    expect(computeOverallCompletion(withEnrichment, 'VIS', 'PNA')).toBeGreaterThanOrEqual(
+      computeOverallCompletion(draft, 'VIS', 'PNA'),
+    );
+
+    draft.media.objectItems[0].typeCode = 'video';
+    expect(computeSectionCompletion('05', draft, 'VIS', 'PNA')).toBe(0);
+    expect(computeCompletionStatus(draft, allowAll, 'VIS', 'PNA')).toBe('orange');
   });
 
   it('excludes non-applicable dimensions from the denominator (pricing is N-A for SRV)', () => {

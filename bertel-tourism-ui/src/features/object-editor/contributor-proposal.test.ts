@@ -92,11 +92,20 @@ describe('buildContributorSubmission — complete baseline and draft', () => {
     const baseline = makeModules();
     baseline.visitorInformation = { ...EMPTY_VISITOR_INFORMATION, wheelchairAccess: 'accessible' };
     const draft = makeModules();
-    draft.visitorInformation = { ...baseline.visitorInformation, visitNoOffer: true, linkedVisitWarning: true };
+    draft.visitorInformation = {
+      ...baseline.visitorInformation,
+      visitNoOffer: true,
+      linkedVisitWarning: true,
+      publicContactNotApplicable: true,
+      hasPublicContact: false,
+    };
     const proposal = buildContributorSubmission(OBJECT_ID, 'visitor-information', baseline, draft);
     expect(proposal.targetTable).toBe('object_visitor_information');
     expect(proposal.metadata).toMatchObject({ rpc: null, manual_apply: true });
-    expect(proposal.payload).toEqual({ expected: { visit_no_offer: null }, patch: { visit_no_offer: true } });
+    expect(proposal.payload).toEqual({
+      expected: { visit_no_offer: null, no_public_contact: null },
+      patch: { visit_no_offer: true, no_public_contact: true },
+    });
   });
 
   it.each(['baseline', 'draft'] as const)('rejects a failed %s read even when the other slice is complete', (source) => {

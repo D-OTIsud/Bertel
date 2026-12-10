@@ -1,7 +1,21 @@
 import type { ObjectWorkspacePermissions } from '../../services/object-workspace';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
+import { hasText } from './editor-text';
 
 export const VISIT_MODE_CODES = ['visite_libre', 'visite_guidee', 'audioguide'] as const;
+export const PUBLIC_CONTACT_CONFLICT_MESSAGE =
+  'Un contact public est renseigné. Désactivez « Aucun contact public dédié » ou modifiez le contact.';
+
+export function contactScope(draft: ObjectWorkspaceModules, typeCode?: string) {
+  const isNaturalSite = typeCode === 'PNA';
+  const visitor = draft.visitorInformation;
+  const hasPublicContact = draft.contacts.objectItems.some((item) => item.isPublic && hasText(item.value));
+  const hasContact = isNaturalSite && draft.contacts.publicContactReadUnavailable
+    ? visitor?.hasPublicContact ?? (visitor?.publicContactConflict || hasPublicContact || undefined)
+    : hasPublicContact;
+  const answer = isNaturalSite && visitor?.publicContactNotApplicable === true;
+  return { answer, hasContact, conflict: answer && hasContact === true, excluded: answer && hasContact === false };
+}
 
 export function visitAmenityCodes(characteristics: ObjectWorkspaceModules['characteristics']): Set<string> {
   const codes = new Set<string>(VISIT_MODE_CODES);

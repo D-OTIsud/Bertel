@@ -15,7 +15,7 @@ function closureLabel(closure: ObjectWorkspaceOpeningPeriod): string {
   return closure.label || formatPeriodRange(closure);
 }
 
-export function SectionOpenings({ editor, permissions, folded, embedded = false }: SectionProps & { embedded?: boolean }) {
+export function SectionOpenings({ editor, permissions, folded, typeCode, embedded = false }: SectionProps & { embedded?: boolean }) {
   const openings = editor.draft.openings;
   const periods = openings.periods;
   const [adding, setAdding] = useState(false);
@@ -197,5 +197,7 @@ export function SectionOpenings({ editor, permissions, folded, embedded = false 
     return <fieldset className="iti-embedded-fields" disabled={!canEdit}>{content}</fieldset>;
   }
   return <Fs num="14" title="Périodes d'ouverture" sub="Saisons, exceptions, jours fériés et horaires par jour" folded={folded}
-    pill={{ tone: 'ok', label: `${openPeriods.length} période(s)` }}>{content}</Fs>;
+    pill={typeCode === 'PNA' && openPeriods.length === 0
+      ? undefined
+      : { tone: 'ok', label: `${openPeriods.length} période(s)` }}>{content}</Fs>;
 }

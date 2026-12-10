@@ -28,7 +28,8 @@ the single activation receipt, captures the first current v4 observations in bot
 realms, and verifies that the old archive has not changed. A drift or different
 existing receipt fails closed; an identical retry is a no-op. Activation is an
 operator action and is not included in the staging migration or fresh manifest.
-Activation also requires all five versioned Explorer dependency signatures; an
+Activation also requires all five versioned Explorer dependency signatures and
+the four scoped dashboard widget companions; an
 incomplete staged installation fails closed before changing the model or history.
 
 After activation, current Reunion-day calls emit v4 type average/complete-percent
@@ -50,3 +51,8 @@ Fresh installation keeps historical v2/v3 checks before the new guarded migratio
 activation, captures and fixtures. Explorer/dashboard contract probes follow the
 facade migration. Final production preflight must recheck the literal predecessor
 pins and preserved routine metadata immediately before deployment.
+
+The additive `get_dashboard_type_breakdown_v4`, `get_dashboard_actualisation_v4`,
+`get_dashboard_city_distribution_v4` and `get_dashboard_distinction_overview_v4`
+retain the exact live response/metric formulas and only delegate membership to
+the shared version-aware filter helper. Legacy versions remain unchanged.

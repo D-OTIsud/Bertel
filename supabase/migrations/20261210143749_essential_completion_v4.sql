@@ -27,7 +27,12 @@ SELECT routine_guard.declare_change('api.get_dashboard_scorecards_v4(public.obje
 SELECT routine_guard.declare_change('internal.capture_dashboard_realm_snapshots_v4(date,boolean)',NULL,'902dd862d5b411cef8aa2a51fd5e209ca447dfa28ab5a374120e8c52b945c3cc','replace');
 SELECT routine_guard.declare_change('internal.capture_dashboard_realm_snapshots(date,boolean)','be85faceec0de4abecb0496aa8220347ed18a3230429914260d58b12ff65b9db','a60d8dde96b36b0ff0bd6d1fe6d1ba1aaef660fa410d80793a445cba42aa2ada','replace');
 SELECT routine_guard.declare_change('api.capture_metric_snapshots(date)','055dd82f1ede7d3694671d8474beca7c6ae0d8640290572e80cd9b5447c23657','9b5f1011779713c101ae17f03db2a38a8245adba3f57cfcdf86e546d7f098e78','replace');
-SELECT routine_guard.declare_change('internal.activate_visitor_completion_v4(text,text)',NULL,'576444be17b563d444473072ebcd259f75bb588e8ec5c8d034a24a9c32cf7134','replace');
+SELECT routine_guard.declare_change('internal.activate_visitor_completion_v4(text,text)',NULL,'5182545e854a0ac0028307cd5eae89f3d2ee868a93875b566a66d2703de47399','replace');
+
+SELECT routine_guard.declare_change('api.get_dashboard_actualisation_v4(public.object_type[],public.object_status[],jsonb,date,date,integer)',NULL,'18b8d4af9cf6f95fb961d0690b92e0a4be70bd95dc13a19c4925a8cec084bd62','replace');
+SELECT routine_guard.declare_change('api.get_dashboard_city_distribution_v4(public.object_type[],public.object_status[],jsonb,date,date,integer)',NULL,'77a5ee5e6d0c3f637bbf102491cb181506cf86eaf33152a72eb61ac6d7844b43','replace');
+SELECT routine_guard.declare_change('api.get_dashboard_distinction_overview_v4(public.object_type[],public.object_status[],jsonb,date,date)',NULL,'fb739c0f2923aafc55089ba66fb797812a3b11220bd2756ced8ff837bae76ebc','replace');
+SELECT routine_guard.declare_change('api.get_dashboard_type_breakdown_v4(public.object_type[],public.object_status[],jsonb,date,date)',NULL,'ddb40361ce08fee3b9794b8a2e1ccb1c6e5d4d36dd6f03e1b6344d89c6361e1d','replace');
 
 CREATE FUNCTION internal.visitor_completion_has_text_v4(p_value text)
 RETURNS boolean LANGUAGE sql IMMUTABLE SECURITY INVOKER
@@ -533,6 +538,258 @@ BEGIN
 END $function$
 ;
 
+CREATE OR REPLACE FUNCTION api.get_dashboard_actualisation_v4(p_types public.object_type[] DEFAULT NULL::public.object_type[], p_status public.object_status[] DEFAULT ARRAY['published'::public.object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date, p_threshold_days integer DEFAULT 90)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'
+AS $function$
+  WITH filtered_ids AS (
+    SELECT object_id
+    FROM internal.get_filtered_object_ids_for_completion(
+      p_filters,
+      COALESCE(p_types, ARRAY(
+        SELECT t
+        FROM   unnest(enum_range(null::object_type)) AS t
+        WHERE  t <> 'ORG'
+      )),
+      COALESCE(p_status, ARRAY['published']::object_status[]),NULL::text
+    )
+  ),
+  scoped AS (
+    SELECT o.object_type, o.updated_at
+    FROM   object o
+    JOIN   filtered_ids f ON f.object_id = o.id
+    WHERE  o.object_type <> 'ORG'
+      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)
+      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)
+  ),
+  by_type AS (
+    SELECT
+      object_type::TEXT                                                   AS type,
+      COUNT(*)                                                            AS total,
+      COUNT(*) FILTER (
+        WHERE updated_at >= NOW() - make_interval(days => p_threshold_days)
+      )                                                                   AS up_to_date,
+      COUNT(*) FILTER (
+        WHERE updated_at <  NOW() - make_interval(days => p_threshold_days)
+          AND updated_at >= NOW() - make_interval(days => p_threshold_days * 2)
+      )                                                                   AS to_review,
+      COUNT(*) FILTER (
+        WHERE updated_at <  NOW() - make_interval(days => p_threshold_days * 2)
+      )                                                                   AS stale
+    FROM scoped
+    GROUP BY object_type
+  )
+  SELECT jsonb_build_object(
+    'threshold_days', p_threshold_days,
+    'rows', COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'type',         type,
+          'total',        total,
+          'up_to_date',   up_to_date,
+          'to_review',    to_review,
+          'stale',        stale,
+          'rate',         ROUND(up_to_date * 100.0 / NULLIF(total, 0), 1),
+          'weekly_rates', NULL::jsonb
+        )
+        ORDER BY type
+      ),
+      '[]'::jsonb
+    )
+  )
+  FROM by_type;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION api.get_dashboard_city_distribution_v4(p_types public.object_type[] DEFAULT NULL::public.object_type[], p_status public.object_status[] DEFAULT ARRAY['published'::public.object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date, p_limit integer DEFAULT 20)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'
+AS $function$
+  WITH filtered_ids AS (
+    SELECT object_id
+    FROM internal.get_filtered_object_ids_for_completion(
+      p_filters,
+      COALESCE(p_types, ARRAY(
+        SELECT t
+        FROM   unnest(enum_range(null::object_type)) AS t
+        WHERE  t <> 'ORG'
+      )),
+      COALESCE(p_status, ARRAY['published']::object_status[]),NULL::text
+    )
+  ),
+  scoped AS (
+    SELECT o.id, o.created_at
+    FROM   object o
+    JOIN   filtered_ids f ON f.object_id = o.id
+    WHERE  o.object_type <> 'ORG'
+      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)
+      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)
+  ),
+  city_counts AS (
+    SELECT
+      loc.city,
+      COUNT(DISTINCT s.id)                                                AS cnt,
+      COUNT(DISTINCT s.id) FILTER (
+        WHERE s.created_at >= NOW() - INTERVAL '30 days'
+      )                                                                   AS delta_30d
+    FROM   scoped s
+    JOIN   object_location loc
+      ON   loc.object_id        = s.id
+      AND  loc.is_main_location = TRUE
+      AND  loc.city             IS NOT NULL
+      AND  loc.city             <> ''
+    GROUP BY loc.city
+    ORDER BY cnt DESC
+    LIMIT p_limit
+  )
+  SELECT jsonb_build_object(
+    'rows', COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'city',      city,
+          'count',     cnt,
+          'delta_30d', delta_30d
+        )
+        ORDER BY cnt DESC
+      ),
+      '[]'::jsonb
+    )
+  )
+  FROM city_counts;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION api.get_dashboard_distinction_overview_v4(p_types public.object_type[] DEFAULT NULL::public.object_type[], p_status public.object_status[] DEFAULT ARRAY['published'::public.object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'
+AS $function$
+  WITH filtered_ids AS (
+    SELECT object_id
+    FROM   internal.get_filtered_object_ids_for_completion(
+      p_filters,
+      COALESCE(p_types, ARRAY(
+        SELECT t FROM unnest(enum_range(null::object_type)) AS t WHERE t <> 'ORG'
+      )),
+      COALESCE(p_status, ARRAY['published']::object_status[]),NULL::text
+    )
+  ),
+  scoped AS (
+    SELECT o.id
+    FROM   object o
+    JOIN   filtered_ids f ON f.object_id = o.id
+    WHERE  o.object_type <> 'ORG'
+      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)
+      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)
+  ),
+  -- Schemes flagged is_distinction = TRUE in ref_classification_scheme.
+  -- New labels are picked up automatically when seeded with that flag set;
+  -- no SQL change required here.
+  distinctions AS (
+    SELECT oc.object_id, s.code AS scheme_code, s.name AS scheme_name, s.display_group
+    FROM   object_classification oc
+    JOIN   ref_classification_scheme s ON s.id = oc.scheme_id
+    WHERE  oc.status = 'granted'
+      AND  s.is_distinction = TRUE
+      AND  oc.object_id IN (SELECT id FROM scoped)
+  ),
+  by_scheme AS (
+    SELECT scheme_code, scheme_name, display_group, COUNT(DISTINCT object_id) AS cnt
+    FROM   distinctions
+    GROUP  BY scheme_code, scheme_name, display_group
+  ),
+  totals AS (
+    SELECT COUNT(*) AS total_scoped FROM scoped
+  ),
+  with_dist AS (
+    SELECT COUNT(DISTINCT object_id) AS cnt FROM distinctions
+  )
+  SELECT jsonb_build_object(
+    'total_scoped',        t.total_scoped,
+    'with_distinction',    d.cnt,
+    'without_distinction', t.total_scoped - d.cnt,
+    'distinction_pct',     COALESCE(ROUND(d.cnt * 100.0 / NULLIF(t.total_scoped, 0), 1), 0.0),
+    'by_scheme',           COALESCE(
+                             (SELECT jsonb_agg(
+                                jsonb_build_object(
+                                  'scheme_code',   bs.scheme_code,
+                                  'scheme_name',   bs.scheme_name,
+                                  'display_group', bs.display_group,
+                                  'count',         bs.cnt
+                                ) ORDER BY bs.cnt DESC
+                              )
+                              FROM by_scheme bs
+                             ),
+                             '[]'::jsonb
+                           )
+  )
+  FROM totals t, with_dist d;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION api.get_dashboard_type_breakdown_v4(p_types public.object_type[] DEFAULT NULL::public.object_type[], p_status public.object_status[] DEFAULT ARRAY['published'::public.object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'
+AS $function$
+  WITH filtered_ids AS (
+    SELECT object_id
+    FROM internal.get_filtered_object_ids_for_completion(
+      p_filters,
+      COALESCE(p_types, ARRAY(
+        SELECT t
+        FROM   unnest(enum_range(null::object_type)) AS t
+        WHERE  t <> 'ORG'
+      )),
+      COALESCE(p_status, ARRAY['published']::object_status[]),NULL::text
+    )
+  ),
+  scoped AS (
+    SELECT o.object_type, o.status
+    FROM   object o
+    JOIN   filtered_ids f ON f.object_id = o.id
+    WHERE  o.object_type <> 'ORG'
+      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)
+      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)
+  ),
+  breakdown AS (
+    SELECT
+      object_type::TEXT                                                   AS type,
+      COUNT(*)                                                            AS cnt,
+      COUNT(*) FILTER (WHERE status = 'published')                       AS published,
+      COUNT(*) FILTER (WHERE status = 'draft')                           AS draft,
+      COUNT(*) FILTER (WHERE status = 'archived')                        AS archived,
+      SUM(COUNT(*)) OVER ()                                               AS grand_total
+    FROM scoped
+    GROUP BY object_type
+  )
+  SELECT jsonb_build_object(
+    'total', COALESCE(MAX(grand_total), 0),
+    'rows',  COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'type',         type,
+          'count',        cnt,
+          'published',    published,
+          'draft',        draft,
+          'archived',     archived,
+          'pct_of_total', ROUND(cnt * 100.0 / NULLIF(grand_total, 0), 1)
+        )
+        ORDER BY cnt DESC
+      ),
+      '[]'::jsonb
+    )
+  )
+  FROM breakdown;
+$function$
+;
+
 CREATE FUNCTION internal.activate_visitor_completion_v4(p_expected_archive_sha256 text,p_release_reference text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER
 SET search_path=pg_catalog
@@ -545,7 +802,11 @@ BEGIN
    'api.get_filtered_object_ids_v4(jsonb,public.object_type[],public.object_status[],text)',
    'api.object_missing_essentials_v4(text[])',
    'api.list_object_resources_filtered_page_v4(text,text[],integer,jsonb,public.object_type[],public.object_status[],text,text,boolean,text,text)',
-   'api.list_object_markers_v4(public.object_type[],public.object_status[],jsonb,text)'
+   'api.list_object_markers_v4(public.object_type[],public.object_status[],jsonb,text)',
+   'api.get_dashboard_actualisation_v4(public.object_type[],public.object_status[],jsonb,date,date,integer)',
+   'api.get_dashboard_city_distribution_v4(public.object_type[],public.object_status[],jsonb,date,date,integer)',
+   'api.get_dashboard_distinction_overview_v4(public.object_type[],public.object_status[],jsonb,date,date)',
+   'api.get_dashboard_type_breakdown_v4(public.object_type[],public.object_status[],jsonb,date,date)'
  ]) required(identity) WHERE to_regprocedure(required.identity) IS NULL) THEN
    RAISE EXCEPTION 'Completion v4 activation requires the complete reviewed Explorer facade migration' USING ERRCODE='55000';
  END IF;
@@ -592,6 +853,15 @@ COMMENT ON VIEW internal.v_object_essentials_v4 IS 'R1 data-only binary visitor 
 COMMENT ON FUNCTION api.get_dashboard_completeness_v4(public.object_type[],public.object_status[],jsonb,date,date,integer) IS 'Additive v4 essential score; unchanged caller filters and realm. completion_model=v4 is explicit in the filter payload.';
 COMMENT ON FUNCTION api.capture_metric_snapshots(date) IS 'Capture current KPI stocks in both realms. At v4 activation old completion keys freeze. Only authoritative Reunion today emits new completion metrics; explicit other dates retain non-completion KPI behavior.';
 
+REVOKE ALL ON FUNCTION api.get_dashboard_actualisation_v4(public.object_type[],public.object_status[],jsonb,date,date,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION api.get_dashboard_actualisation_v4(public.object_type[],public.object_status[],jsonb,date,date,integer) TO authenticated,service_role;
+REVOKE ALL ON FUNCTION api.get_dashboard_city_distribution_v4(public.object_type[],public.object_status[],jsonb,date,date,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION api.get_dashboard_city_distribution_v4(public.object_type[],public.object_status[],jsonb,date,date,integer) TO authenticated,service_role;
+REVOKE ALL ON FUNCTION api.get_dashboard_distinction_overview_v4(public.object_type[],public.object_status[],jsonb,date,date) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION api.get_dashboard_distinction_overview_v4(public.object_type[],public.object_status[],jsonb,date,date) TO authenticated,service_role;
+REVOKE ALL ON FUNCTION api.get_dashboard_type_breakdown_v4(public.object_type[],public.object_status[],jsonb,date,date) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION api.get_dashboard_type_breakdown_v4(public.object_type[],public.object_status[],jsonb,date,date) TO authenticated,service_role;
+
 DO $metadata$
 BEGIN
  IF EXISTS(SELECT 1 FROM pg_proc p JOIN (VALUES
@@ -604,7 +874,11 @@ BEGIN
    ('internal.capture_dashboard_realm_snapshots_v4(date,boolean)'::regprocedure,'{postgres=X/postgres}'),
    ('internal.capture_dashboard_realm_snapshots(date,boolean)'::regprocedure,'{postgres=X/postgres}'),
    ('api.capture_metric_snapshots(date)'::regprocedure,'{postgres=X/postgres,service_role=X/postgres}'),
-   ('internal.activate_visitor_completion_v4(text,text)'::regprocedure,'{postgres=X/postgres}')
+   ('internal.activate_visitor_completion_v4(text,text)'::regprocedure,'{postgres=X/postgres}'),
+   ('api.get_dashboard_actualisation_v4(public.object_type[],public.object_status[],jsonb,date,date,integer)'::regprocedure,'{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'),
+   ('api.get_dashboard_city_distribution_v4(public.object_type[],public.object_status[],jsonb,date,date,integer)'::regprocedure,'{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'),
+   ('api.get_dashboard_distinction_overview_v4(public.object_type[],public.object_status[],jsonb,date,date)'::regprocedure,'{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'),
+   ('api.get_dashboard_type_breakdown_v4(public.object_type[],public.object_status[],jsonb,date,date)'::regprocedure,'{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}')
  ) reviewed(signature,acl) ON p.oid=reviewed.signature
  WHERE p.proowner<>'postgres'::regrole OR p.proacl::text IS DISTINCT FROM reviewed.acl)
  OR has_table_privilege('authenticated','internal.v_object_essentials_v4','SELECT')

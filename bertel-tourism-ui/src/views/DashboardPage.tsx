@@ -10,11 +10,15 @@ import {
   getDashboardScorecards,
   getDashboardScorecardsV4,
   getDashboardTypeBreakdown,
+  getDashboardTypeBreakdownV4,
   getDashboardCityDistribution,
+  getDashboardCityDistributionV4,
   getDashboardActualisation,
+  getDashboardActualisationV4,
   getDashboardCompleteness,
   getDashboardCompletenessV4,
   getDashboardDistinctionOverview,
+  getDashboardDistinctionOverviewV4,
   getDashboardCrmActivity,
   getDashboardCrmOpen,
   getDashboardTeamActivity,
@@ -102,8 +106,22 @@ export default function DashboardPage() {
     queryFn: () => getDashboardCrmOpen(providerOnly),
     staleTime: DASHBOARD_STALE_TIME_MS,
   });
-  const typeBreakdown = useDashboardQuery('type-breakdown', params, getDashboardTypeBreakdown, activeTab === 'quality');
-  const actualisation = useDashboardQuery('actualisation', params, getDashboardActualisation, activeTab === 'quality');
+  // Tous les widgets filtrés suivent le même modèle que le bandeau : la facette de
+  // remplissage v4 doit produire le même périmètre partout. Clés « -v4 » distinctes.
+  const typeBreakdownV3 = useDashboardQuery(
+    'type-breakdown', params, getDashboardTypeBreakdown, activeTab === 'quality' && !isV4,
+  );
+  const typeBreakdownV4 = useDashboardQuery(
+    'type-breakdown-v4', params, getDashboardTypeBreakdownV4, activeTab === 'quality' && isV4,
+  );
+  const typeBreakdown = isV4 ? typeBreakdownV4 : typeBreakdownV3;
+  const actualisationV3 = useDashboardQuery(
+    'actualisation', params, getDashboardActualisation, activeTab === 'quality' && !isV4,
+  );
+  const actualisationV4 = useDashboardQuery(
+    'actualisation-v4', params, getDashboardActualisationV4, activeTab === 'quality' && isV4,
+  );
+  const actualisation = isV4 ? actualisationV4 : actualisationV3;
   // Deux clés de cache distinctes : un payload v3 ne peut jamais être servi comme v4.
   const completenessV3 = useDashboardQuery(
     'completeness', params, getDashboardCompleteness, activeTab === 'quality' && !isV4,
@@ -146,8 +164,20 @@ export default function DashboardPage() {
     staleTime: DASHBOARD_STALE_TIME_MS,
     enabled: activeTab === 'activity',
   });
-  const cityDistribution = useDashboardQuery('city-distribution', params, getDashboardCityDistribution, activeTab === 'offer');
-  const distinctions = useDashboardQuery('distinctions', params, getDashboardDistinctionOverview, activeTab === 'offer');
+  const cityDistributionV3 = useDashboardQuery(
+    'city-distribution', params, getDashboardCityDistribution, activeTab === 'offer' && !isV4,
+  );
+  const cityDistributionV4 = useDashboardQuery(
+    'city-distribution-v4', params, getDashboardCityDistributionV4, activeTab === 'offer' && isV4,
+  );
+  const cityDistribution = isV4 ? cityDistributionV4 : cityDistributionV3;
+  const distinctionsV3 = useDashboardQuery(
+    'distinctions', params, getDashboardDistinctionOverview, activeTab === 'offer' && !isV4,
+  );
+  const distinctionsV4 = useDashboardQuery(
+    'distinctions-v4', params, getDashboardDistinctionOverviewV4, activeTab === 'offer' && isV4,
+  );
+  const distinctions = isV4 ? distinctionsV4 : distinctionsV3;
 
   return (
     <div className="min-h-0 p-4">

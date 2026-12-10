@@ -200,6 +200,226 @@
       "definition": "CREATE OR REPLACE FUNCTION api.get_dashboard_scorecards(p_types object_type[] DEFAULT NULL::object_type[], p_status object_status[] DEFAULT ARRAY['published'::object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'\nAS $function$\n  WITH filtered_ids AS (\n    SELECT object_id\n    FROM api.get_filtered_object_ids(\n      p_filters,\n      COALESCE(p_types, ARRAY(\n        SELECT t\n        FROM   unnest(enum_range(null::object_type)) AS t\n        WHERE  t <> 'ORG'\n      )),\n      COALESCE(p_status, ARRAY['published']::object_status[])\n    )\n  ),\n  scoped AS (\n    SELECT o.id, o.status, o.created_at\n    FROM   object o\n    JOIN   filtered_ids f ON f.object_id = o.id\n    WHERE  o.object_type <> 'ORG'\n      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)\n      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)\n  ),\n  metrics AS (\n    SELECT\n      COUNT(*)                                                           AS total,\n      COUNT(*) FILTER (WHERE status = 'published')                      AS published,\n      COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days')  AS delta_30d,\n      COUNT(*) FILTER (\n        WHERE created_at >= NOW() - INTERVAL '60 days'\n          AND created_at <  NOW() - INTERVAL '30 days'\n      )                                                                  AS prior_30d\n    FROM scoped\n  ),\n  pending AS (\n    SELECT\n      COUNT(*) FILTER (WHERE pc.status = 'pending')                               AS cnt,\n      ROUND(\n        (AVG(\n          EXTRACT(EPOCH FROM (COALESCE(pc.applied_at, pc.reviewed_at) - pc.submitted_at))\n          / 86400.0\n        ) FILTER (\n          WHERE pc.status IN ('approved', 'rejected', 'applied')\n            AND COALESCE(pc.applied_at, pc.reviewed_at) IS NOT NULL\n        ))::numeric,\n        1\n      )                                                                            AS avg_days\n    FROM pending_change pc\n    WHERE pc.object_id IN (SELECT object_id FROM filtered_ids)\n  ),\n  completeness AS (\n    SELECT\n      SUM((r.value->>'total')::int)                                          AS comp_total,\n      SUM((r.value->>'avg_score')::numeric * (r.value->>'total')::int)       AS comp_weighted\n    FROM jsonb_array_elements(\n           COALESCE(\n             api.get_dashboard_completeness(\n               p_types, p_status, p_filters, p_updated_at_from, p_updated_at_to, 0\n             ) -> 'rows',\n             '[]'::jsonb\n           )\n         ) AS r(value)\n  ),\n  distinctions AS (\n    SELECT COUNT(DISTINCT oc.object_id) AS cnt\n    FROM   object_classification oc\n    JOIN   ref_classification_scheme s ON s.id = oc.scheme_id\n    WHERE  oc.status = 'granted'\n      AND  s.is_distinction = TRUE\n      AND  oc.object_id IN (SELECT id FROM scoped)\n  )\n  SELECT jsonb_build_object(\n    'total',                m.total,\n    'published',            m.published,\n    'published_pct',        COALESCE(ROUND(m.published * 100.0 / NULLIF(m.total, 0), 1), 0.0),\n    'avg_completeness',     CASE WHEN COALESCE(cp.comp_total, 0) = 0 THEN NULL\n                                 ELSE ROUND(cp.comp_weighted / cp.comp_total, 1) END,\n    'distinctions',         d.cnt,\n    'distinctions_pct',     COALESCE(ROUND(d.cnt * 100.0 / NULLIF(m.total, 0), 1), 0.0),\n    'pending_changes',      p.cnt,\n    'delta_30d',            m.delta_30d,\n    'delta_pct',            CASE\n                              WHEN COALESCE(m.prior_30d, 0) = 0 THEN NULL\n                              ELSE ROUND((m.delta_30d::numeric / m.prior_30d - 1) * 100, 1)\n                            END,\n    'avg_processing_days',  p.avg_days\n  )\n  FROM metrics m, pending p, completeness cp, distinctions d;\n$function$\n",
       "body_sha256": "f13088109f3a880b941ad5320ea890b35daea7f5cf6f44d31bcf1dd3d60a2283",
       "definition_sha256": "ef387a79029d535110f12007053a6aff7c2157efb590ad5a89e24befd4a80141"
+    },
+    {
+      "identity": "api.get_dashboard_actualisation(public.object_type[],public.object_status[],jsonb,date,date,integer)",
+      "metadata": {
+        "oid": "53431",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "probin": null,
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "get_dashboard_actualisation",
+        "prorows": 0,
+        "pronargs": 6,
+        "proowner": "16384",
+        "proconfig": [
+          "search_path=pg_catalog, public, api, extensions, auth, audit, crm, ref"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_types",
+          "p_status",
+          "p_filters",
+          "p_updated_at_from",
+          "p_updated_at_to",
+          "p_threshold_days"
+        ],
+        "proargtypes": [
+          "24220",
+          "24253",
+          "3802",
+          "1082",
+          "1082",
+          "23"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "24211",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 24220 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>} {ARRAYEXPR :array_typeid 24253 :array_collid 0 :element_typeid 24254 :elements ({CONST :consttype 24254 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 194 94 0 0 0 0 0 0 ]}) :multidims false :location -1} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 90 0 0 0 0 0 0 0 ]})",
+        "pronargdefaults": 6
+      },
+      "definition": "CREATE OR REPLACE FUNCTION api.get_dashboard_actualisation(p_types object_type[] DEFAULT NULL::object_type[], p_status object_status[] DEFAULT ARRAY['published'::object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date, p_threshold_days integer DEFAULT 90)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'\nAS $function$\r\n  WITH filtered_ids AS (\r\n    SELECT object_id\r\n    FROM api.get_filtered_object_ids(\r\n      p_filters,\r\n      COALESCE(p_types, ARRAY(\r\n        SELECT t\r\n        FROM   unnest(enum_range(null::object_type)) AS t\r\n        WHERE  t <> 'ORG'\r\n      )),\r\n      COALESCE(p_status, ARRAY['published']::object_status[])\r\n    )\r\n  ),\r\n  scoped AS (\r\n    SELECT o.object_type, o.updated_at\r\n    FROM   object o\r\n    JOIN   filtered_ids f ON f.object_id = o.id\r\n    WHERE  o.object_type <> 'ORG'\r\n      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)\r\n      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)\r\n  ),\r\n  by_type AS (\r\n    SELECT\r\n      object_type::TEXT                                                   AS type,\r\n      COUNT(*)                                                            AS total,\r\n      COUNT(*) FILTER (\r\n        WHERE updated_at >= NOW() - make_interval(days => p_threshold_days)\r\n      )                                                                   AS up_to_date,\r\n      COUNT(*) FILTER (\r\n        WHERE updated_at <  NOW() - make_interval(days => p_threshold_days)\r\n          AND updated_at >= NOW() - make_interval(days => p_threshold_days * 2)\r\n      )                                                                   AS to_review,\r\n      COUNT(*) FILTER (\r\n        WHERE updated_at <  NOW() - make_interval(days => p_threshold_days * 2)\r\n      )                                                                   AS stale\r\n    FROM scoped\r\n    GROUP BY object_type\r\n  )\r\n  SELECT jsonb_build_object(\r\n    'threshold_days', p_threshold_days,\r\n    'rows', COALESCE(\r\n      jsonb_agg(\r\n        jsonb_build_object(\r\n          'type',         type,\r\n          'total',        total,\r\n          'up_to_date',   up_to_date,\r\n          'to_review',    to_review,\r\n          'stale',        stale,\r\n          'rate',         ROUND(up_to_date * 100.0 / NULLIF(total, 0), 1),\r\n          'weekly_rates', NULL::jsonb\r\n        )\r\n        ORDER BY type\r\n      ),\r\n      '[]'::jsonb\r\n    )\r\n  )\r\n  FROM by_type;\r\n$function$\n",
+      "body_sha256": "20d68e768ae50a44d083fe63c68f4d547bca2c849da2293e3d4f118f9e6bdf9e",
+      "definition_sha256": "2629daa1cdb1f9d8f27606e1ed6b6eb4340c7712217b8fbdbe1b7f44bdd5cd8a"
+    },
+    {
+      "identity": "api.get_dashboard_city_distribution(public.object_type[],public.object_status[],jsonb,date,date,integer)",
+      "metadata": {
+        "oid": "53430",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "probin": null,
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "get_dashboard_city_distribution",
+        "prorows": 0,
+        "pronargs": 6,
+        "proowner": "16384",
+        "proconfig": [
+          "search_path=pg_catalog, public, api, extensions, auth, audit, crm, ref"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_types",
+          "p_status",
+          "p_filters",
+          "p_updated_at_from",
+          "p_updated_at_to",
+          "p_limit"
+        ],
+        "proargtypes": [
+          "24220",
+          "24253",
+          "3802",
+          "1082",
+          "1082",
+          "23"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "24211",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 24220 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>} {ARRAYEXPR :array_typeid 24253 :array_collid 0 :element_typeid 24254 :elements ({CONST :consttype 24254 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 194 94 0 0 0 0 0 0 ]}) :multidims false :location -1} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 20 0 0 0 0 0 0 0 ]})",
+        "pronargdefaults": 6
+      },
+      "definition": "CREATE OR REPLACE FUNCTION api.get_dashboard_city_distribution(p_types object_type[] DEFAULT NULL::object_type[], p_status object_status[] DEFAULT ARRAY['published'::object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date, p_limit integer DEFAULT 20)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'\nAS $function$\r\n  WITH filtered_ids AS (\r\n    SELECT object_id\r\n    FROM api.get_filtered_object_ids(\r\n      p_filters,\r\n      COALESCE(p_types, ARRAY(\r\n        SELECT t\r\n        FROM   unnest(enum_range(null::object_type)) AS t\r\n        WHERE  t <> 'ORG'\r\n      )),\r\n      COALESCE(p_status, ARRAY['published']::object_status[])\r\n    )\r\n  ),\r\n  scoped AS (\r\n    SELECT o.id, o.created_at\r\n    FROM   object o\r\n    JOIN   filtered_ids f ON f.object_id = o.id\r\n    WHERE  o.object_type <> 'ORG'\r\n      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)\r\n      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)\r\n  ),\r\n  city_counts AS (\r\n    SELECT\r\n      loc.city,\r\n      COUNT(DISTINCT s.id)                                                AS cnt,\r\n      COUNT(DISTINCT s.id) FILTER (\r\n        WHERE s.created_at >= NOW() - INTERVAL '30 days'\r\n      )                                                                   AS delta_30d\r\n    FROM   scoped s\r\n    JOIN   object_location loc\r\n      ON   loc.object_id        = s.id\r\n      AND  loc.is_main_location = TRUE\r\n      AND  loc.city             IS NOT NULL\r\n      AND  loc.city             <> ''\r\n    GROUP BY loc.city\r\n    ORDER BY cnt DESC\r\n    LIMIT p_limit\r\n  )\r\n  SELECT jsonb_build_object(\r\n    'rows', COALESCE(\r\n      jsonb_agg(\r\n        jsonb_build_object(\r\n          'city',      city,\r\n          'count',     cnt,\r\n          'delta_30d', delta_30d\r\n        )\r\n        ORDER BY cnt DESC\r\n      ),\r\n      '[]'::jsonb\r\n    )\r\n  )\r\n  FROM city_counts;\r\n$function$\n",
+      "body_sha256": "4e36b635a8a4329789e56d957ab896d799c70faf9386dd6c8297e9a6ad4a19c0",
+      "definition_sha256": "8d570b7b743bad5ddb7f5d1aa4b3fefab1f476cc58aba8e7c86599ffda48a8ed"
+    },
+    {
+      "identity": "api.get_dashboard_distinction_overview(public.object_type[],public.object_status[],jsonb,date,date)",
+      "metadata": {
+        "oid": "53878",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "probin": null,
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "get_dashboard_distinction_overview",
+        "prorows": 0,
+        "pronargs": 5,
+        "proowner": "16384",
+        "proconfig": [
+          "search_path=pg_catalog, public, api, extensions, auth, audit, crm, ref"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_types",
+          "p_status",
+          "p_filters",
+          "p_updated_at_from",
+          "p_updated_at_to"
+        ],
+        "proargtypes": [
+          "24220",
+          "24253",
+          "3802",
+          "1082",
+          "1082"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "24211",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 24220 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>} {ARRAYEXPR :array_typeid 24253 :array_collid 0 :element_typeid 24254 :elements ({CONST :consttype 24254 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 194 94 0 0 0 0 0 0 ]}) :multidims false :location -1} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>})",
+        "pronargdefaults": 5
+      },
+      "definition": "CREATE OR REPLACE FUNCTION api.get_dashboard_distinction_overview(p_types object_type[] DEFAULT NULL::object_type[], p_status object_status[] DEFAULT ARRAY['published'::object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'\nAS $function$\r\n  WITH filtered_ids AS (\r\n    SELECT object_id\r\n    FROM   api.get_filtered_object_ids(\r\n      p_filters,\r\n      COALESCE(p_types, ARRAY(\r\n        SELECT t FROM unnest(enum_range(null::object_type)) AS t WHERE t <> 'ORG'\r\n      )),\r\n      COALESCE(p_status, ARRAY['published']::object_status[])\r\n    )\r\n  ),\r\n  scoped AS (\r\n    SELECT o.id\r\n    FROM   object o\r\n    JOIN   filtered_ids f ON f.object_id = o.id\r\n    WHERE  o.object_type <> 'ORG'\r\n      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)\r\n      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)\r\n  ),\r\n  -- Schemes flagged is_distinction = TRUE in ref_classification_scheme.\r\n  -- New labels are picked up automatically when seeded with that flag set;\r\n  -- no SQL change required here.\r\n  distinctions AS (\r\n    SELECT oc.object_id, s.code AS scheme_code, s.name AS scheme_name, s.display_group\r\n    FROM   object_classification oc\r\n    JOIN   ref_classification_scheme s ON s.id = oc.scheme_id\r\n    WHERE  oc.status = 'granted'\r\n      AND  s.is_distinction = TRUE\r\n      AND  oc.object_id IN (SELECT id FROM scoped)\r\n  ),\r\n  by_scheme AS (\r\n    SELECT scheme_code, scheme_name, display_group, COUNT(DISTINCT object_id) AS cnt\r\n    FROM   distinctions\r\n    GROUP  BY scheme_code, scheme_name, display_group\r\n  ),\r\n  totals AS (\r\n    SELECT COUNT(*) AS total_scoped FROM scoped\r\n  ),\r\n  with_dist AS (\r\n    SELECT COUNT(DISTINCT object_id) AS cnt FROM distinctions\r\n  )\r\n  SELECT jsonb_build_object(\r\n    'total_scoped',        t.total_scoped,\r\n    'with_distinction',    d.cnt,\r\n    'without_distinction', t.total_scoped - d.cnt,\r\n    'distinction_pct',     COALESCE(ROUND(d.cnt * 100.0 / NULLIF(t.total_scoped, 0), 1), 0.0),\r\n    'by_scheme',           COALESCE(\r\n                             (SELECT jsonb_agg(\r\n                                jsonb_build_object(\r\n                                  'scheme_code',   bs.scheme_code,\r\n                                  'scheme_name',   bs.scheme_name,\r\n                                  'display_group', bs.display_group,\r\n                                  'count',         bs.cnt\r\n                                ) ORDER BY bs.cnt DESC\r\n                              )\r\n                              FROM by_scheme bs\r\n                             ),\r\n                             '[]'::jsonb\r\n                           )\r\n  )\r\n  FROM totals t, with_dist d;\r\n$function$\n",
+      "body_sha256": "813092a9573b284b4f15ad78393a40418ef97342aab090d866559bcd43cc5731",
+      "definition_sha256": "13fb85466eab8899446db32f57365374f0ab2d40380dc3c5c66ae9d67089aa6c"
+    },
+    {
+      "identity": "api.get_dashboard_type_breakdown(public.object_type[],public.object_status[],jsonb,date,date)",
+      "metadata": {
+        "oid": "53429",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "probin": null,
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "get_dashboard_type_breakdown",
+        "prorows": 0,
+        "pronargs": 5,
+        "proowner": "16384",
+        "proconfig": [
+          "search_path=pg_catalog, public, api, extensions, auth, audit, crm, ref"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_types",
+          "p_status",
+          "p_filters",
+          "p_updated_at_from",
+          "p_updated_at_to"
+        ],
+        "proargtypes": [
+          "24220",
+          "24253",
+          "3802",
+          "1082",
+          "1082"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "24211",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 24220 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>} {ARRAYEXPR :array_typeid 24253 :array_collid 0 :element_typeid 24254 :elements ({CONST :consttype 24254 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 194 94 0 0 0 0 0 0 ]}) :multidims false :location -1} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 1082 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>})",
+        "pronargdefaults": 5
+      },
+      "definition": "CREATE OR REPLACE FUNCTION api.get_dashboard_type_breakdown(p_types object_type[] DEFAULT NULL::object_type[], p_status object_status[] DEFAULT ARRAY['published'::object_status], p_filters jsonb DEFAULT '{}'::jsonb, p_updated_at_from date DEFAULT NULL::date, p_updated_at_to date DEFAULT NULL::date)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'api', 'extensions', 'auth', 'audit', 'crm', 'ref'\nAS $function$\r\n  WITH filtered_ids AS (\r\n    SELECT object_id\r\n    FROM api.get_filtered_object_ids(\r\n      p_filters,\r\n      COALESCE(p_types, ARRAY(\r\n        SELECT t\r\n        FROM   unnest(enum_range(null::object_type)) AS t\r\n        WHERE  t <> 'ORG'\r\n      )),\r\n      COALESCE(p_status, ARRAY['published']::object_status[])\r\n    )\r\n  ),\r\n  scoped AS (\r\n    SELECT o.object_type, o.status\r\n    FROM   object o\r\n    JOIN   filtered_ids f ON f.object_id = o.id\r\n    WHERE  o.object_type <> 'ORG'\r\n      AND  (p_updated_at_from IS NULL OR o.updated_at >= p_updated_at_from::timestamptz)\r\n      AND  (p_updated_at_to   IS NULL OR o.updated_at <  (p_updated_at_to + 1)::timestamptz)\r\n  ),\r\n  breakdown AS (\r\n    SELECT\r\n      object_type::TEXT                                                   AS type,\r\n      COUNT(*)                                                            AS cnt,\r\n      COUNT(*) FILTER (WHERE status = 'published')                       AS published,\r\n      COUNT(*) FILTER (WHERE status = 'draft')                           AS draft,\r\n      COUNT(*) FILTER (WHERE status = 'archived')                        AS archived,\r\n      SUM(COUNT(*)) OVER ()                                               AS grand_total\r\n    FROM scoped\r\n    GROUP BY object_type\r\n  )\r\n  SELECT jsonb_build_object(\r\n    'total', COALESCE(MAX(grand_total), 0),\r\n    'rows',  COALESCE(\r\n      jsonb_agg(\r\n        jsonb_build_object(\r\n          'type',         type,\r\n          'count',        cnt,\r\n          'published',    published,\r\n          'draft',        draft,\r\n          'archived',     archived,\r\n          'pct_of_total', ROUND(cnt * 100.0 / NULLIF(grand_total, 0), 1)\r\n        )\r\n        ORDER BY cnt DESC\r\n      ),\r\n      '[]'::jsonb\r\n    )\r\n  )\r\n  FROM breakdown;\r\n$function$\n",
+      "body_sha256": "d1a1d0090b46141f076c3c30a643b0beda62bde366b16afacc0520f0d4529702",
+      "definition_sha256": "46baa3298a18b259ce30381e0a42e85a64ff441ddd7e42b6f32b5a7a1b749906"
     }
   ],
   "captured_at": "2026-12-10T14:37:46.641199+00:00",

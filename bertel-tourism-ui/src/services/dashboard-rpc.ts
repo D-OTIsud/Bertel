@@ -30,22 +30,39 @@ function requireDashboardRpcClient() {
 // (voir dashboardStatsParams dans lib/dashboard-stats-params.ts) — les getters
 // ne font que la transmettre au RPC, sans transformation supplémentaire.
 
-export async function getDashboardScorecards(
-  params: DashboardStatsParams,
-): Promise<DashboardScorecards> {
+// Les widgets filtrés existent en deux versions : la RPC « _v4 » applique la facette
+// de remplissage v4 au même périmètre que le bandeau et la complétude v4. Même
+// signature, même forme, même mode démo : seul le nom de la RPC change.
+type FilteredDashboardMocks = {
+  scorecards: DashboardScorecards;
+  typeBreakdown: DashboardTypeBreakdown;
+  cityDistribution: DashboardCityDistribution;
+  actualisation: DashboardActualisation;
+  distinctionOverview: DashboardDistinctionOverview;
+};
+
+async function callFilteredDashboardRpc<K extends keyof FilteredDashboardMocks>(
+  rpcName: string,
+  payload: DashboardStatsParams & { p_limit?: number; p_threshold_days?: number },
+  mockKey: K,
+): Promise<FilteredDashboardMocks[K]> {
   const { demoMode } = useSessionStore.getState();
   if (demoMode) {
     const { mockDashboardData } = await import('../data/mock-dashboard');
-    return mockDashboardData.scorecards;
+    return mockDashboardData[mockKey] as FilteredDashboardMocks[K];
   }
 
   const client = requireDashboardRpcClient();
   const { data, error } = await client
     .schema('api')
-    .rpc('get_dashboard_scorecards', params);
+    .rpc(rpcName, payload);
 
   if (error) throw error;
-  return data as DashboardScorecards;
+  return data as FilteredDashboardMocks[K];
+}
+
+export function getDashboardScorecards(params: DashboardStatsParams): Promise<DashboardScorecards> {
+  return callFilteredDashboardRpc('get_dashboard_scorecards', params, 'scorecards');
 }
 
 /**
@@ -53,99 +70,60 @@ export async function getDashboardScorecards(
  * Même forme que la v3 : la réponse ne porte pas de model_version à vérifier,
  * c'est le nom de la RPC qui fixe la version.
  */
-export async function getDashboardScorecardsV4(
-  params: DashboardStatsParams,
-): Promise<DashboardScorecards> {
-  const { demoMode } = useSessionStore.getState();
-  if (demoMode) {
-    const { mockDashboardData } = await import('../data/mock-dashboard');
-    return mockDashboardData.scorecards;
-  }
-
-  const client = requireDashboardRpcClient();
-  const { data, error } = await client
-    .schema('api')
-    .rpc('get_dashboard_scorecards_v4', params);
-
-  if (error) throw error;
-  return data as DashboardScorecards;
+export function getDashboardScorecardsV4(params: DashboardStatsParams): Promise<DashboardScorecards> {
+  return callFilteredDashboardRpc('get_dashboard_scorecards_v4', params, 'scorecards');
 }
 
-export async function getDashboardTypeBreakdown(
-  params: DashboardStatsParams,
-): Promise<DashboardTypeBreakdown> {
-  const { demoMode } = useSessionStore.getState();
-  if (demoMode) {
-    const { mockDashboardData } = await import('../data/mock-dashboard');
-    return mockDashboardData.typeBreakdown;
-  }
-
-  const client = requireDashboardRpcClient();
-  const { data, error } = await client
-    .schema('api')
-    .rpc('get_dashboard_type_breakdown', params);
-
-  if (error) throw error;
-  return data as DashboardTypeBreakdown;
+export function getDashboardTypeBreakdown(params: DashboardStatsParams): Promise<DashboardTypeBreakdown> {
+  return callFilteredDashboardRpc('get_dashboard_type_breakdown', params, 'typeBreakdown');
 }
 
-export async function getDashboardCityDistribution(
+export function getDashboardTypeBreakdownV4(params: DashboardStatsParams): Promise<DashboardTypeBreakdown> {
+  return callFilteredDashboardRpc('get_dashboard_type_breakdown_v4', params, 'typeBreakdown');
+}
+
+export function getDashboardCityDistribution(
   params: DashboardStatsParams,
   limit = 20,
 ): Promise<DashboardCityDistribution> {
-  const { demoMode } = useSessionStore.getState();
-  if (demoMode) {
-    const { mockDashboardData } = await import('../data/mock-dashboard');
-    return mockDashboardData.cityDistribution;
-  }
-
-  const client = requireDashboardRpcClient();
-  const { data, error } = await client
-    .schema('api')
-    .rpc('get_dashboard_city_distribution', { ...params, p_limit: limit });
-
-  if (error) throw error;
-  return data as DashboardCityDistribution;
+  return callFilteredDashboardRpc('get_dashboard_city_distribution', { ...params, p_limit: limit }, 'cityDistribution');
 }
 
-export async function getDashboardActualisation(
+export function getDashboardCityDistributionV4(
+  params: DashboardStatsParams,
+  limit = 20,
+): Promise<DashboardCityDistribution> {
+  return callFilteredDashboardRpc('get_dashboard_city_distribution_v4', { ...params, p_limit: limit }, 'cityDistribution');
+}
+
+export function getDashboardActualisation(
   params: DashboardStatsParams,
   thresholdDays = 90,
 ): Promise<DashboardActualisation> {
-  const { demoMode } = useSessionStore.getState();
-  if (demoMode) {
-    const { mockDashboardData } = await import('../data/mock-dashboard');
-    return mockDashboardData.actualisation;
-  }
-
-  const client = requireDashboardRpcClient();
-  const { data, error } = await client
-    .schema('api')
-    .rpc('get_dashboard_actualisation', {
-      ...params,
-      p_threshold_days: thresholdDays,
-    });
-
-  if (error) throw error;
-  return data as DashboardActualisation;
+  return callFilteredDashboardRpc(
+    'get_dashboard_actualisation', { ...params, p_threshold_days: thresholdDays }, 'actualisation',
+  );
 }
 
-export async function getDashboardDistinctionOverview(
+export function getDashboardActualisationV4(
+  params: DashboardStatsParams,
+  thresholdDays = 90,
+): Promise<DashboardActualisation> {
+  return callFilteredDashboardRpc(
+    'get_dashboard_actualisation_v4', { ...params, p_threshold_days: thresholdDays }, 'actualisation',
+  );
+}
+
+export function getDashboardDistinctionOverview(
   params: DashboardStatsParams,
 ): Promise<DashboardDistinctionOverview> {
-  const { demoMode } = useSessionStore.getState();
-  if (demoMode) {
-    const { mockDashboardData } = await import('../data/mock-dashboard');
-    return mockDashboardData.distinctionOverview;
-  }
+  return callFilteredDashboardRpc('get_dashboard_distinction_overview', params, 'distinctionOverview');
+}
 
-  const client = requireDashboardRpcClient();
-  const { data, error } = await client
-    .schema('api')
-    .rpc('get_dashboard_distinction_overview', params);
-
-  if (error) throw error;
-  return data as DashboardDistinctionOverview;
+export function getDashboardDistinctionOverviewV4(
+  params: DashboardStatsParams,
+): Promise<DashboardDistinctionOverview> {
+  return callFilteredDashboardRpc('get_dashboard_distinction_overview_v4', params, 'distinctionOverview');
 }
 
 /**

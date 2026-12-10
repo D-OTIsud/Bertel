@@ -4,13 +4,21 @@ import DashboardPage from './DashboardPage';
 import { useDashboardFilterStore } from '../store/dashboard-filter-store';
 import { useDashboardExplorerStore, useExplorerStore } from '../store/explorer-store';
 import {
+  getDashboardActualisation,
+  getDashboardActualisationV4,
+  getDashboardCityDistribution,
+  getDashboardCityDistributionV4,
   getDashboardCompleteness,
   getDashboardCompletenessV4,
   getDashboardCrmActivity,
   getDashboardCrmOpen,
+  getDashboardDistinctionOverview,
+  getDashboardDistinctionOverviewV4,
   getDashboardScorecards,
   getDashboardScorecardsV4,
   getDashboardTeamActivity,
+  getDashboardTypeBreakdown,
+  getDashboardTypeBreakdownV4,
 } from '../services/dashboard-rpc';
 import { getMetricSnapshotSeries } from '../services/metric-snapshot-rpc';
 import { useVisitorCompletionModel } from '../hooks/useVisitorCompletionModel';
@@ -46,12 +54,28 @@ jest.mock('../services/dashboard-rpc', () => ({
     total: 10,
     rows: [{ type: 'HOT', count: 10, published: 8, draft: 2, archived: 0, pct_of_total: 100 }],
   }),
+  getDashboardTypeBreakdownV4: jest.fn().mockResolvedValue({
+    total: 10,
+    rows: [{ type: 'HOT', count: 10, published: 8, draft: 2, archived: 0, pct_of_total: 100 }],
+  }),
   getDashboardCityDistribution: jest.fn().mockResolvedValue({
     rows: [{ city: 'Le Tampon', count: 5, delta_30d: 1 }],
+  }),
+  // Commune différente : prouve à l'écran que le widget lit bien la réponse v4.
+  getDashboardCityDistributionV4: jest.fn().mockResolvedValue({
+    rows: [{ city: 'Saint-Joseph', count: 3, delta_30d: 0 }],
   }),
   getDashboardActualisation: jest.fn().mockResolvedValue({
     threshold_days: 90,
     rows: [{ type: 'HOT', total: 10, up_to_date: 7, to_review: 2, stale: 1, rate: 70, weekly_rates: null }],
+  }),
+  getDashboardActualisationV4: jest.fn().mockResolvedValue({
+    threshold_days: 90,
+    rows: [{ type: 'HOT', total: 10, up_to_date: 7, to_review: 2, stale: 1, rate: 70, weekly_rates: null }],
+  }),
+  getDashboardDistinctionOverviewV4: jest.fn().mockResolvedValue({
+    total_scoped: 10, with_distinction: 4, without_distinction: 6, distinction_pct: 40,
+    by_scheme: [{ scheme_code: 'hot_stars', scheme_name: 'Étoiles hôtel', display_group: 'official_classification', count: 4 }],
   }),
   getDashboardCompleteness: jest.fn().mockResolvedValue({
     rows: [{ type: 'HOT', total: 10, avg_score: 95, complete_pct: 80, missing_top_field: 'photos', below_80: [] }],
@@ -228,6 +252,90 @@ describe('DashboardPage — onglets', () => {
     renderPage();
     expect(await screen.findByText('Impossible de charger ce widget.')).toBeInTheDocument();
     expect(cardsV3).not.toHaveBeenCalled();
+  });
+
+  describe('widgets filtrés Qualité/Offre : même modèle que le bandeau', () => {
+    const pairs = {
+      typeBreakdown: [jest.mocked(getDashboardTypeBreakdown), jest.mocked(getDashboardTypeBreakdownV4)],
+      actualisation: [jest.mocked(getDashboardActualisation), jest.mocked(getDashboardActualisationV4)],
+      city: [jest.mocked(getDashboardCityDistribution), jest.mocked(getDashboardCityDistributionV4)],
+      distinctions: [jest.mocked(getDashboardDistinctionOverview), jest.mocked(getDashboardDistinctionOverviewV4)],
+    } as const;
+    const allMocks = () => Object.values(pairs).flat();
+    const unfiltered = () => [
+      jest.mocked(getDashboardCrmOpen), jest.mocked(getDashboardTeamActivity), jest.mocked(getDashboardCrmActivity),
+    ];
+
+    async function visitQualityThenOffer() {
+      await screen.findByText('Corpus par type');
+      fireEvent.click(screen.getByRole('tab', { name: 'Offre du territoire' }));
+      await screen.findByText('Par commune');
+    }
+
+    it('v3 (défaut) : uniquement les RPC v3, aucune RPC v4', async () => {
+      allMocks().forEach((m) => m.mockClear());
+      renderPage();
+      await visitQualityThenOffer();
+      await waitFor(() => {
+        for (const [v3] of Object.values(pairs)) expect(v3).toHaveBeenCalled();
+      });
+      for (const [, v4] of Object.values(pairs)) expect(v4).not.toHaveBeenCalled();
+      expect(await screen.findByRole('button', { name: /Le Tampon 5/ })).toBeVisible();
+      expect(screen.getByRole('button', { name: /Saint-Joseph 0/ })).toBeVisible();
+    });
+
+    it('v4 : uniquement les RPC v4, clés « -v4 » distinctes, CRM et équipe inchangés', async () => {
+      completionModel.mockReturnValue({ isV4: true, asOf: undefined });
+      allMocks().forEach((m) => m.mockClear());
+      unfiltered().forEach((m) => m.mockClear());
+      const { client } = renderPage();
+      await visitQualityThenOffer();
+      await waitFor(() => {
+        for (const [, v4] of Object.values(pairs)) expect(v4).toHaveBeenCalled();
+      });
+      for (const [v3] of Object.values(pairs)) expect(v3).not.toHaveBeenCalled();
+      expect(await screen.findByRole('button', { name: /Saint-Joseph 3/ })).toBeVisible();
+      expect(screen.getByRole('button', { name: /Le Tampon 0/ })).toBeVisible();
+
+      const cache = client.getQueryCache();
+      for (const widget of ['type-breakdown', 'actualisation', 'city-distribution', 'distinctions']) {
+        expect(cache.findAll({ queryKey: ['dashboard', `${widget}-v4`] }).some((q) => q.state.data !== undefined)).toBe(true);
+        expect(cache.findAll({ queryKey: ['dashboard', widget] }).every((q) => q.state.data === undefined)).toBe(true);
+      }
+
+      // Les RPC non filtrées n'ont pas de variante v4 : mêmes appels qu'en v3.
+      expect(jest.mocked(getDashboardCrmOpen)).toHaveBeenCalledWith(false);
+      fireEvent.click(screen.getByRole('tab', { name: 'Activité équipe' }));
+      await waitFor(() => expect(jest.mocked(getDashboardTeamActivity)).toHaveBeenCalledWith(false));
+      expect(jest.mocked(getDashboardCrmActivity)).toHaveBeenCalledWith(false);
+    });
+
+    it('activation v4 en cours de session : chaque widget filtré passe sur sa RPC v4', async () => {
+      allMocks().forEach((m) => m.mockClear());
+      const { rerenderPage } = renderPage();
+      await screen.findByText('Corpus par type');
+      await waitFor(() => expect(pairs.typeBreakdown[0]).toHaveBeenCalledTimes(1));
+
+      completionModel.mockReturnValue({ isV4: true, asOf: undefined });
+      rerenderPage();
+      await waitFor(() => expect(pairs.typeBreakdown[1]).toHaveBeenCalledTimes(1));
+      expect(pairs.actualisation[1]).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Offre du territoire' }));
+      await waitFor(() => expect(pairs.city[1]).toHaveBeenCalledTimes(1));
+      expect(pairs.distinctions[1]).toHaveBeenCalledTimes(1);
+      expect(pairs.city[0]).not.toHaveBeenCalled();
+      expect(pairs.distinctions[0]).not.toHaveBeenCalled();
+    });
+
+    it('une erreur v4 est affichée sans repli sur la RPC v3', async () => {
+      completionModel.mockReturnValue({ isV4: true, asOf: undefined });
+      allMocks().forEach((m) => m.mockClear());
+      pairs.typeBreakdown[1].mockRejectedValueOnce(new Error('boom'));
+      renderPage();
+      expect(await screen.findByText('Impossible de charger ce widget.')).toBeInTheDocument();
+      expect(pairs.typeBreakdown[0]).not.toHaveBeenCalled();
+    });
   });
 
   it('opens v3 history and keeps each previous calculation separately available', async () => {

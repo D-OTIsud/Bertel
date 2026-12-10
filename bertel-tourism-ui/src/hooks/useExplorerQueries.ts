@@ -666,7 +666,10 @@ function invalidateLiveCompletionCaches(queryClient: QueryClient): void {
   for (const key of ['explorer-cards', 'explorer-markers', 'explorer-selection-cards']) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }
-  for (const key of ['completeness', 'completeness-v4', 'scorecards', 'scorecards-v4']) {
+  for (const key of [
+    'completeness', 'completeness-v4', 'scorecards', 'scorecards-v4',
+    'type-breakdown-v4', 'actualisation-v4', 'city-distribution-v4', 'distinctions-v4',
+  ]) {
     void queryClient.invalidateQueries({ queryKey: ['dashboard', key] });
   }
 }

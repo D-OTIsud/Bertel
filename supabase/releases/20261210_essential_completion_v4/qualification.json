@@ -4,6 +4,11 @@
   "behavior_catalog": "existing isolated PostgreSQL 17 v3 catalog, one transaction rolled back",
   "guard": "All literal routine target pins and deferred target checks passed with the installed version guard active",
   "view_sha256": "f7c00e1db22d01c5b93bf5d140de6fdf9e3f82b3a7848c95e763d9b61718572b",
+  "read_only_legacy_media_audit": {
+    "eligible_root_attached_public_or_legacy_null_photo_video_rows": 5299,
+    "outside_exact_v4_supported_url_contract": 0,
+    "returned_data": "aggregate counts only"
+  },
   "changed_existing_routines": {
     "internal.capture_dashboard_realm_snapshots(date,boolean)": {
       "predecessor": "be85faceec0de4abecb0496aa8220347ed18a3230429914260d58b12ff65b9db",
@@ -21,6 +26,7 @@
     "Real/test realm isolation and explicit noncurrent date captures retaining only unrelated KPIs after activation",
     "Versioned Explorer service/editor/reader membership, pagination, markers and selected-card missing criteria",
     "Dashboard v4 type rows and headline use the same filtered score, with unrelated headline metrics unchanged",
+    "Authenticated dashboard type breakdown, actualisation, city subset and distinction overview share the same explicit v4 membership without changing legacy RPCs",
     "Final deferred integrity constraints and rollback of all synthetic witnesses and activation state"
   ]
 }

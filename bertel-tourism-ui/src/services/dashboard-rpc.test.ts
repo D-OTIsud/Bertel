@@ -58,6 +58,53 @@ describe('dashboard-rpc getters', () => {
     expect(rpc).not.toHaveBeenCalledWith('get_dashboard_scorecards', expect.anything());
   });
 
+  it('les widgets filtrés v4 appellent leur RPC _v4 avec exactement les payloads v3', async () => {
+    mockClient();
+    const svc = await import('./dashboard-rpc');
+    await svc.getDashboardTypeBreakdownV4(PARAMS);
+    await svc.getDashboardActualisationV4(PARAMS);
+    await svc.getDashboardActualisationV4(PARAMS, 30);
+    await svc.getDashboardCityDistributionV4(PARAMS);
+    await svc.getDashboardCityDistributionV4(PARAMS, 10);
+    await svc.getDashboardDistinctionOverviewV4(PARAMS);
+    expect(schema).toHaveBeenCalledWith('api');
+    expect(rpc.mock.calls).toEqual([
+      ['get_dashboard_type_breakdown_v4', PARAMS],
+      ['get_dashboard_actualisation_v4', { ...PARAMS, p_threshold_days: 90 }],
+      ['get_dashboard_actualisation_v4', { ...PARAMS, p_threshold_days: 30 }],
+      ['get_dashboard_city_distribution_v4', { ...PARAMS, p_limit: 20 }],
+      ['get_dashboard_city_distribution_v4', { ...PARAMS, p_limit: 10 }],
+      ['get_dashboard_distinction_overview_v4', PARAMS],
+    ]);
+  });
+
+  it.each([
+    'getDashboardTypeBreakdownV4',
+    'getDashboardActualisationV4',
+    'getDashboardCityDistributionV4',
+    'getDashboardDistinctionOverviewV4',
+  ] as const)('%s propage l’erreur RPC au lieu de l’avaler', async (name) => {
+    mockClient();
+    rpc.mockResolvedValue({ data: null, error: new Error('boom') });
+    const svc = await import('./dashboard-rpc');
+    await expect(svc[name](PARAMS)).rejects.toThrow('boom');
+  });
+
+  it('en mode démo, les getters v4 filtrés rendent les mêmes données fictives que la v3 sans RPC', async () => {
+    jest.doMock('../lib/supabase', () => ({ getApiClient: () => ({ schema }) }));
+    jest.doMock('../store/session-store', () => ({
+      useSessionStore: { getState: () => ({ demoMode: true }) },
+    }));
+    const svc = await import('./dashboard-rpc');
+    await expect(svc.getDashboardTypeBreakdownV4(PARAMS)).resolves.toEqual(await svc.getDashboardTypeBreakdown(PARAMS));
+    await expect(svc.getDashboardActualisationV4(PARAMS)).resolves.toEqual(await svc.getDashboardActualisation(PARAMS));
+    await expect(svc.getDashboardCityDistributionV4(PARAMS)).resolves.toEqual(await svc.getDashboardCityDistribution(PARAMS));
+    await expect(svc.getDashboardDistinctionOverviewV4(PARAMS))
+      .resolves.toEqual(await svc.getDashboardDistinctionOverview(PARAMS));
+    await expect(svc.getDashboardScorecardsV4(PARAMS)).resolves.toEqual(await svc.getDashboardScorecards(PARAMS));
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('getDashboardScorecardsV4 propage l’erreur RPC au lieu de l’avaler', async () => {
     mockClient();
     rpc.mockResolvedValue({ data: null, error: new Error('boom') });

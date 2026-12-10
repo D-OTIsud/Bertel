@@ -2401,6 +2401,10 @@ porterait un id malheureux.
 2. Les fonctions modifiées d'`api_views_functions.sql` (extraites par
    `tools/sql/extract_functions.cjs` — le fichier entier contient des `DROP … CASCADE` qu'on ne
    rejoue pas sur la production).
+   **Correction du 10 décembre 2026 pour les déploiements suivants** — la définition initiale
+   de `api.get_filtered_object_ids` dans ce fichier précède plusieurs migrations. Pour modifier
+   cette fonction, partir de la définition installée et exécuter `tests/test_explorer_filter_contract.sql`
+   sur la base de recette après la dernière migration.
 3. `migration_explorer_rls_setbased.sql` (chemin 2C), `migration_cards_batch_authorize_definer.sql`,
    `migration_partner_tombstone_feed.sql`.
 4. `migration_test_org_seed.sql` (18d).

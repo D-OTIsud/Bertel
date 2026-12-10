@@ -11,12 +11,19 @@
  * qui suivent immediatement inclus.
  */
 const fs = require('fs');
+const path = require('node:path');
 
 const file = process.argv[2];
 const names = process.argv.slice(3);
 if (!file || names.length === 0) {
   console.error('usage: extract_functions.cjs <fichier.sql> <fn> [fn ...]');
   process.exit(2);
+}
+
+// The bootstrap body predates several migrations on deployed databases.
+if (path.basename(file).toLowerCase() === 'api_views_functions.sql' && names.includes('get_filtered_object_ids')) {
+  console.error('get_filtered_object_ids: patch the installed definition via a migration. The bootstrap copy omits later filters and access checks.');
+  process.exit(1);
 }
 
 const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);

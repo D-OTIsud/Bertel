@@ -909,4 +909,8 @@ COMMIT;
 REFRESH MATERIALIZED VIEW internal.mv_ref_data_json;
 REFRESH MATERIALIZED VIEW internal.mv_filtered_objects;
 
+\echo '== Verify final Explorer completeness and hotel positioning filters =='
+\ir ../supabase/migrations/20261210063718_restore_explorer_filter_contract.sql
+\ir tests/test_explorer_filter_contract.sql
+
 \echo '== Fresh apply complete =='

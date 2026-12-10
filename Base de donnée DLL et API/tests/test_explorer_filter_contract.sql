@@ -11,7 +11,7 @@ SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
 -- which cannot contain uncommitted witnesses. This fixture needs no MV refresh.
 INSERT INTO public.object(id, object_type, name, status, is_test) VALUES
   ('HOTRUN999999FC01','HOT','Qzfiltercontract complete positioned','published',false),
-  ('HOTRUN999999FC02','HOT','Qzfiltercontract one photo positioned','published',false),
+  ('HOTRUN999999FC02','HOT','Qzfiltercontract no photos positioned','published',false),
   ('HOTRUN999999FC03','HOT','Qzfiltercontract empty many','published',false),
   ('HOTRUN999999FC04','HOT','Qzfiltercontract complete unpositioned','published',false),
   ('HOTRUN999999FC05','HOT','Qzfiltercontract positioned without nature','published',false);
@@ -57,8 +57,8 @@ INSERT INTO public.media(object_id, media_type_id, url, title, position, is_main
 SELECT o.id, mt.id, 'https://example.invalid/filter-contract/' || o.id || '/' || g || '.jpg',
   'Synthetic filter contract photo', g, g=1, true, 'public'
 FROM public.object o CROSS JOIN public.ref_code_media_type mt
-CROSS JOIN LATERAL generate_series(1, CASE WHEN o.id IN ('HOTRUN999999FC01','HOTRUN999999FC04') THEN 4 ELSE 1 END) g
-WHERE o.id IN ('HOTRUN999999FC01','HOTRUN999999FC02','HOTRUN999999FC04','HOTRUN999999FC05')
+CROSS JOIN generate_series(1,4) g
+WHERE o.id IN ('HOTRUN999999FC01','HOTRUN999999FC04')
   AND mt.code='photo';
 
 DO $test$
@@ -74,7 +74,7 @@ BEGIN
   ASSERT (SELECT missing_essentials FROM internal.v_object_essentials WHERE object_id='HOTRUN999999FC01')='{}'::text[],
     'FC01 must be fully complete; missing catalog seeds must fail the fixture';
   ASSERT (SELECT missing_essentials FROM internal.v_object_essentials WHERE object_id='HOTRUN999999FC02')=ARRAY['photos'],
-    'FC02 has a thumbnail but falls below the four-photo target';
+    'FC02 lacks only photos';
   ASSERT (SELECT cardinality(missing_essentials) FROM internal.v_object_essentials WHERE object_id='HOTRUN999999FC03')>=3,
     'FC03 must exercise the many bucket';
   ASSERT (SELECT missing_essentials FROM internal.v_object_essentials WHERE object_id='HOTRUN999999FC05')=ARRAY['subcategory','photos'],
@@ -83,7 +83,7 @@ BEGIN
   SELECT array_agg(object_id ORDER BY object_id) INTO observed
   FROM api.get_filtered_object_ids('{"missing_essentials_any":["photos"]}',hotel_types,statuses,'Qzfiltercontract');
   ASSERT observed IS NOT DISTINCT FROM ARRAY['HOTRUN999999FC02','HOTRUN999999FC03','HOTRUN999999FC05'],
-    format('photo deficit must include one-photo records and exclude four-photo records, observed %s',observed);
+    format('photo filter must include empty albums and exclude four-photo records, observed %s',observed);
 
   SELECT array_agg(object_id ORDER BY object_id) INTO observed
   FROM api.get_filtered_object_ids('{"missing_essentials_buckets":["complete"]}',hotel_types,statuses,'Qzfiltercontract');

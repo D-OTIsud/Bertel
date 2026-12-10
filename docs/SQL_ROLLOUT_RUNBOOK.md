@@ -1,5 +1,203 @@
 # SQL Rollout Runbook (Bertel3.0)
 
+## Règle générale : modifier la version courante, restaurer sur demande explicite
+
+Cette règle s'applique à **toutes les fonctions et procédures SQL, dans tous les
+schémas**, et à tous les transports de déploiement. Une version complète ancienne
+ne doit être réinstallée que si l'utilisateur demande précisément cette
+restauration. Une demande de correction, de mise à jour ou de déploiement ne vaut
+pas autorisation de restaurer un ancien corps. Les recettes et comptes rendus
+historiques plus bas ne dérogent pas à cette règle.
+
+Pour une correction normale, partir de la définition complète **actuellement
+installée sur la cible**, relever ses attributs et permissions, puis y intégrer le
+changement voulu. Une ancienne révision peut expliquer une différence ; elle ne
+remplace pas la version courante. Si celle-ci évolue pendant le travail, rebaser
+la correction sur cette nouvelle version et refaire la vérification. Préserver
+les autres filtres, autorisations, contrats et optimisations, même s'ils ne vivent
+pas dans le fichier historique consulté.
+
+Le manifeste `ci_fresh_apply.sql` construit une **base vierge jetable**. Ses étapes
+intermédiaires et les gros fichiers de bootstrap ne sont pas des mises à jour pour
+une base existante. Il en va de même de chaque ancien fichier de migration : une
+présence dans Git ne prouve ni son adéquation à la cible ni sa place en dernière
+version d'une routine.
+
+### Préparer puis appliquer un changement courant
+
+1. Identifier la cible réelle et les signatures exactes concernées. Capturer
+   `pg_get_functiondef`, propriétaire, ACL, chemin de recherche, mode de sécurité
+   et autres attributs avant tout remplacement. Conserver cette préimage et les
+   empreintes de version dans le dossier opérateur de la livraison, sans secrets.
+   Comparer le catalogue avec Git, les migrations et le dernier état complet du
+   manifeste ; une divergence doit être comprise avant de produire le SQL.
+2. Préparer une nouvelle migration à partir de cette version courante. Pour un
+   patch textuel, exiger des ancres uniques et vérifier le résultat complet. Pour
+   un remplacement complet, relire la différence complète avec la préimage ; ne
+   pas extraire un ancien corps pour en faire un paquet de déploiement.
+3. Répéter sur une base isolée au catalogue compatible. Tester le comportement
+   touché avec des témoins non vides et les rôles concernés, puis les consommateurs
+   directs. Les tests de contrat doivent aussi passer **après la dernière étape**
+   du manifeste : un test vert avant un remplacement ultérieur ne protège pas
+   l'état final. Calculer les empreintes exactes de départ et de résultat avec
+   l'outillage du garde de versions, pas avec un hash de fichier approché.
+   Les inscrire comme **valeurs littérales du plan revu** à partir de la
+   préimage capturée et du candidat répété. Il est interdit de calculer la
+   précondition attendue en relisant la cible dans le script de déploiement :
+   cela autoriserait automatiquement toute dérive au lieu de la détecter.
+4. Relire le paquet final, sa préimage de retour et ses empreintes. Dans **une même
+   transaction**, déclarer au garde la signature, la version de départ et la
+   version cible attendues, puis exécuter le DDL revu. Une dérive de préimage ou
+   une cible historique non déclarée doit arrêter la livraison. Reprendre la
+   comparaison et le rebasage ; ne pas neutraliser le garde.
+5. Après succès, vérifier la version et les attributs installés, les droits et le
+   comportement réel concerné, puis le registre de migrations. Garder la preuve
+   opérateur et mettre à jour les sources, le manifeste neuf et la documentation.
+   Préparer une préimage de retour est permis ; son exécution reste une
+   restauration ancienne et exige la demande explicite correspondante.
+
+Un changement neuf construit sur la version courante reste une modification
+normale, même si son raisonnement s'appuie sur Git. Un retour à un ancien corps
+complet est une restauration : le plan doit alors identifier la demande, la
+signature et l'empreinte historique exacte. Ne pas déclarer une correction
+normale comme « rollback » pour passer outre une divergence.
+
+### Empreintes et déclaration exactes du garde
+
+La migration `20261210071932_routine_definition_guard.sql` installe le garde privé.
+Le rôle opérateur autorisé obtient les empreintes avec
+`routine_guard.current_fingerprint(p_identity text)`, qui renvoie `identity`,
+`definition_sha256` et `body_sha256`. La définition est celle de
+`pg_get_functiondef` calculée sous `search_path = pg_catalog` ; le corps est
+`pg_proc.prosrc` pour les corps `AS`. Les routines SQL standard à corps analysé
+(`prosqlbody`, `prosrc` vide) utilisent leur partie `BEGIN ATOMIC`/`RETURN` rendue ;
+les agrégats utilisent un document résolu de `pg_aggregate` dont l'empreinte de
+définition comprend identité et parallélisme. Les SHA-256 portent sur l'UTF-8 après suppression des CR.
+Ne pas substituer le hash du fichier de migration, un MD5 ou une définition
+rendue sous un autre chemin de recherche. **Le propriétaire et les ACL ne font
+pas partie de ces empreintes** : les capturer et les contrôler séparément.
+
+L'interface de déclaration est :
+
+```sql
+routine_guard.declare_change(
+  p_identity text,
+  p_expected_sha256 text,
+  p_target_sha256 text,
+  p_operation text DEFAULT 'replace',
+  p_target_identity text DEFAULT NULL,
+  p_rollback_request text DEFAULT NULL
+)
+```
+
+Le plan courant emploie `replace`, avec l'identité exacte de la fonction et les
+empreintes complètes de départ et de résultat. L'identité cible vaut celle de
+départ si elle est omise ; une suppression déclarée utilise `drop` et une cible
+nulle. Le contrôle final différé permet de vérifier le résultat d'un
+`DROP`/recréation dans la même transaction. Les opérations précises, y compris les
+changements de signature, doivent être déclarées dans le plan revu ; une erreur
+`55000` impose de reprendre ce plan, jamais de désactiver le trigger.
+Un plan validé est fermé : un DDL ultérieur sur la même routine dans cette
+transaction est refusé. La déclaration rétablit le contrôle final différé même si
+la session avait précédemment demandé `SET CONSTRAINTS ALL IMMEDIATE`.
+
+Si le corps cible correspond à une ancienne version connue, la déclaration doit
+être une restauration `rollback`, liée à l'identité et au hash exacts. Son
+`p_rollback_request` doit référencer la **véritable demande spécifique de
+l'utilisateur**. Un texte inventé pour satisfaire le champ ne constitue pas une
+autorisation. Le garde vérifie des versions ; il ne lit pas les conversations et
+ne peut pas établir cette autorisation à la place de l'opérateur.
+
+Le dossier opérateur conserve la définition complète avant modification, ses
+attributs et droits, les empreintes avant/après, le SQL revu et la preuve de
+recette. Le fichier de retour doit être associé à **la version après changement
+comme précondition**, et à la préimage comme cible ; il ne s'exécute pas librement
+si une autre livraison est passée entre-temps. Aucun chemin ou secret propre à la
+production ne doit être ajouté au dépôt.
+
+Le registre conserve les versions observées après installation et l'histoire
+expressément importée. Il ne peut pas reconnaître comme ancienne une définition
+antérieure absente de ce registre. Amorcer l'histoire des sources Git pertinentes
+et des préimages opérateur permet de réduire cette limite ; cet import doit
+conserver provenance et hash, sans installer ces anciennes définitions. La règle
+de demande explicite reste valable même si un ancien corps n'est pas encore connu
+du garde.
+
+Les schémas applicatifs explicitement inscrits sont couverts dès l'installation.
+Les nouveaux schémas appartenant à `postgres`, hors schémas plateforme et
+extensions, sont enrôlés automatiquement. Les pouvoirs de maintenance privilégiés
+de la plateforme et les écritures directes du catalogue restent hors garantie :
+le garde ne doit pas être présenté comme une protection contre un administrateur
+qui décide de le retirer.
+
+### Installation fraîche et recettes historiques de CI
+
+Le manifeste ordinaire termine par
+`Base de donnée DLL et API/install_routine_definition_guard.sql` : installation
+du garde, import des empreintes historiques, tests du garde, puis vérification du
+contrat Exploreur avec le garde actif. La migration ultérieure
+`explorer_zero_attached_photos` et `tests/test_explorer_zero_photos.sql` suivent
+cette vérification chronologique : le filtre « Photos » signifie alors zéro
+photo réellement attachée. Une installation fraîche réussie possède
+les trois event triggers activés, un registre de routines et les empreintes
+historiques ; elle ne se termine pas dans un mode de contournement.
+
+Le workflow `sql-fresh-apply` possède aussi des fixtures historiques qui rejouent
+ou remplacent des routines après le manifeste. Sur **sa pile vierge jetable dont
+la propriété a déjà été vérifiée**, il fournit
+`ci_defer_routine_guard_install=true` à psql : cela diffère la **première
+installation** du garde jusqu'après ces fixtures. Il exécute ensuite le même
+fichier de finalisation comme dernière étape SQL avant l'arrêt de la pile. Ce
+paramètre n'est ni un réglage PostgreSQL ni un droit de déploiement : aucun
+trigger existant n'est désactivé ou supprimé. Le manifeste refuse dès son entrée
+une base où `routine_guard` existe déjà, y compris si ce paramètre est fourni.
+Ne pas utiliser ce séquencement de CI pour une base existante.
+
+### Même contrat avec MCP, psql et les scripts
+
+Le garde est dans PostgreSQL ; choisir un autre client ne dispense pas de
+déclaration. Avec MCP `execute_sql` ou `apply_migration`, envoyer le paquet revu et
+sa déclaration dans la même transaction, sans les séparer en appels qui pourraient
+utiliser des sessions différentes. Un plafond de taille ne justifie pas de couper
+une transaction ni de sauter un contrôle : utiliser un transport adapté au fichier
+complet. La réussite de l'appel ne remplace pas le postcontrôle du catalogue et du
+registre de migrations.
+
+Avec psql, utiliser `-X -v ON_ERROR_STOP=1 -f <migration-courante.sql>` et une cible
+explicitement configurée. `tools/sql/apply.cjs` est un autre transport du paquet
+revu : `node tools/sql/apply.cjs <migration-courante.sql> [--dry-run]`, avec les
+mêmes déclarations littérales. Ce runner historique ne prend qu'un fichier et
+retire les méta-commandes psql : lui fournir uniquement du SQL autonome, jamais un
+manifeste avec inclusions. Il utilise sa configuration opérateur existante ;
+vérifier la cible effective avant appel. Pour les manifestes, utiliser psql qui
+respecte les inclusions et `ON_ERROR_STOP`. Une répétition annulée ne prouve pas
+une livraison effective ; forcer les contrôles différés par
+`SET CONSTRAINTS ALL IMMEDIATE` avant le `ROLLBACK` de recette pour éprouver
+l'état final.
+
+L'accès technique d'un outil MCP ou d'un script ne constitue ni une demande de
+restauration ni un droit applicatif supplémentaire. Utiliser uniquement le rôle
+opérateur autorisé à déclarer le changement dans le schéma privé ; ne pas exposer
+ces helpers comme des RPC ni en accorder l'usage aux rôles clients pour faciliter
+une livraison. Le garde s'applique aux chemins d'exécution couverts par PostgreSQL
+indépendamment du transport ; il ne remplace ni les autorisations de l'opérateur,
+ni la règle qui interdit de le désactiver avec des privilèges administratifs.
+
+`tools/sql/extract_functions.cjs` est désormais **un outil de comparaison**. Pour
+toutes les fonctions et toutes les sources, il produit un document JSON
+`bertel.sql-function-reference.v1` avec `deploymentAllowed: false`, provenance,
+empreintes des extraits et texte historique sous forme de chaînes. Il ne propose
+aucun mode SQL exécutable. Exemple de consultation :
+
+```powershell
+node tools/sql/extract_functions.cjs "Base de donnée DLL et API/api_views_functions.sql" api.list_object_markers > function-reference.json
+```
+
+Cet artefact permet d'inspecter l'histoire ; ni son hash d'extrait ni le hash du
+fichier source n'est l'empreinte de version du garde. La voie de déploiement reste
+la migration construite à partir de la cible actuelle, y compris lorsqu'une
+restauration ancienne a été expressément demandée.
+
 ## Sécurité administrative et IA : ordre de livraison
 
 Ce lot se prépare IA fermée. Les identifiants ci-dessous sont les versions exactes
@@ -2398,13 +2596,14 @@ porterait un id malheureux.
 
 1. `migration_test_org_isolation.sql` (18c) — **en dernier dans le manifeste** : sa réécriture
    générique des policies doit voir toutes les policies déjà créées.
-2. Les fonctions modifiées d'`api_views_functions.sql` (extraites par
-   `tools/sql/extract_functions.cjs` — le fichier entier contient des `DROP … CASCADE` qu'on ne
-   rejoue pas sur la production).
-   **Correction du 10 décembre 2026 pour les déploiements suivants** — la définition initiale
-   de `api.get_filtered_object_ids` dans ce fichier précède plusieurs migrations. Pour modifier
-   cette fonction, partir de la définition installée et exécuter `tests/test_explorer_filter_contract.sql`
-   sur la base de recette après la dernière migration.
+2. Les changements voulus sur les fonctions, **rebasés sur leurs définitions
+   actuellement installées**, livrés par une nouvelle migration à empreintes
+   contrôlées selon la règle générale en tête de ce document. L'ancienne recette
+   d'extraction directe depuis `api_views_functions.sql` est retirée pour toutes
+   les fonctions : ses corps de bootstrap peuvent précéder plusieurs migrations.
+   `tools/sql/extract_functions.cjs` ne produit plus que du JSON de comparaison.
+   Pour l'Exploreur, exécuter `tests/test_explorer_filter_contract.sql` sur la base
+   de recette après la dernière migration.
 3. `migration_explorer_rls_setbased.sql` (chemin 2C), `migration_cards_batch_authorize_definer.sql`,
    `migration_partner_tombstone_feed.sql`.
 4. `migration_test_org_seed.sql` (18d).

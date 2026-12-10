@@ -1,11 +1,11 @@
 # Explorer filter regression, 10 December 2026
 
-The deployed `api.get_filtered_object_ids` accepts a JSON filter object. Its
-installed definition ignores three keys used by Explorer. The cards still get
-their missing-field badges from `api.object_missing_essentials`, which explains
-why an accurate badge can appear on a record that should have been excluded.
+Before the repair, the deployed `api.get_filtered_object_ids` ignored three keys
+in the JSON filter object sent by Explorer. Cards read their missing-field
+badges from a separate function, `api.object_missing_essentials`. An accurate
+badge could therefore appear on a record that should have been excluded.
 
-## Production comparison
+## Production comparison before deployment
 
 At 10:45 Réunion time, we ran the installed function and the proposed SELECT
 in the same read-only transaction. We compared the proposed IDs in both
@@ -24,8 +24,9 @@ The existing completeness definition counts attached media rows. All attached
 media on real records at the time of the type check were classified as photos.
 The targets are one for events, two for PSV, VIL, COM and SPU, and four
 otherwise. The accommodation named Ti Kaz Ananas had nine and 400 Virages had
-five. Both Boyer records had one each and correctly belong in a below-target
-selection. A strict zero-photo search is a different product requirement.
+five. Both Boyer records had one each. They qualified for the original
+below-target rule. The subsequent product decision was to exclude them from
+« Il manque · Photos » as soon as one photo is attached.
 
 ## Origin and evidence
 
@@ -65,11 +66,12 @@ selection. A strict zero-photo search is a different product requirement.
 
 ## Repair
 
-The [migration](../../supabase/migrations/20261210063718_restore_explorer_filter_contract.sql)
+The [migration](../../supabase/migrations/20261210070416_restore_explorer_filter_contract.sql)
 restores the original predicates and editor gate on the installed function.
 It preserves the function identity, privileges and execution settings and
 leaves later cuisine, provider, thesaurus, ranking and visibility clauses in
-place. The extraction tool now refuses the stale bootstrap search body. The
+place. The extraction tool now emits reference metadata for historical
+definitions and no executable SQL. The
 [regression test](../../Base%20de%20donn%C3%A9e%20DLL%20et%20API/tests/test_explorer_filter_contract.sql)
 runs against the final catalog at the end of the fresh-install manifest.
 
@@ -83,11 +85,43 @@ The existing completeness, name-ranking, read-access and cuisine regressions
 passed. An existing partial-name test inserts a fictitious commune and stops at
 INSEE validation on both versions. All its original search assertions passed
 when the rehearsal used a valid commune in a temporary copy. These were
-targeted checks on the rehearsal catalog. The entire fresh-install pipeline
-was not rerun.
+targeted checks on the rehearsal catalog.
 
 We also compared full result rows, including relevance, on live data in a
 read-only transaction. Unfiltered published search (732 rows), a partial name
 (8), a provider filter (723), and a cuisine filter (1) were identical before
-and after the proposed change. The production function still has the November
-27 hash. No repair was deployed during this investigation.
+and after the proposed change.
+
+The repair was deployed as migration `20261210070416`. At 11:04 Réunion time
+on 10 December, the installed function returned 400 records below the completeness
+target and five hotels for the selected positioning. Both sets matched an
+independent production query. The [repair capture](../../db-graph-out/EXPLORER_FILTER_REPAIR_CATALOG.json)
+records the installed metadata at this intermediate stage.
+
+At 11:19 Réunion time we installed the routine version guard and its initial
+history. Deployment of the guard included a transactional probe that proved the
+production migration connection could not replace an enrolled routine without
+a declaration. The probe left no objects behind. The database initially enrolled
+727 routines and imported 1,371 prior body fingerprints for 753 signatures.
+The [rollout runbook](../SQL_ROLLOUT_RUNBOOK.md) describes the separate procedure
+for an explicitly requested historical version.
+
+## Final production rule for « Il manque · Photos »
+
+Migration [20261210072731](../../supabase/migrations/20261210072731_explorer_zero_attached_photos.sql)
+made this selection mean zero attached media rows classified as `photo`.
+One attached photo excludes the record, including an unpublished photo.
+Other media types do not satisfy the photo criterion. The separate completeness
+score still measures whether the album reaches its editorial target.
+
+At 11:27 Réunion time the 138 IDs returned by the photo criterion matched the
+independently queried photo attachments across all 927 records. Adding both
+incomplete buckets as in the screenshot returned the same 138 IDs, with zero
+extra or missing records. All 138 were drafts. At 11:29 the signed-in production
+Explorer displayed 138 results and 134 geolocated records on the map.
+
+The final change passed the zero-photo, Explorer filter contract and completeness
+tests on both supported function definitions. Each branch recorded one forward
+replacement and an idempotent replay. The new fixtures also cover a non-photo-only
+album, an unpublished photo, multiple selected fields, card totals, map markers
+and ordinary reader access.

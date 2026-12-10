@@ -726,7 +726,9 @@ _For every function: what it **returns** (output), **how to reach it**, and **wh
 - **Effective EXECUTE:** {"anon": true, "authenticated": true, "service_role": true}.
 - **access:** PostgREST RPC — `POST /rest/v1/rpc/get_filtered_object_ids`
 - **object types served:** **all object types**
-- _1) api.get_filtered_object_ids (corps complet §157+§162+§173)_
+- _1) api.get_filtered_object_ids (corps complet §157+§162+§173) ---- Recherche de noms partiels dès deux caractères, y compris le dernier mot incomplet (27 novembre 2026)._
+
+- **Relevé ciblé du 10 décembre 2026 :** [contrat des filtres](EXPLORER_FILTER_REPAIR.md), [empreintes de production](EXPLORER_ZERO_PHOTOS_CATALOG.json).
 
 ### `api.get_gallery_write_receipt(p_object_id text, p_request_id uuid)` _(DEFINER)_
 - **returns:** `jsonb`
@@ -3850,3 +3852,77 @@ _For every function: what it **returns** (output), **how to reach it**, and **wh
 - **reads:** `public.object`, `public.object_location`.
 - Concordances de noms partiels (2 caractères minimum), insensibles aux accents/casse, espaces de saisie normalisés. Statuts filtrés avant LIMIT : NULL/{} = tous les statuts accessibles ; lecteurs published seul ; éditeurs published + draft/hidden/archived de leur périmètre étendu. Realm réel/test conservé. Surcharge sans DEFAULT pour lever toute ambiguïté PostgREST avec la signature historique.
 - Capture ciblée : [NAME_SEARCH_CATALOG.json](NAME_SEARCH_CATALOG.json).
+
+## schema `routine_guard`
+
+### `routine_guard.after_ddl()` _(DEFINER)_
+- **returns:** `event_trigger`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.assert_final_target()` _(DEFINER)_
+- **returns:** `trigger`
+- **access:** trigger function — fires from a table trigger, not callable directly
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)`
+- **returns:** `void`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.before_ddl()` _(DEFINER)_
+- **returns:** `event_trigger`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.body_text(p_oid oid)`
+- **returns:** `text`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.current_fingerprint(p_identity text)`
+- **returns:** `TABLE(identity text, definition_sha256 text, body_sha256 text)`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.current_state()`
+- **returns:** `TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.declare_change(p_identity text, p_expected_sha256 text, p_target_sha256 text, p_operation text DEFAULT 'replace'::text, p_target_identity text DEFAULT NULL::text, p_rollback_request text DEFAULT NULL::text)`
+- **returns:** `void`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.definition_text(p_oid oid)`
+- **returns:** `text`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.fingerprint_oid(p_oid oid)`
+- **returns:** `TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.managed_namespace(p_namespace oid)`
+- **returns:** `boolean`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._
+
+### `routine_guard.on_drop()` _(DEFINER)_
+- **returns:** `event_trigger`
+- **access:** private PostgreSQL deployment helper; no application-role access
+- **object types served:** —
+- _Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md._

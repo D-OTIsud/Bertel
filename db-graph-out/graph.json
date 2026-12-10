@@ -1,12 +1,12 @@
 {
  "meta": {
-  "table_count": 430,
+  "table_count": 435,
   "view_count": 15,
-  "function_count": 686,
+  "function_count": 698,
   "policy_count": 647,
-  "trigger_count": 1439,
+  "trigger_count": 1443,
   "enum_count": 9,
-  "edge_count": 6436
+  "edge_count": 6464
  },
  "nodes": [
   {
@@ -58943,15 +58943,15 @@
    "label": "get_filtered_object_ids",
    "schema": "api",
    "domain": "api",
-   "doc": "---- 1) api.get_filtered_object_ids (corps complet §157+§162+§173) ---- Recherche de noms partiels dès deux caractères, y compris le dernier mot incomplet (27 novembre 2026).",
+   "doc": "---- 1) api.get_filtered_object_ids (corps complet §157+§162+§173) ---- Recherche de noms partiels dès deux caractères, y compris le dernier mot incomplet (27 novembre 2026).\n10 décembre 2026 : filtres de remplissage et de positionnement hôtelier rétablis ; contrat photo courant documenté dans EXPLORER_FILTER_REPAIR.md.",
    "props": {
     "signature": "get_filtered_object_ids(p_filters jsonb, p_types object_type[], p_status object_status[], p_search text DEFAULT NULL::text)",
     "returns": "TABLE(object_id text, label_rank integer, label_match jsonb, relevance real)",
     "security_definer": true,
     "volatility": "s",
     "dynamic_sql": false,
-    "body_md5": "af5d01057ee2cb69272c42fe9a4c7312",
-    "catalog_captured_at": "2026-11-27T03:17:12.741647+00:00",
+    "body_md5": "b028cd03b49c6654cd19ff0779d57868",
+    "catalog_captured_at": "2026-12-10T07:28:25.724731+00:00",
     "execute_roles": [
      "PUBLIC",
      "postgres"
@@ -59013,10 +59013,34 @@
      {
       "path": "Base de donnée DLL et API/migration_explorer_partial_name_search.sql",
       "line": 8
+     },
+     {
+      "path": "supabase/migrations/20261210070416_restore_explorer_filter_contract.sql",
+      "line": 1
+     },
+     {
+      "path": "supabase/migrations/20261210072731_explorer_zero_attached_photos.sql",
+      "line": 1
      }
     ],
-    "catalog_capture": "db-graph-out/NAME_SEARCH_CATALOG.json",
-    "body_md5_lf": "af5d01057ee2cb69272c42fe9a4c7312"
+    "catalog_capture": "db-graph-out/EXPLORER_ZERO_PHOTOS_CATALOG.json",
+    "body_md5_lf": "b028cd03b49c6654cd19ff0779d57868",
+    "body_sha256": "9e49582f60541d6b57d57cdfd01b2924a6468e82ebfa3c7dc203611c46690c4a",
+    "definition_sha256": "f274ee7fc18e125aeb28c8214b5032799d74723f3c3c03462181b660e906c8d0",
+    "canonical_identity": "api.get_filtered_object_ids(jsonb,public.object_type[],public.object_status[],text)",
+    "filter_features": {
+     "cuisine": true,
+     "test_realm": true,
+     "editor_gate": true,
+     "literal_name": true,
+     "provider_scope": true,
+     "read_authority": true,
+     "hotel_positioning": true,
+     "thesaurus_expansion": true,
+     "zero_attached_photos": true,
+     "missing_essentials_any": true,
+     "missing_essentials_buckets": true
+    }
    }
   },
   {
@@ -86888,6 +86912,911 @@
     },
     "catalog_capture": "db-graph-out/NAME_SEARCH_CATALOG.json",
     "body_md5_lf": "aed9e8eb0237acf6205975409a5ffc39"
+   }
+  },
+  {
+   "id": "routine_guard.managed_schemas",
+   "kind": "table",
+   "label": "managed_schemas",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": null,
+   "props": {
+    "columns": [
+     {
+      "name": "name",
+      "type": "text",
+      "nullable": false,
+      "pk": true
+     }
+    ],
+    "rls_enabled": true,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "rls_forced": false,
+    "owner": "postgres",
+    "acl": "{postgres=arwdDxtm/postgres}",
+    "effective_privileges": {
+     "anon": {
+      "write": false,
+      "select": false
+     },
+     "service_role": {
+      "write": false,
+      "select": false
+     },
+     "authenticated": {
+      "write": false,
+      "select": false
+     }
+    }
+   }
+  },
+  {
+   "id": "routine_guard.registry",
+   "kind": "table",
+   "label": "registry",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": null,
+   "props": {
+    "columns": [
+     {
+      "name": "lineage",
+      "type": "bigint",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "routine_oid",
+      "type": "oid",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "identity",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "definition_sha256",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "body_sha256",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "definition",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "last_plan",
+      "type": "bigint",
+      "nullable": true,
+      "pk": false
+     }
+    ],
+    "rls_enabled": true,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "rls_forced": false,
+    "owner": "postgres",
+    "acl": "{postgres=arwdDxtm/postgres}",
+    "effective_privileges": {
+     "anon": {
+      "write": false,
+      "select": false
+     },
+     "service_role": {
+      "write": false,
+      "select": false
+     },
+     "authenticated": {
+      "write": false,
+      "select": false
+     }
+    }
+   }
+  },
+  {
+   "id": "routine_guard.history",
+   "kind": "table",
+   "label": "history",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": null,
+   "props": {
+    "columns": [
+     {
+      "name": "lineage",
+      "type": "bigint",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "identity",
+      "type": "text",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "definition_sha256",
+      "type": "text",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "body_sha256",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "definition",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "observed_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "pk": false
+     }
+    ],
+    "rls_enabled": true,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "rls_forced": false,
+    "owner": "postgres",
+    "acl": "{postgres=arwdDxtm/postgres}",
+    "effective_privileges": {
+     "anon": {
+      "write": false,
+      "select": false
+     },
+     "service_role": {
+      "write": false,
+      "select": false
+     },
+     "authenticated": {
+      "write": false,
+      "select": false
+     }
+    }
+   }
+  },
+  {
+   "id": "routine_guard.legacy_body_history",
+   "kind": "table",
+   "label": "legacy_body_history",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": null,
+   "props": {
+    "columns": [
+     {
+      "name": "identity",
+      "type": "text",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "body_sha256",
+      "type": "text",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "provenance",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     }
+    ],
+    "rls_enabled": true,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "rls_forced": false,
+    "owner": "postgres",
+    "acl": "{postgres=arwdDxtm/postgres}",
+    "effective_privileges": {
+     "anon": {
+      "write": false,
+      "select": false
+     },
+     "service_role": {
+      "write": false,
+      "select": false
+     },
+     "authenticated": {
+      "write": false,
+      "select": false
+     }
+    }
+   }
+  },
+  {
+   "id": "routine_guard.change_plan",
+   "kind": "table",
+   "label": "change_plan",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": null,
+   "props": {
+    "columns": [
+     {
+      "name": "id",
+      "type": "bigint",
+      "nullable": false,
+      "pk": true
+     },
+     {
+      "name": "transaction_id",
+      "type": "xid8",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "identity",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "original_oid",
+      "type": "oid",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "original_body_sha256",
+      "type": "text",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "expected_sha256",
+      "type": "text",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "target_sha256",
+      "type": "text",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "target_identity",
+      "type": "text",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "operation",
+      "type": "text",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "rollback_request",
+      "type": "text",
+      "nullable": true,
+      "pk": false
+     },
+     {
+      "name": "touched",
+      "type": "boolean",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "completed",
+      "type": "boolean",
+      "nullable": false,
+      "pk": false
+     },
+     {
+      "name": "declared_at",
+      "type": "timestamp with time zone",
+      "nullable": false,
+      "pk": false
+     }
+    ],
+    "rls_enabled": true,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "rls_forced": false,
+    "owner": "postgres",
+    "acl": "{postgres=arwdDxtm/postgres}",
+    "effective_privileges": {
+     "anon": {
+      "write": false,
+      "select": false
+     },
+     "service_role": {
+      "write": false,
+      "select": false
+     },
+     "authenticated": {
+      "write": false,
+      "select": false
+     }
+    }
+   }
+  },
+  {
+   "id": "trigger:routine_guard.change_plan:routine_guard_final_target",
+   "kind": "trigger",
+   "label": "routine_guard_final_target",
+   "schema": "routine_guard",
+   "domain": "trigger",
+   "doc": null,
+   "props": {
+    "table": "routine_guard.change_plan",
+    "timing": null,
+    "events": [],
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json"
+   }
+  },
+  {
+   "id": "routine_guard.after_ddl()",
+   "kind": "function",
+   "label": "after_ddl",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "after_ddl()",
+    "returns": "event_trigger",
+    "security_definer": true,
+    "volatility": "v",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "2307225970aa2393c5a6a1f01cb5d5a462f36eff79b2791df9d203d1195fedab",
+    "body_sha256": "6c0fb246ea3fc2d64118f42c016e9061b3dd760b6471972cb8150f43d201c847",
+    "canonical_identity": "routine_guard.after_ddl()",
+    "body_md5_lf": "ee72d37cadba337aa031fbbf2dca5dab",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 324
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.assert_final_target()",
+   "kind": "function",
+   "label": "assert_final_target",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "assert_final_target()",
+    "returns": "trigger",
+    "security_definer": true,
+    "volatility": "v",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "197cf1803cbd84df540109111f7ad90ff3d64641476f48518ed648120c9ab6c2",
+    "body_sha256": "f43c68904cd114347d9325c2d9f8a2472ea2d7df35da7cdbb50f5f409fbc60d6",
+    "canonical_identity": "routine_guard.assert_final_target()",
+    "body_md5_lf": "340130cc85edb3cf46962d7a9cc584fb",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 288
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+   "kind": "function",
+   "label": "assert_plan",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+    "returns": "void",
+    "security_definer": false,
+    "volatility": "v",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "ad25fa5902d577bb3b6c531ae57f1d706ab5b11a0b93b6b1d0cf66d760ee3b95",
+    "body_sha256": "0209c7ed621310d43b660642a63a55b44c82e3061c6c43ac81031c67a9da40a9",
+    "canonical_identity": "routine_guard.assert_plan(bigint,text,text,text,text,text)",
+    "body_md5_lf": "3aa06a90084e49ce30c4706190c4fa72",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 242
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.before_ddl()",
+   "kind": "function",
+   "label": "before_ddl",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "before_ddl()",
+    "returns": "event_trigger",
+    "security_definer": true,
+    "volatility": "v",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "5d0c6b8da978f009477dd5c7e0a0218bcf84fda1b8b1f0686236ea69fe7e72a4",
+    "body_sha256": "0a94e783cd79cba3923ae2b5a5fdf7522f480d48adf3fa8d26363f3fc93273eb",
+    "canonical_identity": "routine_guard.before_ddl()",
+    "body_md5_lf": "10910c91bf685b4935ac945b7c23fb13",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 314
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.body_text(p_oid oid)",
+   "kind": "function",
+   "label": "body_text",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "body_text(p_oid oid)",
+    "returns": "text",
+    "security_definer": false,
+    "volatility": "s",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "dd680000fc663b37ef860e3ceb791efd88f8fa2ed50e40f6b605cc10bce4ce9c",
+    "body_sha256": "9b5d3ae62c9188afd866cfe6c35627b0c71af4bac9a54af89c3f8367955bd813",
+    "canonical_identity": "routine_guard.body_text(oid)",
+    "body_md5_lf": "999ab93389e46eefd4316c44f51a5b2b",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 152
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.current_fingerprint(p_identity text)",
+   "kind": "function",
+   "label": "current_fingerprint",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "current_fingerprint(p_identity text)",
+    "returns": "TABLE(identity text, definition_sha256 text, body_sha256 text)",
+    "security_definer": false,
+    "volatility": "s",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "95df6fbff0154a4080422d83444f1141673ffa14ba1b2a687db1692c43aa041b",
+    "body_sha256": "e29ceb44333669f89b45e74bc690e1c7fb8d2fc4b41123164f5235a702247234",
+    "canonical_identity": "routine_guard.current_fingerprint(text)",
+    "body_md5_lf": "987ff78da5c4d4695f313e5611db457f",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 189
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.current_state()",
+   "kind": "function",
+   "label": "current_state",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "current_state()",
+    "returns": "TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)",
+    "security_definer": false,
+    "volatility": "s",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "cdd06ace61ff6b35de572b271099a035febdde1f142ece82f2ae7c2e115975d4",
+    "body_sha256": "344f6cd7b1ea2e94f4eecafd7ffa58555dbece10b8c704e12904fff75fe0fead",
+    "canonical_identity": "routine_guard.current_state()",
+    "body_md5_lf": "66723768f4dffded840f8252288d790f",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 197
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.declare_change(p_identity text, p_expected_sha256 text, p_target_sha256 text, p_operation text DEFAULT 'replace'::text, p_target_identity text DEFAULT NULL::text, p_rollback_request text DEFAULT NULL::text)",
+   "kind": "function",
+   "label": "declare_change",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "declare_change(p_identity text, p_expected_sha256 text, p_target_sha256 text, p_operation text DEFAULT 'replace'::text, p_target_identity text DEFAULT NULL::text, p_rollback_request text DEFAULT NULL::text)",
+    "returns": "void",
+    "security_definer": false,
+    "volatility": "v",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "91b65fae561634c8cf69eff17f1735d85ba34d1e19651afc3a65da53f3cbf857",
+    "body_sha256": "26ba09eb67b343b24562b127491b38871084178380cca350d2f165ac4978b9b5",
+    "canonical_identity": "routine_guard.declare_change(text,text,text,text,text,text)",
+    "body_md5_lf": "1257d1097b61dcafa77b8a57b9ba2127",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 211
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.definition_text(p_oid oid)",
+   "kind": "function",
+   "label": "definition_text",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "definition_text(p_oid oid)",
+    "returns": "text",
+    "security_definer": false,
+    "volatility": "s",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "89db1972257c5399f5e8dc832e79c87e584775c5a53a7e7cd72d0973964ffd83",
+    "body_sha256": "6481f16a4a1f9fc031ff848062e9833e41c1d4993a7ba03a8f4bae22c448f0bd",
+    "canonical_identity": "routine_guard.definition_text(oid)",
+    "body_md5_lf": "426292e8a1ed061b8f10dcd6e783c11f",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 119
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.fingerprint_oid(p_oid oid)",
+   "kind": "function",
+   "label": "fingerprint_oid",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "fingerprint_oid(p_oid oid)",
+    "returns": "TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)",
+    "security_definer": false,
+    "volatility": "s",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "6d079d810cd94e1418a24b68ea5b3f2de2950b4e729f3941a63b3b7d6804a482",
+    "body_sha256": "6a2a01dd340c880ec928d25620a24c88689165d53b8c7b10fa14ee28bd392b56",
+    "canonical_identity": "routine_guard.fingerprint_oid(oid)",
+    "body_md5_lf": "b3cd6374a89085695d492237970ebe80",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 175
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.managed_namespace(p_namespace oid)",
+   "kind": "function",
+   "label": "managed_namespace",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "managed_namespace(p_namespace oid)",
+    "returns": "boolean",
+    "security_definer": false,
+    "volatility": "s",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "eb24aca5f3003f1498c0b88ea043e5526df99d8cf0214fd3172101dbd7ca70b1",
+    "body_sha256": "06666b80a0187dd03f8d70c3e72b0d11b15a27f287babff10b3b0c1df19358aa",
+    "canonical_identity": "routine_guard.managed_namespace(oid)",
+    "body_md5_lf": "c9699c5a54f72b06048e5c8c4df3d482",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 50
+     }
+    ]
+   }
+  },
+  {
+   "id": "routine_guard.on_drop()",
+   "kind": "function",
+   "label": "on_drop",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.",
+   "props": {
+    "signature": "on_drop()",
+    "returns": "event_trigger",
+    "security_definer": true,
+    "volatility": "v",
+    "dynamic_sql": false,
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+    "owner": "postgres",
+    "settings": [
+     "search_path=pg_catalog"
+    ],
+    "execute_roles": [
+     "postgres"
+    ],
+    "effective_execute": {
+     "anon": false,
+     "service_role": false,
+     "authenticated": false
+    },
+    "definition_sha256": "d7089e5456642cb1f7a7e3d65ed4d6737a9d529ed5f89c8b3a6bb8de8a82eb8d",
+    "body_sha256": "10c3c98602beb5630fcf055d495005b248c614aaad17f81315c117fc1fdcbe88",
+    "canonical_identity": "routine_guard.on_drop()",
+    "body_md5_lf": "fd9e756c5cb5105052ef0903327137f9",
+    "sources": [
+     {
+      "path": "supabase/migrations/20261210071932_routine_definition_guard.sql",
+      "line": 430
+     }
+    ]
+   }
+  },
+  {
+   "id": "event_trigger:bertel_routine_guard_drop",
+   "kind": "trigger",
+   "label": "bertel_routine_guard_drop",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Database-wide DDL event trigger; not a table trigger.",
+   "props": {
+    "event_trigger": true,
+    "name": "bertel_routine_guard_drop",
+    "tags": null,
+    "event": "sql_drop",
+    "owner": "postgres",
+    "enabled": "O",
+    "function_identity": "routine_guard.on_drop()",
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json"
+   }
+  },
+  {
+   "id": "event_trigger:bertel_routine_guard_end",
+   "kind": "trigger",
+   "label": "bertel_routine_guard_end",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Database-wide DDL event trigger; not a table trigger.",
+   "props": {
+    "event_trigger": true,
+    "name": "bertel_routine_guard_end",
+    "tags": [
+     "CREATE FUNCTION",
+     "CREATE PROCEDURE",
+     "CREATE AGGREGATE",
+     "ALTER FUNCTION",
+     "ALTER PROCEDURE",
+     "ALTER ROUTINE",
+     "ALTER AGGREGATE",
+     "ALTER SCHEMA",
+     "ALTER TYPE",
+     "ALTER DOMAIN",
+     "CREATE TYPE",
+     "ALTER TABLE",
+     "ALTER FOREIGN TABLE",
+     "ALTER VIEW",
+     "ALTER MATERIALIZED VIEW"
+    ],
+    "event": "ddl_command_end",
+    "owner": "postgres",
+    "enabled": "O",
+    "function_identity": "routine_guard.after_ddl()",
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json"
+   }
+  },
+  {
+   "id": "event_trigger:bertel_routine_guard_start",
+   "kind": "trigger",
+   "label": "bertel_routine_guard_start",
+   "schema": "routine_guard",
+   "domain": "other",
+   "doc": "Database-wide DDL event trigger; not a table trigger.",
+   "props": {
+    "event_trigger": true,
+    "name": "bertel_routine_guard_start",
+    "tags": [
+     "CREATE FUNCTION",
+     "CREATE PROCEDURE",
+     "CREATE AGGREGATE",
+     "ALTER FUNCTION",
+     "ALTER PROCEDURE",
+     "ALTER ROUTINE",
+     "ALTER AGGREGATE",
+     "CREATE TYPE"
+    ],
+    "event": "ddl_command_start",
+    "owner": "postgres",
+    "enabled": "O",
+    "function_identity": "routine_guard.before_ddl()",
+    "catalog_captured_at": "2026-12-10T07:20:40.036124+00:00",
+    "catalog_capture": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json"
    }
   }
  ],
@@ -145830,6 +146759,313 @@
      "evidence": "FROM public.object_location ol"
     }
    }
+  },
+  {
+   "source": "trigger:routine_guard.change_plan:routine_guard_final_target",
+   "target": "routine_guard.change_plan",
+   "kind": "trigger_on",
+   "props": {}
+  },
+  {
+   "source": "trigger:routine_guard.change_plan:routine_guard_final_target",
+   "target": "routine_guard.assert_final_target()",
+   "kind": "executes",
+   "props": {}
+  },
+  {
+   "source": "routine_guard.history",
+   "target": "routine_guard.registry",
+   "kind": "fk",
+   "props": {
+    "columns": [
+     [
+      "lineage",
+      "lineage"
+     ]
+    ]
+   }
+  },
+  {
+   "source": "event_trigger:bertel_routine_guard_drop",
+   "target": "routine_guard.on_drop()",
+   "kind": "executes",
+   "props": {}
+  },
+  {
+   "source": "event_trigger:bertel_routine_guard_end",
+   "target": "routine_guard.after_ddl()",
+   "kind": "executes",
+   "props": {}
+  },
+  {
+   "source": "event_trigger:bertel_routine_guard_start",
+   "target": "routine_guard.before_ddl()",
+   "kind": "executes",
+   "props": {}
+  },
+  {
+   "source": "routine_guard.after_ddl()",
+   "target": "routine_guard.change_plan",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.after_ddl()",
+   "target": "routine_guard.history",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.history"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.after_ddl()",
+   "target": "routine_guard.legacy_body_history",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.legacy_body_history"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.after_ddl()",
+   "target": "routine_guard.registry",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.registry"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.after_ddl()",
+   "target": "routine_guard.history",
+   "kind": "writes",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "INSERT INTO routine_guard.history"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.after_ddl()",
+   "target": "routine_guard.registry",
+   "kind": "writes",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "INSERT INTO routine_guard.registry"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_final_target()",
+   "target": "routine_guard.change_plan",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_final_target()",
+   "target": "routine_guard.change_plan",
+   "kind": "writes",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "UPDATE routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+   "target": "routine_guard.change_plan",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+   "target": "routine_guard.history",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.history"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+   "target": "routine_guard.legacy_body_history",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.legacy_body_history"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+   "target": "routine_guard.registry",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.registry"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)",
+   "target": "routine_guard.change_plan",
+   "kind": "writes",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "UPDATE routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.current_state()",
+   "target": "routine_guard.registry",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.registry"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.declare_change(p_identity text, p_expected_sha256 text, p_target_sha256 text, p_operation text DEFAULT 'replace'::text, p_target_identity text DEFAULT NULL::text, p_rollback_request text DEFAULT NULL::text)",
+   "target": "routine_guard.change_plan",
+   "kind": "writes",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "INSERT INTO routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.managed_namespace(p_namespace oid)",
+   "target": "routine_guard.managed_schemas",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.managed_schemas"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.on_drop()",
+   "target": "routine_guard.change_plan",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "FROM routine_guard.change_plan"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.on_drop()",
+   "target": "routine_guard.registry",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "JOIN routine_guard.registry"
+    }
+   }
+  },
+  {
+   "source": "routine_guard.on_drop()",
+   "target": "routine_guard.registry",
+   "kind": "writes",
+   "props": {
+    "inference": {
+     "method": "regex",
+     "confidence": "high",
+     "evidence": "UPDATE routine_guard.registry"
+    }
+   }
+  },
+  {
+   "source": "api.get_filtered_object_ids(p_filters jsonb, p_types object_type[], p_status object_status[], p_search text DEFAULT NULL::text)",
+   "target": "internal.v_object_essentials",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "reviewed-restored-predicate",
+     "confidence": "high",
+     "evidence": "FROM internal.v_object_essentials"
+    }
+   }
+  },
+  {
+   "source": "api.get_filtered_object_ids(p_filters jsonb, p_types object_type[], p_status object_status[], p_search text DEFAULT NULL::text)",
+   "target": "public.object_hotel_positioning",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "reviewed-restored-predicate",
+     "confidence": "high",
+     "evidence": "FROM object_hotel_positioning"
+    }
+   }
+  },
+  {
+   "source": "api.get_filtered_object_ids(p_filters jsonb, p_types object_type[], p_status object_status[], p_search text DEFAULT NULL::text)",
+   "target": "public.ref_code",
+   "kind": "reads",
+   "props": {
+    "inference": {
+     "method": "reviewed-restored-predicate",
+     "confidence": "high",
+     "evidence": "JOIN ref_code"
+    }
+   }
   }
  ],
  "partitions": {
@@ -146020,6 +147256,38 @@
    "source": "Production via Bertel Supabase MCP",
    "artifact": "db-graph-out/NAME_SEARCH_CATALOG.json",
    "scope": "Two changed functions and one additive overload; no other catalogue refresh."
+  },
+  "routine_guard_20261210": {
+   "scope": "Targeted private schema and event triggers; not a full catalogue refresh",
+   "captured_at": "2026-12-10T07:20:40.036124+00:00",
+   "source": "Production metadata via the Bertel Supabase MCP connection",
+   "artifact": "db-graph-out/ROUTINE_VERSION_GUARD_CATALOG.json",
+   "migrations": [
+    {
+     "name": "routine_definition_guard",
+     "version": "20261210071932"
+    },
+    {
+     "name": "routine_definition_history_seed",
+     "version": "20261210071947"
+    }
+   ]
+  },
+  "explorer_filter_20261210": {
+   "scope": "Targeted Explorer engine and restored read edges; not a full catalogue refresh",
+   "captured_at": "2026-12-10T07:28:25.724731+00:00",
+   "source": "Production metadata via the Bertel Supabase MCP connection",
+   "artifact": "db-graph-out/EXPLORER_ZERO_PHOTOS_CATALOG.json",
+   "migrations": [
+    {
+     "name": "restore_explorer_filter_contract",
+     "version": "20261210070416"
+    },
+    {
+     "name": "explorer_zero_attached_photos",
+     "version": "20261210072731"
+    }
+   ]
   }
  }
 }

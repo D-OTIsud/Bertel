@@ -1044,6 +1044,7 @@ Exécution directe réservée à service_role ; confirmation serveur du reçu d�
 ## `api.get_filtered_object_ids(p_filters jsonb, p_types object_type[], p_status object_status[], p_search text DEFAULT NULL::text)`
 - returns: `TABLE(object_id text, label_rank integer, label_match jsonb, relevance real)` — SECURITY DEFINER
 - reads `internal.mv_filtered_objects` _(high)_
+- reads `internal.v_object_essentials` _(high)_
 - reads `public.actor_object_role` _(high)_
 - reads `public.media` _(high)_
 - reads `public.meeting_room_equipment` _(high)_
@@ -1054,6 +1055,7 @@ Exécution directe réservée à service_role ; confirmation serveur du reçu d�
 - reads `public.object_classification` _(high)_
 - reads `public.object_cuisine_type` _(high)_
 - reads `public.object_fma` _(high)_
+- reads `public.object_hotel_positioning` _(high)_
 - reads `public.object_iti` _(high)_
 - reads `public.object_iti_practice` _(high)_
 - reads `public.object_location` _(high)_
@@ -1067,6 +1069,7 @@ Exécution directe réservée à service_role ; confirmation serveur du reçu d�
 - reads `public.ref_classification_equivalent_group` _(high)_
 - reads `public.ref_classification_scheme` _(high)_
 - reads `public.ref_classification_value` _(high)_
+- reads `public.ref_code` _(high)_
 - reads `public.ref_code_accommodation_unit_type` _(high)_
 - reads `public.ref_code_amenity_family` _(high)_
 - reads `public.ref_code_cuisine_type` _(high)_
@@ -1079,7 +1082,10 @@ Exécution directe réservée à service_role ; confirmation serveur du reçu d�
 - reads `public.tag_link` _(high)_
 - reads `thesaurus.source_rows` _(medium)_
 
-> ---- 1) api.get_filtered_object_ids (corps complet §157+§162+§173) ----
+> ---- 1) api.get_filtered_object_ids (corps complet §157+§162+§173) ---- Recherche de noms partiels dès deux caractères, y compris le dernier mot incomplet (27 novembre 2026).
+> 10 décembre 2026 : filtres de remplissage et de positionnement hôtelier rétablis ; contrat photo courant documenté dans EXPLORER_FILTER_REPAIR.md.
+
+- **Relevé ciblé du 10 décembre 2026 :** [contrat des filtres](EXPLORER_FILTER_REPAIR.md), [empreintes de production](EXPLORER_ZERO_PHOTOS_CATALOG.json).
 
 ## `api.get_gallery_write_receipt(p_object_id text, p_request_id uuid)`
 - returns: `jsonb` — SECURITY DEFINER
@@ -5576,3 +5582,84 @@ Exécution directe réservée au propriétaire PostgreSQL ; aucun droit EXECUTE 
 - **reads:** `public.object`, `public.object_location`.
 - Concordances de noms partiels (2 caractères minimum), insensibles aux accents/casse, espaces de saisie normalisés. Statuts filtrés avant LIMIT : NULL/{} = tous les statuts accessibles ; lecteurs published seul ; éditeurs published + draft/hidden/archived de leur périmètre étendu. Realm réel/test conservé. Surcharge sans DEFAULT pour lever toute ambiguïté PostgREST avec la signature historique.
 - Capture ciblée : [NAME_SEARCH_CATALOG.json](NAME_SEARCH_CATALOG.json).
+
+# Private schema routine_guard — targeted catalogue supplement
+
+## `routine_guard.after_ddl()`
+- returns: `event_trigger` — SECURITY DEFINER
+- reads `routine_guard.change_plan` _(high)_
+- reads `routine_guard.history` _(high)_
+- reads `routine_guard.legacy_body_history` _(high)_
+- reads `routine_guard.registry` _(high)_
+- writes `routine_guard.history` _(high)_
+- writes `routine_guard.registry` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.assert_final_target()`
+- returns: `trigger` — SECURITY DEFINER
+- reads `routine_guard.change_plan` _(high)_
+- writes `routine_guard.change_plan` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.assert_plan(p_plan bigint, p_previous_sha256 text, p_current_identity text, p_current_definition text, p_current_body text, p_previous_body text DEFAULT NULL::text)`
+- returns: `void`
+- reads `routine_guard.change_plan` _(high)_
+- reads `routine_guard.history` _(high)_
+- reads `routine_guard.legacy_body_history` _(high)_
+- reads `routine_guard.registry` _(high)_
+- writes `routine_guard.change_plan` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.before_ddl()`
+- returns: `event_trigger` — SECURITY DEFINER
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.body_text(p_oid oid)`
+- returns: `text`
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.current_fingerprint(p_identity text)`
+- returns: `TABLE(identity text, definition_sha256 text, body_sha256 text)`
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.current_state()`
+- returns: `TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)`
+- reads `routine_guard.registry` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.declare_change(p_identity text, p_expected_sha256 text, p_target_sha256 text, p_operation text DEFAULT 'replace'::text, p_target_identity text DEFAULT NULL::text, p_rollback_request text DEFAULT NULL::text)`
+- returns: `void`
+- writes `routine_guard.change_plan` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.definition_text(p_oid oid)`
+- returns: `text`
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.fingerprint_oid(p_oid oid)`
+- returns: `TABLE(routine_oid oid, identity text, definition_sha256 text, body_sha256 text, definition text)`
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.managed_namespace(p_namespace oid)`
+- returns: `boolean`
+- reads `routine_guard.managed_schemas` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.
+
+## `routine_guard.on_drop()`
+- returns: `event_trigger` — SECURITY DEFINER
+- reads `routine_guard.change_plan` _(high)_
+- reads `routine_guard.registry` _(high)_
+- writes `routine_guard.registry` _(high)_
+
+> Private deployment/version helper. Application roles have neither schema access nor EXECUTE. See ROUTINE_VERSION_GUARD.md.

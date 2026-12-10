@@ -8,6 +8,7 @@ interface SelectProps {
   value: string;
   options: (string | SelectOption)[];
   onChange: (next: string) => void;
+  disabled?: boolean;
   /** Injecté par <Field> (D2) : association label↔contrôle. */
   id?: string;
   'aria-label'?: string;
@@ -21,6 +22,7 @@ export function Select({
   value,
   options,
   onChange,
+  disabled,
   id,
   'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
@@ -30,6 +32,7 @@ export function Select({
   return (
     <select
       className="select"
+      disabled={disabled}
       value={value}
       id={id}
       aria-label={ariaLabel}

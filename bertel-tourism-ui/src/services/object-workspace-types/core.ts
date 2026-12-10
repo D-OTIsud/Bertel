@@ -1,6 +1,6 @@
 import type { ObjectWorkspaceModuleAvailability, WorkspaceTranslatableField } from './common';
 
-export type WorkspaceModuleId = 'general-info' | 'taxonomy' | 'publication' | 'sync-identifiers' | 'location' | 'descriptions' | 'media' | 'contacts' | 'characteristics' | 'distinctions' | 'capacity-policies' | 'pricing' | 'rooms' | 'meeting-rooms' | 'menus' | 'activity' | 'event' | 'itinerary' | 'openings' | 'provider-follow-up' | 'relationships' | 'memberships' | 'legal' | 'tags' | 'sustainability' | 'distribution' | 'provider' | 'places';
+export type WorkspaceModuleId = 'general-info' | 'taxonomy' | 'publication' | 'sync-identifiers' | 'location' | 'descriptions' | 'media' | 'contacts' | 'characteristics' | 'distinctions' | 'capacity-policies' | 'pricing' | 'rooms' | 'meeting-rooms' | 'menus' | 'cuisine' | 'activity' | 'event' | 'itinerary' | 'openings' | 'provider-follow-up' | 'relationships' | 'memberships' | 'legal' | 'tags' | 'sustainability' | 'distribution' | 'provider' | 'places' | 'visitor-information';
 
 export interface ObjectWorkspaceGeneralInfo {
   name: string;
@@ -121,6 +121,8 @@ export interface ObjectWorkspaceLocationForm {
   latitude: string;
   longitude: string;
   zoneTouristique: string;
+  /** Editorial declaration that this site has no street address. */
+  noStreetAddress?: boolean;
 }
 
 export interface ObjectWorkspacePlaceSummary {
@@ -141,6 +143,8 @@ export interface ObjectWorkspaceZoneOption {
 
 export interface ObjectWorkspaceLocationModule {
   main: ObjectWorkspaceLocationForm;
+  legacyMissingGpsAllowed?: boolean;
+  locationStateUnavailableReason?: string | null;
   /** @deprecated Secondary sites live in the `places` module — kept empty at parse time. */
   places: ObjectWorkspacePlaceSummary[];
   /** Selected INSEE commune codes (object_zone). */

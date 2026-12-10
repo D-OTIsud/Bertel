@@ -1,3 +1,4 @@
+import { parsePnaSiteAccess, type PnaSiteAccess } from '../lib/pna-site-access';
 import { filterMockCards, mockAuditQuestions, mockCards, mockObjectDetails, mockPublicationCards } from '../data/mock';
 import { getApiClient, getSupabaseClient } from '../lib/supabase';
 import { useSessionStore } from '../store/session-store';
@@ -143,6 +144,14 @@ function assertObjectPayload(data: unknown): ObjectResourceRpcPayload {
     throw new Error('Payload fiche invalide recu depuis le RPC.');
   }
   return data as ObjectResourceRpcPayload;
+}
+
+export async function getPnaSiteAccess(objectId: string): Promise<PnaSiteAccess | null> {
+  const client = requireRpcClient();
+  if (useSessionStore.getState().demoMode || !client) return null;
+  const { data, error } = await client.schema('api').rpc('get_pna_site_access', { p_object_id: objectId });
+  // An older schema can still serve the drawer while the new indication is unavailable.
+  return error ? null : parsePnaSiteAccess(data);
 }
 
 async function tryGetObjectWithDeepData(

@@ -10,6 +10,7 @@ import type { ObjectWorkspaceModules } from '../../services/object-workspace-par
 import { submitPendingChange } from '../../services/moderation';
 import { pingNotifyDrain } from '../../services/notification-delivery';
 import { workspaceSaveBlockedReason } from '../../services/object-workspace-safety';
+import { buildVisitorInformationChanges } from '../../services/object-visitor-information';
 import { MODULE_KEY_MAP } from './editor-state';
 import { buildContributorSubmission } from './contributor-proposal';
 import { readWriteCompatibility, type WriteCompatibility } from '../../services/write-compatibility';
@@ -94,6 +95,7 @@ function buildSaveArg(
   module: WorkspaceModuleId,
   draft: ObjectWorkspaceModules,
   permissions: ObjectWorkspacePermissions,
+  baseline: ObjectWorkspaceModules,
 ): SaveWorkspaceModuleInput {
   switch (module) {
     case 'descriptions':
@@ -113,9 +115,20 @@ function buildSaveArg(
       return { moduleId: 'general-info', value: draft.generalInfo };
     case 'publication':
       return { moduleId: 'general-info', value: draft.generalInfo };
+    case 'visitor-information':
+      return { moduleId: module, value: draft.visitorInformation, baseline: baseline.visitorInformation };
     default:
       return { moduleId: module, value: draft[MODULE_KEY_MAP[module]] } as unknown as SaveWorkspaceModuleInput;
   }
+}
+
+function visitorInformationDependencies(baseline: ObjectWorkspaceModules, draft: ObjectWorkspaceModules): WorkspaceModuleId[] {
+  const { patch } = buildVisitorInformationChanges(baseline.visitorInformation, draft.visitorInformation);
+  const dependencies: WorkspaceModuleId[] = [];
+  if ('visit_no_offer' in patch) dependencies.push('characteristics');
+  if ('sustainability_not_applicable' in patch) dependencies.push('sustainability');
+  if ('wheelchair_access' in patch) dependencies.push('distinctions');
+  return dependencies;
 }
 
 /**
@@ -123,7 +136,7 @@ function buildSaveArg(
  * (P1.3) submits every contributor proposal via `api.submit_pending_change`. Partial success is
  * supported — a failed module keeps its error and stays dirty while the others commit/submit.
  *
- * The modules of a batch save IN PARALLEL: each module writes its own tables (the only shared
+ * Independent modules of a batch save in parallel: each module writes its own tables (the only shared
  * RPC, `save_object_commercial`, receives disjoint payload keys from §07 and §13), so the batch
  * costs one round-trip of wall-clock instead of N sequential ones. The caches refresh ONCE at
  * the end, fire-and-forget — the old per-module await of the full workspace refetch was the
@@ -162,11 +175,18 @@ export function useEditorSave(objectId: string) {
             };
           }
         }
+        const visitorModule = 'visitor-information';
+        const dependencies = visitorInformationDependencies(baseline, draft);
+        const blockedDependency = (completed: readonly WorkspaceModuleId[]) =>
+          dependencies.some((module) => dirtyModules.includes(module) && !completed.includes(module));
+        const saveModule = (module: WorkspaceModuleId) =>
+          saveWorkspaceModule(objectId, buildSaveArg(module, draft, permissions, baseline), compatibility);
+        const independentWrites = plan.writable.filter((module) => module !== visitorModule);
         const writes = await Promise.allSettled(
-          plan.writable.map((module) => saveWorkspaceModule(objectId, buildSaveArg(module, draft, permissions), compatibility)),
+          independentWrites.map(saveModule),
         );
         writes.forEach((result, index) => {
-          const module = plan.writable[index];
+          const module = independentWrites[index];
           if (result.status === 'fulfilled') {
             saved.push(module);
             if (result.value) Object.assign(canonicalModules, result.value);
@@ -177,12 +197,29 @@ export function useEditorSave(objectId: string) {
             });
           }
         });
+        if (plan.writable.includes(visitorModule)) {
+          // A negative answer is checked against the current persisted offer/action/label
+          // facts. Apply same-batch changes to those facts first, or keep the answer dirty.
+          try {
+            if (blockedDependency(saved)) {
+              throw new Error('Enregistrez d’abord les modifications des rubriques associées à ces réponses.');
+            }
+            const result = await saveModule(visitorModule);
+            saved.push(visitorModule);
+            if (result) Object.assign(canonicalModules, result);
+          } catch (reason) {
+            failed.push({ module: visitorModule, message: reason instanceof Error ? reason.message : 'Échec de sauvegarde.' });
+          }
+        }
 
+        const submitModule = (module: WorkspaceModuleId) =>
+          submitPendingChange(buildContributorSubmission(objectId, module, baseline, draft));
+        const independentProposals = plan.proposals.filter((module) => module !== visitorModule);
         const submissions = await Promise.allSettled(
-          plan.proposals.map((module) => submitPendingChange(buildContributorSubmission(objectId, module, baseline, draft))),
+          independentProposals.map(submitModule),
         );
         submissions.forEach((result, index) => {
-          const module = plan.proposals[index];
+          const module = independentProposals[index];
           if (result.status === 'fulfilled') {
             submitted.push(module);
           } else {
@@ -192,6 +229,17 @@ export function useEditorSave(objectId: string) {
             });
           }
         });
+        if (plan.proposals.includes(visitorModule)) {
+          try {
+            if (blockedDependency(submitted)) {
+              throw new Error('Soumettez d’abord les modifications des rubriques associées à ces réponses.');
+            }
+            await submitModule(visitorModule);
+            submitted.push(visitorModule);
+          } catch (reason) {
+            failed.push({ module: visitorModule, message: reason instanceof Error ? reason.message : 'Échec de la soumission.' });
+          }
+        }
       } finally {
         setSaving(false);
       }

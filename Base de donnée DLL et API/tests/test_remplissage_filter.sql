@@ -48,8 +48,8 @@ BEGIN
   -- 01 : tout présent.
   INSERT INTO object_taxonomy (object_id, domain, ref_code_id)
     SELECT 'RMPLIS9999999901', 'taxonomy_hlo', id FROM ref_code WHERE domain = 'taxonomy_hlo' AND is_assignable ORDER BY code LIMIT 1;
-  INSERT INTO object_location (object_id, city, is_main_location)
-    VALUES ('RMPLIS9999999901', 'Saint-Pierre', TRUE);
+  INSERT INTO object_location (object_id, city, postcode, code_insee, is_main_location, latitude, longitude)
+    VALUES ('RMPLIS9999999901', 'Saint-Pierre', '97410', '97416', TRUE, -21.34, 55.47);
   INSERT INTO contact_channel (object_id, kind_id, value, is_public)
     SELECT 'RMPLIS9999999901', id, '0262000001', TRUE
     FROM ref_code WHERE domain = 'contact_kind' LIMIT 1;
@@ -67,8 +67,8 @@ BEGIN
   -- 02 : identique à 01 SAUF les photos (0).
   INSERT INTO object_taxonomy (object_id, domain, ref_code_id)
     SELECT 'RMPLIS9999999902', 'taxonomy_hlo', id FROM ref_code WHERE domain = 'taxonomy_hlo' AND is_assignable ORDER BY code LIMIT 1;
-  INSERT INTO object_location (object_id, city, is_main_location)
-    VALUES ('RMPLIS9999999902', 'Saint-Pierre', TRUE);
+  INSERT INTO object_location (object_id, city, postcode, code_insee, is_main_location, latitude, longitude)
+    VALUES ('RMPLIS9999999902', 'Saint-Pierre', '97410', '97416', TRUE, -21.34, 55.47);
   INSERT INTO contact_channel (object_id, kind_id, value, is_public)
     SELECT 'RMPLIS9999999902', id, '0262000002', TRUE
     FROM ref_code WHERE domain = 'contact_kind' LIMIT 1;
@@ -82,8 +82,8 @@ BEGIN
   -- 03 : seulement sous-catégorie, lieu et bloc type.
   INSERT INTO object_taxonomy (object_id, domain, ref_code_id)
     SELECT 'RMPLIS9999999903', 'taxonomy_hlo', id FROM ref_code WHERE domain = 'taxonomy_hlo' AND is_assignable ORDER BY code LIMIT 1;
-  INSERT INTO object_location (object_id, city, is_main_location)
-    VALUES ('RMPLIS9999999903', 'Le Tampon', TRUE);
+  INSERT INTO object_location (object_id, city, postcode, code_insee, is_main_location, latitude, longitude)
+    VALUES ('RMPLIS9999999903', 'Le Tampon', '97430', '97422', TRUE, -21.28, 55.52);
   INSERT INTO object_capacity (object_id, metric_id, value_integer)
     SELECT 'RMPLIS9999999903', id, 4 FROM ref_capacity_metric WHERE code = 'max_capacity';
 

@@ -19,6 +19,16 @@
 \ir ../supabase/migrations/20261210072731_explorer_zero_attached_photos.sql
 \ir tests/test_explorer_zero_photos.sql
 
+\echo '== GPS and optional visitor information, with the routine guard active =='
+\ir ../supabase/migrations/20261210080000_object_main_gps.sql
+\ir tests/test_object_main_gps.sql
+\ir ../supabase/migrations/20261210082129_object_visitor_information.sql
+\ir tests/test_object_visitor_information.sql
+
+\echo '== Applicable visitor information and versioned completion history =='
+\ir ../supabase/migrations/20261210082317_visitor_completion_v2.sql
+\ir tests/test_visitor_completion_v2.sql
+
 DO $guard_final_state$
 BEGIN
   IF (SELECT count(*) FROM pg_catalog.pg_event_trigger

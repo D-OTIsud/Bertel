@@ -124,6 +124,7 @@ function sectionStateFrom(
   validation: { blockers: Issue[]; warnings: Issue[] },
   draft: ObjectWorkspaceModules,
   archetype: ArchetypeCode,
+  typeCode: string,
 ): Record<string, EditorNavSectionState> {
   const blockerSections = new Set(validation.blockers.map((issue) => issue.section));
   const warningSections = new Set(validation.warnings.map((issue) => issue.section));
@@ -135,13 +136,13 @@ function sectionStateFrom(
         : warningSections.has(completion.num)
           ? 'warn'
           : completion.stat;
-      const hint = computeNavHint(completion.num, draft, completion.pct, archetype);
+      const hint = computeNavHint(completion.num, draft, completion.pct, archetype, typeCode);
       return [
         completion.num,
         {
           pct: completion.pct,
           status,
-          hint: hint || (status === 'ok' && completion.pct >= 100 ? '' : `${completion.pct}%`),
+          hint: hint || (completion.pct === null || (status === 'ok' && completion.pct >= 100) ? '' : `${completion.pct}%`),
         },
       ];
     }),
@@ -491,23 +492,22 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     activeSection: activeNum,
     dirtySections: editor.dirtySections,
   });
+  const typeCode = resource.type ?? '';
   const sectionCompletions = useMemo(
-    () => computeSectionCompletions(editor.draft, navItems, meta.archetype),
-    [editor.draft, navItems, meta.archetype],
+    () => computeSectionCompletions(editor.draft, navItems, meta.archetype, typeCode),
+    [editor.draft, navItems, meta.archetype, typeCode],
   );
-  // Complétude « perçue visiteur » type-aware (80 % essentiels / 15 % complémentaire / 5 % bonus) —
-  // spec docs/superpowers/specs/2026-06-18-completude-par-type-design.md.
   const overallCompletion = useMemo(
-    () => computeOverallCompletion(editor.draft, meta.archetype),
-    [editor.draft, meta.archetype],
+    () => computeOverallCompletion(editor.draft, meta.archetype, typeCode),
+    [editor.draft, meta.archetype, typeCode],
   );
   const validation = useMemo(
     () => validateForPublication(editor.draft, resource.permissions, meta.archetype),
     [editor.draft, meta.archetype, resource.permissions],
   );
   const navSectionState = useMemo(
-    () => sectionStateFrom(sectionCompletions, validation, editor.draft, meta.archetype),
-    [sectionCompletions, validation, editor.draft, meta.archetype],
+    () => sectionStateFrom(sectionCompletions, validation, editor.draft, meta.archetype, typeCode),
+    [sectionCompletions, validation, editor.draft, meta.archetype, typeCode],
   );
   const validationIssues = useMemo(
     () => [...validation.blockers, ...validation.warnings],
@@ -690,7 +690,6 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
 
   const lastSavedAt = editor.draft.syncIdentifiers.objectUpdatedAt;
   const lastUpdatedSource = editor.draft.syncIdentifiers.objectUpdatedAtSource;
-  const typeCode = resource.type ?? '';
   const typeLabel = TYPE_LABEL[typeCode.toUpperCase()] ?? typeCode;
 
   return (

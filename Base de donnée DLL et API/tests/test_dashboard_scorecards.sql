@@ -34,7 +34,8 @@ BEGIN
   JOIN   ref_classification_scheme s ON s.id = oc.scheme_id
   JOIN   object o ON o.id = oc.object_id
   WHERE  oc.status = 'granted' AND s.is_distinction = TRUE
-    AND  o.object_type <> 'ORG' AND o.status = 'published';
+    AND  o.object_type <> 'ORG' AND o.status = 'published'
+    AND  o.is_test = (SELECT api.current_user_test_realm());
   ASSERT v_dist = v_dist_live,
          format('distinctions (%s) must match live count (%s)', v_dist, v_dist_live);
 

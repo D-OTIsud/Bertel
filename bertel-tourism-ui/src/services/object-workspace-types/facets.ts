@@ -166,4 +166,5 @@ export interface ObjectWorkspaceSustainabilityLabel {
 export interface ObjectWorkspaceSustainabilityModule {
   categories: ObjectWorkspaceSustainabilityCategory[];
   equivalentLabels: ObjectWorkspaceSustainabilityLabel[];
+  unavailableReason?: string | null;
 }

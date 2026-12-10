@@ -4,7 +4,8 @@ interface FsProps {
   num: string;
   title: string;
   sub?: string;
-  pill?: { tone?: 'ok' | 'warn' | 'req'; label: string };
+  pill?: { tone?: 'ok' | 'warn' | 'req' | 'neutral'; label: string };
+  headerAction?: ReactNode;
   /** Mode rapide: render compact header-only row (design: fs--rapide-folded). */
   folded?: boolean;
   children: ReactNode;
@@ -14,7 +15,7 @@ interface FsProps {
  * A numbered section card. `id="section-NN"` is the scroll-spy anchor the editor nav targets.
  * When `folded` is true (mode rapide), only the header is shown — no collapsible body.
  */
-export function Fs({ num, title, sub, pill, folded = false, children }: FsProps) {
+export function Fs({ num, title, sub, pill, headerAction, folded = false, children }: FsProps) {
   if (folded) {
     return (
       <section
@@ -31,6 +32,7 @@ export function Fs({ num, title, sub, pill, folded = false, children }: FsProps)
             {sub && <small>{sub}</small>}
           </h3>
           <div className="meta">
+            {headerAction}
             {pill && <span className={`fs-pill ${pill.tone ?? 'ok'}`}>{pill.label}</span>}
           </div>
         </div>
@@ -47,10 +49,11 @@ export function Fs({ num, title, sub, pill, folded = false, children }: FsProps)
           {sub && <small>{sub}</small>}
         </h3>
         <div className="meta">
+          {headerAction}
           {pill && <span className={`fs-pill ${pill.tone ?? 'ok'}`}>{pill.label}</span>}
         </div>
       </div>
-      <div className="fs__body">{children}</div>
+      {children !== null && children !== false && <div className="fs__body">{children}</div>}
     </section>
   );
 }

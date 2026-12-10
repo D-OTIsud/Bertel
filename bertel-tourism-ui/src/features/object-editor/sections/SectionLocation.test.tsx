@@ -117,6 +117,27 @@ describe('SectionLocation', () => {
     expect(screen.getByDisplayValue('38 Chemin du Bel Air')).toBeInTheDocument();
   });
 
+  it('marks a place as having no postal address without changing its GPS or stored address', () => {
+    const draft = modules();
+    draft.location.main.latitude = '-21.27';
+    draft.location.main.longitude = '55.46';
+    function Harness() {
+      const editor = useObjectEditorState('o1', draft);
+      return <SectionLocation editor={editor} permissions={perms} />;
+    }
+    render(<Harness />);
+
+    const choice = screen.getByRole('checkbox', { name: 'Ce lieu n’a pas d’adresse postale' });
+    fireEvent.click(choice);
+    expect(choice).toBeChecked();
+    expect(screen.queryByDisplayValue('38 Chemin du Bel Air')).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('97414')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('-21.27')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('55.46')).toBeInTheDocument();
+    fireEvent.click(choice);
+    expect(screen.getByDisplayValue('38 Chemin du Bel Air')).toBeInTheDocument();
+  });
+
   it('shows pending lieu-dit review with validate action', () => {
     const { result } = renderHook(() => useObjectEditorState('o1', modules()));
     render(<SectionLocation editor={result.current} permissions={perms} />);

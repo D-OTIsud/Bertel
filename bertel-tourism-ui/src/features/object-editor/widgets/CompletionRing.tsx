@@ -2,7 +2,7 @@ import type { SectionCompletionStatus } from '../editor-completion';
 
 export interface CompletionRingSection {
   label: string;
-  pct: number;
+  pct: number | null;
   stat: SectionCompletionStatus;
 }
 
@@ -47,7 +47,7 @@ export function CompletionRing({ overall, sections, publishable }: CompletionRin
               {percent}
               <small>%</small>
             </div>
-            <div className="lbl">richesse de la fiche</div>
+            <div className="lbl">informations renseignées</div>
           </div>
         </div>
       </div>
@@ -64,7 +64,7 @@ export function CompletionRing({ overall, sections, publishable }: CompletionRin
           <div key={section.label} className="completion-card__row">
             <span className={`edit-nav__dot ${section.stat}`} />
             <span className="completion-card__label">{section.label}</span>
-            <span className="pill-mini">{clampPct(section.pct)}%</span>
+            <span className="pill-mini">{section.pct === null ? 'Non applicable' : clampPct(section.pct) + '%'}</span>
           </div>
         ))}
       </div>

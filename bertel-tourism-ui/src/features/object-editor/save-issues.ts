@@ -1,3 +1,4 @@
+import { MAIN_LOCATION_GPS_REQUIRED } from '../../lib/location-gps';
 import type { Issue } from './editor-validation';
 import type { EditorSaveResult } from './useEditorSave';
 import type { WorkspaceModuleId } from '../../services/object-workspace';
@@ -21,6 +22,7 @@ export const MODULE_LABEL: Record<WorkspaceModuleId, string> = {
   media: 'Médias',
   contacts: 'Contacts',
   characteristics: 'Caractéristiques',
+  'visitor-information': 'Informations visiteur',
   distinctions: 'Classifications',
   'capacity-policies': 'Capacité & accueil',
   pricing: 'Tarifs, paiement & extras',
@@ -74,6 +76,7 @@ export const MODULE_SECTION_NUMS: Record<WorkspaceModuleId, string[]> = {
   media: ['05'],
   contacts: ['03'],
   characteristics: ['06', '07'],
+  'visitor-information': ['06', '09', '10'],
   distinctions: ['08', '09'],
   'capacity-policies': ['07', '06'],
   pricing: ['13'],
@@ -129,9 +132,18 @@ export function saveResultToIssues(result: EditorSaveResult, archetype?: Archety
 
 /** Convert a publish RPC rejection into a single Publication req Issue. */
 export function publishErrorToIssue(error: unknown): Issue {
+  const message = strictErrorMessage(error, 'Publication impossible.');
+  if (error instanceof Error && 'code' in error && error.code === MAIN_LOCATION_GPS_REQUIRED) {
+    return {
+      section: 'Localisation',
+      message: 'Ajoutez des coordonnées GPS valides à la localisation principale avant publication.',
+      tone: 'req',
+      nums: ['02'],
+    };
+  }
   return {
     section: 'Publication',
-    message: strictErrorMessage(error, 'Publication impossible.'),
+    message,
     tone: 'req',
     // `section` reste le LIBELLÉ (aucune ancre `section-Publication` n'existe) ; le saut passe
     // par le numéro réel du §21, vérifié sur SectionPublication.tsx.

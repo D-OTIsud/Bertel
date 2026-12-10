@@ -16,6 +16,7 @@ import {
 } from '../../services/object-workspace';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
 import { LEGAL_SUMMARY_UNAVAILABLE } from '../../services/object-workspace-safety';
+import { EMPTY_VISITOR_INFORMATION } from '../../services/object-visitor-information';
 
 const OBJECT_ID = 'HOTRUN0000000001';
 
@@ -87,6 +88,17 @@ describe('contributor-proposal — auto-dispatch registry', () => {
 });
 
 describe('buildContributorSubmission — complete baseline and draft', () => {
+  it('proposes only the changed visitor answers for manual review', () => {
+    const baseline = makeModules();
+    baseline.visitorInformation = { ...EMPTY_VISITOR_INFORMATION, wheelchairAccess: 'accessible' };
+    const draft = makeModules();
+    draft.visitorInformation = { ...baseline.visitorInformation, visitNoOffer: true, linkedVisitWarning: true };
+    const proposal = buildContributorSubmission(OBJECT_ID, 'visitor-information', baseline, draft);
+    expect(proposal.targetTable).toBe('object_visitor_information');
+    expect(proposal.metadata).toMatchObject({ rpc: null, manual_apply: true });
+    expect(proposal.payload).toEqual({ expected: { visit_no_offer: null }, patch: { visit_no_offer: true } });
+  });
+
   it.each(['baseline', 'draft'] as const)('rejects a failed %s read even when the other slice is complete', (source) => {
     const baseline = makeModules();
     const draft = makeModules();

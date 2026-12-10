@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { PNA_ACCESS_OPTIONS } from '../../lib/pna-site-access';
 import { stripCombiningMarks } from '../../lib/text-fold';
 import {
   Fragment,
@@ -73,7 +75,7 @@ import {
   type ParsedObjectDetail,
 } from '../../services/object-detail-parser';
 import { useSessionStore } from '../../store/session-store';
-import { getObjectItineraryGpx } from '../../services/rpc';
+import { getObjectItineraryGpx, getPnaSiteAccess } from '../../services/rpc';
 import type { ObjectDetail } from '../../types/domain';
 import {
   getNoteAuthorDisplayName,
@@ -2735,6 +2737,24 @@ function WeekScheduleSection({ openings }: { openings: OpeningItem[] }) {
   );
 }
 
+function NaturalSitePracticalSection({
+  objectId,
+  facts,
+  openings,
+}: {
+  objectId: string;
+  facts: PracticalFact[];
+  openings: OpeningItem[];
+}) {
+  const { data: answer } = useQuery({
+    queryKey: ['object-detail', objectId, 'pna-site-access'],
+    queryFn: () => getPnaSiteAccess(objectId),
+  });
+  const access = PNA_ACCESS_OPTIONS.find(({ v }) => v === answer);
+  const rows = access ? [{ label: 'Accès au site', value: access.l }, ...facts] : facts;
+  return <PracticalSection facts={rows} openings={openings} />;
+}
+
 function PracticalSection({ facts, openings }: { facts: PracticalFact[]; openings: OpeningItem[] }) {
   const checkIn = extractCheckInLine(openings);
   const rows: PracticalFact[] = checkIn ? [...facts, { label: 'Check-in', value: checkIn }] : facts;
@@ -3920,7 +3940,12 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
     { key: 'map', id: '', label: '', placement: 'aside', render: () => <LocationMapSection preview={preview} /> },
     { key: 'contact', id: '', label: '', placement: 'aside', render: () => <ContactSection contacts={preview.contacts} /> },
     { key: 'web-channels', id: '', label: '', placement: 'aside', render: () => <WebChannelsSection channels={preview.webChannels} /> },
-    { key: 'practical', id: '', label: '', placement: 'aside', render: () => <PracticalSection facts={practicalFacts} openings={preview.openings} /> },
+    {
+      key: 'practical', id: '', label: '', placement: 'aside',
+      render: () => data.type === 'PNA'
+        ? <NaturalSitePracticalSection objectId={data.id} facts={practicalFacts} openings={preview.openings} />
+        : <PracticalSection facts={practicalFacts} openings={preview.openings} />,
+    },
     { key: 'related', id: '', label: '', placement: 'aside', render: () => <RelatedObjectsSection items={preview.relatedObjects} /> },
     { key: 'team', id: '', label: '', placement: 'aside', render: () => <TeamSection actors={canSeeActors ? preview.actors : []} shownContactKeys={shownContactKeys} crmHrefFor={crmHrefFor} /> },
     { key: 'network', id: '', label: '', placement: 'aside', render: () => <NetworkSection organizations={preview.organizations} memberships={preview.memberships} /> },

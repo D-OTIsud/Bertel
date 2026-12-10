@@ -85,7 +85,7 @@ describe('editor completion — per-section scoring (nav rows)', () => {
   });
 });
 
-describe('editor completion — visitor-perceived completeness (80 / 15 / 5)', () => {
+describe('editor completion — applicable visitor information', () => {
   it('scores the visitor bundle and returns nav-ready rows', () => {
     const draft = fullModulesFixture();
     const rows = computeSectionCompletions(draft, [{ num: '01', label: 'Identité' }]);
@@ -116,19 +116,70 @@ describe('editor completion — visitor-perceived completeness (80 / 15 / 5)', (
     expect(computeCompletionStatus(draft, allowAll, 'HEB')).toBe('red');
   });
 
-  it('treats distinctions as a pure bonus — an unclassified object is never penalized below 80', () => {
-    const classified = withPhotos(fullModulesFixture(), 4);
-    const unclassified = withPhotos(fullModulesFixture(), 4);
-    unclassified.distinctions.distinctionGroups = [];
-    unclassified.distinctions.accessibilityLabels = [];
-    unclassified.sustainability.categories = [];
+  it('reaches 100% with all expected details and no labels, and gives labels no score weight', () => {
+    const draft = withPhotos(fullModulesFixture(), 4);
+    draft.legal.records = [{
+      recordId: 'legal1', typeId: 'type1', typeCode: 'registration', typeLabel: 'Immatriculation',
+      category: 'administratif', isPublic: false, isRequired: false, valueJson: '{}',
+      documentId: '', documentUrl: '', documentTitle: '', validFrom: '', validTo: '',
+      validityMode: '', status: 'valid', documentRequestedAt: '', documentDeliveredAt: '',
+      note: '', daysUntilExpiry: '',
+    }];
+    expect(computeOverallCompletion(draft, 'HEB')).toBe(100);
+    draft.distinctions.distinctionGroups = [];
+    draft.distinctions.accessibilityLabels = [];
+    draft.sustainability.categories = [];
+    expect(computeOverallCompletion(draft, 'HEB')).toBe(100);
+    draft.media.objectItems[0].typeCode = 'brochure_pdf';
+    expect(computeOverallCompletion(draft, 'HEB')).toBeLessThan(100);
+  });
 
-    const classifiedScore = computeOverallCompletion(classified, 'HEB');
-    const unclassifiedScore = computeOverallCompletion(unclassified, 'HEB');
+  it('counts valid GPS and commune for a remote site with an explicit no street address', () => {
+    const draft = fullModulesFixture();
+    draft.location.main.address1 = '';
+    draft.location.main.postcode = '';
+    draft.location.main.noStreetAddress = true;
+    expect(computeSectionCompletion('02', draft, 'VIS', 'PNA')).toBe(100);
 
-    expect(unclassifiedScore).toBeLessThanOrEqual(classifiedScore); // bonus only adds
-    expect(unclassifiedScore).toBeGreaterThanOrEqual(80); // essentials full ⇒ never "looks incomplete"
-    expect(computeCompletionStatus(unclassified, allowAll, 'HEB')).toBe('green');
+    draft.location.main.longitude = '55.4 texte';
+    expect(computeSectionCompletion('02', draft, 'VIS', 'PNA')).toBe(50);
+    draft.location.main.longitude = '55,4';
+    draft.location.main.noStreetAddress = false;
+    expect(computeSectionCompletion('02', draft, 'VIS', 'PNA')).toBe(50);
+  });
+
+  it('keeps the PNA access criterion independent of the visits switch', () => {
+    const draft = fullModulesFixture();
+    draft.visitorInformation.visitNoOffer = true;
+    expect(computeSectionCompletion('06', draft, 'VIS', 'PNA')).toBe(0);
+    draft.visitorInformation.pnaAccess = 'closed_to_public';
+    expect(computeSectionCompletion('06', draft, 'VIS', 'PNA')).toBe(100);
+  });
+
+  it('excludes an empty VIS visit block, then reopens it when a conflicting offer appears', () => {
+    const draft = fullModulesFixture();
+    draft.characteristics.selectedAmenityCodes = [];
+    const items = [{ num: '06', label: 'Visite & médiation' }];
+    draft.visitorInformation.visitNoOffer = true;
+    expect(computeSectionCompletions(draft, items, 'VIS', 'PCU')).toEqual([
+      { num: '06', label: 'Visite & médiation', pct: null, stat: 'na' },
+    ]);
+    const scoreWithoutOffer = computeOverallCompletion(draft, 'VIS', 'PCU');
+    draft.characteristics.selectedAmenityCodes = ['visite_guidee'];
+    const scoreWithConflict = computeOverallCompletion(draft, 'VIS', 'PCU');
+    expect(scoreWithConflict).toBeLessThan(scoreWithoutOffer);
+    expect(computeSectionCompletion('06', draft, 'VIS', 'PCU')).toBe(0);
+    draft.visitorInformation.visitNoOffer = null;
+    expect(computeSectionCompletion('06', draft, 'VIS', 'PCU')).toBe(100);
+  });
+
+  it('treats a verified wheelchair limitation as a documented answer', () => {
+    const draft = fullModulesFixture();
+    draft.distinctions.accessibilityLabels = [];
+    draft.distinctions.accessibilityAmenityCoverage = [];
+    expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBe(0);
+    draft.visitorInformation.wheelchairAccess = 'unavailable';
+    expect(computeSectionCompletion('09', draft, 'VIS', 'PNA')).toBe(100);
   });
 
   it('excludes non-applicable dimensions from the denominator (pricing is N-A for SRV)', () => {

@@ -10,6 +10,7 @@ import type {
   ObjectWorkspaceModules,
 } from '../../services/object-workspace-parser';
 import type { WorkspaceModuleId } from '../../services/object-workspace';
+import { buildVisitorInformationChanges } from '../../services/object-visitor-information';
 
 export interface EditorSnapshot {
   objectId: string;
@@ -47,6 +48,9 @@ function stripDescriptionsNavState(value: ObjectWorkspaceModules['descriptions']
 }
 
 export function isModuleDirty(snapshot: EditorSnapshot, key: keyof ObjectWorkspaceModules): boolean {
+  if (key === 'visitorInformation') {
+    return Object.keys(buildVisitorInformationChanges(snapshot.baseline[key], snapshot.draft[key]).patch).length > 0;
+  }
   if (key === 'descriptions') {
     // Switching the §04/§10 language tabs writes `activeLanguage` through replaceModule —
     // pure navigation must not light the save bar (nor trigger a no-op canonical rewrite).
@@ -76,6 +80,7 @@ export const MODULE_KEY_MAP: Record<WorkspaceModuleId, keyof ObjectWorkspaceModu
   media: 'media',
   contacts: 'contacts',
   characteristics: 'characteristics',
+  'visitor-information': 'visitorInformation',
   distinctions: 'distinctions',
   'capacity-policies': 'capacityPolicies',
   pricing: 'pricing',

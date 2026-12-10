@@ -1,6 +1,7 @@
 import type { ObjectWorkspaceModules } from '../../../services/object-workspace-parser';
 import { csvCell } from '@/lib/safe-output';
 import { MODULE_KEY_MAP } from '../editor-state';
+import { readVisitorInformationAnswers } from '../../../services/object-visitor-information';
 
 /** Identity not carried inside `draft` (type/id live on the resource) — passed in. */
 export interface ObjectIoMeta {
@@ -149,6 +150,10 @@ function stripModuleCatalogs(module: unknown, moduleKey?: string): unknown {
 export function stripCatalogOptions(modules: ObjectWorkspaceModules): ObjectWorkspaceModules {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(modules)) {
+    if (key === 'visitorInformation') {
+      out[key] = readVisitorInformationAnswers(value);
+      continue;
+    }
     out[key] = key === 'sustainability' ? stripSustainabilityCatalog(value) : stripModuleCatalogs(value, key);
   }
   return out as unknown as ObjectWorkspaceModules;
@@ -260,6 +265,10 @@ function restoreSustainabilityCatalog(incoming: unknown, draftModule: unknown): 
 }
 
 export function restoreCatalogOptions<T>(incoming: T, draftModule: unknown, moduleKey?: string): T {
+  if (moduleKey === 'visitorInformation' && isObject(draftModule)) {
+    // Keep the live qualifiers, even if an old file supplied a stale snapshot.
+    return { ...draftModule, ...readVisitorInformationAnswers(incoming) } as T;
+  }
   // Routing mirror of stripCatalogOptions (which keys on 'sustainability'): a top-level
   // `categories` array is unique to the sustainability module in ObjectWorkspaceModules
   // (verified against object-workspace-parser.ts). If a future module gains a top-level

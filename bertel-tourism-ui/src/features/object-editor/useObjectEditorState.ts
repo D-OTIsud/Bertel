@@ -17,6 +17,7 @@ function isModuleSnapshot(value: unknown, currentModules: ObjectWorkspaceModules
   if (!isRecord(value)) return false;
   return Object.keys(currentModules).every((key) => {
     const storedModule = value[key];
+    if (key === 'visitorInformation' && storedModule === undefined) return true;
     const currentModule = currentModules[key as keyof ObjectWorkspaceModules];
     if (!isRecord(storedModule) || !isRecord(currentModule)) return false;
     return Object.keys(currentModule).every((field) => !Array.isArray(currentModule[field]) || Array.isArray(storedModule[field]));
@@ -278,6 +279,7 @@ export function useObjectEditorState(
       const current = prev.snapshot;
       const baseline = { ...current.baseline };
       let draft = current.draft;
+      const recoveryConflicts = [...prev.recoveryConflicts];
       const sent = options?.sentModules ?? current.draft;
       const acknowledged = cloneModules(sent);
       const canonicalChildren = new Set<keyof ObjectWorkspaceModules>();
@@ -325,7 +327,18 @@ export function useObjectEditorState(
         baseline.media = media;
         draft = { ...draft, media: rebaseSavedMedia(sent.media, current.draft.media, media) };
       }
-      return { ...prev, identityKey, snapshot: { ...current, baseline, draft }, recoveryConflicts: prev.identityKey === identityKey ? prev.recoveryConflicts : [] };
+      const visitorInformation = options?.canonicalModules?.visitorInformation;
+      if (keys.includes('visitorInformation') && visitorInformation) {
+        baseline.visitorInformation = visitorInformation;
+        const merged = mergeDraftAgainstServer(
+          { visitorInformation: sent.visitorInformation },
+          { visitorInformation: current.draft.visitorInformation },
+          { visitorInformation },
+        );
+        draft = { ...draft, ...merged.value };
+        recoveryConflicts.push(...merged.conflicts);
+      }
+      return { ...prev, identityKey, snapshot: { ...current, baseline, draft }, recoveryConflicts: [...new Set(recoveryConflicts)] };
     });
   }, [identityKey]);
 

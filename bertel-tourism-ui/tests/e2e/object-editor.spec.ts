@@ -21,3 +21,19 @@ test('aperçu fiche opens drawer without leaving edit route', async ({ page }) =
   await expect(page.locator('.drawer-panel')).toBeVisible({ timeout: 10000 });
   await expect(page).toHaveURL(/\/objects\/HOTRUN0000000001\/edit/);
 });
+
+test('an addressless fiche keeps its commune and GPS fields', async ({ page }) => {
+  await page.goto('/objects/HOTRUN0000000001/edit');
+  const location = page.locator('#section-02');
+  const noStreet = location.getByRole('checkbox', { name: 'Ce lieu n’a pas d’adresse postale' });
+  await expect(noStreet).toBeVisible({ timeout: 15000 });
+  await noStreet.check();
+
+  await expect(location.getByRole('combobox', { name: 'Adresse', exact: true })).toHaveCount(0);
+  await expect(location.getByLabel('Commune', { exact: true })).toBeVisible();
+  await expect(location.getByLabel('Latitude', { exact: true })).toBeVisible();
+  await expect(location.getByLabel('Longitude', { exact: true })).toBeVisible();
+
+  await noStreet.uncheck();
+  await expect(location.getByRole('combobox', { name: 'Adresse', exact: true })).toBeVisible();
+});

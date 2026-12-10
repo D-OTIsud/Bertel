@@ -1,5 +1,6 @@
 import type { ObjectWorkspacePermissions } from '../../../services/object-workspace';
 import type { ObjectWorkspaceModules, WorkspaceTranslatableField } from '../../../services/object-workspace-parser';
+import { EMPTY_VISITOR_INFORMATION } from '../../../services/object-visitor-information';
 
 function tf(value: string): WorkspaceTranslatableField {
   return { baseValue: value, values: { fr: value } };
@@ -23,6 +24,7 @@ export const allowAll = new Proxy(
 
 export function fullModulesFixture(): ObjectWorkspaceModules {
   return {
+    visitorInformation: { ...EMPTY_VISITOR_INFORMATION },
     generalInfo: {
       name: 'Domaine du Bel Air',
       nameTranslations: {},

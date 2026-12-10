@@ -77,7 +77,9 @@ BEGIN
   -- complétude par type présente (HLO existe en publié)
   ASSERT EXISTS (SELECT 1 FROM public.metric_snapshot
                  WHERE snapshot_date='2026-06-18' AND scope='type' AND scope_key='HLO' AND is_test=false
-                   AND metric_key='completeness_avg'),
+                   AND metric_key=CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema='internal' AND table_name='v_object_essentials' AND column_name='model_version')
+                     THEN 'completeness_v2_avg' ELSE 'completeness_avg' END),
          'completeness_avg per type captured';
 
   -- idempotence : re-run ⇒ pas de doublon, une seule ligne par clé

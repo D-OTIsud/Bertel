@@ -1,89 +1,146 @@
-import { ChipMultiSelect, Fs, Toggle } from '../../primitives';
+import { parsePnaSiteAccess, PNA_ACCESS_OPTIONS } from '../../../../lib/pna-site-access';
+import { ChipMultiSelect, Field, Fs, Select, Toggle } from '../../primitives';
+import { SectionApplicabilitySwitch } from '../../primitives/SectionApplicabilitySwitch';
+import {
+  canEditVisitorInformation,
+  VISIT_MODE_CODES,
+  visitAmenityCodes,
+  visitScope,
+} from '../../section-applicability';
 import type { SectionProps } from '../section-types';
 import { OwnedElsewhereNote } from './block-notes';
 
-function toggle(values: string[], code: string) {
-  return values.includes(code) ? values.filter((value) => value !== code) : [...values, code];
-}
+const visitModeLabels = {
+  visite_libre: { label: 'Visite libre', sub: "Livret distribué à l'entrée" },
+  visite_guidee: { label: 'Visite guidée', sub: 'Sur réservation' },
+  audioguide: { label: 'Audioguide' },
+};
 
-export function BlockVIS({ editor, folded }: SectionProps) {
-  const characteristics = editor.draft.characteristics;
-  const openings = editor.draft.openings;
-  const pricing = editor.draft.pricing;
+export function BlockVIS({ editor, folded, permissions, typeCode }: SectionProps) {
+  const { characteristics, openings, pricing, visitorInformation } = editor.draft;
+  const codes = visitAmenityCodes(characteristics);
+  const scope = visitScope(editor.draft);
+  const canEdit = canEditVisitorInformation(permissions);
+  const answerAvailable = visitorInformation && !visitorInformation.unavailableReason;
+  const isNaturalSite = typeCode === 'PNA';
   const visitOptions = characteristics.amenityGroups.flatMap((group) => group.options);
-  const visitModes = ['visite_libre', 'visite_guidee', 'audioguide'].filter((code) =>
-    characteristics.selectedAmenityCodes.includes(code),
-  ).length;
+  const additionalVisitOptions = visitOptions.filter((option) =>
+    codes.has(option.code) && !VISIT_MODE_CODES.some((code) => code === option.code),
+  );
+  const siteOptions = characteristics.amenityGroups
+    .filter((group) => group.familyCode !== 'accessibility')
+    .flatMap((group) => group.options)
+    .filter((option) => !codes.has(option.code));
+  const hasOffer = characteristics.selectedAmenityCodes.some((code) => codes.has(code));
+
+  function patchAmenities(changedCodes: Set<string>, nextCodes: string[]) {
+    editor.replaceModule('characteristics', {
+      ...characteristics,
+      selectedAmenityCodes: [
+        ...characteristics.selectedAmenityCodes.filter((code) => !changedCodes.has(code)),
+        ...nextCodes,
+      ],
+    });
+  }
 
   return (
     <Fs
       num="06"
       title="Visite & médiation"
-      sub="Modes de visite et équipements de médiation — tarifs gérés en §13, horaires en §14"
+      sub="Accès au site, modes de visite et équipements"
       folded={folded}
-      pill={{
-        tone: visitModes > 0 || pricing.prices.length > 0 ? 'ok' : 'warn',
-        label:
-          visitModes > 0
-            ? `${visitModes} mode(s) · ${pricing.prices.length} tarif(s)`
-            : `${pricing.prices.length} tarif(s)`,
-      }}
+      headerAction={answerAvailable ? (
+        <SectionApplicabilitySwitch
+          label="Visite et médiation applicables"
+          applicable={!scope.answer}
+          disabled={!canEdit}
+          onChange={(applicable) =>
+            editor.replaceModule('visitorInformation', {
+              ...visitorInformation,
+              visitNoOffer: applicable ? null : true,
+            })
+          }
+        />
+      ) : undefined}
+      pill={scope.conflict
+        ? { tone: 'warn', label: 'À vérifier' }
+        : scope.excluded
+          ? { tone: 'neutral', label: 'Aucune visite organisée ni médiation' }
+          : { tone: hasOffer ? 'ok' : 'warn', label: hasOffer ? 'Visite renseignée' : 'Visite à renseigner' }}
     >
-      <div className="chip-group__label" style={{ marginTop: 0 }}>
-        Modes de visite proposés
-      </div>
-      <div className="grid-3" style={{ marginBottom: 10 }}>
-        <Toggle
-          label="Visite libre"
-          disabled={visitOptions.find((option) => option.code === 'visite_libre')?.disabled}
-          sub="Livret distribué à l'entrée"
-          on={characteristics.selectedAmenityCodes.includes('visite_libre')}
-          onChange={() =>
-            editor.replaceModule('characteristics', {
-              ...characteristics,
-              selectedAmenityCodes: toggle(characteristics.selectedAmenityCodes, 'visite_libre'),
-            })
-          }
-        />
-        <Toggle
-          label="Visite guidée"
-          disabled={visitOptions.find((option) => option.code === 'visite_guidee')?.disabled}
-          sub="Sur réservation"
-          on={characteristics.selectedAmenityCodes.includes('visite_guidee')}
-          onChange={() =>
-            editor.replaceModule('characteristics', {
-              ...characteristics,
-              selectedAmenityCodes: toggle(characteristics.selectedAmenityCodes, 'visite_guidee'),
-            })
-          }
-        />
-        <Toggle
-          label="Audioguide"
-          disabled={visitOptions.find((option) => option.code === 'audioguide')?.disabled}
-          on={characteristics.selectedAmenityCodes.includes('audioguide')}
-          onChange={() =>
-            editor.replaceModule('characteristics', {
-              ...characteristics,
-              selectedAmenityCodes: toggle(characteristics.selectedAmenityCodes, 'audioguide'),
-            })
-          }
-        />
-      </div>
+      {isNaturalSite && answerAvailable && (
+        <Field label="Accès au site" hint="Indiquez les conditions d’accès au lieu. Le prix se renseigne dans Tarifs.">
+          <Select
+            value={visitorInformation.pnaAccess ?? ''}
+            disabled={!canEdit}
+            options={[{ v: '', l: 'À renseigner' }, ...PNA_ACCESS_OPTIONS]}
+            onChange={(value) => editor.replaceModule('visitorInformation', {
+              ...visitorInformation,
+              pnaAccess: parsePnaSiteAccess(value),
+            })}
+          />
+        </Field>
+      )}
+      {scope.conflict && (
+        <p className="section-applicability-note" role="status">
+          Une offre de visite ou de médiation est renseignée. Réactivez le bloc ou corrigez l’offre avant d’enregistrer.
+        </p>
+      )}
+      {scope.answer && visitorInformation?.linkedVisitWarning && (
+        <p className="section-applicability-note" role="status">
+          Une visite proposée par un tiers reste rattachée à ce site.
+        </p>
+      )}
 
-      <div className="chip-group__label">Équipements de visite</div>
-      <ChipMultiSelect
-        options={visitOptions}
-        selected={characteristics.selectedAmenityCodes}
-        modalTitle="Choisir les équipements de visite"
-        searchPlaceholder="Rechercher un équipement…"
-        onChange={(codes) =>
-          editor.replaceModule('characteristics', { ...characteristics, selectedAmenityCodes: codes })
-        }
-      />
+      {!scope.excluded && (
+        <>
+          <div className="chip-group__label">Modes de visite proposés</div>
+          <div className="grid-3" style={{ marginBottom: 10 }}>
+            {VISIT_MODE_CODES.map((code) => (
+              <Toggle
+                key={code}
+                {...visitModeLabels[code]}
+                disabled={visitOptions.find((option) => option.code === code)?.disabled}
+                on={characteristics.selectedAmenityCodes.includes(code)}
+                onChange={(enabled) => patchAmenities(new Set([code]), enabled ? [code] : [])}
+              />
+            ))}
+          </div>
+          {additionalVisitOptions.length > 0 && (
+            <>
+              <div className="chip-group__label">Équipements de médiation</div>
+              <ChipMultiSelect
+                options={additionalVisitOptions}
+                selected={characteristics.selectedAmenityCodes.filter((code) =>
+                  additionalVisitOptions.some((option) => option.code === code),
+                )}
+                modalTitle="Choisir les équipements de médiation"
+                onChange={(selected) =>
+                  patchAmenities(new Set(additionalVisitOptions.map((option) => option.code)), selected)
+                }
+              />
+            </>
+          )}
+        </>
+      )}
 
-      {/* §48 single-owner: tariffs are edited in §13, opening hours in §14 (last-edit-wins trap otherwise) */}
-      <OwnedElsewhereNote num="13" label="Tarifs & extras" summary={`${pricing.prices.length} ligne(s) tarifaire(s)`} />
-      <OwnedElsewhereNote num="14" label="Périodes d'ouverture" summary={`${openings.periods.length} période(s)`} />
+      {siteOptions.length > 0 && (
+        <>
+          <div className="chip-group__label">Équipements du site</div>
+          <ChipMultiSelect
+            options={siteOptions}
+            selected={characteristics.selectedAmenityCodes.filter((code) =>
+              siteOptions.some((option) => option.code === code),
+            )}
+            modalTitle="Choisir les équipements du site"
+            searchPlaceholder="Rechercher un équipement…"
+            onChange={(selected) => patchAmenities(new Set(siteOptions.map((option) => option.code)), selected)}
+          />
+        </>
+      )}
+
+      <OwnedElsewhereNote num="13" label="Tarifs & extras" summary={pricing.prices.length + ' ligne(s) tarifaire(s)'} />
+      <OwnedElsewhereNote num="14" label="Périodes d'ouverture" summary={openings.periods.length + ' période(s)'} />
     </Fs>
   );
 }

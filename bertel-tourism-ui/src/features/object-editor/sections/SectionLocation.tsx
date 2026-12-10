@@ -1,5 +1,6 @@
 import { stripDiacritics } from '../../../lib/text-fold';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { INVALID_GPS_PAIR_MESSAGE, parseMainGpsPair } from '../../../lib/location-gps';
 import { useLocationReferenceOptionsQuery } from '../../../hooks/useExplorerQueries';
 import { Fs, Field, Input, ReferenceSelect } from '../primitives';
 import { MarkdownEditorLazy } from '../../../components/markdown/MarkdownEditorLazy';
@@ -23,6 +24,9 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
   const isItinerary = archetype === 'ITI';
   const location = editor.draft.location;
   const main = location.main;
+  const noStreetAddress = main.noStreetAddress === true;
+  const addressModeHintId = useId();
+  const [showGpsError, setShowGpsError] = useState(false);
   // Commune is a strict ref_commune select when the catalog is loaded (§41 seed);
   // legacy rows carry only a free-text city, so snap it to its option by folded label.
   const communeOptions = (location.zoneOptions ?? []).map((zone) => ({
@@ -39,7 +43,9 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
   const pendingLieuDit = findPendingFieldChange(editor.draft.publication.moderation.items, 'lieuDit');
   const { data: locationReferences } = useLocationReferenceOptionsQuery();
   const lieuDitOptions = locationReferences?.lieuDits ?? [];
-  const hasCoords = Boolean(main.latitude?.trim() && main.longitude?.trim());
+  const gps = parseMainGpsPair(main.latitude, main.longitude);
+  const hasCoords = gps.status === 'valid';
+  const gpsLabel = hasCoords ? 'Géocodé' : gps.status === 'invalid' ? 'GPS à vérifier' : 'GPS manquant';
 
   function patch(next: Partial<ObjectWorkspaceLocationForm>) {
     editor.replaceModule('location', { ...location, main: { ...main, ...next } });
@@ -127,28 +133,56 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
       title={isItinerary ? 'Départ & accès' : 'Localisation'}
       sub={isItinerary ? 'Localisation du point de départ et indications pour le rejoindre' : 'Adresse postale, commune, lieu-dit, coordonnées GPS'}
       folded={folded}
-      pill={{ tone: hasCoords ? 'ok' : 'warn', label: hasCoords ? 'Géocodé' : 'GPS manquant' }}
+      pill={{ tone: hasCoords ? 'ok' : 'warn', label: gpsLabel }}
     >
-      <div className="grid-2" style={{ marginBottom: 12 }}>
-        <Field label={isItinerary ? 'Adresse du départ, si disponible' : 'Adresse'} required={!isItinerary} hint="Tapez pour obtenir les suggestions de la Base Adresse Nationale">
-          <AddressBanCombobox
-            value={main.address1}
-            onChange={(v) => patch({ address1: v })}
-            onSelect={applyBanHit}
-            aria-label="Adresse"
+      <div className="location-address-mode">
+        <label>
+          <input
+            type="checkbox"
+            name="no-street-address"
+            checked={noStreetAddress}
+            disabled={geocoding || Boolean(location.locationStateUnavailableReason)}
+            aria-describedby={addressModeHintId}
+            onChange={(event) => {
+              setGeocodeMessage(null);
+              patch({ noStreetAddress: event.currentTarget.checked });
+            }}
           />
-        </Field>
-        <Field label="Complément d'adresse">
-          <LocationFormattedInput
-            value={main.address2}
-            onChange={(v) => patch({ address2: v })}
-            placeholder={isItinerary ? 'Parking, entrée du sentier…' : 'Appartement n° 3…'}
-          />
-        </Field>
+          Ce lieu n’a pas d’adresse postale
+        </label>
+        <p id={addressModeHintId}>
+          {location.locationStateUnavailableReason
+            ?? 'Indiquez la commune et placez le repère sur la carte.'}
+        </p>
+        {noStreetAddress && main.address1.trim() && (
+          <p role="status">
+            Adresse conservée : {main.address1}. Décochez cette option pour la corriger si nécessaire.
+          </p>
+        )}
       </div>
 
+      {!noStreetAddress && (
+        <div className="grid-2" style={{ marginBottom: 12 }}>
+          <Field label={isItinerary ? 'Adresse du départ, si disponible' : 'Adresse'} required={!isItinerary} hint="Tapez pour obtenir les suggestions de la Base Adresse Nationale">
+            <AddressBanCombobox
+              value={main.address1}
+              onChange={(v) => patch({ address1: v })}
+              onSelect={applyBanHit}
+              aria-label="Adresse"
+            />
+          </Field>
+          <Field label="Complément d'adresse">
+            <LocationFormattedInput
+              value={main.address2}
+              onChange={(v) => patch({ address2: v })}
+              placeholder={isItinerary ? 'Parking, entrée du sentier…' : 'Appartement n° 3…'}
+            />
+          </Field>
+        </div>
+      )}
+
       <div className="grid-2" style={{ marginBottom: 12 }}>
-        <Field label="Code postal" required={!isItinerary}>
+        <Field label="Code postal" required={!isItinerary && !noStreetAddress}>
           <Input value={main.postcode} onChange={(v) => patch({ postcode: v })} mono />
         </Field>
         <Field label="Commune" required>
@@ -209,19 +243,27 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
             <div className="map-shell__gps">
               <div className="field__label map-shell__gps-head">
                 <span>
-                  Coordonnées GPS <span className="req"> *</span>
+                  Coordonnées GPS
+                  {!location.legacyMissingGpsAllowed && <span className="req"> *</span>}
                 </span>
-                <button
-                  type="button"
-                  className="pill-mini"
-                  disabled={!main.address1.trim() || geocoding}
-                  onClick={() => void handleGeocode()}
-                >
-                  {geocoding ? 'Géocodage…' : "Géocoder l'adresse"}
-                </button>
+                {!noStreetAddress && (
+                  <button
+                    type="button"
+                    className="pill-mini"
+                    disabled={!main.address1.trim() || geocoding}
+                    onClick={() => void handleGeocode()}
+                  >
+                    {geocoding ? 'Géocodage…' : "Géocoder l'adresse"}
+                  </button>
+                )}
               </div>
-              <div className="map-shell__coords">
-                <Field label="Latitude">
+              <div
+                className="map-shell__coords"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setShowGpsError(true);
+                }}
+              >
+                <Field label="Latitude" error={showGpsError && gps.status === 'invalid' ? INVALID_GPS_PAIR_MESSAGE : undefined}>
                   <Input value={main.latitude} onChange={(v) => patch({ latitude: v })} mono />
                 </Field>
                 <Field label="Longitude">

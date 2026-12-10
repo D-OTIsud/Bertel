@@ -1,3 +1,4 @@
+import { INVALID_GPS_PAIR_MESSAGE, parseMainGpsPair } from '../../lib/location-gps';
 import type { ArchetypeCode } from './archetypes';
 import type { ObjectWorkspacePermissions } from '../../services/object-workspace';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
@@ -61,6 +62,20 @@ const VALIDATION_RULES: ValidationRule[] = [
     hasText(draft.location.main.city) || hasText(draft.location.main.codeInsee)
       ? null
       : { section: '02', message: 'La commune de localisation est obligatoire avant publication.', tone: 'req' },
+  ({ draft }) => {
+    const { main, legacyMissingGpsAllowed } = draft.location;
+    const gps = parseMainGpsPair(main.latitude, main.longitude);
+    if (gps.status === 'valid') {
+      return null;
+    }
+    if (gps.status === 'invalid') {
+      return { section: '02', message: INVALID_GPS_PAIR_MESSAGE, tone: 'req' };
+    }
+    if (legacyMissingGpsAllowed) {
+      return { section: '02', message: 'Ajoutez un repère GPS pour situer cette fiche sur la carte.', tone: 'warn' };
+    }
+    return { section: '02', message: 'Les coordonnées GPS sont obligatoires avant publication.', tone: 'req' };
+  },
   ({ draft }) => {
     // §04 marks the canonical descriptif as required — back the star with a real gate.
     const description = draft.descriptions.object.description;

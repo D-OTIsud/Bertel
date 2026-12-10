@@ -258,6 +258,42 @@
 .object-editor .fs-pill.ok { background: var(--green-soft); color: #1a6b48; }
 .object-editor .fs-pill.warn { background: rgba(214, 147, 58, 0.16); color: #8a5c1d; }
 .object-editor .fs-pill.req { background: rgba(200, 92, 72, 0.14); color: #93392a; }
+.object-editor .fs-pill.neutral { background: var(--accent-tint); color: var(--ink-3); }
+
+.object-editor .fs__head .meta:has(.section-applicability) { flex-wrap: wrap; }
+.object-editor .section-applicability {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 32px;
+  cursor: pointer;
+  font-size: .75rem;
+  color: var(--ink-2);
+}
+.object-editor .section-applicability input {
+  position: absolute;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: inherit;
+  margin: 0;
+}
+.object-editor .section-applicability input:checked + .tog__sw { background: var(--accent); }
+.object-editor .section-applicability input:checked + .tog__sw::after { left: 18px; }
+.object-editor .section-applicability input:focus-visible + .tog__sw {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 3px;
+}
+.object-editor .section-applicability:has(input:disabled) { opacity: .6; cursor: default; }
+.object-editor .section-applicability-note { margin: 0 0 12px; color: var(--ink-3); }
+@media (pointer: coarse) {
+  .object-editor .section-applicability { min-block-size: 48px; }
+}
+@media (max-width: 640px) {
+  .object-editor .fs__head:has(.section-applicability) { flex-wrap: wrap; }
+  .object-editor .fs__head:has(.section-applicability) .meta { flex-basis: 100%; }
+}
 
 /* Mode rapide — compact folded section headers (quieter than open cards: no shadow) */
 .object-editor .fs--rapide-folded {
@@ -1718,6 +1754,24 @@
 .object-editor .location-combobox__item--create {
   font-weight: 600;
   color: var(--teal, #0d6e6e);
+}
+.object-editor .location-address-mode {
+  margin-block-end: 12px;
+}
+.object-editor .location-address-mode label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 48px;
+  cursor: pointer;
+}
+.object-editor .location-address-mode input {
+  accent-color: var(--accent);
+}
+.object-editor .location-address-mode p {
+  margin: 0;
+  color: var(--ink-2, inherit);
+  font-size: .82rem;
 }
 .object-editor .map-shell-block {
   margin-top: 12px;

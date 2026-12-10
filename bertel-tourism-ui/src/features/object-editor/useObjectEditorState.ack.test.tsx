@@ -5,6 +5,28 @@ import { fullModulesFixture } from './sections/section-fixture.test-utils';
 
 beforeEach(() => window.localStorage.clear());
 
+it('preserves new typing and surfaces a concurrent change returned with the visitor answer acknowledgement', () => {
+  const modules = fullModulesFixture();
+  const { result } = renderHook(() => useObjectEditorState('ack-visitor', modules));
+  act(() => result.current.patchModule('visitorInformation', { visitNoOffer: true }));
+  const sent = result.current.draft;
+  act(() => result.current.patchModule('visitorInformation', { pnaAccess: 'restricted' }));
+  act(() => result.current.commitModules(['visitorInformation'], {
+    sentModules: sent,
+    canonicalModules: {
+      visitorInformation: { ...sent.visitorInformation, pnaAccess: 'unrestricted', wheelchairAccess: 'unavailable' },
+    },
+  }));
+  expect(result.current.baseline.visitorInformation.pnaAccess).toBe('unrestricted');
+  expect(result.current.draft.visitorInformation).toMatchObject({
+    visitNoOffer: true,
+    pnaAccess: 'restricted',
+    wheelchairAccess: 'unavailable',
+  });
+  expect(result.current.recoveryConflicts).toEqual(['visitorInformation.pnaAccess']);
+  expect(result.current.dirtySections['visitor-information']).toBe(true);
+});
+
 it('acknowledges B, retains C dirty in local recovery, then acknowledges the next save of C', async () => {
   const modules = fullModulesFixture();
   modules.generalInfo.name = 'A';

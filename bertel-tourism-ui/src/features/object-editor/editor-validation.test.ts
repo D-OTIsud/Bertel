@@ -59,6 +59,26 @@ describe('editor publication validation', () => {
     expect(result.blockers.some((b) => b.section === '04' && /accroche/i.test(b.message))).toBe(false);
   });
 
+  it('requires GPS before first publication but allows a legacy fiche with no saved coordinates', () => {
+    const draft = fullModulesFixture();
+    draft.location.main.latitude = '';
+    draft.location.main.longitude = '';
+    const initial = validateForPublication(draft, allowAll, 'VIS');
+    expect(initial.blockers).toContainEqual({
+      section: '02',
+      tone: 'req',
+      message: expect.stringContaining('coordonnées GPS'),
+    });
+
+    draft.location.legacyMissingGpsAllowed = true;
+    const legacy = validateForPublication(draft, allowAll, 'VIS');
+    expect(legacy.blockers.some((issue) => issue.section === '02')).toBe(false);
+    expect(legacy.warnings.some((issue) => issue.section === '02')).toBe(true);
+    draft.location.main.latitude = '-21.2';
+    expect(validateForPublication(draft, allowAll, 'VIS').blockers.some((issue) => issue.section === '02'))
+      .toBe(true);
+  });
+
   it('returns a warning when descriptions are thin', () => {
     const draft = fullModulesFixture();
     draft.descriptions.object.description = { baseValue: 'Trop court', values: {} };

@@ -4,13 +4,15 @@ import type { ArchetypeCode } from './archetypes';
 import type { SectionItem } from './section-config';
 import { validateForPublication } from './editor-validation';
 import { hasText } from './editor-text';
+import { parseMainGpsPair } from '../../lib/location-gps';
+import { sustainabilityScope, visitScope } from './section-applicability';
 
-export type SectionCompletionStatus = 'ok' | 'warn';
+export type SectionCompletionStatus = 'ok' | 'warn' | 'na';
 
 export interface SectionCompletion {
   num: string;
   label: string;
-  pct: number;
+  pct: number | null;
   stat: SectionCompletionStatus;
 }
 
@@ -35,14 +37,6 @@ export const SECTION_COMPLETION_RULES: Record<string, CompletionRule> = {
       (draft) => draft.generalInfo.name,
       (draft) => draft.generalInfo.status,
       allTaxonomyAssigned,
-    ],
-  },
-  '02': {
-    fields: [
-      (draft) => draft.location.main.address1,
-      (draft) => draft.location.main.postcode,
-      (draft) => draft.location.main.city,
-      (draft) => hasText(draft.location.main.latitude) && hasText(draft.location.main.longitude),
     ],
   },
   '03': {
@@ -160,13 +154,33 @@ function isFilled(value: CompletionValue): boolean {
   return value != null;
 }
 
-export function computeSectionCompletion(num: string, draft: ObjectWorkspaceModules, archetype?: ArchetypeCode): number {
-  if (archetype === 'ITI') {
-    if (num === '02') {
-      const located = hasText(draft.location.main.latitude) && hasText(draft.location.main.longitude);
-      const commune = hasText(draft.location.main.city) || hasText(draft.location.main.codeInsee);
-      return Number(located) * 50 + Number(commune) * 50;
+export function computeSectionCompletion(
+  num: string,
+  draft: ObjectWorkspaceModules,
+  archetype?: ArchetypeCode,
+  typeCode?: string,
+): number | null {
+  if (num === '02') {
+    const { main } = draft.location;
+    const checks = [hasMainGps(draft), hasCommune(draft)];
+    if (archetype !== 'ITI' && !main.noStreetAddress) {
+      checks.push(hasText(main.address1), hasText(main.postcode));
     }
+    return Math.round(100 * checks.filter(Boolean).length / checks.length);
+  }
+  if (num === '06' && archetype === 'VIS') {
+    return typeBlockApplicable(draft, archetype, typeCode)
+      ? 100 * measureTypeBlock(draft, archetype, typeCode)
+      : null;
+  }
+  if (num === '09' && draft.visitorInformation?.wheelchairAccess) {
+    return draft.visitorInformation.wheelchairConflict ? 0 : 100;
+  }
+  if (num === '10') {
+    const scope = sustainabilityScope(draft);
+    return scope.excluded ? null : scope.conflict ? 0 : 100;
+  }
+  if (archetype === 'ITI') {
     if (num === '06') return measureTypeBlock(draft, archetype) * 100;
     // Labels and admission charges are optional for a public trail.
     if (num === '08' || num === '13') return 100;
@@ -180,21 +194,12 @@ export function computeSectionCompletion(num: string, draft: ObjectWorkspaceModu
   return Math.round((filled / rule.fields.length) * 100);
 }
 
-export function completionStatusFor(pct: number): SectionCompletionStatus {
-  return pct >= 80 ? 'ok' : 'warn';
+export function completionStatusFor(pct: number | null): SectionCompletionStatus {
+  return pct === null ? 'na' : pct >= 80 ? 'ok' : 'warn';
 }
 
-// ============================================================================
-// Complétude « perçue visiteur » — modèle type-aware 80 / 15 / 5
-// (spec docs/superpowers/specs/2026-06-18-completude-par-type-design.md)
-//   80 % ESSENTIELS : le bundle qu'un visiteur attend (nom, type+sous-catégorie, lieu,
-//        contact, accroche+descriptif, photos [4=plein], équipements/équivalent type, tags).
-//   15 % COMPLÉMENTAIRE-attendu : tarifs/ouverture/juridique/liens/rattachements/identifiants…
-//        Les dimensions non applicables au type (N-A) sont EXCLUES du dénominateur.
-//   5 %  VALORISATION : distinctions/labels — BONUS PUR. Présent = +pts, absent = +0 ;
-//        un établissement non classé n'est JAMAIS pénalisé (décision PO 2026-06-18).
-// Le % mesure la richesse perçue ; il ne se substitue pas à validateForPublication.
-// ============================================================================
+// Keep the expected essential and complementary weights in the 80:15 ratio.
+// Exclude inapplicable checks. Labels and other enrichment are shown in their own sections.
 
 export type CompletionStatus = 'red' | 'orange' | 'green';
 
@@ -213,14 +218,11 @@ const PHOTO_TARGET_BY_ARCHETYPE: Partial<Record<ArchetypeCode, number>> = {
 function photoTargetFor(archetype: ArchetypeCode): number {
   return PHOTO_TARGET_BY_ARCHETYPE[archetype] ?? PHOTO_TARGET;
 }
-const PHOTO_HINT_TOKENS = ['image', 'photo', 'visuel', 'cover'];
-/** Codes ref de mode de visite (§06 VIS) — distincts des équipements d'accessibilité (§09). */
-const VISIT_MODE_CODES = ['visite_libre', 'visite_guidee', 'audioguide'];
 
 interface VisitorDimension {
   id: string;
-  measure: (draft: ObjectWorkspaceModules, archetype: ArchetypeCode) => number; // [0,1]
-  applicable?: (draft: ObjectWorkspaceModules, archetype: ArchetypeCode) => boolean;
+  measure: (draft: ObjectWorkspaceModules, archetype: ArchetypeCode, typeCode?: string) => number;
+  applicable?: (draft: ObjectWorkspaceModules, archetype: ArchetypeCode, typeCode?: string) => boolean;
 }
 
 function clamp01(value: number): number {
@@ -231,12 +233,8 @@ function bool01(value: boolean): number {
   return value ? 1 : 0;
 }
 
-/** Photos de l'objet (même heuristique que le hint nav : type/kind contient image/photo/visuel/cover). */
 function countObjectPhotos(draft: ObjectWorkspaceModules): number {
-  return draft.media.objectItems.filter((item) => {
-    const text = `${item.typeCode} ${item.typeLabel} ${item.kind}`.toLowerCase();
-    return PHOTO_HINT_TOKENS.some((token) => text.includes(token));
-  }).length;
+  return draft.media.objectItems.filter((item) => item.typeCode.toLowerCase() === 'photo').length;
 }
 
 /** Équipements sélectionnés hors famille « accessibility » (évite le double-emploi §06/§09). */
@@ -249,8 +247,22 @@ function nonAccessibilityAmenityCount(draft: ObjectWorkspaceModules): number {
   return draft.characteristics.selectedAmenityCodes.filter((code) => !accessibilityCodes.has(code)).length;
 }
 
+function hasMainGps(draft: ObjectWorkspaceModules): boolean {
+  const { latitude, longitude } = draft.location.main;
+  return parseMainGpsPair(latitude, longitude).status === 'valid';
+}
+
+function hasCommune(draft: ObjectWorkspaceModules): boolean {
+  return hasText(draft.location.main.codeInsee) || hasText(draft.location.main.city);
+}
+
+function typeBlockApplicable(draft: ObjectWorkspaceModules, archetype: ArchetypeCode, typeCode?: string): boolean {
+  if (archetype !== 'VIS' || typeCode === 'PNA') return true;
+  return !visitScope(draft).excluded || nonAccessibilityAmenityCount(draft) > 0;
+}
+
 /** Slot 7 « équipements ou équivalent » — la donnée porteuse du §06, par archétype. */
-function measureTypeBlock(draft: ObjectWorkspaceModules, archetype: ArchetypeCode): number {
+function measureTypeBlock(draft: ObjectWorkspaceModules, archetype: ArchetypeCode, typeCode?: string): number {
   const { capacityPolicies, rooms, menus, activity, itinerary, event, characteristics } = draft;
   switch (archetype) {
     case 'HEB':
@@ -275,10 +287,9 @@ function measureTypeBlock(draft: ObjectWorkspaceModules, archetype: ArchetypeCod
     case 'ITI':
       return bool01(Boolean(itinerary.trackGeojson) || hasText(itinerary.geometrySummary));
     case 'VIS':
-      return bool01(
-        VISIT_MODE_CODES.some((code) => characteristics.selectedAmenityCodes.includes(code)) ||
-          nonAccessibilityAmenityCount(draft) > 0,
-      );
+      if (typeCode === 'PNA') return bool01(Boolean(draft.visitorInformation?.pnaAccess));
+      if (visitScope(draft).conflict) return 0;
+      return bool01(nonAccessibilityAmenityCount(draft) > 0);
     case 'SRV':
       // N-A pour SPU (toilettes/eau, pas de §06) nécessiterait le type DB brut, pas seulement
       // l'archétype SRV — raffinement différé (spec décision PO #5).
@@ -298,15 +309,7 @@ const ESSENTIAL_DIMENSIONS: VisitorDimension[] = [
     measure: (d) => bool01(d.taxonomy.domains.some((domain) => Boolean(domain.assignment))),
     applicable: (d) => d.taxonomy.domains.length > 0,
   },
-  {
-    id: 'location',
-    measure: (d) =>
-      bool01(
-        hasText(d.location.main.city) ||
-          hasText(d.location.main.codeInsee) ||
-          (hasText(d.location.main.latitude) && hasText(d.location.main.longitude)),
-      ),
-  },
+  { id: 'location', measure: (d) => bool01(hasMainGps(d) && hasCommune(d)) },
   { id: 'contact', measure: (d) => bool01(d.contacts.objectItems.some((item) => item.isPublic && hasText(item.value))) },
   {
     id: 'description',
@@ -314,7 +317,7 @@ const ESSENTIAL_DIMENSIONS: VisitorDimension[] = [
       bool01(hasTranslatableText(d.descriptions.object.chapo) && hasTranslatableText(d.descriptions.object.description)),
   },
   { id: 'photos', measure: (d, a) => clamp01(countObjectPhotos(d) / photoTargetFor(a)) },
-  { id: 'typeBlock', measure: (d, a) => measureTypeBlock(d, a) },
+  { id: 'typeBlock', measure: measureTypeBlock, applicable: typeBlockApplicable },
   { id: 'tags', measure: (d) => bool01(d.tags.displayed.length > 0) },
 ];
 
@@ -339,42 +342,43 @@ const COMPLEMENTARY_DIMENSIONS: VisitorDimension[] = [
   },
 ];
 
-const VALORISATION_DIMENSIONS: VisitorDimension[] = [
-  { id: 'classement', measure: (d) => bool01(d.distinctions.distinctionGroups.some((group) => group.items.length > 0)) },
-  { id: 'accessibilityLabel', measure: (d) => bool01(d.distinctions.accessibilityLabels.length > 0) },
-  {
-    id: 'sustainability',
-    measure: (d) => bool01(d.sustainability.categories.some((cat) => cat.actions.some((action) => action.selected))),
-  },
-];
-
 function applicableDimensions(
   dimensions: VisitorDimension[],
   draft: ObjectWorkspaceModules,
   archetype: ArchetypeCode,
+  typeCode?: string,
 ): VisitorDimension[] {
-  return dimensions.filter((dim) => (dim.applicable ? dim.applicable(draft, archetype) : true));
+  return dimensions.filter((dimension) => dimension.applicable?.(draft, archetype, typeCode) ?? true);
 }
 
-/** Score moyen [0,1] d'un paquet — dénominateur = dimensions applicables uniquement. */
-function bucketScore(dimensions: VisitorDimension[], draft: ObjectWorkspaceModules, archetype: ArchetypeCode): number {
-  const applicable = applicableDimensions(dimensions, draft, archetype);
-  if (applicable.length === 0) {
-    return 1;
-  }
-  const total = applicable.reduce((sum, dim) => sum + clamp01(dim.measure(draft, archetype)), 0);
-  return total / applicable.length;
+function weightedMeasures(
+  dimensions: VisitorDimension[],
+  groupWeight: number,
+  draft: ObjectWorkspaceModules,
+  archetype: ArchetypeCode,
+  typeCode?: string,
+) {
+  const weight = groupWeight / dimensions.length;
+  return applicableDimensions(dimensions, draft, archetype, typeCode).map((dimension) => ({
+    weight,
+    value: clamp01(dimension.measure(draft, archetype, typeCode)),
+  }));
 }
 
-export function computeOverallCompletion(draft: ObjectWorkspaceModules, archetype: ArchetypeCode): number {
-  const essentials = bucketScore(ESSENTIAL_DIMENSIONS, draft, archetype);
-  const complementary = bucketScore(COMPLEMENTARY_DIMENSIONS, draft, archetype);
-  // Valorisation = bonus pur : moyenne des distinctions présentes, plafonnée ; absence = +0.
-  const valorisation = clamp01(
-    VALORISATION_DIMENSIONS.reduce((sum, dim) => sum + clamp01(dim.measure(draft, archetype)), 0) /
-      VALORISATION_DIMENSIONS.length,
-  );
-  return Math.round(80 * essentials + 15 * complementary + 5 * valorisation);
+export function computeOverallCompletion(
+  draft: ObjectWorkspaceModules,
+  archetype: ArchetypeCode,
+  typeCode?: string,
+): number {
+  const checks = [
+    ...weightedMeasures(ESSENTIAL_DIMENSIONS, 80, draft, archetype, typeCode),
+    ...weightedMeasures(COMPLEMENTARY_DIMENSIONS, 15, draft, archetype, typeCode),
+  ];
+  if (!checks.length) return 0;
+  if (checks.every(({ value }) => value === 1)) return 100;
+  const earned = checks.reduce((sum, { value, weight }) => sum + value * weight, 0);
+  const expected = checks.reduce((sum, { weight }) => sum + weight, 0);
+  return Math.min(99, Math.round(100 * earned / expected));
 }
 
 /**
@@ -387,12 +391,13 @@ export function computeCompletionStatus(
   draft: ObjectWorkspaceModules,
   permissions: ObjectWorkspacePermissions,
   archetype: ArchetypeCode,
+  typeCode?: string,
 ): CompletionStatus {
   if (validateForPublication(draft, permissions, archetype).blockers.length > 0) {
     return 'red';
   }
-  const essentials = applicableDimensions(ESSENTIAL_DIMENSIONS, draft, archetype);
-  const allPresent = essentials.every((dim) => dim.measure(draft, archetype) >= 1);
+  const essentials = applicableDimensions(ESSENTIAL_DIMENSIONS, draft, archetype, typeCode);
+  const allPresent = essentials.every((dim) => dim.measure(draft, archetype, typeCode) >= 1);
   return allPresent ? 'green' : 'orange';
 }
 
@@ -400,14 +405,16 @@ export function computeSectionCompletions(
   draft: ObjectWorkspaceModules,
   items: SectionItem[],
   archetype?: ArchetypeCode,
+  typeCode?: string,
 ): SectionCompletion[] {
   return items.map((item) => {
-    const pct = computeSectionCompletion(item.num, draft, archetype);
+    const pct = computeSectionCompletion(item.num, draft, archetype, typeCode);
+    const visitConflict = item.num === '06' && archetype === 'VIS' && visitScope(draft).conflict;
     return {
       num: item.num,
       label: item.label,
       pct,
-      stat: completionStatusFor(pct),
+      stat: visitConflict ? 'warn' : completionStatusFor(pct),
     };
   });
 }
@@ -416,9 +423,18 @@ export function computeSectionCompletions(
 export function computeNavHint(
   num: string,
   draft: ObjectWorkspaceModules,
-  pct: number,
+  pct: number | null,
   archetype?: ArchetypeCode,
+  typeCode?: string,
 ): string {
+  if (pct === null) return 'Non applicable';
+  if (num === '06' && archetype === 'VIS' && visitScope(draft).conflict) return 'Visite à vérifier';
+  if (num === '10' && sustainabilityScope(draft).conflict) return 'À vérifier';
+  if (num === '06' && typeCode === 'PNA' && !draft.visitorInformation?.pnaAccess) return 'Accès à renseigner';
+  if (num === '10' && !sustainabilityScope(draft).conflict &&
+      !draft.sustainability.categories.some(({ actions }) => actions.some(({ selected }) => selected))) {
+    return 'Facultatif';
+  }
   if (archetype === 'ITI' && num === '06') {
     return draft.itinerary.trackGeojson || hasText(draft.itinerary.geometrySummary) ? 'Tracé' : 'Sans tracé';
   }

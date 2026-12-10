@@ -1,10 +1,10 @@
 import type { SectionGroup } from '../section-config';
 import type { EditorToolItem, EditorToolKey } from './editor-tools';
 
-export type EditorNavStatus = 'ok' | 'warn' | 'req';
+export type EditorNavStatus = 'ok' | 'warn' | 'req' | 'na';
 
 export interface EditorNavSectionState {
-  pct: number;
+  pct: number | null;
   status: EditorNavStatus;
   hint?: string;
 }
@@ -45,7 +45,7 @@ export function EditorNav({
           <optgroup key={g.group} label={g.group}>
             {g.items.map((it) => (
               <option key={it.num} value={it.num}>
-                {it.num} — {it.label}
+                {it.num} — {it.label}{sectionState[it.num]?.status === 'na' ? ' — Non applicable' : ''}
               </option>
             ))}
           </optgroup>
@@ -58,7 +58,7 @@ export function EditorNav({
             <div className="edit-nav__title">{g.group}</div>
             {g.items.map((it) => {
               const state = sectionState[it.num];
-              const statLabel = state?.hint || (state && state.pct < 100 ? `${state.pct}%` : '');
+              const statLabel = state?.hint || (state && state.pct !== null && state.pct < 100 ? `${state.pct}%` : '');
               return (
                 <button
                   type="button"

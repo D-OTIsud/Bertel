@@ -1,3 +1,6 @@
+import { INVALID_GPS_PAIR_MESSAGE, MAIN_LOCATION_GPS_REQUIRED, parseCoordString, parseMainGpsPair } from '../lib/location-gps';
+import { getObjectWorkspaceVisitorInformation } from './object-visitor-information';
+import type { WorkspaceModuleId } from './object-workspace-types';
 import type { WorkspaceSaveResult } from './workspace-save-result';
 import { buildGalleryWritePayload, galleryBaseline, parseGalleryWriteSnapshot, withGalleryWriteSnapshot } from './media-write-contract';
 import { withPendingGalleryRequest } from './gallery-save-request';
@@ -171,7 +174,7 @@ import {
 // without importing from object-workspace-parser directly.
 export { normalizeTagColor } from './object-workspace-parser';
 
-export type WorkspaceModuleId = 'general-info' | 'taxonomy' | 'publication' | 'sync-identifiers' | 'location' | 'descriptions' | 'media' | 'contacts' | 'characteristics' | 'distinctions' | 'capacity-policies' | 'pricing' | 'rooms' | 'meeting-rooms' | 'menus' | 'cuisine' | 'activity' | 'event' | 'itinerary' | 'openings' | 'provider-follow-up' | 'relationships' | 'memberships' | 'legal' | 'tags' | 'sustainability' | 'distribution' | 'provider' | 'places';
+export type { WorkspaceModuleId } from './object-workspace-types';
 
 export interface ObjectWorkspaceModuleAccess {
   canDirectWrite: boolean;
@@ -200,6 +203,7 @@ export interface ObjectWorkspacePermissions {
   };
   contacts: ObjectWorkspaceModuleAccess;
   characteristics: ObjectWorkspaceModuleAccess;
+  visitorInformation: ObjectWorkspaceModuleAccess;
   distinctions: ObjectWorkspaceModuleAccess;
   capacityPolicies: ObjectWorkspaceModuleAccess;
   pricing: ObjectWorkspaceModuleAccess;
@@ -247,6 +251,11 @@ export interface ObjectWorkspaceResource {
  * Un seul mappeur, partagé avec `lists`, `moderation` et `selection-emails`.
  */
 function mapMutationError(error: unknown, fallback: string): Error {
+  if (readString(readRecord(error).message).startsWith(MAIN_LOCATION_GPS_REQUIRED)) {
+    return Object.assign(new Error('Renseignez ou conservez un repère GPS valide dans la localisation principale.'), {
+      code: MAIN_LOCATION_GPS_REQUIRED,
+    });
+  }
   return mapDatabaseError(error, fallback);
 }
 
@@ -3743,6 +3752,11 @@ async function getObjectWorkspaceSustainabilityModule(
     };
   }).filter((category) => category.actions.length > 0);
 
+  const catalogActionIds = new Set(categories.flatMap((category) => category.actions.map((action) => action.id)));
+  if (categories.length > 0 && [...selectedById.keys()].some((id) => !catalogActionIds.has(id))) {
+    return { ...baseModule, unavailableReason: 'Certaines actions de démarche durable n’ont pas pu être chargées.' };
+  }
+
   return {
     categories: categories.length > 0 ? categories : baseModule.categories,
     equivalentLabels: baseModule.equivalentLabels,
@@ -3960,6 +3974,7 @@ export async function getObjectWorkspacePermissions(objectId: string): Promise<O
       canEditZones: canDirectCanonical || session.demoMode,
     },
     places: directOrBlocked(),
+    visitorInformation: directOrBlocked(),
     descriptions: {
       ...directOrBlocked(),
       ...describeDescriptionsAccess({ directWrite, canonical, enrichment }),
@@ -4168,6 +4183,7 @@ export async function getObjectWorkspaceResource(
     tagsModule,
     contactsModule,
     characteristicsModule,
+    visitorInformationModule,
     locationModule,
     placesModule,
     permissions,
@@ -4205,6 +4221,7 @@ export async function getObjectWorkspaceResource(
     // Without this, §10 accessibility equipment panels showed "0 / 0" and nothing was selectable.
     // See lot1_mapping_decisions §32.
     getObjectWorkspaceCharacteristicsModule(objectId, parsedModules.characteristics, catalogs),
+    getObjectWorkspaceVisitorInformation(objectId),
     // Zones (communes desservies): ref_commune catalog (public read) + the object's object_zone
     // (can_read_object). Enriched unconditionally like contacts/characteristics (§41).
     getObjectWorkspaceZonesModule(objectId, parsedModules.location, catalogs),
@@ -4237,10 +4254,14 @@ export async function getObjectWorkspaceResource(
     openings: openingsModule,
     relationships: relationshipsModule,
     legal: legalModule,
-    sustainability: sustainabilityModule,
+    sustainability: visitorInformationModule.sustainabilityConflict
+      && !sustainabilityModule.categories.some((category) => category.actions.some((action) => action.selected))
+      ? { ...sustainabilityModule, unavailableReason: 'Certaines actions de démarche durable n’ont pas pu être chargées.' }
+      : sustainabilityModule,
     tags: tagsModule,
     contacts: contactsModule,
     characteristics: characteristicsModule,
+    visitorInformation: visitorInformationModule,
     distribution: parsedModules.distribution,
     provider: parsedModules.provider,
   };
@@ -6051,14 +6072,35 @@ async function getObjectWorkspaceZonesModule(
   if (!client) {
     return { ...baseModule, zonesUnavailableReason: 'Connexion backend indisponible pour charger les communes.' };
   }
-  const [communeRefs, objectZones] = await Promise.all([
+  const apiClient = getApiClient();
+  const [locationState, communeRefs, objectZones] = await Promise.all([
+    apiClient?.schema('api').rpc('get_object_editor_location_state', { p_object_id: objectId }),
     catalogs?.vocabularyRelease !== undefined && catalogs.tables.ref_commune
       ? Promise.resolve({ data: catalogs.tables.ref_commune, error: null })
       : client.from('ref_commune').select('insee_code, name, position, is_active').order('position', { ascending: true }),
     client.from('object_zone').select('insee_commune, position').eq('object_id', objectId).order('position', { ascending: true }),
   ]);
+  const locationOptions = readRecord(locationState?.data);
+  const { latitude, longitude } = baseModule.main;
+  const storedGpsPlaceholder = parseCoordString(latitude) === 0 && parseCoordString(longitude) === 0;
+  const enrichedModule: ObjectWorkspaceLocationModule = {
+    ...baseModule,
+    main: {
+      ...baseModule.main,
+      // Imported 0,0 is missing data. Let the editor replace it with a real pin.
+      ...(storedGpsPlaceholder ? { latitude: '', longitude: '' } : {}),
+      noStreetAddress: typeof locationOptions.no_street_address === 'boolean'
+        ? locationOptions.no_street_address
+        : undefined,
+    },
+    legacyMissingGpsAllowed: locationOptions.legacy_missing_gps_allowed === true
+      && (storedGpsPlaceholder || parseMainGpsPair(latitude, longitude).status === 'missing'),
+    locationStateUnavailableReason: typeof locationOptions.no_street_address === 'boolean'
+      ? null
+      : 'Impossible de charger le statut de l’adresse. Réessayez en rechargeant la fiche.',
+  };
   if (communeRefs.error || objectZones.error) {
-    return { ...baseModule, zonesUnavailableReason: 'Le live actuel ne fournit pas encore le référentiel des communes.' };
+    return { ...enrichedModule, zonesUnavailableReason: 'Le live actuel ne fournit pas encore le référentiel des communes.' };
   }
   const zoneOptions = (communeRefs.data ?? [])
     .map((row) => ({
@@ -6070,7 +6112,7 @@ async function getObjectWorkspaceZonesModule(
   const zoneCodes = (objectZones.data ?? [])
     .map((row) => readString((row as Record<string, unknown>).insee_commune))
     .filter(Boolean);
-  return { ...baseModule, zoneOptions, zoneCodes, zonesUnavailableReason: null };
+  return { ...enrichedModule, zoneOptions, zoneCodes, zonesUnavailableReason: null };
 }
 
 export async function saveObjectWorkspaceLocation(objectId: string, input: ObjectWorkspaceLocationModule): Promise<void> {
@@ -6084,9 +6126,17 @@ export async function saveObjectWorkspaceLocation(objectId: string, input: Objec
     throw new Error('Connexion backend indisponible pour enregistrer la localisation.');
   }
 
+  const gps = parseMainGpsPair(input.main.latitude, input.main.longitude);
+  if (gps.status === 'invalid') {
+    throw new Error(INVALID_GPS_PAIR_MESSAGE);
+  }
+
   const payload = {
     object_id: objectId,
     is_main_location: true,
+    ...(typeof input.main.noStreetAddress === 'boolean'
+      ? { no_street_address: input.main.noStreetAddress }
+      : {}),
     address1: toNullableText(input.main.address1),
     address1_suite: toNullableText(input.main.address1Suite),
     address2: toNullableText(input.main.address2),
@@ -6096,8 +6146,8 @@ export async function saveObjectWorkspaceLocation(objectId: string, input: Objec
     code_insee: toNullableText(input.main.codeInsee),
     lieu_dit: toNullableText(input.main.lieuDit),
     direction: toNullableText(input.main.direction),
-    latitude: toNullableNumber(input.main.latitude),
-    longitude: toNullableNumber(input.main.longitude),
+    latitude: gps.status === 'valid' ? gps.latitude : null,
+    longitude: gps.status === 'valid' ? gps.longitude : null,
     zone_touristique: toNullableText(input.main.zoneTouristique),
   };
 

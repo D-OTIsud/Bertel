@@ -57,6 +57,8 @@ DECLARE
   hotel_types constant public.object_type[] := ARRAY['HOT']::public.object_type[];
   statuses constant public.object_status[] := ARRAY['published','draft']::public.object_status[];
   cards jsonb; markers jsonb; ids text[];
+  is_v2 boolean := EXISTS (SELECT 1 FROM information_schema.columns
+    WHERE table_schema='internal' AND table_name='v_object_essentials' AND column_name='model_version');
 BEGIN
   ASSERT api.current_user_can_edit_objects() IS TRUE;
   ASSERT (SELECT count(*) FROM public.media WHERE object_id='HOTRUN999999ZP02')=4,
@@ -67,7 +69,8 @@ BEGIN
     IS NOT DISTINCT FROM ARRAY['HOTRUN999999ZP01','HOTRUN999999ZP02','HOTRUN999999ZP04','HOTRUN999999ZP06'],
     'Selected missing fields combine with OR';
   ASSERT pg_temp.zero_photo_matches(zero_filter || '{"missing_essentials_buckets":["few"]}')
-    IS NOT DISTINCT FROM ARRAY['HOTRUN999999ZP06'], 'Zero photos must intersect with the separate few bucket';
+    IS NOT DISTINCT FROM CASE WHEN is_v2 THEN ARRAY['HOTRUN999999ZP02','HOTRUN999999ZP06']
+      ELSE ARRAY['HOTRUN999999ZP06'] END, 'Zero photos must intersect with the separate few bucket';
   ASSERT pg_temp.zero_photo_matches(zero_filter || '{"missing_essentials_buckets":["many"]}')
     IS NOT DISTINCT FROM ARRAY['HOTRUN999999ZP01'], 'Zero photos must intersect with the separate many bucket';
   ASSERT (SELECT missing_essentials FROM internal.v_object_essentials WHERE object_id='HOTRUN999999ZP03') = ARRAY['photos'],

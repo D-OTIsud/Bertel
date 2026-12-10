@@ -1,3 +1,4 @@
+import { EMPTY_VISITOR_INFORMATION } from './object-visitor-information';
 import type {
   WorkspaceTranslatableField,
   ObjectWorkspaceTaxonomyPathNode,
@@ -2676,6 +2677,7 @@ export function parseObjectWorkspace(detail: ObjectDetail, langPrefs: string[]):
     legal,
     tags: parseWorkspaceTagsModule(raw),
     sustainability: parseWorkspaceSustainabilityModule(raw),
+    visitorInformation: { ...EMPTY_VISITOR_INFORMATION },
     distribution: parseWorkspaceDistributionModule(raw),
     provider: parseWorkspaceProviderModule(raw, legal),
   };

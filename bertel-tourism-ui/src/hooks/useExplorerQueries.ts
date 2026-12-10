@@ -1,4 +1,9 @@
 import type { WorkspaceSaveResult } from '../services/workspace-save-result';
+import {
+  buildVisitorInformationChanges,
+  saveObjectWorkspaceVisitorInformation,
+  type ObjectWorkspaceVisitorInformation,
+} from '../services/object-visitor-information';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { assertWorkspaceSaveAvailable } from '../services/object-workspace-safety';
@@ -108,6 +113,7 @@ export type SaveWorkspaceModuleInput =
   | { moduleId: 'memberships'; value: ObjectWorkspaceMembershipModule }
   | { moduleId: 'legal'; value: ObjectWorkspaceLegalModule }
   | { moduleId: 'sustainability'; value: ObjectWorkspaceSustainabilityModule }
+  | { moduleId: 'visitor-information'; value: ObjectWorkspaceVisitorInformation; baseline: ObjectWorkspaceVisitorInformation }
   | { moduleId: 'tags'; value: ObjectWorkspaceTagsModule }
   | { moduleId: 'relationships'; value: ObjectWorkspaceRelationshipsModule };
 
@@ -510,6 +516,9 @@ export async function saveWorkspaceModule(objectId: string, input: SaveWorkspace
   } else {
     assertWorkspaceSaveAvailable(input.moduleId, input.value);
   }
+  if (input.moduleId === 'visitor-information') {
+    assertWorkspaceSaveAvailable(input.moduleId, input.baseline);
+  }
   if (!useSessionStore.getState().demoMode) {
     assertWriteCompatible(compatibility ?? await readWriteCompatibility());
   }
@@ -607,6 +616,12 @@ export async function saveWorkspaceModule(objectId: string, input: SaveWorkspace
 
   if (input.moduleId === 'sustainability') {
     return saveObjectWorkspaceSustainability(objectId, input.value);
+  }
+
+  if (input.moduleId === 'visitor-information') {
+    const changes = buildVisitorInformationChanges(input.baseline, input.value);
+    const saved = await saveObjectWorkspaceVisitorInformation(objectId, changes);
+    return saved ? { visitorInformation: saved } : undefined;
   }
 
   if (input.moduleId === 'tags') {

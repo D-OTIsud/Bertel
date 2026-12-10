@@ -33,6 +33,7 @@ import type {
   ObjectWorkspaceItineraryModule,
 } from './experience';
 import type { ObjectWorkspaceOpeningsModule } from './openings';
+import type { ObjectWorkspaceVisitorInformation } from '../object-visitor-information';
 import type {
   ObjectWorkspaceDistributionModule,
   ObjectWorkspaceProviderFollowUpModule,
@@ -171,6 +172,7 @@ export interface ObjectWorkspaceModules {
   places: ObjectWorkspacePlacesModule;
   media: ObjectWorkspaceMediaModule;
   contacts: ObjectWorkspaceContactsModule;
+  visitorInformation: ObjectWorkspaceVisitorInformation;
   characteristics: ObjectWorkspaceCharacteristicsModule;
   capacityPolicies: ObjectWorkspaceCapacityPoliciesModule;
   pricing: ObjectWorkspacePricingModule;

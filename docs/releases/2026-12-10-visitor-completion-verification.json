@@ -1,0 +1,95 @@
+{
+  "target": "Bertel V3; production metadata read-only, no production deployment",
+  "captured_on": "2026-12-10",
+  "preimage_file": "2026-12-10-visitor-completion-preimage.json",
+  "rehearsal": {
+    "server": "isolated loopback PostgreSQL 17.10",
+    "scope": "minimal compatible catalog, not a production clone",
+    "guard": "20261210071932_routine_definition_guard.sql, all three triggers active",
+    "migration_applied_with_literal_predecessor_and_target_pins": true,
+    "scope_limit": "Explorer real-RPC and complete-schema integration require the separate full-schema rehearsal"
+  },
+  "routines": [
+    {
+      "identity": "api.get_dashboard_completeness(public.object_type[],public.object_status[],jsonb,date,date,integer)",
+      "predecessor_definition_sha256": "00f21e44443ef3eb1200ccef4eed6c566270e622a79dca7288ae6c788c73c1f3",
+      "target_definition_sha256": "c19c91765dc2ceab608f6b8c3519fa72c3d2ccfa5be55031d8014e0a5dc1953e"
+    },
+    {
+      "identity": "internal.capture_dashboard_realm_snapshots(date,boolean)",
+      "predecessor_definition_sha256": "2a4d84bee73b734432cd6cf891c3cdb6ec28c21693d1735139049c60d590b0cd",
+      "target_definition_sha256": "38b95b2fdd7a3f724a2c0fc150058dd2e09c1aa735bd45e61fadf1cebde7f473"
+    }
+  ],
+  "view": {
+    "identity": "internal.v_object_essentials",
+    "rendering_search_path": "public, pg_catalog",
+    "predecessor_sha256": "e1c703b6c6270368ef4404f6648b8faf115fa67cc672e12ccca4167b3cc3c7fe",
+    "target_sha256": "a0646657a7e8b4c441bdf3fce8548b41910b2b55c8b747a636994412ac60013e"
+  },
+  "compatibility": {
+    "non_vis_type_block_criteria": "Preserved as installed: ASC/ACT/ITI/FMA SQL row-presence checks were not rewritten in this scoped change.",
+    "dashboard_score": "Essentials only; editor also measures expected complementary information.",
+    "explorer_photos_projection": "The #255 zero-attached-photo selection predicate is unchanged."
+  },
+  "focused_sql_checks_passed": [
+    "All three explicit PNA access answers document the type criterion",
+    "Unanswered PNA access remains missing",
+    "Scoped absence removes only the applicable type check from its denominator",
+    "Own offer conflicts remain unresolved even with independent amenities",
+    "Independent amenities retain their own valid criterion",
+    "Accessibility-only amenities do not satisfy visit information",
+    "Only directly attached authoritative photo rows satisfy the photo target",
+    "Only a valid main location satisfies the location criterion",
+    "All applicable essentials complete without labels yields 100",
+    "Repeated v2 captures preserve the v1 value and its separate identity",
+    "Guard event triggers remain active"
+  ],
+  "frontend": {
+    "command": "npm run test:run -- --runInBand src/services/metric-snapshot-rpc.test.ts src/services/dashboard-rpc.test.ts src/views/DashboardPage.test.tsx src/components/dashboard/TimeseriesWidget.test.tsx",
+    "suites_passed": 4,
+    "tests_passed": 47
+  },
+  "history": {
+    "current_key": "completeness_v2_avg",
+    "archive_key": "completeness_avg",
+    "old_rows_recomputed": false,
+    "production_backfill_authorized": false
+  },
+  "restored_schema_regressions": {
+    "guarded_migrations_applied": [
+      "20261210080000",
+      "20261210082129",
+      "20261210082317"
+    ],
+    "sql_tests_passed": [
+      "test_object_main_gps",
+      "test_object_visitor_information",
+      "test_visitor_completion_v2",
+      "test_remplissage_filter",
+      "test_explorer_zero_photos",
+      "test_metric_snapshot",
+      "test_dashboard_realm",
+      "test_completeness_history",
+      "test_dashboard_scorecards"
+    ],
+    "production_applied": false,
+    "explorer_definition_matches_production": true,
+    "gps_also_passed_with_canonical_insee_trigger": true
+  },
+  "application_checks": {
+    "typecheck": "passed",
+    "production_build": "passed",
+    "chromium_object_editor_smoke_tests_passed": 3,
+    "full_jest_sweep": {
+      "suites_passed": 647,
+      "suites_with_failures_before_fixes": [
+        "src/services/object-workspace.location-markdown.test.ts",
+        "src/components/editor/ObjectDrawer.test.tsx"
+      ],
+      "failed_suites_passed_after_fixes": true,
+      "post_fix_targeted_tests_passed": 100
+    },
+    "graphify_update": "passed"
+  }
+}

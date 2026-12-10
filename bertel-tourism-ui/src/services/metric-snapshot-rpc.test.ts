@@ -1,4 +1,5 @@
 import type { MetricSeriesArgs } from '../types/metric-snapshot';
+import { CURRENT_COMPLETENESS_METRIC_KEY, LEGACY_COMPLETENESS_METRIC_KEY } from '../types/metric-snapshot';
 
 const ARGS: MetricSeriesArgs = { metricKey: 'completeness_avg', scope: 'global', grain: 'week' };
 
@@ -41,6 +42,17 @@ describe('metric-snapshot-rpc', () => {
     await getMetricSnapshotSeries({ metricKey: 'corpus_count', scope: 'global' });
 
     expect(rpc).toHaveBeenCalledWith('get_metric_snapshot_series_with_bounds', expect.objectContaining({ p_grain: 'month' }));
+  });
+
+  it('keeps current and archived completion formulas in separate series', async () => {
+    mockClient();
+    const { getMetricSnapshotSeries } = await import('./metric-snapshot-rpc');
+    await getMetricSnapshotSeries({ ...ARGS, metricKey: CURRENT_COMPLETENESS_METRIC_KEY });
+    await getMetricSnapshotSeries({ ...ARGS, metricKey: LEGACY_COMPLETENESS_METRIC_KEY });
+
+    expect(rpc.mock.calls.map(([, params]) => params.p_metric_key)).toEqual([
+      'completeness_v2_avg', 'completeness_avg',
+    ]);
   });
 
   it('propage l’erreur RPC au lieu de l’avaler', async () => {

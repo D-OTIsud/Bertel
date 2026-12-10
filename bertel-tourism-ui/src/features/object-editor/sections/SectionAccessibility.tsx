@@ -3,6 +3,7 @@ import { ChipMultiSelect, Field, Fs, Select, StatCard } from '../primitives';
 import type { SectionProps } from './section-types';
 import type { ObjectWorkspaceDistinctionItem } from '../../../services/object-workspace-parser';
 import { AdaptedDescriptionField } from '../widgets/AdaptedDescriptionField';
+import { canEditVisitorInformation } from '../section-applicability';
 import { ModuleUnavailableNotice } from './blocks/block-notes';
 
 /**
@@ -19,6 +20,9 @@ const DISABILITY_TYPES = [
 
 export function SectionAccessibility({ editor, permissions, archetype, folded }: SectionProps) {
   const distinctions = editor.draft.distinctions;
+  const visitorInformation = editor.draft.visitorInformation;
+  const wheelchairAnswer = visitorInformation?.wheelchairAccess;
+  const wheelchairConflict = wheelchairAnswer === 'unavailable' && visitorInformation?.wheelchairConflict;
   const characteristics = editor.draft.characteristics;
   const descriptions = editor.draft.descriptions;
   const objectScope = descriptions.object;
@@ -90,13 +94,36 @@ export function SectionAccessibility({ editor, permissions, archetype, folded }:
       sub={archetype === 'ITI' ? 'Conditions de cheminement, équipements adaptés et informations par handicap' : 'Équipements PMR (ref_amenity famille accessibility), label Tourisme & Handicap, texte adapté multilingue'}
       folded={folded}
       pill={{
-        tone: selectedAccessibilityCount > 0 ? 'ok' : 'warn',
-        label:
-          accessibilityOptions.length > 0
+        tone: wheelchairConflict ? 'warn' : wheelchairAnswer || selectedAccessibilityCount > 0 ? 'ok' : 'warn',
+        label: wheelchairConflict ? 'À vérifier'
+          : wheelchairAnswer === 'unavailable' ? 'Fauteuil : accès non possible'
+          : wheelchairAnswer === 'accessible' ? 'Fauteuil : accès possible'
+          : accessibilityOptions.length > 0
             ? `${selectedAccessibilityCount} / ${accessibilityOptions.length} équip.`
             : 'Équipements PMR',
       }}
     >
+      {visitorInformation && !visitorInformation.unavailableReason && (
+        <Field
+          label="Accès en fauteuil roulant"
+          hint="Renseignez le résultat si les conditions d’accès ont été vérifiées."
+          error={wheelchairConflict ? 'Cette réponse contredit une information d’accessibilité déjà renseignée.' : undefined}
+        >
+          <Select
+            value={wheelchairAnswer ?? ''}
+            disabled={!canEditVisitorInformation(permissions)}
+            options={[
+              { v: '', l: 'Inconnu' },
+              { v: 'accessible', l: 'Accessible, vérifié' },
+              { v: 'unavailable', l: 'Non accessible, vérifié' },
+            ]}
+            onChange={(value) => editor.replaceModule('visitorInformation', {
+              ...visitorInformation,
+              wheelchairAccess: value === 'accessible' || value === 'unavailable' ? value : null,
+            })}
+          />
+        </Field>
+      )}
       {/* ── KPI stat row — mirrors §11 SectionSustainability pattern ─────────────── */}
       <div className="sust-kpi">
         <StatCard label="Label T&H" value={hasAccessibilityLabel ? '✓' : '✗'} />

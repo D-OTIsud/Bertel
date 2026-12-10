@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Map, Marker, NavigationControl, type MapMouseEvent, type MapRef } from 'react-map-gl/maplibre';
+import { parseMainGpsPair } from '../../../lib/location-gps';
 import { getMarkerImageId } from '../../../config/map-markers';
 import { DEFAULT_APP_MAP_STYLE } from '../../../lib/map-style';
 import {
   formatCoordString,
   LOCATION_MAP_DEFAULT_ZOOM,
   LOCATION_MAP_PIN_ZOOM,
-  parseCoordString,
   REUNION_MAP_CENTER,
 } from './location-coords';
 
@@ -28,8 +28,9 @@ type PendingCoords = { lat: number; lng: number };
  */
 export function LocationPinMap({ latitude, longitude, onCoordsChange, typeCode }: LocationPinMapProps) {
   const mapRef = useRef<MapRef>(null);
-  const committedLat = parseCoordString(latitude);
-  const committedLng = parseCoordString(longitude);
+  const gps = parseMainGpsPair(latitude, longitude);
+  const committedLat = gps.status === 'valid' ? gps.latitude : null;
+  const committedLng = gps.status === 'valid' ? gps.longitude : null;
   const [pending, setPending] = useState<PendingCoords | null>(null);
 
   const displayLat = pending?.lat ?? committedLat;

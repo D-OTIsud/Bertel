@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useSessionStore } from '../../store/session-store';
 import type { ObjectDetail } from '../../types/domain';
-import { getObjectItineraryGpx } from '../../services/rpc';
+import { getObjectItineraryGpx, getPnaSiteAccess } from '../../services/rpc';
 import { ObjectDetailView } from './ObjectDetailView';
 
 const mockMutateAsync = jest.fn();
@@ -19,6 +19,7 @@ const mockGetObjectItineraryGpx = getObjectItineraryGpx as jest.Mock;
 jest.mock('../../services/rpc', () => ({
   ...jest.requireActual('../../services/rpc'),
   getObjectItineraryGpx: jest.fn(),
+  getPnaSiteAccess: jest.fn().mockResolvedValue(null),
 }));
 
 jest.mock('react-map-gl/maplibre', () => ({
@@ -73,6 +74,7 @@ function renderDetail(data: ObjectDetail) {
 
 describe('ObjectDetailView', () => {
   beforeEach(() => {
+    (getPnaSiteAccess as jest.Mock).mockResolvedValue(null);
     // jsdom n'implémente pas scrollIntoView — le clic d'onglet (§8.5) l'appelle.
     Element.prototype.scrollIntoView = jest.fn();
     mockMutateAsync.mockReset();
@@ -93,6 +95,14 @@ describe('ObjectDetailView', () => {
       langPrefs: ['fr'],
       errorMessage: null,
     });
+  });
+
+  it('shows the natural site access answer from the scoped reader', async () => {
+    (getPnaSiteAccess as jest.Mock).mockResolvedValue('restricted');
+    renderDetail({ id: 'pna1', type: 'PNA', name: 'Site naturel', raw: {} });
+
+    expect(await screen.findByText('Accès réglementé')).toBeInTheDocument();
+    expect(getPnaSiteAccess).toHaveBeenCalledWith('pna1');
   });
 
   it('4.1 : affiche le bloc « Prochaines dates » d’un événement (FMA)', () => {

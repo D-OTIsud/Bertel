@@ -42,6 +42,7 @@ import {
 } from '../../services/object-workspace';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
 import { assertWorkspaceSaveAvailable } from '../../services/object-workspace-safety';
+import { buildVisitorInformationChanges } from '../../services/object-visitor-information';
 import { MODULE_KEY_MAP } from './editor-state';
 import { moduleLabel } from './save-issues';
 
@@ -104,6 +105,7 @@ export const MODULE_TARGET_TABLE: Record<WorkspaceModuleId, string> = {
   media: 'media',
   contacts: 'contact_channel',
   characteristics: 'object_amenity',
+  'visitor-information': 'object_visitor_information',
   distinctions: 'object_classification',
   'capacity-policies': 'object_capacity',
   pricing: 'object_price',
@@ -174,11 +176,14 @@ export function buildContributorSubmission(
   const value = (modules: ObjectWorkspaceModules) => module === 'publication'
     ? { commercialVisibility: modules.generalInfo.commercialVisibility }
     : modules[moduleKey];
-  const before = summarizeModuleValue(value(baseline));
-  const after = summarizeModuleValue(value(draft));
+  const visitorInformation = module === 'visitor-information'
+    ? buildVisitorInformationChanges(baseline.visitorInformation, draft.visitorInformation)
+    : undefined;
+  const before = summarizeModuleValue(visitorInformation?.expected ?? value(baseline));
+  const after = summarizeModuleValue(visitorInformation?.patch ?? value(draft));
   const field = moduleLabel(module);
 
-  const payload: unknown = route ? route.buildPayload(draft) : (value(draft) ?? {});
+  const payload: unknown = route ? route.buildPayload(draft) : (visitorInformation ?? value(draft) ?? {});
 
   return {
     objectId,

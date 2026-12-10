@@ -18,6 +18,7 @@ import {
   getDashboardTeamActivity,
 } from '../services/dashboard-rpc';
 import { useDashboardQuery, DASHBOARD_STALE_TIME_MS } from '../hooks/useDashboardQuery';
+import { CURRENT_COMPLETENESS_METRIC_KEY, LEGACY_COMPLETENESS_METRIC_KEY } from '../types/metric-snapshot';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
 import { ExplorerActiveFilters } from '../components/explorer/ExplorerActiveFilters';
 import { DashboardPeriodSection } from '../components/dashboard/DashboardPeriodSection';
@@ -143,11 +144,12 @@ export default function DashboardPage() {
                 eyebrow="Qualité"
                 title="Remplissage dans le temps"
                 providerOnly={providerOnly}
-                subtitle="Relevés quotidiens du périmètre réel ou test, selon l’historique disponible pour chaque indicateur."
+                subtitle="Le remplissage actuel est suivi depuis sa mise en service. Les relevés précédents restent disponibles dans « Ancien calcul »."
                 scope="global"
                 enabled={activeTab === 'quality'}
                 metrics={[
-                  { key: 'completeness_avg', label: 'Remplissage', unit: ' %', decimals: 1 },
+                  { key: CURRENT_COMPLETENESS_METRIC_KEY, label: 'Remplissage', unit: ' %', decimals: 1 },
+                  { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', unit: ' %', decimals: 1 },
                   { key: 'classified_count', label: 'Classés' },
                 ]}
               />

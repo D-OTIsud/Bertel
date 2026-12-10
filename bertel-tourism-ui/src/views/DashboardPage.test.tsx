@@ -9,6 +9,7 @@ import {
   getDashboardScorecards,
   getDashboardTeamActivity,
 } from '../services/dashboard-rpc';
+import { getMetricSnapshotSeries } from '../services/metric-snapshot-rpc';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
@@ -99,6 +100,19 @@ describe('DashboardPage — onglets', () => {
     useDashboardFilterStore.setState({ updatedAtFrom: null, updatedAtTo: null, activeTab: 'quality' });
     useDashboardExplorerStore.getState().setProviderOnly(false);
     act(() => useDashboardExplorerStore.getState().resetAll());
+  });
+
+  it('opens current completion history and keeps the previous calculation separately available', async () => {
+    const fetchSeries = getMetricSnapshotSeries as jest.Mock;
+    fetchSeries.mockClear();
+    renderPage();
+    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ metricKey: 'completeness_v2_avg' }),
+    ));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ancien calcul' }));
+    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ metricKey: 'completeness_avg' }),
+    ));
   });
 
   it("l'onglet Qualité (défaut) montre corpus + complétude + actualisation, pas les communes", async () => {

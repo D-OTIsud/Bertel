@@ -114,7 +114,10 @@ BEGIN
       / nullif(sum((r->>'total')::numeric), 0), 1) INTO expected_score
     FROM jsonb_array_elements(api.get_dashboard_completeness(p_below_limit => 0)->'rows') r;
     SELECT value INTO snapshot_score FROM api.get_metric_snapshot_series(
-      'completeness_avg','global','',current_date,current_date,'day');
+      CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='internal'
+        AND table_name='v_object_essentials' AND column_name='model_version')
+        THEN 'completeness_v2_avg' ELSE 'completeness_avg' END,
+      'global','',current_date,current_date,'day');
     ASSERT snapshot_score IS NOT DISTINCT FROM expected_score, 'Historical completeness preserves the live formula';
 
     SELECT count(*) INTO n FROM public.metric_snapshot

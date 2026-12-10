@@ -7,6 +7,23 @@ const key = (user = 'storage-user', object = 'storage-object') => `object-editor
 beforeEach(() => { window.localStorage.clear(); });
 afterEach(() => { jest.restoreAllMocks(); });
 
+it('recovers a draft saved before visitor answers existed and retains the fresh server answer', () => {
+  const modules = fullModulesFixture();
+  const oldSnapshot = JSON.parse(JSON.stringify(modules));
+  delete oldSnapshot.visitorInformation;
+  window.localStorage.setItem(key(), JSON.stringify({
+    schemaVersion: 1,
+    objectId: 'storage-object',
+    baseline: oldSnapshot,
+    draft: { ...oldSnapshot, generalInfo: { ...oldSnapshot.generalInfo, name: 'Recovered old draft' } },
+  }));
+  modules.visitorInformation.pnaAccess = 'restricted';
+  const view = renderHook(() => useObjectEditorState('storage-object', modules, 'storage-user'));
+  expect(view.result.current.draft.generalInfo.name).toBe('Recovered old draft');
+  expect(view.result.current.draft.visitorInformation.pnaAccess).toBe('restricted');
+  expect(view.result.current.dirtySections['visitor-information']).toBe(false);
+});
+
 it('retains the last recovery copy and current typing after quota failure, then persists and recovers the next successful edit', () => {
   const modules = fullModulesFixture();
   modules.generalInfo.name = 'A';

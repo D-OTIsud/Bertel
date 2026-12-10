@@ -896,6 +896,28 @@ A GitHub Actions gate, `.github/workflows/sql-fresh-apply.yml`, executes this ma
 
 ## Incremental Update Order
 
+### Visitor information and completion v2 (2026-12-10)
+
+Apply the location, visitor-information and completion migrations in timestamp order under the
+installed routine guard. The fresh manifest runs them in its final guarded stage. On an existing
+target, confirm the pinned predecessors against its current catalog and preserve the reviewed
+[completion preimages](releases/2026-12-10-visitor-completion-preimage.json). Treat fingerprint
+drift as a signal to rebase the migration on the current catalog.
+
+1. Audit incomplete, invalid and placeholder main coordinate pairs, plus publication evidence
+   for previously published records without a valid pin. The migration stores verified exceptions
+   separately and does not backfill object publication timestamps. Test a new publish, a legacy
+   republication and an attempt to remove a published pin.
+2. Apply the compatible SQL before the editor release. Verify scope answers with an editor,
+   contributor and read-only account. An old client's omission preserves the address declaration;
+   a separate visitor-information patch touches only its changed keys. Moderation uses the
+   existing manual-apply route for proposed visitor answers.
+3. Switch the dashboard to the v2 snapshot keys. Preserve the v1 series under the old calculation,
+   and capture real v2 observations from the release date onward. Existing PNA fiches with no
+   access answer appear in the missing-information list until an editor documents access.
+4. Verify the reloaded editor, Explorer filters and cards, dashboard totals and distinct history
+   series before completing the rollout. See the [rehearsal record](releases/2026-12-10-visitor-completion-verification.json).
+
 > For routine SQL **updates** to an already-deployed database. A **fresh** install must follow the complete manifest above. For incremental updates, apply every changed DDL/RPC/storage file in the same dependency order as the fresh manifest before verification.
 
 1. Apply changed schema/DDL/storage files in manifest order: `schema_unified.sql`, changed `migration_*.sql`, and `media_bucket.sql` if bucket or storage RLS changed.

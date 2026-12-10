@@ -258,6 +258,8 @@ export interface CompletenessRow {
 
 export interface DashboardCompleteness {
   rows: CompletenessRow[];
+  /** Absent on older servers; v2 evaluates applicable essential information. */
+  model_version?: 'visitor-completion-v2';
 }
 
 // ─── Provisional types — mock-only, NOT locked ───────────────────────────────

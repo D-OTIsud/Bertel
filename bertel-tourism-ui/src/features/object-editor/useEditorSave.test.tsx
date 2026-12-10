@@ -164,6 +164,43 @@ describe('useEditorSave.save — fork routing', () => {
     mockPing.mockReset().mockResolvedValue(undefined);
   });
 
+  it.each([true, false])('waits for the related amenity write before saving a no-visit answer (amenity succeeds=%s)', async (success) => {
+    const baseline = makeModules();
+    const draft = makeModules();
+    draft.visitorInformation.visitNoOffer = true;
+    draft.characteristics.selectedAmenityCodes = [];
+    const { result } = renderHook(() => useEditorSave('PNARUN0000000001'), { wrapper });
+    const permissions = { characteristics: perm(true), visitorInformation: perm(true) } as ObjectWorkspacePermissions;
+    let settleAmenities!: () => void;
+    const amenities = new Promise<void>((resolve, reject) => {
+      settleAmenities = () => success ? resolve() : reject(new Error('Équipements non enregistrés'));
+    });
+    let startAmenities!: () => void;
+    const started = new Promise<void>((resolve) => { startAmenities = resolve; });
+    mockSaveModule.mockImplementation((_objectId, input) => {
+      if (input.moduleId !== 'characteristics') return Promise.resolve({ visitorInformation: draft.visitorInformation });
+      startAmenities();
+      return amenities;
+    });
+    let outcome!: Awaited<ReturnType<typeof result.current.save>>;
+    await act(async () => {
+      const request = result.current.save(['visitor-information', 'characteristics'], permissions, draft, { baseline });
+      await started;
+      expect(mockSaveModule.mock.calls.map((call) => call[1].moduleId)).toEqual(['characteristics']);
+      settleAmenities();
+      outcome = await request;
+    });
+    if (success) {
+      expect(mockSaveModule.mock.calls.map((call) => call[1].moduleId)).toEqual(['characteristics', 'visitor-information']);
+      expect(outcome.saved).toEqual(['characteristics', 'visitor-information']);
+      expect(outcome.canonicalModules?.visitorInformation?.visitNoOffer).toBe(true);
+    } else {
+      expect(mockSaveModule).toHaveBeenCalledTimes(1);
+      expect(outcome.saved).toEqual([]);
+      expect(outcome.failed.map(({ module }) => module)).toEqual(['characteristics', 'visitor-information']);
+    }
+  });
+
   it.each([true, false])('never writes or submits a registry-inapplicable module for canonical=%s', async (canonical) => {
     const draft = makeModules();
     draft.rooms.unavailableReason = 'Module non applicable au type ITI';

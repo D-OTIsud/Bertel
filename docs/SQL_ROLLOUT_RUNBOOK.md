@@ -216,6 +216,19 @@ reprendre et à vérifier ; le budget attend cette confirmation. Ne pas attribue
 nouvelle version effective à ces deux fichiers préparés par anticipation, ni
 rejouer le manifeste d’installation fraîche sur une base existante.
 
+Si le garde est déjà installé avant ces deux migrations IA, appliquer dans cet
+ordre la mise à niveau `20261210082700_routine_guard_release_provenance.sql`,
+la qualification `20261210082800_ai_source_provenance.sql`, puis la migration
+`20261210082900_guarded_ai_closed_prerequisites.sql`. Ce parcours valide les
+deux migrations IA manquantes et conserve les versions MFA et advisor déjà
+installées. Enregistrer les deux versions antérieures dans le registre des
+migrations seulement après avoir attesté leur résultat effectif avec la
+migration gardée. Les empreintes importées restent enregistrées. Une source
+inédite exige la signature et les empreintes exactes du passage validé. Tout
+corps observé dans l’historique conserve sa protection de restauration.
+Sur l’installation fraîche, les migrations d’origine précèdent le garde et
+leurs versions sont déjà observées.
+
 Avant la fenêtre, relever en contexte opérateur les versions, corps/attributs et
 droits effectifs, la politique MFA, les compteurs et les références Vault, sans
 afficher les secrets ni publier d’inventaire propre à une cible. Vérifier la

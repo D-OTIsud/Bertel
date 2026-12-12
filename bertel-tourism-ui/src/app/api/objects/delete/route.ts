@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { engineErrorDetail } from '@/lib/db-error-message';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
-import { photoCleanupKeys, PHOTO_BUCKET } from '@/lib/photo-storage-path';
+import { photoCleanupKeys, OLD_PHOTO_BUCKET, PHOTO_BUCKET } from '@/lib/photo-storage-path';
 
 // §108 — Suppression définitive d'une fiche (admin-only).
 //
@@ -173,10 +173,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Use the same base resolution as supabase-js, including a configured gateway path.
     const storageUrl = new URL('storage/v1', url.endsWith('/') ? url : `${url}/`);
     const media = await sweepBucket(server, storageUrl, PHOTO_BUCKET, report.media_to_delete);
+    // Imported originals stay in the archive. Only their generated WebPs are eligible.
+    const archived = await sweepBucket(server, storageUrl, OLD_PHOTO_BUCKET, report.media_to_delete);
     const docs = await sweepBucket(server, storageUrl, DOCUMENTS_BUCKET, report.documents_to_delete);
-    mediaDeleted = media.deleted;
+    mediaDeleted = [...media.deleted, ...archived.deleted];
     documentsDeleted = docs.deleted;
-    storageError = media.error ?? docs.error;
+    storageError = media.error ?? archived.error ?? docs.error;
   } else {
     storageSkipped = true;
   }

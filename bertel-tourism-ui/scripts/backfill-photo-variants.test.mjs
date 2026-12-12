@@ -16,8 +16,8 @@ const family = managedPhotoFamily(key);
 const runCommand = promisify(execFile);
 const command = fileURLToPath(new URL('./backfill-photo-variants.mjs', import.meta.url));
 
-async function fixture({ alsoCover = false, canonicalKey = key } = {}) {
-  const originalUrl = 'https://storage.example.test/storage/v1/object/public/media/' + canonicalKey;
+async function fixture({ alsoCover = false, canonicalKey = key, bucketName = 'media' } = {}) {
+  const originalUrl = 'https://storage.example.test/storage/v1/object/public/' + bucketName + '/' + canonicalKey;
   const files = new Map();
   const journal = {
     attempts: new Map(),
@@ -75,7 +75,7 @@ async function fixture({ alsoCover = false, canonicalKey = key } = {}) {
     maybeSingle: async () => ({ data: alsoCover ? { id: 'list1', cover_url: originalUrl } : null, error: null }),
   };
   const candidate = {
-    family: managedPhotoFamily(canonicalKey),
+    family: managedPhotoFamily(canonicalKey, bucketName),
     urls: new Set([originalUrl]),
     refs: [{
       source: { table: 'media', fields: 'id,url', column: 'url' },
@@ -101,6 +101,18 @@ async function fixture({ alsoCover = false, canonicalKey = key } = {}) {
     },
   };
 }
+
+test('imported JPEGs keep their original and use the full filename for create-only variants', async () => {
+  const original = '1a2bc3ef.Path.063124.f10.webp';
+  const run = await fixture({ canonicalKey: original, bucketName: 'old_media' });
+  const source = run.files.get(original);
+  assert.equal(await run.inspect(true), 'complete');
+  assert.equal(await run.inspect(true), 'complete');
+  assert.equal(run.files.get(original), source);
+  assert.deepEqual(run.uploads, ['small', 'medium', 'large'].map((size) => 'photos/' + original + '/' + size + '.webp'));
+  run.replaceMediaFields({ visibility: 'private' });
+  assert.equal(await run.inspect(true), 'changed');
+});
 
 test('dry run writes nothing and apply resumes an interrupted set with create-only writes', async () => {
   const testRun = await fixture();
@@ -197,6 +209,7 @@ test('CLI rejects live writes with missing log, mismatched target or verify', as
     [['--apply', '--confirm-origin', 'https://other.example.test', '--log', join(tmpdir(), 'test-backfill.jsonl')], /apply_requires_log_and_exact_origin/],
     [['--apply', '--confirm-origin', 'https://storage.example.test', '--log', 'test-backfill.jsonl'], /log_must_be_outside_checkout/],
     [['--apply', '--verify'], /verify_requires_full_read_only_scope/],
+    [['--workers', '13'], /invalid_workers/],
   ]) {
     await assert.rejects(runCommand(process.execPath, [command, ...args], { env, windowsHide: true }), { code: 1, stderr: reason });
   }
@@ -204,6 +217,7 @@ test('CLI rejects live writes with missing log, mismatched target or verify', as
 
 test('CLI verify reports incomplete coverage with a nonzero exit and no writes', async (t) => {
   const methods = [];
+  const lookups = [];
   const server = createServer((request, response) => {
     methods.push(request.method);
     const { pathname: path, searchParams } = new URL(request.url, 'http://localhost');
@@ -212,10 +226,14 @@ test('CLI verify reports incomplete coverage with a nonzero exit and no writes',
       && searchParams.get('code') === 'eq.photo') response.end(JSON.stringify({ id: 'photo' }));
     else if (path === '/rest/v1/media') {
       const address = 'http://127.0.0.1:' + server.address().port;
-      response.end(JSON.stringify([{ id: 'm1', url: address + '/storage/v1/object/public/media/' + key,
-        media_type_id: 'photo', visibility: 'public' }]));
+      response.end(JSON.stringify([
+        { id: 'm1', url: address + '/storage/v1/object/public/media/' + key, media_type_id: 'photo', visibility: 'public' },
+        { id: 'm2', url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063124.jpg', media_type_id: 'photo', visibility: null },
+        { id: 'm3', url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063125.jpg', media_type_id: 'photo', visibility: 'private' },
+      ]));
     } else if (path.startsWith('/rest/v1/')) response.end('[]');
     else {
+      lookups.push(path);
       response.statusCode = 404;
       response.end(JSON.stringify({ statusCode: '404', message: 'not found' }));
     }
@@ -223,12 +241,14 @@ test('CLI verify reports incomplete coverage with a nonzero exit and no writes',
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:' + server.address().port, SUPABASE_SERVICE_ROLE_KEY: 'test-secret' };
-  await assert.rejects(runCommand(process.execPath, [command, '--verify'], { env, windowsHide: true }), (error) => {
+  await assert.rejects(runCommand(process.execPath, [command, '--verify', '--workers', '2'], { env, windowsHide: true }), (error) => {
     assert.equal(error.code, 1);
     assert.equal(JSON.parse(error.stdout).ready, false);
-    assert.equal(JSON.parse(error.stdout).missing, 1);
+    assert.equal(JSON.parse(error.stdout).missing, 2);
+    assert.equal(JSON.parse(error.stdout).excluded, 1);
     return true;
   });
+  assert.deepEqual(lookups.sort(), ['/storage/v1/object/info/media/' + key, '/storage/v1/object/info/old_media/1a2bc3ef.Path.063124.jpg']);
   assert.equal(methods.some((method) => method !== 'GET'), false);
 });
 

@@ -7,13 +7,26 @@ import { createClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { MAX_DIMENSION_PX, MAX_INPUT_BYTES, processPhotoSet } from '../src/app/api/media/upload/process-image.ts';
 import {
-  managedPhotoFamily, managedPhotoFromPublicUrl, photoVariantKey, photoVariantMetadata,
+  managedPhotoFamily, managedPhotoFromPublicUrl, photoVariantKey, photoVariantMetadata, OLD_PHOTO_BUCKET, OLD_PUBLIC_PHOTO_PREFIX,
   PHOTO_BACKFILL_ATTEMPT_METADATA_KEY, PHOTO_BUCKET, PHOTO_SOURCE_SHA256_METADATA_KEY,
   PHOTO_VARIANT_SIZES, PHOTO_VARIANT_WIDTHS, PUBLIC_PHOTO_PREFIX,
 } from '../src/lib/photo-storage-path.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PAGE_SIZE = 200;
+// Imported filenames are flat. The media bucket always uses namespaced keys.
+function familyForKey(key) {
+  return managedPhotoFamily(key) ?? managedPhotoFamily(key, OLD_PHOTO_BUCKET);
+}
+
+// Bound concurrent downloads/encodes. Wait for in-flight work to finish on error.
+async function forEachPhoto(items, workers, processItem) {
+  for (let i = 0; i < items.length; i += workers) {
+    const results = await Promise.allSettled(items.slice(i, i + workers).map(processItem));
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  }
+}
 const SOURCES = [
   { table: 'media', column: 'url', fields: 'id,url,media_type_id,kind,visibility,is_published,extra' },
   { table: 'object', column: 'cached_main_image_url', fields: 'id,cached_main_image_url' },
@@ -80,7 +93,8 @@ async function loadInventory(client, storageUrl, photoTypeId) {
           try {
             const parsed = new URL(url);
             if (parsed.origin === origin) {
-              category = parsed.pathname.startsWith(PUBLIC_PHOTO_PREFIX) && !parsed.search && !parsed.hash
+              category = (parsed.pathname.startsWith(PUBLIC_PHOTO_PREFIX) || parsed.pathname.startsWith(OLD_PUBLIC_PHOTO_PREFIX))
+                && !parsed.search && !parsed.hash
                 ? unsupported : preserved;
             }
           } catch { /* Malformed external reference. */ }
@@ -251,7 +265,7 @@ async function openJournal(logPath, origin) {
     if (!entry || typeof entry !== 'object') throw Error('invalid_log_entry');
     if (entry.kind === 'check' || entry.kind === 'unmanaged') return;
     if (typeof entry.canonicalKey !== 'string') throw Error('invalid_log_key');
-    const family = managedPhotoFamily(entry.canonicalKey);
+    const family = familyForKey(entry.canonicalKey);
     if (!family) throw Error('invalid_log_key');
     if (entry.kind === 'verified' && typeof entry.signature === 'string') verified.set(entry.canonicalKey, entry.signature);
     else if (['intent', 'created', 'removed'].includes(entry.kind)
@@ -268,8 +282,10 @@ async function openJournal(logPath, origin) {
       }
     } else throw Error('invalid_log_entry');
   };
-  const write = async (entry) => {
-    if (logPath) await appendFile(logPath, JSON.stringify(entry) + '\n', { encoding: 'utf8', mode: 0o600, flush: true });
+  let tail = Promise.resolve();
+  const write = (entry) => {
+    if (logPath) tail = tail.then(() => appendFile(logPath, JSON.stringify(entry) + '\n', { encoding: 'utf8', mode: 0o600, flush: true }));
+    return tail;
   };
   if (logPath) {
     let raw = '';
@@ -287,43 +303,45 @@ async function openJournal(logPath, origin) {
   return { attempts, verified, record: async (entry) => { await write(entry); add(entry); } };
 }
 
-export async function reconcilePhotoJournal(bucket, journal, currentInventory, apply, currentReference) {
+export async function reconcilePhotoJournal(bucket, journal, currentInventory, apply, currentReference, workers = 1) {
   let removed = 0;
   let stale = 0;
-  for (const entry of journal.attempts.values()) {
+  await forEachPhoto([...journal.attempts.values()], workers, async (entry) => {
     const candidate = currentInventory.managed.get(entry.canonicalKey);
     if (candidate && revision(await info(bucket, entry.canonicalKey)) === entry.sourceRevision
-      && await currentReference(candidate)) continue;
+      && await currentReference(candidate)) return;
     const file = await info(bucket, entry.variantKey);
     // A replacement may retain its Storage ID. Only the exact recorded marker
     // and source hash prove that the file belongs to this run.
-    if (file && !isAttemptFile(entry, file)) continue;
-    if (file && !apply) { stale += 1; continue; }
+    if (file && !isAttemptFile(entry, file)) return;
+    if (file && !apply) { stale += 1; return; }
     if (file) {
       const { error } = await bucket.remove([entry.variantKey]);
       if (error) throw Error('stale_variant_cleanup_failed');
       removed += 1;
     }
     if (apply) await journal.record({ ...entry, kind: 'removed' });
-  }
+  });
   return { removed, stale };
 }
 
 async function main() {
   const { values } = parseArgs({ options: {
-    apply: { type: 'boolean' }, verify: { type: 'boolean' }, help: { type: 'boolean' }, limit: { type: 'string' },
+    apply: { type: 'boolean' }, verify: { type: 'boolean' }, help: { type: 'boolean' }, limit: { type: 'string' }, workers: { type: 'string' },
     log: { type: 'string' }, 'confirm-origin': { type: 'string' }, kind: { type: 'string' }, 'after-key': { type: 'string' },
   } });
   if (values.help) {
-    console.log('node scripts/backfill-photo-variants.mjs [--limit 25] [--kind legacy|portal|new] [--after-key <canonical-key>] [--log <private-file>] [--verify | --apply --confirm-origin <origin>]');
+    console.log('node scripts/backfill-photo-variants.mjs [--limit 25] [--workers 1] [--kind legacy|portal|new|imported] [--after-key <canonical-key>] [--log <private-file>] [--verify | --apply --confirm-origin <origin>]');
     console.log('--limit bounds raster processing. Inventory and metadata checks still paginate all matching references.');
     console.log('--verify is a read-only cutover check. It exits nonzero when not ready.');
     return;
   }
   if (values.verify && (values.apply || values.kind || values['after-key'])) throw Error('verify_requires_full_read_only_scope');
   const limit = values.limit === undefined ? (values.verify ? Infinity : 25) : Number(values.limit);
-  if (values.limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 1000)) {
-    throw Error('limit_must_be_between_1_and_1000');
+  const workers = Number(values.workers ?? 1);
+  if (!Number.isInteger(workers) || workers < 1 || workers > 12) throw Error('invalid_workers');
+  if (values.limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 5000)) {
+    throw Error('limit_must_be_between_1_and_5000');
   }
   if (values.apply && (!values.log || !values['confirm-origin'])) throw Error('apply_requires_log_and_exact_origin');
   const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -334,8 +352,8 @@ async function main() {
     throw Error('invalid_supabase_url');
   }
   const origin = target.origin;
-  if (values.kind && !['legacy', 'portal', 'new'].includes(values.kind)) throw Error('invalid_kind');
-  if (values['after-key'] && !managedPhotoFamily(values['after-key'])) throw Error('invalid_after_key');
+  if (values.kind && !['legacy', 'portal', 'new', 'imported'].includes(values.kind)) throw Error('invalid_kind');
+  if (values['after-key'] && !familyForKey(values['after-key'])) throw Error('invalid_after_key');
   const logPath = values.log ? resolve(values.log) : null;
   if (logPath) {
     const inRepo = relative(REPO_ROOT, logPath);
@@ -347,7 +365,9 @@ async function main() {
 
   const journal = await openJournal(logPath, origin);
   const client = createClient(storageUrl, secret, { auth: { autoRefreshToken: false, persistSession: false } });
-  const bucket = client.storage.from(PHOTO_BUCKET);
+  const standard = client.storage.from(PHOTO_BUCKET);
+  const imported = client.storage.from(OLD_PHOTO_BUCKET);
+  const bucketFor = (family) => family.kind === 'imported' ? imported : standard;
   const { data: photoType, error } = await client.from('ref_code').select('id')
     .eq('domain', 'media_type').eq('code', 'photo').single();
   if (error || !photoType?.id) throw Error('photo_type_unavailable');
@@ -355,11 +375,12 @@ async function main() {
   const budget = { remaining: limit };
   const counts = { complete: 0, pending: 0, deferred: 0, missing: 0, corrupt: 0, unsupportedSource: 0, conflict: 0, changed: 0, failed: 0 };
   const summary = { bytesDownloaded: 0, bytesWritten: 0 };
-  for (const key of [...inventory.managed.keys()].sort()) {
+  await forEachPhoto([...inventory.managed.keys()].sort(), workers, async (key) => {
     const candidate = inventory.managed.get(key);
+    const bucket = bucketFor(candidate.family);
     if ((values.kind && candidate.family.kind !== values.kind) || (values['after-key'] && key <= values['after-key'])) {
       counts.deferred += 1;
-      continue;
+      return;
     }
     try {
       const result = await inspectOrWritePhoto(candidate, { bucket, client, photoTypeId: photoType.id, apply: values.apply, journal, budget, summary });
@@ -370,7 +391,7 @@ async function main() {
       await journal.record({ kind: 'check', canonicalKey: key, status: 'failed',
         reason: error instanceof Error && /^[a-z0-9_:]+$/.test(error.message) ? error.message : 'unresolved_error' });
     }
-  }
+  });
   const current = await loadInventory(client, storageUrl, photoType.id);
   if (logPath) {
     for (const [status, details] of [['external', current.external], ['unsupported', current.unsupported], ['preserved', current.preserved]]) {
@@ -379,13 +400,20 @@ async function main() {
   }
   const addedDuringRun = [...current.managed.keys()].filter((key) => !inventory.managed.has(key)).length;
   const deletedDuringRun = [...inventory.managed.keys()].filter((key) => !current.managed.has(key)).length;
-  const cleanup = await reconcilePhotoJournal(bucket, journal, current, values.apply,
-    (candidate) => hasCurrentReference(client, candidate, photoType.id));
+  const cleanup = { removed: 0, stale: 0 };
+  for (const bucket of [standard, imported]) {
+    const attempts = [...journal.attempts.values()].filter((entry) => bucketFor(familyForKey(entry.canonicalKey)) === bucket);
+    const result = await reconcilePhotoJournal(bucket, { ...journal, attempts }, current, values.apply,
+      (candidate) => hasCurrentReference(client, candidate, photoType.id), workers);
+    cleanup.stale += result.stale;
+    cleanup.removed += result.removed;
+  }
   let finalChanges = 0;
   if (values.verify && counts.complete === current.managed.size && !addedDuringRun && !deletedDuringRun) {
     // At cutover, recheck every verified revision against the reconciled
     // inventory. A source may have changed while later batches were read.
-    for (const [key, candidate] of current.managed) {
+    await forEachPhoto([...current.managed], workers, async ([key, candidate]) => {
+      const bucket = bucketFor(candidate.family);
       const signature = [revision(await info(bucket, key))];
       for (const size of PHOTO_VARIANT_SIZES) {
         signature.push(variantProof(await info(bucket, photoVariantKey(candidate.family, size))));
@@ -395,7 +423,7 @@ async function main() {
         finalChanges += 1;
         await journal.record({ kind: 'check', canonicalKey: key, status: 'changed_at_cutover' });
       }
-    }
+    });
   }
   const ready = counts.complete === current.managed.size && !addedDuringRun && !deletedDuringRun
     && !finalChanges && !current.unsupported.size && !cleanup.stale && !cleanup.removed;

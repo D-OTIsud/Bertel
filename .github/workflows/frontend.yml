@@ -63,6 +63,9 @@ jobs:
       - name: Exercise the pinned operator CLI and preserved PostCSS YAML loader
         run: npm run test:supabase-cli
 
+      - name: Exercise photo backfill fixtures
+        run: npm run test:photo-backfill
+
       - run: npm run typecheck
 
       - run: npm run test:run -- --ci --maxWorkers=2

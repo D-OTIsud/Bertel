@@ -36,7 +36,8 @@ export function EditorRail({
   onGoToEssentialSection = onGoToSection,
 }: EditorRailProps) {
   return (
-    <aside className="edit-side">
+    <aside className="edit-side" aria-labelledby="editor-rail-title">
+      <h2 id="editor-rail-title" className="sr-only">Suivi de la fiche</h2>
       <StatusChip status={status} />
       {essentialCompletion ? (
         <EssentialCompletionCard

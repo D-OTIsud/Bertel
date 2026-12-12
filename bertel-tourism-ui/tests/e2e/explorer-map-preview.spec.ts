@@ -197,19 +197,26 @@ test('links sustained result hover and selection to the actual map popup', async
   expect(exitProof.wrapDuration.split(',').some((value) => parseFloat(value) > 0)).toBe(true);
   await testInfo.attach('map-preview-motion-proof', { body: JSON.stringify({ entryProof, exitProof }), contentType: 'application/json' });
   await expect(mutedMarkers).toHaveCount(0);
-  await result.getByRole('button', { name: 'Ajouter a la selection', exact: true }).click();
+  await result.getByRole('button', { name: 'Ajouter à la sélection', exact: true }).click();
   await expect(popup).toBeVisible({ timeout: 1500 });
   await expect(popup.locator('.map-hover-card__name')).toHaveText('Hotel Basalte & Lagon');
-  await expect(page.getByRole('button', { name: 'Retirer de la selection', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retirer de la sélection', exact: true })).toBeVisible();
   await expect(page.locator('.drawer-panel')).not.toBeVisible();
 
   // A keyboard preview leaves focus on the result, rather than MapLibre stealing it.
   await page.keyboard.press('Escape');
   await page.mouse.move(100, 50);
-  await result.focus();
+  const openResult = result.getByRole('button', { name: 'Hotel Basalte & Lagon', exact: true });
+  await openResult.focus();
   await expect(popup).toBeVisible({ timeout: 2500 });
   await expect(popup.locator('.map-hover-card__name')).toHaveText('Hotel Basalte & Lagon');
-  await expect(result).toBeFocused();
+  await expect(openResult).toBeFocused();
+  await openResult.press('Enter');
+  const drawer = page.locator('.drawer-panel');
+  await expect(drawer.getByRole('heading', { name: 'Hotel Basalte & Lagon', level: 2, exact: true })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(drawer).not.toBeVisible();
+  await expect(openResult).toBeFocused();
   expect(errors).toEqual([]);
 });
 

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentType } from 'react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Accessibility, Award, BadgeCheck, Leaf, MapPin, Star } from 'lucide-react';
 import type { ExplorerTagFilter, ObjectCard } from '../../types/domain';
 import { tagChipStyle } from '../../utils/explorer-card';
@@ -12,6 +12,7 @@ import { defaultMarkerStyles, markerIconCatalog } from '../../config/map-markers
 import { normalizeExplorerObjectType } from '../../utils/facets';
 import { remplissageDetail, remplissageTone } from '../../utils/remplissage';
 import { cn } from '@/lib/utils';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 
 /** Pictos lucide des pastilles-logo de label (impl. 3.1, primitives Phase 1). */
 const LABEL_LOGO_ICON: Record<string, ComponentType<{ 'aria-hidden'?: boolean }>> = {
@@ -125,7 +126,7 @@ function ChipPill({
             event.stopPropagation();
             onToggleTag({ slug, name: chip.label, color: chip.color });
           }}
-          className={cn(CHIP_BASE, 'cursor-pointer transition hover:opacity-90')}
+          className={cn(CHIP_BASE, 'min-h-6 min-w-6 cursor-pointer transition hover:opacity-90 focus-visible:-outline-offset-2')}
           style={tagChipStyle(chip.color)}
         >
           {chip.label}
@@ -159,13 +160,13 @@ const PLUS_BADGE_WIDTH = 38; // reserved width for the "+N" badge
 function CardChipRow({
   chips,
   expanded,
-  onRequestExpand,
+  onToggleExpanded,
   interactive,
   onToggleTag,
 }: {
   chips: DisplayChip[];
   expanded: boolean;
-  onRequestExpand: () => void;
+  onToggleExpanded: () => void;
   interactive: boolean;
   onToggleTag?: (tag: ExplorerTagFilter) => void;
 }) {
@@ -208,7 +209,7 @@ function CardChipRow({
 
   const showAll = expanded || measuring;
   const visible = showAll ? chips : chips.slice(0, fit ?? chips.length);
-  const overflow = showAll ? 0 : chips.length - (fit ?? chips.length);
+  const overflow = measuring ? 0 : chips.length - (fit ?? chips.length);
 
   return (
     <div
@@ -218,23 +219,17 @@ function CardChipRow({
       {visible.map((chip) => (
         <ChipPill key={chip.key} chip={chip} interactive={interactive} onToggleTag={onToggleTag} />
       ))}
-      {overflow > 0 ? (
+      {overflow > 0 && interactive ? (
         <button
           type="button"
-          aria-label={`Afficher ${overflow} étiquette(s) de plus`}
-          title="Afficher plus"
-          onMouseEnter={onRequestExpand}
-          onFocus={onRequestExpand}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRequestExpand();
-          }}
-          className="inline-flex h-5 shrink-0 items-center rounded-[5px] border border-line px-1.5 text-[11px] font-semibold text-ink-3 hover:bg-surface2"
+          aria-label={expanded ? 'Réduire les étiquettes' : `Afficher ${overflow} étiquette(s) de plus`}
+          aria-expanded={expanded}
+          onClick={onToggleExpanded}
+          className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-[5px] border border-line px-1.5 text-[11px] font-semibold text-ink-3 hover:bg-surface2 focus-visible:-outline-offset-2"
         >
-          +{overflow}
+          {expanded ? 'Réduire' : `+${overflow}`}
         </button>
-      ) : null}
+      ) : overflow > 0 ? <span className={NEUTRAL_CHIP}>+{overflow}</span> : null}
     </div>
   );
 }
@@ -243,6 +238,7 @@ interface ResultCardViewProps {
   /** A card already passed through normalizeExplorerCard (labels + tagChips populated). */
   card: ObjectCard;
   domId?: string;
+  imageLoading?: 'eager' | 'lazy';
   /** When false (the §09 preview), the card is inert: no navigation, label filtering or star. */
   interactive?: boolean;
   isSelected?: boolean;
@@ -261,6 +257,7 @@ interface ResultCardViewProps {
 export function ResultCardView({
   card,
   domId,
+  imageLoading = 'eager',
   interactive = true,
   isSelected = false,
   isHovered = false,
@@ -272,6 +269,8 @@ export function ResultCardView({
   onToggleSelect,
 }: ResultCardViewProps) {
   const [expanded, setExpanded] = useState(false);
+  const titleId = useId();
+  const titleButtonRef = useRef<HTMLButtonElement>(null);
 
   const display = cardTypeDisplay(card);
   const rating = cardClassementRating(card);
@@ -295,34 +294,27 @@ export function ResultCardView({
   const containerInteractive = interactive && Boolean(onOpen);
 
   return (
-    <div
+    <article
       id={domId}
+      aria-labelledby={titleId}
       data-result-card-id={card.id}
       onMouseEnter={() => onHoverChange?.(true)}
-      onMouseLeave={() => {
-        setExpanded(false);
-        onHoverChange?.(false);
-      }}
+      onMouseLeave={() => onHoverChange?.(false)}
       onFocus={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusChange?.(true);
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusChange?.(false);
       }}
-      {...(containerInteractive
-        ? {
-            role: 'button',
-            tabIndex: 0,
-            onClick: onOpen,
-            onKeyDown: (event: React.KeyboardEvent) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                onOpen?.();
-              }
-            },
-          }
-        : {})}
+      onClick={containerInteractive ? (event) => {
+        // Keep the pointer shortcut on the card's free area without putting
+        // its actions inside another interactive control or covering its text.
+        if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('button, a'))) return;
+        const selection = window.getSelection();
+        if (selection?.anchorNode && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
+        titleButtonRef.current?.focus({ preventScroll: true });
+        onOpen?.();
+      } : undefined}
       className={cn(
         // shrink-0: the card is a flex child of the overflowing results scroll list. Without it,
         // flexbox shrinks an expanded card below its wrapped-chip content (min-h overrides the flex
@@ -343,10 +335,20 @@ export function ResultCardView({
       {/* Miniature + signet « à cheval » (impl. 3.1) : cocarde de classement (HEB) en
           haut-gauche, pastilles-logo de label en bas-droite. Le wrapper autorise le débordement. */}
       <div className="thumb relative h-24 w-24 flex-none">
-        <div
-          className="h-full w-full overflow-hidden rounded-[10px] bg-surface2 bg-cover bg-center"
-          style={card.image ? { backgroundImage: `url(${card.image})` } : undefined}
-        />
+        <div className="h-full w-full overflow-hidden rounded-[10px] bg-surface2">
+          {card.image && (
+            <PhotoVariantImage
+              src={card.image}
+              size="small"
+              width={96}
+              height={96}
+              alt=""
+              className="h-full w-full object-cover"
+              loading={imageLoading}
+              decoding="async"
+            />
+          )}
+        </div>
         {rating != null ? (
           <RatingCockade count={rating.count} unit={rating.unit} typeLabel={display.typeLabel} />
         ) : null}
@@ -367,10 +369,7 @@ export function ResultCardView({
       <div
         className={cn(
           'flex min-w-0 flex-col gap-2 py-0.5',
-          // Collapsed: center within the minimum height. Expanded: let the column (and the grid row)
-          // grow to fit the wrapped chips — overflow-hidden on a grid item caps its min size to 0,
-          // so it must be removed here or the extra chip lines get clipped.
-          expanded ? 'justify-start' : 'justify-center overflow-hidden',
+          expanded ? 'justify-start' : 'justify-center',
         )}
       >
         {/* DES-01 — le nom vivait sur la même ligne qu'un statut `shrink-0` et un
@@ -379,10 +378,20 @@ export function ResultCardView({
             en dessous, sur une ligne qui s'enroule (pas de dépendance à un seul
             breakpoint : ça reste robuste aux cartes étroites de la vue Split). */}
         <h3
+          id={titleId}
           title={card.name}
-          className="m-0 line-clamp-2 break-words font-display text-[14px] font-semibold leading-tight tracking-tight text-ink"
+          className="m-0 break-words font-display text-[14px] font-semibold leading-tight tracking-tight text-ink"
         >
-          {card.name}
+          {containerInteractive ? (
+            <button
+              ref={titleButtonRef}
+              type="button"
+              className="explorer-result-card__open line-clamp-2 w-full bg-transparent text-left"
+              onClick={onOpen}
+            >
+              {card.name}
+            </button>
+          ) : <span className="line-clamp-2">{card.name}</span>}
         </h3>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {/* Pastille « ouvert/fermé » — TRI-ÉTAT (§133) piloté par la DONNÉE, pour TOUS les types :
@@ -454,9 +463,8 @@ export function ResultCardView({
         <CardChipRow
           chips={chips}
           expanded={expanded}
-          onRequestExpand={() => setExpanded(true)}
+          onToggleExpanded={() => setExpanded((value) => !value)}
           interactive={containerInteractive}
-         
           onToggleTag={onToggleTag}
         />
       </div>
@@ -467,17 +475,17 @@ export function ResultCardView({
             type="button"
             className={cn(
               'grid h-7 w-7 place-items-center rounded-[8px] transition',
-              inSelection ? 'text-orange' : 'text-ink-4 hover:bg-orange-soft hover:text-orange',
+              inSelection ? 'bg-orange-soft text-ink' : 'text-ink-3 hover:bg-orange-soft hover:text-ink',
             )}
-            aria-label={inSelection ? 'Retirer de la selection' : 'Ajouter a la selection'}
+            aria-label={inSelection ? 'Retirer de la sélection' : 'Ajouter à la sélection'}
             aria-pressed={inSelection}
-            title={inSelection ? 'Retirer de la selection' : 'Ajouter a la selection'}
+            title={inSelection ? 'Retirer de la sélection' : 'Ajouter à la sélection'}
             onClick={onToggleSelect}
           >
             <Star className={cn('h-4 w-4', inSelection && 'fill-current')} />
           </button>
         ) : null}
       </div>
-    </div>
+    </article>
   );
 }

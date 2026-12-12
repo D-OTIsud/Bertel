@@ -44,7 +44,7 @@ sans reproduire URL, JWT, adresse, contenu ou réponse brute. Les secrets servic
 et Bearer sont entièrement synthétiques. Le vrai handler décide de la réponse.
 Ce double ne qualifie ni TLS/Auth réels ni les RPC d'intention installées.
 
-Les six paramètres publics capturés sont identiques au build final, au build508
+Les sept paramètres publics capturés sont identiques au build final, au build508
 et aux quatre démarrages, pour couvrir aussi les références NEXT_PUBLIC compilées.
 Le host public réel attendu est reconnu explicitement par le preload, qui n'y
 accède jamais au réseau. Seuls clé service/Bearer sont synthétiques. Les variations

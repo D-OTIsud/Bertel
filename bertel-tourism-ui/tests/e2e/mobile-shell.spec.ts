@@ -40,6 +40,48 @@ test("CRM : le main egale la largeur d'ecran (+/-2px) a 390px", async ({ page })
   expect(Math.abs((await mainWidth(page)) - 390)).toBeLessThanOrEqual(TOLERANCE_PX);
 });
 
+for (const width of [320, 375]) {
+  test(`Aide, Dashboard et CRM restent dans le viewport à ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height: 812 });
+    for (const [route, heading] of [['/aide', 'Aide'], ['/dashboard', 'Dashboard'], ['/crm', 'CRM']]) {
+      await page.goto(route, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toHaveCount(1);
+      const workspace = page.locator('#main-content');
+      await expect.poll(() => workspace.evaluate((element) => element.scrollWidth <= element.clientWidth), { message: route }).toBe(true);
+    }
+
+    const navigation = page.getByRole('navigation', { name: 'Vues CRM' });
+    for (const name of [/Acteurs/, /Tâches & relances/, /Timeline/]) {
+      await expect(navigation.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    }
+    const directory = page.getByRole('region', { name: 'Annuaire des acteurs' });
+    await expect(directory.getByRole('table')).toBeVisible();
+    await directory.focus();
+    await expect(directory).toBeFocused();
+    expect(await directory.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  });
+}
+
+test("CRM s'hydrate sur accès direct et rechargement", async ({ page }) => {
+  const issues: string[] = [];
+  const capture = (message: string) => {
+    if (/hydrat|Minified React error #(418|423|425)/i.test(message)) issues.push(message);
+  };
+  page.on('pageerror', (error) => capture(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') capture(message.text());
+  });
+  for (const visit of [() => page.goto('/crm', { waitUntil: 'domcontentloaded' }), () => page.reload({ waitUntil: 'domcontentloaded' })]) {
+    const response = await visit();
+    const html = await response?.text();
+    expect(html).toContain('class="crm-loading-skeleton"');
+    expect(html).not.toContain('class="pill-mini crm-readonly-pill"');
+    await expect(page.getByRole('table', { name: 'Annuaire des acteurs' })).toBeVisible();
+  }
+  expect(issues).toEqual([]);
+});
+
 test("Explorer : le main egale largeur - rail (64px) au seuil bureau 768px", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 844 });
   await page.goto('/explorer');

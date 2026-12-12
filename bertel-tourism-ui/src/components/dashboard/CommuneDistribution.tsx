@@ -32,7 +32,6 @@ export function CommuneDistribution({ data }: Props) {
     <article className="kpi-panel">
       <div className="panel-heading">
         <div>
-          <span className="eyebrow">Territoire OTI Sud</span>
           <h2>Par commune</h2>
         </div>
       </div>
@@ -58,7 +57,7 @@ export function CommuneDistribution({ data }: Props) {
                 <div className="commune-list__bar-wrap">
                   <div
                     className="commune-list__bar"
-                    style={{ width: `${Math.round((count / total) * 100)}%` }}
+                    style={{ transform: `scaleX(${count / total})` }}
                   />
                 </div>
                 <span className="commune-list__count">{count.toLocaleString('fr-FR')}</span>

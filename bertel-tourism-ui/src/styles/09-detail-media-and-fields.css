@@ -93,8 +93,8 @@
   align-items: center;
   gap: 0.4rem;
   border-radius: 6px;
-  background: #f8e1b8;
-  color: #a15f18;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   font-size: 0.72rem;
   font-weight: 800;
   line-height: 1.2;
@@ -106,7 +106,7 @@
   height: 0.42rem;
   flex: none;
   border-radius: 2px;
-  background: #d18b31;
+  background: var(--warn-ink);
 }
 
 .detail-opening-week {

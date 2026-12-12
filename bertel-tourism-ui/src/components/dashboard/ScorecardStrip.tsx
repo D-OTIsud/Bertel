@@ -13,12 +13,12 @@ interface Props {
 
 const nf = new Intl.NumberFormat('fr-FR');
 
-/** « +5 ce mois · +25 % vs 30 j préc. » — jamais un blanc : un mois à zéro est une information. */
+/** « +5 ce mois · +25 % sur la période précédente » — jamais un blanc : un mois à zéro est une information. */
 function deltaLabel(delta30d: number, deltaPct: number | null): string {
   const head = `+${nf.format(delta30d)} ce mois`;
   if (deltaPct === null) return head;
   const sign = deltaPct < 0 ? '−' : '+';
-  return `${head} · ${sign}${nf.format(Math.abs(deltaPct))} % vs 30 j préc.`;
+  return `${head} · ${sign}${nf.format(Math.abs(deltaPct))} % sur les 30 jours précédents`;
 }
 
 function deltaTone(delta30d: number, deltaPct: number | null): string {
@@ -55,7 +55,6 @@ export function ScorecardStrip({ data, crmOpen, providerOnly = false }: Props) {
   const attnState = crmAttnState(crmOpen);
   return (
     <section className="dashboard-summary" aria-label="Résumé du tableau de bord">
-      {/* Métrique meneuse — domine par l'échelle (≈44px) et le fond plein. */}
       <article className="summary-stat summary-stat--lead">
         <span className="summary-stat__label">Inscrits SIT</span>
         <strong className="summary-stat__value">{nf.format(data.total)}</strong>

@@ -126,15 +126,15 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
   if (directoryQuery.isPending) {
     return (
       <div role="status" aria-busy="true" aria-label="Chargement de l'annuaire" className="crm-loading-skeleton">
-        <div className="crm-loading-skeleton__row" aria-hidden="true">
-          <SkeletonBlock className="h-16 flex-1 rounded-shellMd" />
-          <SkeletonBlock className="h-16 flex-1 rounded-shellMd" />
-          <SkeletonBlock className="h-16 flex-1 rounded-shellMd" />
-        </div>
         <SkeletonBlock className="h-10 w-full rounded-shellMd" />
         {Array.from({ length: 6 }, (_, index) => (
           <SkeletonBlock key={index} className="h-10 w-full rounded-shellSm" />
         ))}
+        <div className="crm-loading-skeleton__row" aria-hidden="true">
+          <SkeletonBlock className="h-5 flex-1 rounded-shellMd" />
+          <SkeletonBlock className="h-5 flex-1 rounded-shellMd" />
+          <SkeletonBlock className="h-5 flex-1 rounded-shellMd" />
+        </div>
       </div>
     );
   }
@@ -144,16 +144,6 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
 
   return (
     <div className="crm-body">
-      <div className="crm-kpis">
-        {/* Peps PO point 1 : accents KPI distincts (teal / orange / bleu) — fini le tout-teal.
-            Rectif PO v5 point 2 : « Acteurs suivis » = filtré / global sous filtre.
-            Sans légende (rectif PO) : la valeur (« X / Y », chiffres) + la note « filtres appliqués »
-            se suffisent ; les captions doublonnaient. */}
-        <Kpi label="Acteurs suivis" value={followedActorsValue} accent="teal" />
-        <Kpi label={interactionsKpiLabel} value={String(totalInteractions)} accent="orange" />
-        <Kpi label="Établissements liés" value={String(totalObjects)} accent="blue" />
-      </div>
-
       <div className="crm-toolbar">
         {/* Pas de champ de recherche ici : il vit dans la TopBar (une seule surface le possède). */}
         <CrmFilterBar
@@ -187,116 +177,127 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
           annoncerait un comportement qui n'a pas lieu. */}
       {hasInteractionFilters && (
         <div className="crm-filter-note">
-          Filtres appliqués aux compteurs — les acteurs sans interaction correspondante sont masqués.
+          Filtres appliqués aux compteurs. Les acteurs sans interaction correspondante sont masqués.
         </div>
       )}
       {effectiveSearch && !hasInteractionFilters && (
         <div className="crm-filter-note">
-          Recherche « {effectiveSearch} » — nom, prénom, établissement rattaché, téléphone et e-mail.
+          Recherche « {effectiveSearch} » parmi les noms, prénoms, établissements rattachés, téléphones et e-mails.
         </div>
       )}
 
-      <div className="crm-list">
-        <div className="crm-list__head">
-          <span>Acteur</span>
-          <span>Établissements</span>
-          <span className="col-last">Dernière interaction</span>
-          <span>Interactions</span>
-          <span className="col-topics">Sujets</span>
-          <span></span>
+      {rows.length > 0 && (
+        <div className="crm-list" role="region" aria-labelledby="crm-directory-caption" tabIndex={0}>
+          <table className="crm-list__table">
+            <caption id="crm-directory-caption" className="sr-only">Annuaire des acteurs</caption>
+            <thead>
+              <tr className="crm-list__head">
+                <th scope="col">Acteur</th>
+                <th scope="col">Établissements</th>
+                <th scope="col">Dernière interaction</th>
+                <th scope="col">Interactions</th>
+                <th scope="col">Sujets</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((entry) => {
+                const first = entry.objects[0];
+                const extraCount = entry.objects.length - 1;
+                return (
+                  <tr key={entry.actorId} className="crm-row">
+                    <th scope="row">
+                      <button type="button" className="crm-row__id" onClick={() => onOpenActor(entry.actorId)}>
+                        <Pav name={entry.displayName} tintKey={entry.actorId} photoUrl={entry.photoUrl} />
+                        <strong>{entry.displayName}</strong>
+                        <ChevronRight className="crm-row__go" size={14} aria-hidden />
+                      </button>
+                    </th>
+                    <td>
+                      <div className="ctx-stack">
+                        {first ? (
+                          <span className="crm-cell">
+                            {first.objectName}
+                            <small>{first.roleName ?? '—'}</small>
+                          </span>
+                        ) : (
+                          <span className="more-n">—</span>
+                        )}
+                        {extraCount > 0 && <span className="more-n">+{extraCount}</span>}
+                      </div>
+                    </td>
+                    <td className="crm-cell">
+                      {entry.lastInteractionType ? interactionTypeLabelOf(entry.lastInteractionType) : '—'}
+                      <small>
+                        {formatRelative(entry.lastInteractionAt)}
+                        {entry.lastInteractionObjectName ? ` · ${entry.lastInteractionObjectName}` : ''}
+                      </small>
+                    </td>
+                    <td className="crm-cell">
+                      {hasInteractionFilters ? (
+                        <>
+                          {entry.interactionCount} sur la sélection
+                          <small>dernière : {formatRelative(entry.lastInteractionAt)}</small>
+                        </>
+                      ) : (
+                        <>
+                          {entry.interactions12m} · 12 mois
+                          <small>{entry.interactionCount} au total</small>
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      <div className="chip-row">
+                        {entry.topTopics.slice(0, 2).map((topic) => (
+                          <span key={topic.code || topic.name} className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`}>
+                            {topic.name}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-        {rows.map((entry) => {
-          const first = entry.objects[0];
-          const extraCount = entry.objects.length - 1;
-          return (
-            <button key={entry.actorId} type="button" className="crm-row" onClick={() => onOpenActor(entry.actorId)}>
-              <span className="crm-row__id">
-                <Pav name={entry.displayName} tintKey={entry.actorId} photoUrl={entry.photoUrl} />
-                <span className="crm-row__name">
-                  <strong>{entry.displayName}</strong>
-                </span>
-              </span>
-              <span className="ctx-stack">
-                {first ? (
-                  <span className="crm-cell">
-                    {first.objectName}
-                    <small>{first.roleName ?? '—'}</small>
-                  </span>
-                ) : (
-                  <span className="more-n">—</span>
-                )}
-                {extraCount > 0 && <span className="more-n">+{extraCount}</span>}
-              </span>
-              <span className="crm-cell col-last">
-                {entry.lastInteractionType ? interactionTypeLabelOf(entry.lastInteractionType) : '—'}
-                <small>
-                  {formatRelative(entry.lastInteractionAt)}
-                  {entry.lastInteractionObjectName ? ` · ${entry.lastInteractionObjectName}` : ''}
-                </small>
-              </span>
-              <span className="crm-cell">
-                {/* « sur la sélection » ne vaut que sous filtre d'INTERACTIONS : c'est lui qui
-                    restreint le compte. Sous simple recherche, interactionCount reste le total. */}
-                {hasInteractionFilters ? (
-                  <>
-                    {entry.interactionCount} sur la sélection
-                    <small>dernière : {formatRelative(entry.lastInteractionAt)}</small>
-                  </>
-                ) : (
-                  <>
-                    {entry.interactions12m} · 12 mois
-                    <small>{entry.interactionCount} au total</small>
-                  </>
-                )}
-              </span>
-              <span className="chip-row col-topics">
-                {/* Teinte de sujet stable PAR CODE (parité fiche acteur) : top_topics est
-                    `[{code, name}]` ⇒ libellé = name, teinte = topicTintOf(code). Le même sujet
-                    porte donc la MÊME couleur ici et sur la fiche. */}
-                {entry.topTopics.slice(0, 2).map((topic) => (
-                  <span key={topic.code || topic.name} className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`}>
-                    {topic.name}
-                  </span>
-                ))}
-              </span>
-              <span className="crm-row__go" aria-hidden>
-                <ChevronRight size={14} />
-              </span>
-            </button>
-          );
-        })}
-        {rows.length === 0 && (
-          // Phase 5.2 — états vides qui enseignent : « aucune donnée » (annuaire vide, CTA
-          // « Ajouter un acteur » si droit d'écriture) distinct de l'état « filtré » (pas de CTA).
-          entries.length === 0 && !hasServerFilters ? (
-            <EmptyState
-              mode="no-data"
-              title="Aucun acteur"
-              description="Cet annuaire CRM se remplit à mesure que vous rattachez des prestataires aux fiches ou enregistrez des interactions."
-              action={
-                canWrite
-                  ? { label: 'Ajouter un acteur', onClick: () => setNewActorOpen(true), icon: <UserPlus size={15} aria-hidden /> }
-                  : undefined
-              }
-            />
-          ) : (
-            <EmptyState
-              mode="filtered"
-              title={effectiveSearch ? `Aucun acteur pour « ${effectiveSearch} »` : 'Aucun acteur pour ces filtres'}
-              description={
-                effectiveSearch
-                  ? 'La recherche couvre le nom, le prénom, l’établissement rattaché, le téléphone et l’e-mail. Vérifiez l’orthographe ou raccourcissez le terme.'
-                  : 'Aucun acteur ne correspond à ces filtres. Élargissez la recherche ou changez les critères.'
-              }
-            />
-          )
-        )}
+      )}
+      {rows.length === 0 && (
+        // Phase 5.2 — états vides qui enseignent : « aucune donnée » (annuaire vide, CTA
+        // « Ajouter un acteur » si droit d'écriture) distinct de l'état « filtré » (pas de CTA).
+        entries.length === 0 && !hasServerFilters ? (
+          <EmptyState
+            mode="no-data"
+            title="Aucun acteur"
+            description="Cet annuaire CRM se remplit à mesure que vous rattachez des prestataires aux fiches ou enregistrez des interactions."
+            action={
+              canWrite
+                ? { label: 'Ajouter un acteur', onClick: () => setNewActorOpen(true), icon: <UserPlus size={15} aria-hidden /> }
+                : undefined
+            }
+          />
+        ) : (
+          <EmptyState
+            mode="filtered"
+            title={effectiveSearch ? `Aucun acteur pour « ${effectiveSearch} »` : 'Aucun acteur pour ces filtres'}
+            description={
+              effectiveSearch
+                ? 'La recherche couvre le nom, le prénom, l’établissement rattaché, le téléphone et l’e-mail. Vérifiez l’orthographe ou raccourcissez le terme.'
+                : 'Aucun acteur ne correspond à ces filtres. Élargissez la recherche ou changez les critères.'
+            }
+          />
+        )
+      )}
+
+      <div className="crm-kpis">
+        <Kpi label="Acteurs suivis" value={followedActorsValue} accent="teal" />
+        <Kpi label={interactionsKpiLabel} value={String(totalInteractions)} accent="orange" />
+        <Kpi label="Établissements liés" value={String(totalObjects)} accent="blue" />
       </div>
 
       <div className="crm-foot-hint">
         <CircleHelp size={13} aria-hidden />
-        Un acteur (personne ou organisation) peut être lié à plusieurs établissements avec des rôles différents — les
-        interactions le suivent à travers tous ses contextes.
+        Un acteur (personne ou organisation) peut être lié à plusieurs établissements avec des rôles différents.
+        Ses interactions restent visibles dans chaque contexte.
       </div>
 
       {/* Bouton flottant « Nouvel acteur » (rectif PO : action proéminente, toujours à portée).

@@ -146,11 +146,14 @@ describe('POST /api/objects/delete', () => {
     });
   });
 
-  it.each([false, true])('skips both buckets when the purge report defers cleanup (nonempty arrays: %s)', async (hasUrls) => {
+  it.each([false, true])('skips all buckets when the purge report defers cleanup (nonempty arrays: %s)', async (hasUrls) => {
     const report = {
       deleted: true,
       storage_cleanup_deferred: true,
-      media_to_delete: hasUrls ? ['http://supabase.test/storage/v1/object/public/media/o1/a.jpg'] : [],
+      media_to_delete: hasUrls ? [
+        'http://supabase.test/storage/v1/object/public/media/o1/a.jpg',
+        'http://supabase.test/storage/v1/object/public/old_media/1a2bc3ef.Path.063124.jpg',
+      ] : [],
       documents_to_delete: hasUrls ? ['http://supabase.test/storage/v1/object/public/documents/o1/d.pdf'] : [],
     };
     rpcMock.mockResolvedValue({ data: report, error: null });
@@ -162,6 +165,43 @@ describe('POST /api/objects/delete', () => {
     });
     expect(getServerSupabaseClientMock).not.toHaveBeenCalled();
     expect(removeMock).not.toHaveBeenCalled();
+  });
+
+  it('removes only generated previews of a known old_media original when cleanup is authorized', async () => {
+    const key = '1a2bc3ef.Path.063124.jpg';
+    const base = 'http://supabase.test/storage/v1/object/public/old_media/';
+    rpcMock.mockResolvedValue({
+      data: { storage_cleanup_deferred: false, media_to_delete: [
+        base + key,
+        base + key.replace('.jpg', '%2Ejpg') + '?cache=1',
+        base + 'unmanaged.jpg',
+        base + 'photos/' + key + '/small.webp',
+        base + 'folder/%2e%2e/abcdef12.Path.123456.jpg',
+        base.replace('supabase.test', 'external.test') + 'abcdef12.Path.123456.jpg',
+      ] },
+      error: null,
+    });
+
+    const res = await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }));
+    const previews = ['small', 'medium', 'large'].map((size) => `photos/${key}/${size}.webp`);
+    expect(await res.json()).toMatchObject({ ok: true, mediaDeleted: previews, storageError: null });
+    expect(fromMock.mock.calls).toEqual([['old_media']]);
+    expect(removeMock.mock.calls).toEqual([[previews]]);
+  });
+
+  it('sweeps the exact managed family and ignores a different storage origin', async () => {
+    const key = 'HOTRUN0000000001/53534b6c-cc75-4230-b011-30c18a774e75.jpg';
+    const folder = 'HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75';
+    rpcMock.mockResolvedValue({
+      data: { media_to_delete: [
+        `http://supabase.test/storage/v1/object/public/media/${key.replace('.jpg', '%2Ejpg')}?cache=1`,
+        'https://external.test/storage/v1/object/public/media/HOTRUN0000000001/unrelated.jpg',
+      ] },
+      error: null,
+    });
+    expect((await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }))).status).toBe(200);
+    expect(removeMock).toHaveBeenCalledTimes(1);
+    expect(removeMock).toHaveBeenCalledWith([key, `${folder}/small.webp`, `${folder}/medium.webp`, `${folder}/large.webp`]);
   });
 
   it('still deletes the object but skips the sweep when the service key is missing (auth ≠ service key)', async () => {

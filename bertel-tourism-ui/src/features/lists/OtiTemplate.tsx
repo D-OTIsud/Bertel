@@ -185,7 +185,7 @@ interface RenderCtx {
   advisorFirst: string;
 }
 
-function Hero({ name, recipient, cover, pois, lang, logoUrl, brandName }: {
+function Hero({ name, recipient, cover, pois, lang, logoUrl, brandName, headingLevel }: {
   name: string;
   recipient: string | null;
   cover: string | null;
@@ -193,7 +193,9 @@ function Hero({ name, recipient, cover, pois, lang, logoUrl, brandName }: {
   lang: 'fr' | 'en';
   logoUrl: string | null;
   brandName: string;
+  headingLevel: 1 | 2;
 }) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h1';
   const typeSet = [...new Set(pois.map((p) => p.typeCode))];
   // Fond du hero : cover_url explicite de la liste, sinon repli sur la photo du premier
   // lieu (sans repli, le hero resterait uni).
@@ -214,7 +216,7 @@ function Hero({ name, recipient, cover, pois, lang, logoUrl, brandName }: {
         <div className="oti-hero__script oti-script">
           {recipient ? `${t('Pour ', 'For ', lang)}${recipient},` : t('Rien que pour vous,', 'Just for you,', lang)}
         </div>
-        <h1 className="oti-hero__title">{name}</h1>
+        <Heading className="oti-hero__title">{name}</Heading>
         <div className="oti-hero__meta">
           <span className="mi">
             <MapPin width={15} height={15} /> {pois.length} {t('lieux sélectionnés', 'handpicked spots', lang)}
@@ -450,6 +452,7 @@ function TplItineraire({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
 }
 
 export interface OtiTemplateProps {
+  headingLevel?: 1 | 2;
   template: ListTemplate;
   lang: 'fr' | 'en';
   accent: ListAccent;
@@ -495,8 +498,9 @@ export default function OtiTemplate({
   advisorName = null,
   advisorEmail = null,
   advisorAvatarUrl = null,
-  brandName = 'OTI du Sud',
+  brandName = 'OTi du Sud',
   logoUrl = null,
+  headingLevel = 1,
 }: OtiTemplateProps) {
   const acc = ACCENT[accent] ?? ACCENT.teal;
   const style = {
@@ -521,6 +525,7 @@ export default function OtiTemplate({
         lang={lang}
         logoUrl={logoUrl}
         brandName={brandName}
+        headingLevel={headingLevel}
       />
       <AgentWord intro={intro} lang={lang} advisorName={advisorName} advisorEmail={advisorEmail} advisorAvatarUrl={advisorAvatarUrl} advisorInitials={initials(advisorName, brandName)} />
       {withMap && items.length > 0 && (

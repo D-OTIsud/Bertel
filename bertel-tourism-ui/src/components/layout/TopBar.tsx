@@ -26,7 +26,10 @@ function pageLabelFromPath(pathname: string | null): string {
     explorer: 'Explorer',
     dashboard: 'Dashboard',
     crm: 'CRM',
-    moderation: 'Moderation',
+    moderation: 'Modération',
+    aide: 'Aide',
+    listes: 'Listes',
+    rgpd: 'RGPD',
     audits: 'Audits',
     publications: 'Publications',
     settings: 'Paramètres',
@@ -82,7 +85,7 @@ function TopBarClock() {
 
   return (
     <time
-      className="hidden h-7 shrink-0 items-center rounded-[8px] border border-line bg-surface px-2.5 text-[12px] font-semibold text-ink lg:inline-flex"
+      className="hidden h-7 [min-inline-size:12em] shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] border border-line bg-surface px-2.5 text-[12px] font-semibold tabular-nums text-ink lg:inline-flex"
       dateTime={isMounted ? now.toISOString() : undefined}
       suppressHydrationWarning
     >
@@ -94,6 +97,7 @@ function TopBarClock() {
 export function TopBar() {
   const pathname = usePathname();
   const pageLabel = pageLabelFromPath(pathname);
+  const PageTitle = /^\/(aide|listes|rgpd)(\/|$)/.test(pathname ?? '') ? 'span' : 'h1';
   const isCrm = isCrmPath(pathname);
   const isDashboard = pathname === '/dashboard' || Boolean(pathname?.startsWith('/dashboard/'));
   const nameMatchScope = pathname === '/explorer' || pathname?.startsWith('/explorer/') ? 'explorer' : 'global';
@@ -187,9 +191,9 @@ export function TopBar() {
   return (
     <Fragment>
       {drawerObjectId ? (
-        <div className="flex flex-none items-center justify-between gap-3 border-b border-line bg-[rgba(255,253,248,0.88)] px-5 py-2 backdrop-blur-xl">
+        <div className="flex flex-none items-center justify-between gap-3 border-b border-line bg-surface px-5 py-2">
           <span className="truncate text-xs font-semibold text-ink-3">
-            {drawerDirty ? 'Modifications locales non enregistrees' : 'Fiche ouverte'}
+            {drawerDirty ? 'Modifications locales non enregistrées' : 'Fiche ouverte'}
           </span>
           <button
             type="button"
@@ -201,7 +205,7 @@ export function TopBar() {
         </div>
       ) : null}
 
-      <header className="relative z-40 grid min-h-14 flex-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line bg-[rgba(255,253,248,0.72)] px-3 py-2 backdrop-blur-xl md:h-14 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4 md:px-5 md:py-0">
+      <header className="relative z-40 grid min-h-14 flex-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line bg-surface px-3 py-2 md:h-14 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4 md:px-5 md:py-0">
         <div className="flex min-w-0 items-center gap-2.5 font-display text-[15px] font-bold tracking-tight">
           {/* D12 : ouvre le tiroir de navigation mobile (le rail est masqué < 768px). */}
           <button
@@ -212,33 +216,35 @@ export function TopBar() {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <span className="truncate text-ink">{pageLabel}</span>
+          <PageTitle className="truncate text-ink">{pageLabel}</PageTitle>
         </div>
 
-        <label className="relative order-3 col-span-2 flex h-10 w-full min-w-0 max-w-[860px] items-center gap-2 justify-self-center rounded-shellMd border border-line bg-bgTint px-3.5 md:order-none md:col-span-1">
-          <Search className="h-3.5 w-3.5 shrink-0 text-ink-3" />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              if (!isCrm) setSuggestionsOpen(true);
-            }}
-            onFocus={() => setSuggestionsOpen(true)}
-            onBlur={closeSuggestions}
-            onKeyDown={handleSearchKeyDown}
-            placeholder={isCrm ? CRM_SEARCH_PLACEHOLDER : isDashboard ? DASHBOARD_SEARCH_LABEL : EXPLORER_SEARCH_PLACEHOLDER}
-            aria-label={isCrm ? 'Rechercher un acteur' : isDashboard ? DASHBOARD_SEARCH_LABEL : 'Rechercher une fiche'}
-            role={isCrm ? undefined : 'combobox'}
-            aria-expanded={isCrm ? undefined : suggestionsVisible}
-            aria-controls={isCrm ? undefined : SUGGESTIONS_LISTBOX_ID}
-            aria-activedescendant={
-              suggestionsVisible && suggestionIndex >= 0
-                ? `${SUGGESTIONS_LISTBOX_ID}-${suggestionIndex}`
-                : undefined
-            }
-            className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-          />
+        <div className="relative order-3 col-span-2 flex h-10 w-full min-w-0 max-w-[860px] items-center gap-2 justify-self-center rounded-shellMd border border-[var(--field-border)] bg-bgTint px-3.5 md:order-none md:col-span-1">
+          <label className="flex min-w-0 flex-1 items-center gap-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                if (!isCrm) setSuggestionsOpen(true);
+              }}
+              onFocus={() => setSuggestionsOpen(true)}
+              onBlur={closeSuggestions}
+              onKeyDown={handleSearchKeyDown}
+              placeholder={isCrm ? CRM_SEARCH_PLACEHOLDER : isDashboard ? DASHBOARD_SEARCH_LABEL : EXPLORER_SEARCH_PLACEHOLDER}
+              aria-label={isCrm ? 'Rechercher un acteur' : isDashboard ? DASHBOARD_SEARCH_LABEL : 'Rechercher une fiche'}
+              role={isCrm ? undefined : 'combobox'}
+              aria-expanded={isCrm ? undefined : suggestionsVisible}
+              aria-controls={suggestionsVisible ? SUGGESTIONS_LISTBOX_ID : undefined}
+              aria-activedescendant={
+                suggestionsVisible && suggestionIndex >= 0
+                  ? `${SUGGESTIONS_LISTBOX_ID}-${suggestionIndex}`
+                  : undefined
+              }
+              className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+            />
+          </label>
           {isDashboard ? (
             <Link
               href="/explorer"
@@ -268,7 +274,7 @@ export function TopBar() {
               scope={nameMatchScope}
             />
           )}
-        </label>
+        </div>
 
         <div className="flex items-center gap-2">
           <CreateObjectButton />

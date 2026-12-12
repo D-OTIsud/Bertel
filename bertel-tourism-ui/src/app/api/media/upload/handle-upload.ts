@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { processImage, type ProcessImageResult } from './process-image';
+import { PHOTO_VARIANT_WIDTHS } from '@/lib/photo-storage-path';
+import { processPhotoSet } from './process-image';
 import { validateVideo } from './process-video';
 
 export interface StorageUploadOk {
@@ -8,6 +9,7 @@ export interface StorageUploadOk {
 }
 export interface StorageUploadErr {
   ok: false;
+  conflict?: boolean;
 }
 export type StorageUploadResult = StorageUploadOk | StorageUploadErr;
 
@@ -17,6 +19,7 @@ export type StorageUploadResult = StorageUploadOk | StorageUploadErr;
  */
 export interface StorageUploader {
   upload(path: string, buffer: Buffer, contentType: string): Promise<StorageUploadResult>;
+  remove(paths: string[]): Promise<void>;
 }
 
 export interface HandleMediaUploadInput {
@@ -63,19 +66,40 @@ export async function handleMediaUpload(input: HandleMediaUploadInput): Promise<
     return { url: upload.publicUrl, width: null, height: null, mimeType: video.mimeType };
   }
 
-  const processed: ProcessImageResult = await processImage({
-    buffer: input.fileBuffer,
-    mimeType: input.mimeType,
-  });
-  const path = buildStoragePath(input.objectId, 'jpg');
-  const upload = await input.uploader.upload(path, processed.buffer, processed.mimeType);
-  if (!upload.ok) {
-    throw storageUploadError();
+  const directory = `${input.objectId}/photos/${randomUUID()}`;
+  const attemptedPaths: string[] = [];
+  try {
+    const source = { buffer: input.fileBuffer, mimeType: input.mimeType };
+    for await (const image of processPhotoSet(source, PHOTO_VARIANT_WIDTHS, true)) {
+      const path = `${directory}/${image.filename}`;
+      attemptedPaths.push(path);
+      let upload: StorageUploadResult;
+      try {
+        upload = await input.uploader.upload(path, image.buffer, image.mimeType);
+      } catch {
+        throw storageUploadError();
+      }
+      if (!upload.ok) {
+        // A conflict means this write did not create the key. An ambiguous
+        // network failure may have written it, so retain that attempted key.
+        if (upload.conflict) attemptedPaths.pop();
+        throw storageUploadError();
+      }
+      // Canonical JPEG is always last. References are returned only after all
+      // assets exist and the external URL contract remains unchanged.
+      if (image.filename === 'photo.jpg') {
+        return { url: upload.publicUrl, width: image.width, height: image.height, mimeType: image.mimeType };
+      }
+    }
+    throw new Error('Photo canonique manquante.');
+  } catch (error) {
+    if (attemptedPaths.length) {
+      try {
+        await input.uploader.remove(attemptedPaths);
+      } catch {
+        console.warn('[media/upload] nettoyage incomplet');
+      }
+    }
+    throw error;
   }
-  return {
-    url: upload.publicUrl,
-    width: processed.width,
-    height: processed.height,
-    mimeType: processed.mimeType,
-  };
 }

@@ -3,9 +3,10 @@ import SetPasswordPage from '@/views/SetPasswordPage';
 
 function SetPasswordFallback() {
   return (
-    <section className="auth-page">
+    <main className="auth-page">
+      <h1 className="sr-only">Définir votre mot de passe</h1>
       <p className="auth-fallback">Chargement…</p>
-    </section>
+    </main>
   );
 }
 

@@ -213,6 +213,7 @@ export function MarkdownEditor({ value, onChange, disabled, ariaLabel, variant =
     // `md-content` makes block transforms (H2/H3, lists, blockquote, links) VISIBLE while editing —
     // Tailwind preflight strips their default styling, so the editable needs the same display rules.
     editorProps: { attributes: () => ({
+      role: 'textbox', 'aria-multiline': 'true',
       'aria-label': ariaLabel, class: 'md-editor__content md-content',
       'aria-readonly': disabledRef.current ? 'true' : 'false',
     }) },

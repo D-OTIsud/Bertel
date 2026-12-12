@@ -44,14 +44,14 @@ export function WidgetFrame({
 }: WidgetFrameProps) {
   if (isPending) {
     return (
-      <article className="kpi-panel kpi-panel--state" role="status" aria-busy="true" aria-label="Chargement du widget">
+      <div className="kpi-panel kpi-panel--state" role="status" aria-busy="true" aria-label="Chargement du widget">
         {skeleton ?? <GenericWidgetSkeleton />}
-      </article>
+      </div>
     );
   }
   if (error) {
     return (
-      <article className="kpi-panel kpi-panel--state" role="alert">
+      <div className="kpi-panel kpi-panel--state" role="alert">
         <span className="dashboard-widget-state dashboard-widget-state--error">
           Impossible de charger ce widget.
         </span>
@@ -60,14 +60,14 @@ export function WidgetFrame({
             Réessayer
           </button>
         )}
-      </article>
+      </div>
     );
   }
   if (isEmpty) {
     return (
-      <article className="kpi-panel kpi-panel--state" role="status" aria-live="polite">
+      <div className="kpi-panel kpi-panel--state" role="status" aria-live="polite">
         <span className="dashboard-widget-state">{emptyLabel}</span>
-      </article>
+      </div>
     );
   }
   return <div className="motion-content-reveal">{children}</div>;

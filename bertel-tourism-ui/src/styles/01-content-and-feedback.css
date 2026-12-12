@@ -460,7 +460,7 @@
 .view-switch__btn:hover { color: var(--text); }
 .view-switch__btn.is-on {
   background: var(--surface);
-  color: var(--theme-primary);
+  color: var(--primary-ink);
   box-shadow: 0 1px 3px rgba(24, 49, 59, 0.12);
 }
 
@@ -606,14 +606,9 @@
 .column-manager__order { display: inline-flex; gap: 2px; }
 .column-manager__reset { margin-top: 8px; font-size: 12px; width: 100%; justify-content: center; }
 
-/* ---- Anneaux de focus clavier des widgets custom (D8, WCAG 2.4.11) ----
-   NB `explorer-result-card`, PAS `.result-card` : cette dernière est une classe
-   legacy encore stylée plus bas (grille 160px/1fr…) — collision constatée. */
-.explorer-result-card[role='button']:focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 2px; }
-/* DES-01 : le clamp 2 lignes du titre est porté par la classe Tailwind `line-clamp-2`
-   directement sur le `<h3>` (ResultCardView.tsx) — pas de règle CSS dédiée ici. */
+/* Anneau des tags interactifs de l’aperçu cartographique. */
 .map-hover-card__tag[role='button']:focus-visible {
-  outline: 2px solid var(--theme-primary);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -752,7 +747,7 @@
 }
 .map-legend__trigger:hover,
 .map-legend__trigger:focus-visible,
-.map-legend__trigger:is(:interest-source, .interest-source) {
+.map-legend__trigger[aria-expanded="true"] {
   background: var(--surface);
   border-color: var(--line-strong);
 }

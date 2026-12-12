@@ -135,7 +135,7 @@ label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-
 .settings-admin :is(.primary-button, .ghost-button) > svg { flex: none; }
 .settings-admin__danger-action.ghost-button,
 .settings-admin__danger-action { color: var(--danger-ink); }
-.settings-admin__danger-button.primary-button { background: var(--danger-ink); border-color: var(--danger-ink); }
+.settings-admin__danger-button.primary-button { background: var(--danger-ink); border-color: var(--danger-ink); color: var(--destructive-foreground); }
 
 .settings-admin__check { display: flex; align-items: flex-start; gap: 10px; color: var(--ink-2); font-size: 13px; font-weight: 600; line-height: 1.5; cursor: pointer; }
 .settings-admin__check input { flex: 0 0 16px; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--teal); }

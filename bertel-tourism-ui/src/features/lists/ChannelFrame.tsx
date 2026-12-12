@@ -28,21 +28,21 @@ export default function ChannelFrame({ channel, name, recipient, lang, shareUrl,
     return (
       <div className="overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="border-b bg-[#f7f4ee] px-5 py-4">
-          <div className="text-[15.5px] font-extrabold tracking-tight text-ink">
+          <div className="text-[15.5px] font-extrabold tracking-tight text-[#18313b]">
             {t('Votre sélection pour le Sud : ', 'Your handpicked South selection: ', lang)}
             {name}
           </div>
           <div className="mt-2.5 flex items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#006883] text-[13px] font-bold text-white">OS</span>
             <div className="min-w-0 text-[12.5px]">
-              <div className="font-bold text-ink">
-                OTI du Sud <span className="font-medium text-ink/55">&lt;{senderEmail}&gt;</span>
+              <div className="font-bold text-[#18313b]">
+                OTi du Sud <span className="font-medium text-[#586770]">&lt;{senderEmail}&gt;</span>
               </div>
-              <div className="text-ink/55">
+              <div className="text-[#586770]">
                 {t('À', 'To', lang)} : {recipient || t('un visiteur', 'a visitor', lang)}
               </div>
             </div>
-            <span className="ml-auto self-start whitespace-nowrap text-[11.5px] text-ink/40">
+            <span className="ml-auto self-start whitespace-nowrap text-[11.5px] text-[#586770]">
               {t('Aujourd’hui', 'Today', lang)} · 09:42
             </span>
           </div>
@@ -61,7 +61,7 @@ export default function ChannelFrame({ channel, name, recipient, lang, shareUrl,
             <i className="h-2.5 w-2.5 rounded-full bg-black/15" />
             <i className="h-2.5 w-2.5 rounded-full bg-black/15" />
           </div>
-          <div className="flex h-7 flex-1 items-center gap-2 rounded-full border bg-white px-3 text-[12px] text-ink/70">
+          <div className="flex h-7 flex-1 items-center gap-2 rounded-full border bg-white px-3 text-[12px] text-[#586770]">
             <Globe className="h-3 w-3 text-emerald-600" />
             <span className="truncate">{shareUrl ?? 'sud.reunion.fr/s/…'}</span>
           </div>
@@ -79,9 +79,9 @@ export default function ChannelFrame({ channel, name, recipient, lang, shareUrl,
   return (
     <div className="bg-white shadow-xl">
       <div>{children}</div>
-      <div className="flex items-center justify-between border-t px-8 py-3 text-[11px] text-ink/45">
+      <div className="flex items-center justify-between border-t px-8 py-3 text-[11px] text-[#586770]">
         <span>
-          <b className="text-ink/70">OTI du Sud de la Réunion</b> · {name}
+          <b className="text-[#586770]">OTi du Sud</b> · {name}
         </span>
         <span>sud.reunion.fr · {t('document généré le', 'generated on', lang)} {generatedOn}</span>
       </div>

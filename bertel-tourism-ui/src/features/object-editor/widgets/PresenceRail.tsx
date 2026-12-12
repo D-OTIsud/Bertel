@@ -51,9 +51,9 @@ export function PresenceRail({ objectId }: PresenceRailProps) {
 
   return (
     <div className="card">
-      <h4>
+      <h3>
         En cours d'édition <span className="small-act">Live</span>
-      </h4>
+      </h3>
       {peers.length === 0 ? (
         <p className="rail-empty">Aucun autre éditeur connecté.</p>
       ) : (

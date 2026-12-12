@@ -63,11 +63,14 @@ const VARIANT_BODY: Record<PageSkeletonVariant, () => ReactElement> = {
 /** Route/region-level loading skeleton. One accessible status region wrapping
  * purely decorative shimmer blocks sized to approximate the real content, so
  * nothing shifts layout when the real content replaces it. */
-export function PageSkeleton({ variant }: { variant: PageSkeletonVariant }) {
+export function PageSkeleton({ variant, heading }: { variant: PageSkeletonVariant; heading?: string }) {
   const Body = VARIANT_BODY[variant];
   return (
-    <div role="status" aria-busy="true" aria-label={VARIANT_LABEL[variant]} className="page-skeleton">
-      <Body />
-    </div>
+    <>
+      {heading && <h1 className="sr-only">{heading}</h1>}
+      <div role="status" aria-busy="true" aria-label={VARIANT_LABEL[variant]} className="page-skeleton">
+        <Body />
+      </div>
+    </>
   );
 }

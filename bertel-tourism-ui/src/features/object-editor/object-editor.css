@@ -56,6 +56,7 @@
 .object-editor .edit-top__crumbs .sep { color: var(--ink-4); }
 .object-editor .edit-top__crumbs strong { color: var(--ink-2); font-weight: 600; }
 .object-editor .edit-top__title {
+  margin: 0;
   font-family: var(--font-display);
   font-weight: 700; font-size: theme('fontSize.2xl.0');
   letter-spacing: -0.01em; color: var(--ink);
@@ -142,7 +143,7 @@
 }
 .object-editor .edit-nav__item {
   display: grid;
-  grid-template-columns: 14px 1fr auto;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
   align-items: center; gap: 8px;
   width: 100%;
   padding: 7px 8px;
@@ -159,7 +160,8 @@
   background: var(--accent-tint); color: var(--accent-deep); font-weight: 600;
 }
 .object-editor .edit-nav__item .label {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .object-editor .edit-nav__num {
   font-family: var(--font-mono);
@@ -181,9 +183,9 @@
   color: var(--ink-4);
   letter-spacing: 0.03em;
 }
-.object-editor .edit-nav__stat.warn { color: var(--warn); }
-.object-editor .edit-nav__stat.req { color: var(--red); }
-.object-editor .edit-nav__stat.ok { color: var(--green); }
+.object-editor .edit-nav__stat.warn { color: var(--warn-ink); }
+.object-editor .edit-nav__stat.req { color: var(--danger-ink); }
+.object-editor .edit-nav__stat.ok { color: var(--ink-2); }
 .object-editor .edit-nav__tools .edit-nav__item:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -218,7 +220,7 @@
   border-bottom: 1px solid var(--line-soft);
   background: var(--surface);
 }
-.object-editor .fs__head h3 {
+.object-editor .fs__head h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: theme('fontSize.lg.0'); font-weight: 700;
@@ -228,15 +230,14 @@
   hyphenate-limit-chars: 6 3 3;
   overflow-wrap: anywhere;
 }
-.object-editor .fs__head h3 small {
-  display: block;
+.object-editor .fs__subtitle {
   font-family: var(--font-sans);
   /* Subtitle was 11.5px/500 in --ink-3 (#6a7a82 ≈ 4.45:1 on --surface — under
      the 4.5:1 WCAG 1.4.3 floor for normal text, so it read as faint). Bump to
      --ink-2 (the house rule for ≤11.5px body text) + a touch more size/weight
      so each section descriptor is legible without competing with the title. */
   font-size: theme('fontSize.sm.0'); font-weight: 550;
-  color: var(--ink-2); margin-top: 3px; letter-spacing: 0;
+  color: var(--ink-2); margin: 3px 0 0; letter-spacing: 0;
   line-height: theme('fontSize.sm.1.lineHeight');
 }
 .object-editor .fs__num {
@@ -306,13 +307,10 @@
   border-bottom: 0;
   padding: 8px 18px;
 }
-.object-editor .fs--rapide-folded .fs__head h3 {
+.object-editor .fs--rapide-folded .fs__head h2 {
   font-size: theme('fontSize.lg.0');
   font-weight: 600;
   line-height: theme('fontSize.lg.1.lineHeight');
-}
-.object-editor .fs--rapide-folded .fs__head h3 small {
-  display: none;
 }
 .object-editor .fs--rapide-folded:hover {
   background: var(--surface-2);
@@ -354,12 +352,11 @@
 .object-editor .textarea,
 .object-editor .select {
   width: 100%; height: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   background: var(--surface);
   border-radius: theme('borderRadius.shellMd');
   padding: 0 11px;
   font-size: theme('fontSize.base.0'); color: var(--ink);
-  outline: 0;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
   font-family: var(--font-sans);
   line-height: theme('fontSize.base.1.lineHeight');
@@ -368,8 +365,7 @@
 .object-editor .input:focus,
 .object-editor .textarea:focus,
 .object-editor .select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-tint);
+  border-color: var(--ring);
 }
 .object-editor .input::placeholder,
 .object-editor .textarea::placeholder { color: var(--ink-4); }
@@ -600,10 +596,13 @@
   width: 16px; height: 16px;
   border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-  transition: left 0.15s ease;
+  transition: transform 0.15s var(--ease-premium-out);
 }
 .object-editor .tog.is-on .tog__sw { background: var(--accent); }
-.object-editor .tog.is-on .tog__sw::after { left: 18px; }
+.object-editor .tog.is-on .tog__sw::after { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) {
+  .object-editor .tog__sw::after { transition: none; }
+}
 
 /* ---------- Edit modal — internal rhythm ----------
    The base EditorModal primitive renders children inside .ed-modal__body
@@ -688,7 +687,7 @@
 .object-editor .stat-card__info {
   position: relative;
   display: inline-grid; place-items: center;
-  width: 18px; height: 18px; flex: none;
+  width: 24px; height: 24px; flex: none;
   border-radius: 6px;
   color: var(--ink-4);
   cursor: help;
@@ -696,7 +695,6 @@
 }
 .object-editor .stat-card__info:hover,
 .object-editor .stat-card__info:focus-visible {
-  outline: 0;
   color: var(--accent-deep, var(--accent));
   background: var(--accent-tint);
 }
@@ -820,9 +818,7 @@
   box-shadow: var(--shadow-s);
 }
 .object-editor .rep-add:focus-visible {
-  outline: 0;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: var(--ring);
 }
 .object-editor .rep-add:disabled {
   background: transparent;
@@ -848,10 +844,8 @@
   background: rgba(200, 92, 72, 0.10);
 }
 .object-editor .rep-row .del:focus-visible {
-  outline: 0;
   color: var(--red);
   border-color: var(--red);
-  box-shadow: 0 0 0 3px rgba(200, 92, 72, 0.12);
 }
 .object-editor .rep-row .del:disabled {
   color: var(--ink-4);
@@ -1001,7 +995,7 @@
   padding: 12px 14px;
   box-shadow: var(--shadow-s);
 }
-.object-editor .edit-side .card h4 {
+.object-editor .edit-side .card h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1036,8 +1030,8 @@
    (a bare bordered button read as a checkbox — user-flagged in §03). */
 .object-editor button.rep-row__handle {
   --grip: var(--ink-4);
-  width: 14px;
-  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -1053,9 +1047,8 @@
   background-color: var(--line-soft);
 }
 .object-editor button.rep-row__handle:active { cursor: grabbing; }
-.object-editor button.rep-row__handle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+@media (pointer: coarse) {
+  .object-editor button.rep-row__handle { min-height: 44px; }
 }
 /* Icon button */
 .object-editor .icbtn {
@@ -1148,7 +1141,8 @@
 }
 .object-editor button.pill-mini {
   border: 0;
-  min-height: 22px;
+  min-width: 24px;
+  min-height: 24px;
 }
 .object-editor button.pill-mini:disabled { opacity: 0.62; cursor: not-allowed; }
 .object-editor button.pill-mini { cursor: pointer; }
@@ -1586,7 +1580,7 @@
   color: var(--ink-3);
 }
 .object-editor .pending-value--proposed {
-  color: var(--red);
+  color: var(--danger-ink);
   font-weight: 700;
 }
 
@@ -2253,7 +2247,7 @@
 .object-editor .tri button.is-on.ok { background: var(--green); color: #fff; }
 .object-editor .tri button.is-on.mid { background: var(--warn); color: #fff; }
 .object-editor .tri button.is-on.no { background: var(--ink-2); color: #fff; }
-.object-editor .wp-rep .rep-row { grid-template-columns: 14px 28px 1fr 100px 90px auto; }
+.object-editor .wp-rep .rep-row { grid-template-columns: 24px 28px 1fr 100px 90px auto; }
 .object-editor .wp-num {
   width: 26px; height: 26px;
   border-radius: 999px;
@@ -2519,7 +2513,7 @@
   gap: 8px;
   padding: 8px 0;
 }
-.object-editor .op__empty h4 {
+.object-editor .op__empty h3 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 15px;
@@ -2555,7 +2549,7 @@
   justify-content: space-between;
   margin-bottom: 10px;
 }
-.object-editor .opC__excep-head h4 {
+.object-editor .opC__excep-head h3 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 13px;
@@ -2689,9 +2683,7 @@
 }
 .object-editor .identity-taxo-trigger:hover { border-color: var(--accent); }
 .object-editor .identity-taxo-trigger:focus-visible {
-  outline: 0;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-tint);
+  border-color: var(--ring);
 }
 .object-editor .identity-taxo-trigger__value {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2818,7 +2810,7 @@
 .adapted-desc__langs { display: inline-flex; gap: 4px; }
 
 /* ── Markdown WYSIWYG (modal) ───────────────────────────────────────────────────── */
-.md-editor { border: 1px solid var(--line, #e3e3e3); border-radius: 8px; overflow: hidden; }
+.md-editor { border: 1px solid var(--field-border, var(--line)); border-radius: 8px; overflow: hidden; }
 .md-editor--loading { min-height: 180px; }
 .md-editor__toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px;

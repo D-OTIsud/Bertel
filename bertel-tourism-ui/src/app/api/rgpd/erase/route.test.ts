@@ -552,7 +552,10 @@ describe('storage path hardening', () => {
           data: { operationId: OPERATION_ID, subjectKind, subjectId: TARGET_ID, mode: 'anonymize', report: {}, tasks: [taskWith(metadata)] },
           error: null,
         }),
-        rpc_gdpr_ack_cleanup_attempt: () => ({ data: { id: TASK_ID, status: 'succeeded', attempts: 1 }, error: null }),
+        rpc_gdpr_ack_cleanup_attempt: (params) => {
+          ackSpy(params);
+          return { data: { id: TASK_ID, status: 'succeeded', attempts: 1 }, error: null };
+        },
         // Une cible refusée n'a rien à réclamer : le refus passe par la RPC dédiée, sans tentative.
         rpc_gdpr_refuse_cleanup_task: (params) => {
           ackSpy(params);
@@ -564,6 +567,20 @@ describe('storage path hardening', () => {
     mockedCreate.mockReturnValue(superuserAsCaller() as never);
     return POST(req({ authorization: 'Bearer t' }, { operationId: OPERATION_ID }));
   }
+
+  it.each([
+    ['path', 'portal-approved/53534b6c-cc75-4230-b011-30c18a774e75.jpg'],
+    ['raw_url', 'portal-approved/53534b6c-cc75-4230-b011-30c18a774e75/11111111-1111-4111-8111-111111111111.jpg'],
+  ])('removes all photo siblings for authorized %s metadata', async (input, key) => {
+    const metadata = input === 'path'
+      ? { bucket: 'media', path: key }
+      : { raw_url: `https://x.supabase.co/storage/v1/object/public/media/${key.replace('.jpg', '%2Ejpg')}?cache=1` };
+    const remove = jest.fn().mockResolvedValue({ error: null });
+    const ack = jest.fn();
+    await runResumeWith(metadata, remove, ack);
+    expect(remove).toHaveBeenCalledWith([key, ...['small', 'medium', 'large'].map((size) => `${key.slice(0, -4)}/${size}.webp`)]);
+    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ p_success: true, p_effect_issued: true }));
+  });
 
   it('rejects a foreign origin — never removed locally', async () => {
     const remove = jest.fn().mockResolvedValue({ error: null });

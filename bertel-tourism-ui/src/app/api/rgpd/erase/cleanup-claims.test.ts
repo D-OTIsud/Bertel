@@ -464,13 +464,17 @@ describe('auth_delete', () => {
 });
 
 describe('cibles refusées et réussites existantes', () => {
-  it('référence externe : marquée en échec sans claim ni effet', async () => {
-    const metadata = { raw_url: 'https://evil.example.com/storage/v1/object/public/media/x.jpg' };
+  it.each([
+    { raw_url: 'https://evil.example.com/storage/v1/object/public/media/x.jpg' },
+    { raw_url: 'https://x.supabase.co/storage/v1/object/public/old_media/1a2bc3ef.Path.063124.jpg' },
+    { bucket: 'old_media', path: '1a2bc3ef.Path.063124.jpg' },
+  ])('référence hors contrat RGPD : refus sans claim ni effet (%j)', async (metadata) => {
     const h = harness([task(TASK_ID, 'storage_remove', metadata)], { subjectKind: 'actor', mode: 'anonymize' });
 
     const res = await resume();
 
     expect(h.calls('rpc_gdpr_claim_cleanup_task')).toHaveLength(0);
+    expect(h.calls('rpc_gdpr_ack_cleanup_attempt')).toHaveLength(0);
     expect(h.remove).not.toHaveBeenCalled();
     expect(h.calls('rpc_gdpr_refuse_cleanup_task')).toEqual([{
       p_operation_id: OPERATION_ID, p_task_id: TASK_ID, p_expected_action: 'storage_remove',

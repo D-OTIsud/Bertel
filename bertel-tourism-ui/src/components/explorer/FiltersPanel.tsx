@@ -363,7 +363,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
   const bucketChipClass = (active: boolean) =>
     cn(
       'filter-context-action inline-flex min-h-10 items-center rounded-shellMd border px-2.5 py-1 text-sm leading-5 font-semibold transition',
-      active ? 'border-teal bg-teal text-white shadow-s' : 'border-line bg-surface text-ink hover:border-lineStrong hover:bg-surface2',
+      active ? 'border-primary bg-primary text-primary-foreground shadow-s' : 'border-line bg-surface text-ink hover:border-lineStrong hover:bg-surface2',
     );
 
   const isTaxonomyActive = (domain: string, code: string) =>
@@ -387,7 +387,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
   const taxonomyChipClass = (active: boolean) =>
     cn(
       'filter-context-action inline-flex min-h-10 items-center rounded-shellMd border px-2 py-0.5 text-sm leading-5 font-medium transition',
-      active ? 'border-teal bg-teal text-white shadow-s' : 'border-line bg-surface text-ink-2 hover:border-lineStrong hover:bg-surface2',
+      active ? 'border-primary bg-primary text-primary-foreground shadow-s' : 'border-line bg-surface text-ink-2 hover:border-lineStrong hover:bg-surface2',
     );
 
   /**
@@ -472,7 +472,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
                 aria-hidden="true"
                 className={cn(
                   'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition',
-                  active ? 'border-teal bg-teal text-white' : 'border-lineStrong bg-surface',
+                  active ? 'border-primary bg-primary text-primary-foreground' : 'border-lineStrong bg-surface',
                 )}
               >
                 {active ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
@@ -587,7 +587,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         <div key={familyCode} className="border-b border-line last:border-b-0">
           <button
             type="button"
-            className="filter-context-action group flex min-h-9 w-full items-center gap-2 px-2 py-1.5 text-left transition hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30"
+            className="filter-context-action group flex min-h-9 w-full items-center gap-2 px-2 py-1.5 text-left transition hover:bg-surface2"
             onClick={() => setOpenAccommodationFamily((current) => current === familyCode ? null : familyCode)}
             aria-expanded={expanded}
             aria-controls={`accommodation-family-${familyCode}`}
@@ -638,7 +638,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
                         {renderChip(nature.entry, breadcrumb)}
                         <button
                           type="button"
-                          className="filter-context-action inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30"
+                          className="filter-context-action inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface2 hover:text-ink"
                           onClick={() => setOpenAccommodationSubtrees((current) => (
                             current.includes(natureKey)
                               ? current.filter((key) => key !== natureKey)
@@ -756,7 +756,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
           <div className="overflow-hidden rounded-shellMd border border-line bg-surface">
             <button
               type="button"
-              className="filter-context-action flex min-h-9 w-full items-center gap-2 px-2 py-1.5 text-left transition hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30"
+              className="filter-context-action flex min-h-9 w-full items-center gap-2 px-2 py-1.5 text-left transition hover:bg-surface2"
               onClick={() => setShowAccommodationComplements((current) => !current)}
               aria-expanded={showComplements}
               aria-controls="accommodation-complementary-filters"
@@ -962,7 +962,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
           {selectionScope ? 'Critères' : 'Filtres'}
           {!selectionScope && <span className="font-sans text-xs font-medium text-ink-3">{activeFilterCount} appliqués{context.memorized.length > 0 ? ` · ${context.memorized.length} mémorisés` : ''}</span>}
         </div>
-        <button ref={resetButtonRef} type="button" onClick={onReset ?? resetAll} title="Réinitialiser les filtres en conservant le choix du périmètre prestataires" className="filter-context-action text-sm leading-5 font-semibold text-orange-2 hover:text-orange">
+        <button ref={resetButtonRef} type="button" onClick={onReset ?? resetAll} title="Réinitialiser les filtres en conservant le choix du périmètre prestataires" className="filter-context-action text-sm leading-5 font-semibold text-primary-ink hover:underline">
           Réinitialiser
         </button>
       </div>

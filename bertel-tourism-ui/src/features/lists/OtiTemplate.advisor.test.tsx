@@ -26,6 +26,16 @@ function renderTemplate(over: Partial<Parameters<typeof OtiTemplate>[0]> = {}) {
   );
 }
 
+it('garde un titre principal pour le document et un titre secondaire pour l’aperçu', () => {
+  const options = { name: 'Sélection test' };
+  const { unmount } = renderTemplate(options);
+  expect(screen.getByRole('heading', { level: 1, name: options.name })).toBeInTheDocument();
+  unmount();
+  renderTemplate({ ...options, headingLevel: 2 });
+  expect(screen.getByRole('heading', { level: 2, name: options.name })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+});
+
 describe('OtiTemplate — mot du conseiller', () => {
   it('affiche le nom du conseiller en avant et son e-mail en dessous', () => {
     renderTemplate({ advisorName: 'David Philippe', advisorEmail: 'd.philippe@otisud.com' });

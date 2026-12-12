@@ -88,7 +88,7 @@ describe('Sidebar', () => {
     useSessionStore.setState({ role: 'tourism_agent', canEditObjects: false } as never);
     renderSidebar();
     expect(screen.queryByText('CRM')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Moderation/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Modération/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Listes')).not.toBeInTheDocument();
     // Consultation conservée.
     expect(screen.getByText('Explorer')).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe('Sidebar', () => {
     useSessionStore.setState({ role: 'tourism_agent', canEditObjects: true } as never);
     renderSidebar();
     expect(screen.getByText('CRM')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Moderation/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Modération/i })).toBeInTheDocument();
     expect(screen.getByText('Listes')).toBeInTheDocument();
   });
 
@@ -136,7 +136,7 @@ describe('Sidebar', () => {
       mockedRpc.listPendingChanges.mockResolvedValue([]);
       renderSidebar();
       // Le lien Modération existe…
-      expect(await screen.findByRole('link', { name: /Moderation/i })).toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: /Modération/i })).toBeInTheDocument();
       // …mais pas de badge.
       expect(screen.queryByLabelText(/en attente de modération/i)).not.toBeInTheDocument();
     });
@@ -144,7 +144,7 @@ describe('Sidebar', () => {
     it('ne sollicite pas le RPC pour un rôle sans accès Modération (owner)', async () => {
       useSessionStore.setState({ role: 'owner' } as never);
       renderSidebar();
-      expect(screen.queryByRole('link', { name: /Moderation/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Modération/i })).not.toBeInTheDocument();
       await waitFor(() => expect(mockedRpc.listPendingChanges).not.toHaveBeenCalled());
     });
   });

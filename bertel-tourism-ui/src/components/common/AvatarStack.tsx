@@ -1,3 +1,4 @@
+import { avatarColors } from '../../lib/theme';
 import type { PresenceMember } from '../../types/domain';
 
 interface AvatarStackProps {
@@ -18,13 +19,13 @@ export function AvatarStack({ people }: AvatarStackProps) {
         <span
           key={person.userId}
           className="avatar-chip"
-          style={{ backgroundColor: person.color }}
+          style={avatarColors(person.color)}
           title={person.name}
         >
           {person.avatar}
         </span>
       ))}
-      {overflow > 0 ? <span className="avatar-chip avatar-chip--overflow">+{overflow}</span> : null}
+      {overflow > 0 ? <span className="avatar-chip avatar-chip--overflow" style={avatarColors()}>+{overflow}</span> : null}
     </div>
   );
 }

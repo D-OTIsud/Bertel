@@ -13,7 +13,7 @@ const serviceName = 'bertel-tourism-ui';
 const sourceSha = 'a'.repeat(40);
 const runtimeKeys = [
   'NEXT_PUBLIC_APP_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-  'NEXT_PUBLIC_ENABLE_DEMO_MODE', 'NEXT_PUBLIC_MAP_STYLE_CLASSIC',
+  'NEXT_PUBLIC_ENABLE_DEMO_MODE', 'NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS', 'NEXT_PUBLIC_MAP_STYLE_CLASSIC',
   'NEXT_PUBLIC_MAP_STYLE_SATELLITE', 'NEXT_PUBLIC_MAP_STYLE_TOPO',
   'SUPABASE_SERVICE_ROLE_KEY', 'THESAURUS_CURSOR_SECRET', 'LIST_EMAIL_MODE',
   'BERTEL_AI_MODE', 'BERTEL_AI_APPROVED_BASE_URLS', 'AI_BUDGET_ALERT_WEBHOOK_URL',
@@ -94,6 +94,7 @@ test('native rendering adds only image, pull policy and reviewed prebuilt resour
     assert.deepEqual([published, target, protocol], ['8081', 3000, 'tcp']);
   }
   assert.equal(current.services[serviceName].environment.THESAURUS_CURSOR_SECRET, fixture.THESAURUS_CURSOR_SECRET);
+  assert.equal(current.services[serviceName].environment.NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS, 'false');
   assert.equal(current.services[serviceName].environment.LIST_EMAIL_MODE, 'closed');
   assert.equal(current.services[serviceName].environment.BERTEL_AI_MODE, 'closed');
   assert.equal(current.services[serviceName].environment.BERTEL_AI_APPROVED_BASE_URLS, '[]');
@@ -143,6 +144,7 @@ test('B1 rescue pins its image and source and stays closed despite the current c
   service.environment.SOURCE_COMMIT = 'a6be99c970e5a0cc5a30e26b39a38a461766b9b6';
   service.environment.LIST_EMAIL_MODE = 'closed';
   service.environment.BERTEL_AI_MODE = 'closed';
+  delete service.environment.NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS;
   delete service.environment.BERTEL_AI_APPROVED_BASE_URLS;
   delete service.environment.AI_BUDGET_ALERT_WEBHOOK_URL;
   assert.deepEqual(rescue, expected, 'B1 pins closed modes and receives no current-image destination/budget configuration');

@@ -165,7 +165,7 @@ function AccountErasurePage() {
 
   if (!allowed) {
     return (
-      <main aria-labelledby="rgpd-denied-title" className="mx-auto max-w-md p-6">
+      <section aria-labelledby="rgpd-denied-title" className="mx-auto w-full max-w-md p-6">
         <PermissionDenied
           headingId="rgpd-denied-title"
           description={
@@ -175,7 +175,7 @@ function AccountErasurePage() {
             </>
           }
         />
-      </main>
+      </section>
     );
   }
 
@@ -389,7 +389,7 @@ function AccountErasurePage() {
   const dialogIsDelete = dialogSnapshot.mode === 'delete';
 
   return (
-    <main aria-labelledby="rgpd-title" className="mx-auto max-w-2xl space-y-5 p-6">
+    <section aria-labelledby="rgpd-title" className="mx-auto w-full max-w-2xl space-y-5 p-6">
       <header className="space-y-1">
         <div className="flex items-center gap-2">
           <UserX size={20} className="text-ink-2" aria-hidden />
@@ -546,6 +546,6 @@ function AccountErasurePage() {
         onCancel={() => setConfirmation(null)}
         onConfirm={runErasure}
       />
-    </main>
+    </section>
   );
 }

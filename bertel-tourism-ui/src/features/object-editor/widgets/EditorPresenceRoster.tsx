@@ -1,3 +1,4 @@
+import { avatarColors } from '../../../lib/theme';
 import { initials } from '../../../lib/presence';
 import type { RosterEntry } from '../presence/editor-presence';
 
@@ -21,7 +22,7 @@ export function EditorPresenceRoster({ roster }: EditorPresenceRosterProps) {
           <span
             key={member.userId}
             className={`editor-roster__chip${member.isSelf ? ' is-self' : ''}`}
-            style={{ background: member.color || 'var(--accent)' }}
+            style={avatarColors(member.color)}
             title={member.isSelf ? `${member.name} · Vous` : member.name}
           >
             {initials(member.name) || '?'}

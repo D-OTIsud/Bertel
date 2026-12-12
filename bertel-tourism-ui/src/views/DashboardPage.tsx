@@ -199,7 +199,7 @@ export default function DashboardPage() {
           />
         </aside>
 
-        <main className="dashboard-main">
+        <div className="dashboard-main">
           <ExplorerActiveFilters
             useStore={useDashboardExplorerStore}
             showExplorerBridge
@@ -352,7 +352,7 @@ export default function DashboardPage() {
             </div>
             </section>
           )}
-        </main>
+        </div>
       </div>
     </div>
   );

@@ -92,9 +92,8 @@ export function TypeBreakdown({ data }: Props) {
     <article className="kpi-panel">
       <div className="panel-heading">
         <div>
-          <span className="eyebrow">Répartition</span>
           <h2>Corpus par type</h2>
-          <p>{total.toLocaleString('fr-FR')} fiches réparties par archétype</p>
+          <p>{total.toLocaleString('fr-FR')} fiches</p>
         </div>
         <span className="kpi-panel__total">{segments.length} familles</span>
       </div>
@@ -107,9 +106,7 @@ export function TypeBreakdown({ data }: Props) {
             className={`corpus-stack__seg acc-${seg.archetype.toLowerCase()}`}
             style={{ flexGrow: seg.count }}
             title={`${seg.label} : ${seg.count} (${seg.pct} %)`}
-          >
-            <span className="corpus-stack__seg-val">{seg.count.toLocaleString('fr-FR')}</span>
-          </div>
+          />
         ))}
       </div>
 

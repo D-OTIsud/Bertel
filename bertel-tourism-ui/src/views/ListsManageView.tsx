@@ -58,7 +58,7 @@ const STATUS_LABEL: Record<ListStatus, string> = {
 const STATUS_DOT: Record<ListStatus, string> = {
   draft: "bg-ink/40",
   sent: "bg-orange",
-  shared: "bg-emerald-500",
+  shared: "bg-brand-green",
 };
 
 type StatusFilter = "all" | "draft" | "sent";
@@ -116,7 +116,7 @@ function ListCard({
 }) {
   const updated = timeAgo(list.updatedAt);
   return (
-    <div className="group relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <div className="group relative flex flex-col overflow-hidden rounded-2xl border bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <Link href={`/listes/${list.id}`} className="flex flex-1 flex-col">
         <div className="relative h-32 overflow-hidden">
           <CoverImage
@@ -130,7 +130,7 @@ function ListCard({
             }}
           />
           {!reviewAction && (
-            <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-ink shadow-sm">
+            <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink shadow-sm">
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
@@ -140,14 +140,14 @@ function ListCard({
               {STATUS_LABEL[list.status]}
             </span>
           )}
-          <span className="absolute bottom-2 left-3 inline-flex items-center gap-1.5 text-[12px] font-bold text-white drop-shadow">
+          <span className="absolute bottom-2 left-3 inline-flex items-center gap-1.5 rounded-md bg-ink px-2 py-0.5 text-[12px] font-bold text-ink-foreground">
             <MapPin className="h-3.5 w-3.5" /> {list.itemCount}{" "}
             {list.itemCount > 1 ? "lieux" : "lieu"}
           </span>
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-ink/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-ink px-2 py-0.5 text-[10px] font-bold text-ink-foreground">
             {list.kind === "dynamic" ? "Dynamique" : "Statique"}
             {list.isFeatured && (
-              <span className="inline-flex items-center gap-0.5 normal-case tracking-normal text-amber-300">
+              <span className="inline-flex items-center gap-0.5 normal-case tracking-normal text-inherit">
                 <Star className="h-2.5 w-2.5 fill-current" /> à la une
               </span>
             )}
@@ -158,17 +158,17 @@ function ListCard({
             {list.name}
           </h3>
           {showCreator && list.creatorName && (
-            <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-ink/60">
+            <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-ink-3">
               <Users className="h-3.5 w-3.5" /> Proposée par {list.creatorName}
             </div>
           )}
           {!showCreator && list.recipientLabel && (
-            <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-ink/60">
+            <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-ink-3">
               <Users className="h-3.5 w-3.5" /> Pour {list.recipientLabel}
             </div>
           )}
           {reviewAction && (
-            <span className="mt-2 inline-flex w-fit items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+            <span className="mt-2 inline-flex w-fit items-center rounded-full bg-warn-bg px-2 py-0.5 text-[11px] font-bold text-warn-ink">
               À valider
             </span>
           )}
@@ -177,7 +177,7 @@ function ListCard({
               <TypeChip key={t.code} code={t.code} n={t.n} />
             ))}
           </div>
-          <div className="mt-auto flex items-center justify-between border-t pt-3 text-[12px] text-ink/50">
+          <div className="mt-auto flex items-center justify-between border-t pt-3 text-[12px] text-ink-3">
             <span className="flex items-center gap-2">
               <span className="rounded bg-ink/5 px-1.5 py-0.5 text-[10px] font-bold uppercase">
                 {list.lang}
@@ -188,7 +188,7 @@ function ListCard({
                 </span>
               )}
             </span>
-            <span className="font-semibold text-orange group-hover:underline">
+            <span className="font-semibold text-primary-ink group-hover:underline">
               Ouvrir →
             </span>
           </div>
@@ -219,14 +219,14 @@ function ErrorRetry({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-[13px] text-red-700">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-[13px] text-danger-ink">
       <span className="flex items-center gap-2">
         <AlertTriangle className="h-4 w-4 shrink-0" /> {message}
       </span>
       <button
         type="button"
         onClick={onRetry}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-red-700 hover:bg-red-100"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-2.5 py-1.5 text-[12px] font-semibold text-danger-ink hover:bg-danger-bg"
       >
         <RotateCw className="h-3.5 w-3.5" /> Réessayer
       </button>
@@ -238,7 +238,7 @@ function ErrorRetry({
  *  réelles) vaut mieux que les remplacer par une erreur qui ferait croire à une section vide. */
 function StaleWarning({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn-border bg-warn-bg px-3 py-2 text-[12px] text-warn-ink">
       <span className="flex items-center gap-1.5">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Actualisation
         impossible — ces données peuvent être obsolètes.
@@ -256,7 +256,7 @@ function StaleWarning({ onRetry }: { onRetry: () => void }) {
 
 function Loading({ label }: { label: string }) {
   return (
-    <div className="flex items-center gap-2 text-ink/50">
+    <div className="flex items-center gap-2 text-ink-3">
       <Loader2 className="h-4 w-4 animate-spin" /> {label}
     </div>
   );
@@ -279,7 +279,7 @@ function CardsOrEmpty({
 }) {
   if (cards.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-ink/50">
+      <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-ink-3">
         {query ? "Aucune liste ne correspond à la recherche." : empty}
       </p>
     );
@@ -295,9 +295,9 @@ function CardsOrEmpty({
 }
 
 const actionButton =
-  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold text-ink/80 transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold text-ink-2 transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50";
 const primaryActionButton =
-  "inline-flex items-center gap-1.5 rounded-lg bg-orange px-2.5 py-1.5 text-[12px] font-bold text-white transition hover:bg-orange/90 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-[12px] font-bold text-primary-foreground transition hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60";
 
 export default function ListsManageView() {
   const router = useRouter();
@@ -577,7 +577,7 @@ export default function ListsManageView() {
         nodes.push(
           <span
             key="pending"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-ink/5 px-2.5 py-1.5 text-[12px] font-semibold text-ink/50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-ink/5 px-2.5 py-1.5 text-[12px] font-semibold text-ink-3"
           >
             <Star className="h-3.5 w-3.5" /> Proposition envoyée
           </span>,
@@ -644,10 +644,10 @@ export default function ListsManageView() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <header className="relative z-20 border-b bg-white px-4 py-3 sm:px-6">
+      <header className="relative z-20 border-b bg-surface px-4 py-3 sm:px-6">
         <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-3">
           <h1 className="col-start-1 row-start-1 flex items-center gap-2 text-[18px] font-extrabold text-ink">
-            <ListChecks className="h-5 w-5 text-orange" /> Listes
+            <ListChecks className="h-5 w-5 text-primary-ink" /> Listes
           </h1>
           <div
             className="col-span-2 row-start-2 flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-start"
@@ -671,39 +671,39 @@ export default function ListsManageView() {
                   "inline-flex shrink-0 items-center gap-1 border-b-2 px-1.5 py-2 text-[12px] font-bold transition sm:gap-1.5 sm:px-2 sm:text-[12.5px]",
                   sectionTab === section
                     ? "border-orange text-ink"
-                    : "border-transparent text-ink/55 hover:text-ink",
+                    : "border-transparent text-ink-3 hover:text-ink",
                 )}
               >
                 <Icon className="h-3.5 w-3.5" /> {label}{" "}
-                <span className="text-[11px] tabular-nums text-ink/45">
+                <span className="text-[11px] tabular-nums text-ink-3">
                   {count}
                 </span>
               </button>
             ))}
           </div>
           <div className="col-span-2 row-start-3 flex w-full items-center gap-2 sm:ml-auto sm:w-auto sm:flex-1 sm:justify-end">
-            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border bg-white px-3 focus-within:border-orange sm:max-w-52 sm:flex-none">
-              <Search className="h-3.5 w-3.5 shrink-0 text-ink/40" />
+            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border bg-surface px-3 focus-within:border-ring sm:max-w-52 sm:flex-none">
+              <Search className="h-3.5 w-3.5 shrink-0 text-ink-3" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Rechercher…"
                 aria-label="Rechercher une liste"
-                className="w-full border-0 bg-transparent p-0 text-[12.5px] outline-none"
+                className="w-full border-0 bg-transparent p-0 text-[12.5px]"
               />
             </label>
             {sectionTab !== "archives" && (
               <details ref={filtersRef} className="relative">
-                <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold text-ink/75 hover:bg-ink/5">
+                <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold text-ink-3 hover:bg-ink/5">
                   <SlidersHorizontal className="h-3.5 w-3.5" /> Filtres
                   {activeFilterCount > 0 && (
-                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-orange px-1 text-[10px] text-white">
+                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-orange px-1 text-[10px] text-orange-foreground">
                       {activeFilterCount}
                     </span>
                   )}
                 </summary>
-                <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border bg-white p-3 shadow-lg">
-                  <label className="block text-[12px] font-bold text-ink/70">
+                <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border bg-surface p-3 shadow-lg">
+                  <label className="block text-[12px] font-bold text-ink-3">
                     État
                     <select
                       value={selectedState}
@@ -712,7 +712,7 @@ export default function ListsManageView() {
                           ? setFeaturedFilter(e.target.value as FeaturedFilter)
                           : setStatusFilter(e.target.value as StatusFilter)
                       }
-                      className="mt-1.5 w-full rounded-lg border bg-white px-2 py-1 text-[12.5px] leading-normal"
+                      className="mt-1.5 w-full rounded-lg border bg-surface px-2 py-1 text-[12.5px] leading-normal"
                     >
                       {stateOptions.map(([value, label]) => (
                         <option key={value} value={value}>
@@ -721,7 +721,7 @@ export default function ListsManageView() {
                       ))}
                     </select>
                   </label>
-                  <label className="mt-3 flex items-center gap-2 text-[12.5px] text-ink/75">
+                  <label className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-3">
                     <input
                       type="checkbox"
                       checked={sharedOnly}
@@ -736,7 +736,7 @@ export default function ListsManageView() {
                       setFeaturedFilter("all");
                       setSharedOnly(false);
                     }}
-                    className="mt-3 text-[12px] font-semibold text-orange hover:underline"
+                    className="mt-3 text-[12px] font-semibold text-primary-ink hover:underline"
                   >
                     Réinitialiser
                   </button>
@@ -749,7 +749,7 @@ export default function ListsManageView() {
               type="button"
               disabled={createBlank.isPending}
               onClick={() => createBlank.mutate()}
-              className="col-start-2 row-start-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-orange px-3 text-[12.5px] font-bold text-white transition hover:bg-orange/90 disabled:opacity-60 sm:order-none"
+              className="col-start-2 row-start-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12.5px] font-bold text-primary-foreground transition hover:shadow-sm disabled:opacity-60 sm:order-none"
             >
               <Plus className="h-3.5 w-3.5" /> Nouvelle liste
             </button>
@@ -758,11 +758,11 @@ export default function ListsManageView() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        <main className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl">
           {errorMessage && (
             <div
               role="alert"
-              className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700"
+              className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-3 text-[12.5px] text-danger-ink"
             >
               <span>{errorMessage}</span>
               <button
@@ -782,7 +782,7 @@ export default function ListsManageView() {
                   ? "À la une"
                   : "Archives"}
             </h2>
-            <span className="text-[12px] text-ink/50">
+            <span className="text-[12px] text-ink-3">
               {sectionTab === "featured"
                 ? "Sélections de l’organisation"
                 : sectionTab === "archives"
@@ -800,7 +800,7 @@ export default function ListsManageView() {
                       ? setFeaturedFilter("all")
                       : setStatusFilter("all")
                   }
-                  className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-2.5 py-1 text-[12px] text-ink/70"
+                  className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-2.5 py-1 text-[12px] text-ink-3"
                 >
                   {stateOptions.find(([value]) => value === selectedState)?.[1]}{" "}
                   <X className="h-3 w-3" />
@@ -810,7 +810,7 @@ export default function ListsManageView() {
                 <button
                   type="button"
                   onClick={() => setSharedOnly(false)}
-                  className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-2.5 py-1 text-[12px] text-ink/70"
+                  className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-2.5 py-1 text-[12px] text-ink-3"
                 >
                   Lien actif <X className="h-3 w-3" />
                 </button>
@@ -828,7 +828,7 @@ export default function ListsManageView() {
           {showReviewPanel && (
             <section
               aria-label="Validation d’une proposition"
-              className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4"
+              className="mb-5 rounded-xl border border-warn-border bg-warn-bg p-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -838,14 +838,14 @@ export default function ListsManageView() {
                       : "Proposition déjà traitée"}
                   </h3>
                   {reviewedProposal ? (
-                    <p className="mt-1 text-[13px] text-ink/70">
+                    <p className="mt-1 text-[13px] text-ink-3">
                       {reviewedProposal.creatorName
                         ? `${reviewedProposal.creatorName} propose `
                         : ""}
                       « {reviewedProposal.name} ».
                     </p>
                   ) : (
-                    <p className="mt-1 text-[13px] text-ink/70">
+                    <p className="mt-1 text-[13px] text-ink-3">
                       Cette proposition n’est plus en attente ou n’est plus
                       accessible.
                     </p>
@@ -860,7 +860,7 @@ export default function ListsManageView() {
                       featuredFilter === "all" ? undefined : featuredFilter,
                     );
                   }}
-                  className="rounded p-1 text-ink/60 hover:bg-amber-100"
+                  className="rounded p-1 text-ink-3 hover:bg-warn-bg"
                   aria-label="Fermer la proposition"
                 >
                   <X className="h-4 w-4" />
@@ -870,7 +870,7 @@ export default function ListsManageView() {
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Link
                     href={`/listes/${reviewedProposal.id}`}
-                    className="text-[12.5px] font-semibold text-orange hover:underline"
+                    className="text-[12.5px] font-semibold text-primary-ink hover:underline"
                   >
                     Voir la liste
                   </Link>
@@ -916,7 +916,7 @@ export default function ListsManageView() {
               <CardsOrEmpty
                 cards={shownMine}
                 query={q}
-                empty="Aucune liste pour l’instant."
+                empty={canCreate ? "Créez une liste pour regrouper des fiches et les partager" : "Aucune liste pour l’instant."}
                 stale={myListsQuery.isError}
                 onRetry={() => void myListsQuery.refetch()}
                 renderCard={(list) => (
@@ -1010,13 +1010,13 @@ export default function ListsManageView() {
                                   filtersRef.current.open = false;
                                 setReviewId(list.id);
                               }}
-                              className="grid min-h-11 min-w-11 place-items-center rounded-full bg-amber-100 text-amber-800 shadow-sm hover:bg-amber-200"
+                              className="grid min-h-11 min-w-11 place-items-center rounded-full bg-warn-bg text-warn-ink shadow-sm hover:bg-warn-bg"
                               aria-label={`Valider la proposition ${list.name}`}
                             >
                               <Clock3 className="h-3.5 w-3.5" />
                             </button>
                           ) : (
-                            <span className="inline-flex min-h-11 items-center gap-1 rounded-full bg-amber-100 px-2 text-[11px] font-bold text-amber-800">
+                            <span className="inline-flex min-h-11 items-center gap-1 rounded-full bg-warn-bg px-2 text-[11px] font-bold text-warn-ink">
                               <Clock3 className="h-3.5 w-3.5" />À valider
                             </span>
                           )
@@ -1035,7 +1035,7 @@ export default function ListsManageView() {
                 }}
               />
             ))}
-        </main>
+        </div>
       </div>
     </div>
   );

@@ -8,9 +8,9 @@ interface IssuesRailProps {
 export function IssuesRail({ items, onGoToSection }: IssuesRailProps) {
   return (
     <div className="card">
-      <h4>
+      <h3>
         À corriger <span className="small-act">{items.length} ›</span>
-      </h4>
+      </h3>
       {items.length === 0 ? (
         <p className="rail-empty">Aucun point bloquant détecté.</p>
       ) : (

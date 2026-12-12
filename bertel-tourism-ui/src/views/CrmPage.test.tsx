@@ -4,8 +4,8 @@ import CrmPage from './CrmPage';
 import * as crm from '../services/crm';
 import type { ActorCrmSnapshot } from '../services/crm';
 import { mockCrmDirectory, mockCrmTasks, mockCrmTimeline } from '../data/mock';
-import { useCrmSearchStore } from '../store/crm-search-store';
 import { crmQueryKeys } from '../lib/crm-query-keys';
+import { useCrmSearchStore } from '../store/crm-search-store';
 
 jest.mock('../services/crm');
 jest.mock('../hooks/usePresenceRoom', () => ({
@@ -36,8 +36,7 @@ const actorSnapshot: ActorCrmSnapshot = {
   topics: [],
 };
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <CrmPage />
@@ -67,6 +66,34 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
     // Les 3 onglets sont rendus.
     expect(screen.getByRole('button', { name: /tâches & relances/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+  });
+
+  it('annonce la lecture seule après confirmation et désactive la création', async () => {
+    let finish!: (allowed: boolean) => void;
+    crmMock.userCanWriteCrmNotes.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Annuaire des acteurs' });
+    expect(within(table).getByRole('columnheader', { name: 'Dernière interaction' })).toBeVisible();
+    expect(within(table).getByRole('button', { name: 'Mme Marie Hoarau' })).toBeVisible();
+    const createActor = screen.getByRole('button', { name: 'Nouvel acteur' });
+    expect(createActor).toBeDisabled();
+    expect(document.querySelector('.crm-readonly-pill')).toBeNull();
+
+    act(() => finish(false));
+    await waitFor(() => expect(document.querySelector('.crm-readonly-pill')).toBeVisible());
+    expect(createActor).toBeDisabled();
+  });
+
+  it('garde la création désactivée sans annoncer la lecture seule si la requête échoue', async () => {
+    crmMock.userCanWriteCrmNotes.mockRejectedValue(new Error('permission indisponible'));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(client);
+
+    await waitFor(() => expect(client.getQueryState(crmQueryKeys.canWrite)?.status).toBe('error'));
+    await screen.findByRole('table', { name: 'Annuaire des acteurs' });
+    expect(screen.getByRole('button', { name: 'Nouvel acteur' })).toBeDisabled();
+    expect(document.querySelector('.crm-readonly-pill')).toBeNull();
   });
 
   it('drill-in : ligne annuaire → fiche acteur → vue établissement → retours', async () => {

@@ -358,7 +358,7 @@ export function ExplorerActiveFilters({
 
   return (
     <div ref={stripRef} tabIndex={-1} className="active-filter-strip explorer-active-filters" role="region" aria-label="Filtres actifs">
-      <div className="explorer-active-filters__scroll">
+      <div className="explorer-active-filters__scroll" role="group" aria-label="Résumé des critères" tabIndex={0}>
         <div className="explorer-active-filters__applied">
           <span className="explorer-active-filters__label">
             Critères<span className="sr-only"> appliqués</span> · {context.applied.length + (periodActive ? 1 : 0)}

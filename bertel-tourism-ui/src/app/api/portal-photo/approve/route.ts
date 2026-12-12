@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   authenticated,
@@ -7,8 +7,12 @@ import {
   UUID_SHAPE,
   type ServerClient,
 } from "../../_document-auth";
-import { MAX_INPUT_BYTES } from "../../media/upload/process-image";
+import { MAX_INPUT_BYTES, processPhotoSet } from "../../media/upload/process-image";
 import { readBoundedJson, BodyTooLargeError } from '@/lib/request-body.server';
+import {
+  isPhotoUploadConflict, managedPhotoFamily, photoCleanupKeys, photoVariantMetadata,
+  PHOTO_BUCKET, PHOTO_SOURCE_SHA256_METADATA_KEY, PHOTO_VARIANT_WIDTHS,
+} from '@/lib/photo-storage-path';
 export const runtime = "nodejs";
 type Rec = Record<string, unknown>;
 const record = (value: unknown): Rec | null =>
@@ -26,16 +30,54 @@ async function compensate(server: ServerClient, claimId: string) {
     .schema("api")
     .rpc("portal_photo_failed_approval", { p_claim_id: claimId });
   if (result.error || !Array.isArray(result.data)) return;
-  const paths = result.data.filter((path): path is string => {
-    if (typeof path !== "string") return false;
-    const [, documentId] = path.split("/");
-    return (
-      typeof documentId === "string" &&
-      UUID_SHAPE.test(documentId) &&
-      path === approvalPath(documentId, claimId)
-    );
-  });
-  if (paths.length) await server.storage.from("media").remove(paths);
+  const paths = [...new Set(result.data.flatMap((path) => {
+    const family = typeof path === 'string' ? managedPhotoFamily(path) : null;
+    if (family?.kind !== 'portal' || family.claimId !== claimId) return [];
+    return photoCleanupKeys(PHOTO_BUCKET, family.canonicalKey);
+  }))];
+  if (paths.length) await server.storage.from(PHOTO_BUCKET).remove(paths);
+}
+
+async function writePortalVariants(server: ServerClient, canonicalKey: string, buffer: Buffer, docId: string, claimId: string) {
+  const family = managedPhotoFamily(canonicalKey);
+  if (family?.kind !== 'portal' || family.claimId !== claimId || family.documentId !== docId) return;
+  const bucket = server.storage.from(PHOTO_BUCKET);
+  const attempted: string[] = [];
+  const sourceSha256 = createHash('sha256').update(buffer).digest('hex');
+  try {
+    for await (const image of processPhotoSet({ buffer, mimeType: 'image/jpeg' }, PHOTO_VARIANT_WIDTHS)) {
+      const key = `${family.directory}/${image.filename}`;
+      attempted.push(key);
+      const { error } = await bucket.upload(key, image.buffer, {
+        contentType: image.mimeType, cacheControl: '3600', upsert: false,
+        metadata: { [PHOTO_SOURCE_SHA256_METADATA_KEY]: sourceSha256 },
+      });
+      if (error) {
+        if (isPhotoUploadConflict(error)) {
+          // A prior attempt may have left this key. It is not ours to delete.
+          attempted.pop();
+          const current = await bucket.info(key);
+          if (!current.error && current.data?.contentType === 'image/webp'
+            && photoVariantMetadata(current.data).sourceSha256 === sourceSha256) continue;
+        }
+        throw error;
+      }
+    }
+  } catch {
+    // Variants never block approval. Before removing this attempt's outputs,
+    // recheck ownership in case a stale job lost the publication claim.
+    if (attempted.length) {
+      try {
+        const current = await server.from('ref_document').select('extra').eq('id', docId).maybeSingle();
+        if (!current.error && record(current.data?.extra)?.approval_claim_id === claimId) {
+          await bucket.remove(attempted);
+        }
+      } catch {
+        // The authorized backfill can reconcile this published asset later.
+      }
+    }
+    console.warn('[portal-photo] variantes à reprendre');
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -101,10 +143,11 @@ export async function POST(req: NextRequest) {
         privateFile.data.size > MAX_INPUT_BYTES
       )
         throw Error("private_read_failed");
-      const publicBucket = auth.server.storage.from("media");
+      const source = Buffer.from(await privateFile.data.arrayBuffer());
+      const publicBucket = auth.server.storage.from(PHOTO_BUCKET);
       const copied = await publicBucket.upload(
         doc.publicPath,
-        Buffer.from(await privateFile.data.arrayBuffer()),
+        source,
         { contentType: "image/jpeg", cacheControl: "3600", upsert: false },
       );
       if (copied.error) throw Error("publication_copy_failed");
@@ -118,6 +161,7 @@ export async function POST(req: NextRequest) {
       const extra = record(current.data?.extra);
       if (current.error || extra?.approval_claim_id !== claimId)
         throw Error("approval_claim_lost");
+      await writePortalVariants(auth.server, doc.publicPath, source, docId, claimId);
       const ready = await auth.server
         .from("ref_document")
         .update({

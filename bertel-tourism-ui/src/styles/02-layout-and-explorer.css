@@ -217,8 +217,8 @@ a {
 .stat-card--highlight,
 .primary-button,
 .chip--active {
-  color: #fffdf8;
-  background: var(--theme-primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
   border-color: transparent;
   box-shadow: var(--shadow-s);
 }
@@ -893,7 +893,7 @@ a {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  background: rgba(255, 253, 248, 0.94);
+  background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-s);
 }

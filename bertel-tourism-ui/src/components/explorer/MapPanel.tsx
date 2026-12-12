@@ -25,6 +25,7 @@ import {
 import type { BackendObjectTypeCode, ExplorerBucketKey } from '../../types/domain';
 import { getObjectIdsInsidePolygon, type LngLatPoint } from '../../utils/explorer-selection';
 import { cn } from '@/lib/utils';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import { SelectionBar } from './SelectionBar';
 import { MapLegend } from './MapLegend';
 import { useItiTracks } from '../../hooks/useItiTracks';
@@ -1137,7 +1138,15 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
                   </button>
                   <span className="map-hover-card__media">
                     {renderedPopup.image ? (
-                      <img className="map-hover-card__img" src={renderedPopup.image} alt="" />
+                      <PhotoVariantImage
+                        className="map-hover-card__img"
+                        src={renderedPopup.image}
+                        size="small"
+                        alt=""
+                        width={240}
+                        height={120}
+                        decoding="async"
+                      />
                     ) : null}
                     {renderedPopup.openNow != null ? (
                       <span
@@ -1149,7 +1158,7 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
                         )}
                       >
                         <span className="map-hover-card__dot" aria-hidden="true" />
-                        {renderedPopup.openNow ? 'Ouvert' : 'Ferme'}
+                        {renderedPopup.openNow ? 'Ouvert' : 'Fermé'}
                       </span>
                     ) : null}
                   </span>

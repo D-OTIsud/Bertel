@@ -83,15 +83,13 @@
 .crm-app .coord-row__copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .crm-app .crm-actor-coords__empty { font-size: 12.5px; color: var(--ink-4); }
 
-/* KPI compacts dans la colonne étroite : 2×2. Réutilise .crm-kpi (accent + valeur). */
+/* Indicateurs en deux colonnes dans la fiche acteur. */
 .crm-app .crm-actor-kpis {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 /* Densité réduite des KPI quand ils vivent dans le rail (valeur plus petite, padding resserré). */
-.crm-app .crm-actor-kpis .crm-kpi { padding: 13px 14px 12px; }
-.crm-app .crm-actor-kpis .crm-kpi__value { font-size: 22px; }
 
 /* Région repliable (KPI + listes) + toggle mobile-only — masqués/forcés par media query plus bas. */
 .crm-app .crm-actor-collapsible { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }

@@ -25,7 +25,9 @@ export interface ProcessImageInput {
    * (see /api/branding/logo/upload) must not be flattened onto an opaque JPEG
    * background. Metadata is still stripped on re-encode in both modes.
    */
-  outputFormat?: 'jpeg' | 'preserve';
+  outputFormat?: 'jpeg' | 'preserve' | 'webp';
+  /** Optional narrower width for display derivatives. The height bound is unchanged. */
+  maxWidth?: number;
 }
 
 export interface ProcessImageResult {
@@ -36,9 +38,12 @@ export interface ProcessImageResult {
 }
 
 export class MediaProcessingError extends Error {
-  constructor(public readonly code: 'mime' | 'size' | 'decode', message: string) {
+  readonly code: 'mime' | 'size' | 'decode';
+
+  constructor(code: MediaProcessingError['code'], message: string) {
     super(message);
     this.name = 'MediaProcessingError';
+    this.code = code;
   }
 }
 
@@ -59,7 +64,7 @@ function hasSupportedRasterSignature(buffer: Buffer): boolean {
  * `withoutEnlargement: true` guarantees no upscaling.
  * Throws MediaProcessingError with `code` in {'mime','size','decode'}.
  */
-export async function processImage({ buffer, mimeType, maxDimension = MAX_DIMENSION_PX, outputFormat = 'jpeg' }: ProcessImageInput): Promise<ProcessImageResult> {
+export async function processImage({ buffer, mimeType, maxDimension = MAX_DIMENSION_PX, outputFormat = 'jpeg', maxWidth }: ProcessImageInput): Promise<ProcessImageResult> {
   // Messages en FRANÇAIS (chantier 2026-08-28 n°4) : ils remontent tels quels jusqu'à l'écran —
   // route.ts:95 les met dans `detail`, que le client affiche. Gravité 1 : ce sont eux que
   // l'utilisateur lit sous le champ d'upload, en `role="alert"`.
@@ -90,9 +95,12 @@ export async function processImage({ buffer, mimeType, maxDimension = MAX_DIMENS
       throw new MediaProcessingError('decode', "Les dimensions de l'image n'ont pas pu être lues : fichier corrompu ?");
     }
 
-    const needsResize = meta.width > maxDim || meta.height > maxDim;
+    const width = typeof maxWidth === 'number' && Number.isFinite(maxWidth) && maxWidth >= 1
+      ? Math.min(maxDim, Math.floor(maxWidth))
+      : maxDim;
+    const needsResize = width !== maxDim || meta.width > maxDim || meta.height > maxDim;
     const finalPipeline = needsResize
-      ? pipeline.resize({ width: maxDim, height: maxDim, fit: 'inside', withoutEnlargement: true })
+      ? pipeline.resize({ width, height: maxDim, fit: 'inside', withoutEnlargement: true })
       : pipeline;
 
     // METADATA STRIPPING — defense in depth.
@@ -113,7 +121,7 @@ export async function processImage({ buffer, mimeType, maxDimension = MAX_DIMENS
           : meta.format === 'webp'
             ? finalPipeline.webp()
             : finalPipeline.jpeg({ quality: 85 })
-        : finalPipeline.jpeg({ quality: 85 });
+        : outputFormat === 'webp' ? finalPipeline.webp({ quality: 80 }) : finalPipeline.jpeg({ quality: 85 });
     const out = await encoded.toBuffer({ resolveWithObject: true });
     const outMime: AllowedMime =
       out.info.format === 'png' ? 'image/png' : out.info.format === 'webp' ? 'image/webp' : 'image/jpeg';
@@ -126,5 +134,21 @@ export async function processImage({ buffer, mimeType, maxDimension = MAX_DIMENS
   } catch (err) {
     if (err instanceof MediaProcessingError) throw err;
     throw new MediaProcessingError('decode', "Cette image n'a pas pu être traitée. Réessayez avec un autre fichier.");
+  }
+}
+
+/** Re-encode each size from the source and hold only one output buffer at a time. */
+export async function* processPhotoSet(
+  input: Pick<ProcessImageInput, 'buffer' | 'mimeType'>,
+  widths: Readonly<Record<string, number>>,
+  includeCanonical = false,
+): AsyncGenerator<ProcessImageResult & { filename: string }> {
+  for (const [size, maxWidth] of Object.entries(widths)) {
+    const variant = await processImage({ ...input, maxWidth, outputFormat: 'webp' });
+    yield { ...variant, filename: `${size}.webp` };
+  }
+  if (includeCanonical) {
+    const canonical = await processImage(input);
+    yield { ...canonical, filename: 'photo.jpg' };
   }
 }

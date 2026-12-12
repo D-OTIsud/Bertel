@@ -2,6 +2,7 @@ import { createCallerClient } from '@/lib/supabase-caller.server';
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { getServerSupabaseClient } from '@/lib/supabase-server';
+import { isPhotoUploadConflict, PHOTO_BUCKET } from '@/lib/photo-storage-path';
 import { routeFailure } from '../../_route-failure';
 import { handleMediaUpload, type StorageUploader } from './handle-upload';
 import { MediaProcessingError, MAX_INPUT_BYTES } from './process-image';
@@ -15,7 +16,6 @@ import {
   SEMAPHORE_RETRY_AFTER_SECONDS,
 } from '@/lib/request-body.server';
 
-const BUCKET = 'media';
 const OBJECT_ID_SHAPE = /^[A-Z]{3}[A-Z0-9]{3}[0-9A-Z]{10}$/; // mirrors chk_object_id_shape in schema_unified.sql
 // Raw multipart envelope: largest accepted single file (video) + 1 MiB for the boundary/field
 // overhead. Rejected BEFORE the multipart parser runs — see readBoundedFormData.
@@ -105,14 +105,18 @@ async function handleAuthenticatedUpload(
 
   const uploader: StorageUploader = {
     async upload(path, buffer, contentType) {
-      const { error } = await server.storage.from(BUCKET).upload(path, buffer, {
+      const { error } = await server.storage.from(PHOTO_BUCKET).upload(path, buffer, {
         contentType,
         cacheControl: '31536000', // 1 year — paths are uuid'd so safe to cache
         upsert: false,
       });
-      if (error) return { ok: false };
-      const { data } = server.storage.from(BUCKET).getPublicUrl(path);
+      if (error) return { ok: false, conflict: isPhotoUploadConflict(error) };
+      const { data } = server.storage.from(PHOTO_BUCKET).getPublicUrl(path);
       return { ok: true, publicUrl: data.publicUrl };
+    },
+    async remove(paths) {
+      const { error } = await server.storage.from(PHOTO_BUCKET).remove(paths);
+      if (error) throw error;
     },
   };
 

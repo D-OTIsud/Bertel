@@ -202,7 +202,7 @@ describe('ObjectDetailView', () => {
     } as ObjectDetail);
 
     const hero = screen.getByRole('region', { name: 'Carte du parcours' });
-    expect(within(hero).getByRole('heading', { name: 'Boucle du Piton' })).toBeInTheDocument();
+    expect(within(hero).queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(hero.querySelector('.detail-hero__mosaic')).toBeNull();
     expect(JSON.parse(within(hero).getByTestId('detail-map-source').getAttribute('data-geojson')!))
       .toEqual({ type: 'Feature', geometry: track, properties: {} });
@@ -686,7 +686,7 @@ describe('ObjectDetailView', () => {
 
     renderDetail(data);
 
-    expect(screen.getByRole('heading', { name: 'Hotel Horizon Basalte' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText('Description')).toBeInTheDocument();
     expect(screen.getByText('Version courte de la presentation.')).toBeInTheDocument();
     expect(screen.queryByText('Grand hotel panoramique avec spa, restauration et espaces evenementiels.')).not.toBeInTheDocument();
@@ -1244,7 +1244,7 @@ describe('ObjectDetailView', () => {
 
     renderDetail(data);
 
-    expect(screen.getByRole('heading', { name: 'Sentier des trois remparts' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Carte du parcours' })).toBeInTheDocument();
     // §5 : « Avant de partir » est désormais un onglet ET un titre de section ⇒ getAllByText.
     expect(screen.getAllByText('Avant de partir').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Distance : 12,5 km' })).toHaveTextContent('12,5km');

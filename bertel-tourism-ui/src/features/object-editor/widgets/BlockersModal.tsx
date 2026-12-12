@@ -56,7 +56,7 @@ export function BlockersModal({
 
           {displayedErrors.length > 0 && (
             <section className="blockers-group">
-              <h4 className="blockers-group__head">Erreurs d'enregistrement</h4>
+              <h3 className="blockers-group__head">Erreurs d'enregistrement</h3>
               {/* Chantier 2026-08-28 n°4, lot C — ce bloc était STATIQUE, sans bouton « Aller › »,
                   faute de numéro de section exploitable : `issue.section` y est un LIBELLÉ de
                   module. `issue.nums` fournit désormais la cible ; on saute à la première section
@@ -96,9 +96,9 @@ export function BlockersModal({
 
           {blockerGroups.map((group) => (
             <section key={group.num} className="blockers-group">
-              <h4 className="blockers-group__head">
+              <h3 className="blockers-group__head">
                 Section {group.num}{group.label ? ` — ${group.label}` : ''}
-              </h4>
+              </h3>
               {group.issues.map((issue, idx) => (
                 <button
                   type="button"
@@ -116,12 +116,12 @@ export function BlockersModal({
 
           {warningGroups.length > 0 && (
             <div className="blockers-modal__warn">
-              <h4 className="blockers-modal__warn-head">Alertes non bloquantes</h4>
+              <h3 className="blockers-modal__warn-head">Alertes non bloquantes</h3>
               {warningGroups.map((group) => (
                 <section key={group.num} className="blockers-group">
-                  <h5 className="blockers-group__head">
+                  <h4 className="blockers-group__head">
                     Section {group.num}{group.label ? ` — ${group.label}` : ''}
-                  </h5>
+                  </h4>
                   {group.issues.map((issue, idx) => (
                     <button
                       type="button"

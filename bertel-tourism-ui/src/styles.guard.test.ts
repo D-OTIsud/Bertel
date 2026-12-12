@@ -1,5 +1,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import postcss from 'postcss';
+import tailwindcss from 'tailwindcss';
+import loadConfig from 'tailwindcss/loadConfig';
 
 /* Invariant maison : les tokens --*-rgb sont des canaux SÉPARÉS PAR DES ESPACES
    (« 23 107 106 ») — à la fois dans le :root statique de styles.css et via
@@ -41,5 +44,46 @@ describe('styles guard — tokens --*-rgb en canaux espacés', () => {
     );
 
     expect(violations).toEqual([]);
+  });
+});
+
+describe('styles guard — opacité des couleurs Tailwind', () => {
+  const config = loadConfig(join(SRC_DIR, '..', 'tailwind.config.js'));
+
+  test('les couleurs issues de tokens déclarent leur canal alpha', () => {
+    const tokenLeaves = (value: unknown): string[] => {
+      if (typeof value === 'string') return value.includes('var(') ? [value] : [];
+      return value && typeof value === 'object' ? Object.values(value).flatMap(tokenLeaves) : [];
+    };
+
+    const leaves = tokenLeaves(config.theme?.extend?.colors);
+    expect(leaves.length).toBeGreaterThan(0);
+    expect(leaves.filter((value) => !value.includes('<alpha-value>'))).toEqual([]);
+  });
+
+  test('compile les classes de couleur avec des valeurs opaques et translucides', async () => {
+    const utilities = [
+      'bg-ink', 'bg-card/95', 'bg-background/75', 'bg-background/80', 'bg-ink/5',
+      'bg-ink/10', 'bg-ink/20', 'bg-ink/40', 'bg-ink-foreground/15', 'bg-surface2/60',
+      'bg-surface2/95', 'bg-teal/10', 'border-ink/20', 'border-line/70', 'focus:bg-ink/5',
+      'focus:bg-ink/10', 'hover:bg-foreground/5', 'hover:bg-ink/5', 'hover:bg-ink/10',
+      'hover:bg-ink-foreground/10', 'hover:bg-secondary/80', 'hover:border-ink-3/40',
+      'hover:ring-ink/20', 'ring-orange/40', 'text-foreground/70', 'text-ink-3/60',
+      'text-ink-foreground/50', 'text-ink/30', 'text-ink/40', 'text-ink/45', 'text-ink/50',
+      'text-ink/55', 'text-ink/60', 'text-ink/70',
+    ];
+    const result = await postcss([tailwindcss({
+      ...config,
+      content: [{ raw: utilities.join(' '), extension: 'html' }],
+    })]).process('@tailwind utilities;', { from: undefined });
+    const selectors = new Set<string>();
+    result.root.walkRules((rule) => { selectors.add(rule.selector); });
+
+    for (const utility of utilities) {
+      const selector = '.' + utility.replace(/([\\:/])/g, '\\$1');
+      const pseudo = utility.startsWith('hover:') ? ':hover' : utility.startsWith('focus:') ? ':focus' : '';
+      expect(selectors.has(selector + pseudo)).toBe(true);
+    }
+    expect(result.css).toContain('var(--line) calc(0.7 * 100%)');
   });
 });

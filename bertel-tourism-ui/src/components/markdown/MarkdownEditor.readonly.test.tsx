@@ -6,7 +6,9 @@ import { MarkdownEditor } from './MarkdownEditor';
 async function mountEditor(disabled = false, variant: 'block' | 'inline' = 'block') {
   const onChange = jest.fn();
   const rendered = render(<MarkdownEditor value="Texte" onChange={onChange} ariaLabel="Description" disabled={disabled} variant={variant} />);
-  const region = await screen.findByLabelText('Description');
+  const region = await screen.findByRole('textbox', { name: 'Description' });
+  expect(region).toHaveAttribute('aria-multiline', 'true');
+  expect(region).toHaveAttribute('aria-readonly', String(disabled));
   // Tiptap itself attaches its live Editor to view.dom. No editor/command mocks.
   const editor = (region as HTMLElement & { editor: Editor }).editor;
   expect(editor).toBeDefined();

@@ -136,7 +136,8 @@ describe('SectionIdentity', () => {
   ] as [ArchetypeCode, string, string, string][])('adapts identity and taxonomy vocabulary for %s', (archetype, subject, name, nature) => {
     const { result } = renderHook(() => useObjectEditorState('o1', modulesWithTaxonomy(editableTaxonomyNodes)));
     render(<SectionIdentity archetype={archetype} editor={result.current} permissions={allowAll} />);
-    expect(screen.getByRole('heading', { name: `Identité ${subject} Nom et classification` })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: `Identité ${subject}` })).toBeInTheDocument();
+    expect(screen.getByText('Nom et classification')).toBeInTheDocument();
     expect(screen.getByLabelText(new RegExp(`^${name}`))).toHaveValue('Domaine du Bel Air');
     expect(screen.getByText(`Nature ${nature}`)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: `Modifier la nature ${nature} (actuelle : Hôtel)` }));

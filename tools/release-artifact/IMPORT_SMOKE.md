@@ -51,7 +51,7 @@ There is no general skip-load/start-stage/resume interface.
 The smoke has network=none, no published port, `--no-healthcheck`, bounded
 CPU/memory/pids, dropped capabilities and no new privileges. Its three GETs are
 `/api/health`, `/api/app-version`, `/runtime-config.js`, all `redirect: 'error'`.
-They test static health, 2/2 contract and exact six-field public configuration.
+They test static health, 2/2 contract and exact seven-field public configuration.
 Runtime configuration is parsed without JavaScript evaluation. No readiness,
 Auth, business, SMTP, AI, document or Storage operation is tested.
 

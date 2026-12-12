@@ -80,7 +80,7 @@ describe('styles guard — opacité des couleurs Tailwind', () => {
     result.root.walkRules((rule) => { selectors.add(rule.selector); });
 
     for (const utility of utilities) {
-      const selector = '.' + utility.replace(/([:/])/g, '\\$1');
+      const selector = '.' + utility.replace(/([\\:/])/g, '\\$1');
       const pseudo = utility.startsWith('hover:') ? ':hover' : utility.startsWith('focus:') ? ':focus' : '';
       expect(selectors.has(selector + pseudo)).toBe(true);
     }

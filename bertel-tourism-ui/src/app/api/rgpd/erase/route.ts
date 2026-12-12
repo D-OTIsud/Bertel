@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { engineErrorDetail } from '@/lib/db-error-message';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
-import { photoCleanupKeys } from '@/lib/photo-storage-path';
+import { managedPhotoFamily, PHOTO_BUCKET } from '@/lib/photo-storage-path';
 import { readBoundedJson, BodyTooLargeError } from '@/lib/request-body.server';
 import { isAvatarStoragePathOwnedBy } from '../../avatar/avatar-storage-key';
 
@@ -275,6 +275,15 @@ function storageTargetMatchesOperation(target: { bucket: string; path: string },
   return operation.subjectKind === 'user' && isAvatarStoragePathOwnedBy(target.path, operation.subjectId.toLowerCase());
 }
 
+// A single-key claim proves neither ownership of the family nor that another
+// record cannot attach the photo while it is being removed. Defer the whole
+// family, including tasks that directly name a derivative, before claiming.
+function needsPhotoReview(target: { bucket: string; path: string }): boolean {
+  return target.bucket === PHOTO_BUCKET && (
+    managedPhotoFamily(target.path) !== null || /\/(?:small|medium|large)\.webp$/.test(target.path)
+  );
+}
+
 interface AuthDeleteCheck {
   allowed: boolean;
   /** Compte déjà absent côté Auth (404/user_not_found EXPLICITE) : traité comme un succès idempotent. */
@@ -415,7 +424,8 @@ async function processTasks(
     if (task.status === 'succeeded') continue;
 
     const resolved = task.action === 'storage_remove' ? storageTargetFromMetadata(task.metadata, supabaseUrl) : null;
-    const storageTarget = resolved && storageTargetMatchesOperation(resolved, operation) ? resolved : null;
+    const deferPhoto = resolved && needsPhotoReview(resolved);
+    const storageTarget = resolved && !deferPhoto && storageTargetMatchesOperation(resolved, operation) ? resolved : null;
     const authUserId = task.action === 'auth_delete' && typeof task.metadata.user_id === 'string' && UUID_RE.test(task.metadata.user_id)
       ? task.metadata.user_id.toLowerCase()
       : null;
@@ -428,7 +438,7 @@ async function processTasks(
     if (!targetKey) {
       // Référence externe/invalide : jamais transformée en suppression locale. Marquée en
       // échec (pas un faux succès) — reste visible comme non résolue, revue manuelle requise.
-      let refusal = 'unresolved_external_or_invalid_reference';
+      let refusal = deferPhoto ? 'photo_family_manual_review_required' : 'unresolved_external_or_invalid_reference';
       if (task.action === 'auth_delete') {
         refusal = operation.subjectKind !== 'user' || operation.mode !== 'delete' ? 'task_operation_mismatch' : 'task_subject_mismatch';
       }
@@ -455,8 +465,7 @@ async function processTasks(
     try {
       if (storageTarget) {
         effectIssued = true;
-        const keys = photoCleanupKeys(storageTarget.bucket, storageTarget.path);
-        const { error: rmErr } = await server.storage.from(storageTarget.bucket).remove(keys);
+        const { error: rmErr } = await server.storage.from(storageTarget.bucket).remove([storageTarget.path]);
         ok = !rmErr;
         error = rmErr ? 'storage_remove_failed' : null;
       } else {

@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { engineErrorDetail } from '@/lib/db-error-message';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
-import { photoCleanupKeys, OLD_PHOTO_BUCKET, PHOTO_BUCKET } from '@/lib/photo-storage-path';
+import { getCanonicalAppOrigin } from '@/lib/canonical-app-origin.server';
+import { managedPhotoFamily, OLD_PHOTO_BUCKET, PHOTO_BUCKET, PHOTO_ROUTE } from '@/lib/photo-storage-path';
 
 // §108 — Suppression définitive d'une fiche (admin-only).
 //
@@ -93,21 +94,29 @@ async function sweepBucket(
   storageUrl: URL,
   bucket: string,
   urls: unknown,
-): Promise<{ deleted: string[]; error: string | null }> {
+): Promise<{ deleted: string[]; error: string | null; deferred: boolean }> {
+  let deferred = false;
   const paths = [...new Set((Array.isArray(urls) ? urls : []).flatMap((url) => {
     if (typeof url !== 'string') return [];
     const key = storagePathFromPublicUrl(url, storageUrl, bucket);
     if (!key) return [];
-    return photoCleanupKeys(bucket, key);
+    // A list of object references alone does not grant exclusive ownership
+    // of a photo family. Preserve those candidates for manual reconciliation.
+    if (bucket === OLD_PHOTO_BUCKET || (bucket === PHOTO_BUCKET &&
+      (managedPhotoFamily(key) || /\/(small|medium|large)\.webp$/.test(key)))) {
+      deferred = true;
+      return [];
+    }
+    return [key];
   }))];
   const deleted: string[] = [];
   for (let index = 0; index < paths.length; index += 1000) {
     const batch = paths.slice(index, index + 1000);
     const { error } = await server.storage.from(bucket).remove(batch);
-    if (error) return { deleted, error: 'storage_cleanup_failed' };
+    if (error) return { deleted, error: 'storage_cleanup_failed', deferred };
     deleted.push(...batch);
   }
-  return { deleted, error: null };
+  return { deleted, error: null, deferred };
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -173,12 +182,21 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Use the same base resolution as supabase-js, including a configured gateway path.
     const storageUrl = new URL('storage/v1', url.endsWith('/') ? url : `${url}/`);
     const media = await sweepBucket(server, storageUrl, PHOTO_BUCKET, report.media_to_delete);
-    // Imported originals stay in the archive. Only their generated WebPs are eligible.
+    // Detect archive references without removing originals or derivative files.
     const archived = await sweepBucket(server, storageUrl, OLD_PHOTO_BUCKET, report.media_to_delete);
     const docs = await sweepBucket(server, storageUrl, DOCUMENTS_BUCKET, report.documents_to_delete);
     mediaDeleted = [...media.deleted, ...archived.deleted];
     documentsDeleted = docs.deleted;
     storageError = media.error ?? archived.error ?? docs.error;
+    // Managed photos have app URLs. They never enter either public bucket sweep.
+    const appOrigin = getCanonicalAppOrigin();
+    const privateReview = Array.isArray(report.media_to_delete) && report.media_to_delete.some(item => {
+      if (typeof item !== 'string') return false;
+      if (appOrigin) return item.startsWith(appOrigin + PHOTO_ROUTE);
+      // Missing configuration cannot rule out a managed file. Flag the path for review.
+      return URL.canParse(item) && new URL(item).pathname.startsWith(PHOTO_ROUTE);
+    });
+    storageSkipped = media.deferred || archived.deferred || privateReview;
   } else {
     storageSkipped = true;
   }

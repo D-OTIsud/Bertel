@@ -17,6 +17,7 @@ jest.mock('../useObjectSearch', () => ({ useObjectSearch: () => mockUseObjectSea
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CreateObjectDialog } from './CreateObjectDialog';
+import { contrastRatio, rgbToHex } from '@/lib/theme';
 import { assignObjectTaxonomy, createObject } from '../../../services/rpc';
 import { TYPE_ARCHETYPES } from '../archetypes';
 import { ACCOMMODATION_TYPE_CODES } from './accommodation-create-flow';
@@ -158,6 +159,19 @@ it('keeps create available and reports missing fields on submit', async () => {
   expect(screen.getByText('Le code postal est obligatoire.')).toBeInTheDocument();
   await selectTypeAndName('Hôtel des Cimes');
   expect(create).toBeEnabled();
+});
+
+it('keeps the creation action readable for every type', async () => {
+  await openGuidedAccommodation();
+  fireEvent.click(screen.getByRole('button', { name: 'Hôtellerie' }));
+  const button = screen.getByRole('button', { name: /créer la fiche/i });
+  const choices = [await screen.findByRole('button', { name: 'Hôtel' }), ...screen.getAllByRole('radio')];
+  for (const choice of choices) {
+    fireEvent.click(choice);
+    const [r, g, b] = getComputedStyle(button).backgroundColor.match(/\d+/g)?.map(Number) ?? [];
+    expect(button).toHaveClass('text-white');
+    expect(contrastRatio(rgbToHex(r, g, b), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 it('shows a concise taxonomy preview only from the info affordance', async () => {

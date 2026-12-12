@@ -44,12 +44,13 @@ function req(headers: Record<string, string>, form: FormData): never {
 function serverWithUser(upload?: jest.Mock) {
   return {
     auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: 'u1' } }, error: null }) },
-    storage: { from: jest.fn(() => ({ upload })) },
+    storage: { getBucket: jest.fn(async () => ({ data: { public: false }, error: null })), from: jest.fn(() => ({ upload })) },
   } as never;
 }
 
 describe('POST /api/media/upload — per-object permission gate', () => {
   beforeEach(() => {
+    process.env.NEXT_PUBLIC_APP_URL = 'https://app.test';
     mockedServer.mockReset();
     mockedCreate.mockReset();
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co';
@@ -82,6 +83,31 @@ describe('POST /api/media/upload — per-object permission gate', () => {
 
     const res = await POST(req({ authorization: 'Bearer t' }, makeForm()));
     expect(res.status).toBe(201);
+  });
+
+  it('refuses a missing or public staging bucket even for an authorized editor', async () => {
+    const store = { getBucket: jest.fn().mockResolvedValueOnce({ data: null, error: {} })
+      .mockResolvedValueOnce({ data: { public: true }, error: null }), from: jest.fn() };
+    mockedServer.mockReturnValue({ auth: { getUser: async () => ({ data: { user: { id: 'editor' } } }) }, storage: store } as never);
+    mockedCreate.mockReturnValue({ schema: () => ({ rpc: async () => ({ data: true }) }) } as never);
+    for (let i = 0; i < 2; i++) expect((await POST(req({ authorization: 'Bearer t' }, makeForm()))).status).toBe(503);
+    expect(store.from).not.toHaveBeenCalled();
+  });
+
+  it('writes only to private storage and returns a stable, unsigned application URL', async () => {
+    const upload = jest.fn(async () => ({ error: null }));
+    const from = jest.fn(() => ({ upload }));
+    mockedServer.mockReturnValue({ auth: { getUser: async () => ({ data: { user: { id: 'editor' } } }) },
+      storage: { getBucket: async () => ({ data: { public: false } }), from } } as never);
+    mockedCreate.mockReturnValue({ schema: () => ({ rpc: async () => ({ data: true }) }) } as never);
+    const sharp = (await import('sharp')).default;
+    const jpeg = await sharp({ create: { width: 10, height: 8, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    jest.mocked(handleMediaUpload).mockImplementationOnce(jest.requireActual('./handle-upload').handleMediaUpload);
+    const response = await POST(req({ authorization: 'Bearer t' }, makeForm(new File([new Uint8Array(jpeg)], 'a.jpg', { type: 'image/jpeg' }))));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ url: expect.stringMatching(/^https:\/\/app\.test\/api\/media\/photo\/HOTRUN9999990711\/photos\/[\da-f-]+\/photo\.jpg$/) });
+    expect(upload).toHaveBeenCalledTimes(4);
+    expect(from.mock.calls).toEqual(Array(4).fill(['managed-photos']));
   });
 
   it.each(['storage', 'unexpected'])('500 correlates the %s failure without exposing engine details', async (kind) => {

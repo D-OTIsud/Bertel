@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { ImagePlus, X, Film, FileText, Plus } from 'lucide-react';
+import { PhotoVariantImage } from '../../../components/common/PhotoVariantImage';
 import type { WorkspaceMediaOption } from '../../../services/object-workspace-parser';
 import { addMediaLink, removeMediaLink, resolveMediaLinks, availableMediaLinks, isImageUrl, isVideoUrl } from './media-links';
 
@@ -29,7 +30,7 @@ const MEDIA_FALLBACK = {
  *  tile (the storage extension, not a per-row type column, drives the choice). */
 function MediaThumb({ option }: { option: WorkspaceMediaOption }) {
   if (option.url && isImageUrl(option.url)) {
-    return <img src={option.url} alt={option.label} style={MEDIA_IMG} loading="lazy" />;
+    return <PhotoVariantImage src={option.url} size="small" alt={option.label} style={MEDIA_IMG} loading="lazy" decoding="async" />;
   }
   const Icon = option.url && isVideoUrl(option.url) ? Film : FileText;
   return (

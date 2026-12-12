@@ -28,7 +28,7 @@ async function forEachPhoto(items, workers, processItem) {
   }
 }
 const SOURCES = [
-  { table: 'media', column: 'url', fields: 'id,url,media_type_id,kind,visibility,is_published,extra' },
+  { table: 'media', column: 'url', fields: 'id,url,place_id,media_type_id,kind,visibility,is_published,rights_expires_at,extra,parent:object!media_object_id_fkey(status,is_test,commercial_visibility)' },
   { table: 'object', column: 'cached_main_image_url', fields: 'id,cached_main_image_url' },
   { table: 'object_list', column: 'cover_url', fields: 'id,cover_url' },
 ];
@@ -62,11 +62,18 @@ function isAttemptFile(entry, file) {
   return !entry.id || (file.id === entry.id && revision(file) === entry.variantRevision);
 }
 
-function isEligibleReference(source, row, family, photoTypeId) {
-  if (source.table !== 'media') return family.kind !== 'portal';
-  if (row.media_type_id !== photoTypeId || row.kind === 'logo' || (row.visibility != null && row.visibility !== 'public')) return false;
-  if (family.kind !== 'portal') return true;
-  return row.is_published === true && row.visibility === 'public' && row.extra?.portal_document_id === family.documentId;
+const reunionDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Indian/Reunion' });
+
+function isEligiblePhoto(row, family, photoTypeId) {
+  // The current public inventory consists only of root gallery photos. Do not
+  // infer authority for a missing parent, place, test record or mixed family.
+  if (row.parent?.status !== 'published' || row.parent.is_test !== false || row.parent.commercial_visibility !== 'active') return false;
+  if (row.place_id !== null || row.media_type_id !== photoTypeId || row.kind === 'logo' || row.is_published !== true
+    || (row.visibility !== null && row.visibility !== 'public')) return false;
+  // rights_expires_at is an inclusive PostgreSQL date. Missing data fails closed.
+  const end = row.rights_expires_at;
+  if (end !== null && (typeof end !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < reunionDay.format())) return false;
+  return family.kind !== 'portal' || (row.visibility === 'public' && row.extra?.portal_document_id === family.documentId);
 }
 
 async function loadInventory(client, storageUrl, photoTypeId) {
@@ -104,47 +111,37 @@ async function loadInventory(client, storageUrl, photoTypeId) {
         let candidate = candidates.get(family.canonicalKey);
         if (candidate) duplicateReferences += 1;
         else {
-          candidate = { family, refs: [], urls: new Set(), blocked: false };
+          candidate = { family, urls: new Set(), published: false, blocked: false };
           candidates.set(family.canonicalKey, candidate);
         }
         candidate.urls.add(url);
-        if (isEligibleReference(source, row, family, photoTypeId)) candidate.refs.push({ source, id: row.id, url });
-        else if (source.table === 'media') candidate.blocked = true;
+        // A cache or list cover is useful for inventory, never for permission.
+        if (source.table === 'media') {
+          if (isEligiblePhoto(row, family, photoTypeId)) candidate.published = true;
+          else candidate.blocked = true;
+        }
       }
       if (data.length < PAGE_SIZE) break;
       after = data.at(-1).id;
     }
   }
   const managed = new Map();
-  let excluded = 0;
+  const excluded = new Map();
   for (const [key, candidate] of candidates) {
-    if (candidate.refs.length && (!candidate.blocked || candidate.refs.some(({ source }) => source.table === 'media'))) {
-      managed.set(key, candidate);
-    } else {
-      excluded += 1;
-    }
+    if (candidate.published && !candidate.blocked) managed.set(key, candidate);
+    else excluded.set(key, candidate);
   }
   return { managed, external, unsupported, preserved, excluded, duplicateReferences };
 }
 
 async function hasCurrentReference(client, candidate, photoTypeId) {
-  // Covers and cached images can lag behind a change to the authoritative
-  // media row. Read every current media type and visibility for these URLs
-  // before considering any denormalized display references.
+  // Check all current rows, including late arrivals and type changes. Refuse
+  // truncated results rather than overlooking a restricted reference.
   const media = SOURCES[0];
-  const current = await client.from(media.table).select(media.fields).in(media.column, [...candidate.urls]);
+  const current = await client.from(media.table).select(media.fields, { count: 'exact' }).in(media.column, [...candidate.urls]);
   if (current.error || !Array.isArray(current.data)) throw new Error('reference_check_failed:media');
-  if (current.data.length) {
-    return current.data.some((row) => isEligibleReference(media, row, candidate.family, photoTypeId));
-  }
-  if (candidate.refs.some(({ source }) => source.table === 'media')) return false;
-  for (const { source, id, url } of candidate.refs) {
-    const { data, error } = await client.from(source.table).select(source.fields)
-      .eq('id', id).eq(source.column, url).maybeSingle();
-    if (error) throw new Error(`reference_check_failed:${source.table}`);
-    if (data && isEligibleReference(source, data, candidate.family, photoTypeId)) return true;
-  }
-  return false;
+  return current.data.length > 0 && current.count === current.data.length
+    && current.data.every((row) => isEligiblePhoto(row, candidate.family, photoTypeId));
 }
 
 async function readBytes(bucket, key, file, summary) {
@@ -182,6 +179,7 @@ async function inspectVariant(bucket, key, file, expected, maxWidth, summary) {
 export async function inspectOrWritePhoto(candidate, { bucket, client, photoTypeId, apply, journal, budget, summary }) {
   const { family } = candidate;
   const key = family.canonicalKey;
+  if (!await hasCurrentReference(client, candidate, photoTypeId)) return 'changed';
   const source = await info(bucket, key);
   if (!source) return 'missing';
   const sourceRevision = revision(source);
@@ -192,10 +190,12 @@ export async function inspectOrWritePhoto(candidate, { bucket, client, photoType
     const variantKey = photoVariantKey(family, size);
     variants.set(size, { key: variantKey, file: await info(bucket, variantKey) });
   }
-  const sourceIsCurrent = async () => await hasCurrentReference(client, candidate, photoTypeId)
-    && revision(await info(bucket, key)) === sourceRevision;
+  const sourceIsCurrent = async () => revision(await info(bucket, key)) === sourceRevision
+    && await hasCurrentReference(client, candidate, photoTypeId);
   const signature = [sourceRevision, ...[...variants.values()].map(({ file }) => variantProof(file))];
-  if (signature.every(Boolean) && journal.verified.get(key) === JSON.stringify(signature)) {
+  // Only resume an apply batch from receipts. Dry runs and --verify must
+  // download and decode every file even if the previous revision matches.
+  if (apply && signature.every(Boolean) && journal.verified.get(key) === JSON.stringify(signature)) {
     return await sourceIsCurrent() ? 'complete' : 'changed';
   }
   if (budget.remaining === 0) return 'deferred';
@@ -225,7 +225,6 @@ export async function inspectOrWritePhoto(candidate, { bucket, client, photoType
   }
   const hasMissing = Object.keys(missingWidths).length > 0;
   if (hasMissing && !apply) return 'pending';
-  if (hasMissing && !await sourceIsCurrent()) return 'changed';
   for await (const image of processPhotoSet(input, missingWidths)) {
     const size = image.filename.slice(0, -'.webp'.length);
     const variantKey = photoVariantKey(family, size);
@@ -234,6 +233,7 @@ export async function inspectOrWritePhoto(candidate, { bucket, client, photoType
       ? previous
       : { kind: 'intent', canonicalKey: key, variantKey, marker: randomUUID(), sourceRevision, sourceSha256 };
     if (entry !== previous) await journal.record(entry); // Durable before issuing the write.
+    if (!await sourceIsCurrent()) return 'changed';
     let response;
     try {
       response = await bucket.upload(variantKey, image.buffer, {
@@ -245,6 +245,8 @@ export async function inspectOrWritePhoto(candidate, { bucket, client, photoType
     if (!isAttemptFile(entry, file) || (response?.data?.id && response.data.id !== file.id)) throw Error('create_variant_failed');
     summary.bytesWritten += image.buffer.byteLength;
     await journal.record({ ...entry, kind: 'created', id: file.id, variantRevision: revision(file) });
+    if (!variantProof(file)
+      || !await inspectVariant(bucket, variantKey, file, expectedGeometry(sourceMetadata, size), PHOTO_VARIANT_WIDTHS[size], summary)) return 'conflict';
     variants.get(size).file = file;
   }
   const finalSignature = [sourceRevision];
@@ -303,26 +305,21 @@ async function openJournal(logPath, origin) {
   return { attempts, verified, record: async (entry) => { await write(entry); add(entry); } };
 }
 
-export async function reconcilePhotoJournal(bucket, journal, currentInventory, apply, currentReference, workers = 1) {
-  let removed = 0;
+// A historical receipt can establish who created a derivative. It cannot
+// prevent concurrent reattachment. Reconciliation is always report-only.
+export async function reconcilePhotoJournal(bucket, journal, currentInventory, currentReference, workers = 1) {
   let stale = 0;
   await forEachPhoto([...journal.attempts.values()], workers, async (entry) => {
     const candidate = currentInventory.managed.get(entry.canonicalKey);
     if (candidate && revision(await info(bucket, entry.canonicalKey)) === entry.sourceRevision
       && await currentReference(candidate)) return;
     const file = await info(bucket, entry.variantKey);
-    // A replacement may retain its Storage ID. Only the exact recorded marker
-    // and source hash prove that the file belongs to this run.
-    if (file && !isAttemptFile(entry, file)) return;
-    if (file && !apply) { stale += 1; return; }
-    if (file) {
-      const { error } = await bucket.remove([entry.variantKey]);
-      if (error) throw Error('stale_variant_cleanup_failed');
-      removed += 1;
+    if (file && isAttemptFile(entry, file)) {
+      stale += 1;
+      await journal.record({ kind: 'check', canonicalKey: entry.canonicalKey, status: 'manual_review', variantKey: entry.variantKey });
     }
-    if (apply) await journal.record({ ...entry, kind: 'removed' });
   });
-  return { removed, stale };
+  return { removed: 0, stale };
 }
 
 async function main() {
@@ -333,7 +330,8 @@ async function main() {
   if (values.help) {
     console.log('node scripts/backfill-photo-variants.mjs [--limit 25] [--workers 1] [--kind legacy|portal|new|imported] [--after-key <canonical-key>] [--log <private-file>] [--verify | --apply --confirm-origin <origin>]');
     console.log('--limit bounds raster processing. Inventory and metadata checks still paginate all matching references.');
-    console.log('--verify is a read-only cutover check. It exits nonzero when not ready.');
+    console.log('--apply only creates missing derivatives. Stale and excluded variants require manual review. No mode deletes files.');
+    console.log('--verify downloads and decodes each eligible file without using cached receipts. Only this read-only mode can report ready.');
     return;
   }
   if (values.verify && (values.apply || values.kind || values['after-key'])) throw Error('verify_requires_full_read_only_scope');
@@ -372,13 +370,15 @@ async function main() {
     .eq('domain', 'media_type').eq('code', 'photo').single();
   if (error || !photoType?.id) throw Error('photo_type_unavailable');
   const inventory = await loadInventory(client, storageUrl, photoType.id);
+  const inScope = (family) => (!values.kind || family.kind === values.kind)
+    && (!values['after-key'] || family.canonicalKey > values['after-key']);
   const budget = { remaining: limit };
   const counts = { complete: 0, pending: 0, deferred: 0, missing: 0, corrupt: 0, unsupportedSource: 0, conflict: 0, changed: 0, failed: 0 };
   const summary = { bytesDownloaded: 0, bytesWritten: 0 };
   await forEachPhoto([...inventory.managed.keys()].sort(), workers, async (key) => {
     const candidate = inventory.managed.get(key);
     const bucket = bucketFor(candidate.family);
-    if ((values.kind && candidate.family.kind !== values.kind) || (values['after-key'] && key <= values['after-key'])) {
+    if (!inScope(candidate.family)) {
       counts.deferred += 1;
       return;
     }
@@ -400,10 +400,24 @@ async function main() {
   }
   const addedDuringRun = [...current.managed.keys()].filter((key) => !inventory.managed.has(key)).length;
   const deletedDuringRun = [...inventory.managed.keys()].filter((key) => !current.managed.has(key)).length;
-  const cleanup = { removed: 0, stale: 0 };
+  const cleanup = { removed: 0, stale: 0, excludedVariants: 0 };
+  // Count existing public derivatives on ineligible references even if the
+  // operator has no historical log. Never download the excluded content.
+  await forEachPhoto([...current.excluded.values()].filter(({ family }) => inScope(family)), workers, async ({ family }) => {
+    for (const size of PHOTO_VARIANT_SIZES) {
+      const variantKey = photoVariantKey(family, size);
+      if (await info(bucketFor(family), variantKey)) {
+        cleanup.excludedVariants += 1;
+        await journal.record({ kind: 'check', canonicalKey: family.canonicalKey, status: 'excluded_variant', variantKey });
+      }
+    }
+  });
   for (const bucket of [standard, imported]) {
-    const attempts = [...journal.attempts.values()].filter((entry) => bucketFor(familyForKey(entry.canonicalKey)) === bucket);
-    const result = await reconcilePhotoJournal(bucket, { ...journal, attempts }, current, values.apply,
+    const attempts = [...journal.attempts.values()].filter((entry) => {
+      const family = familyForKey(entry.canonicalKey);
+      return inScope(family) && !current.excluded.has(entry.canonicalKey) && bucketFor(family) === bucket;
+    });
+    const result = await reconcilePhotoJournal(bucket, { ...journal, attempts }, current,
       (candidate) => hasCurrentReference(client, candidate, photoType.id), workers);
     cleanup.stale += result.stale;
     cleanup.removed += result.removed;
@@ -425,13 +439,13 @@ async function main() {
       }
     });
   }
-  const ready = counts.complete === current.managed.size && !addedDuringRun && !deletedDuringRun
-    && !finalChanges && !current.unsupported.size && !cleanup.stale && !cleanup.removed;
+  const ready = values.verify === true && counts.complete === current.managed.size && !addedDuringRun && !deletedDuringRun
+    && !finalChanges && !current.unsupported.size && !cleanup.stale && !cleanup.excludedVariants;
   console.log(JSON.stringify({
     mode: values.apply ? 'apply' : values.verify ? 'verify' : 'dry-run',
     rasterProcessingLimit: Number.isFinite(limit) ? limit : null, eligibleAtStart: inventory.managed.size,
     currentEligible: current.managed.size, external: current.external.size, unsupported: current.unsupported.size, preserved: current.preserved.size,
-    excluded: current.excluded, duplicateReferences: current.duplicateReferences,
+    excluded: current.excluded.size, duplicateReferences: current.duplicateReferences,
     addedDuringRun, deletedDuringRun, finalChanges, ...counts, ...summary, ...cleanup,
     ready,
   }, null, 2));

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Script from 'next/script';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@/fonts.css';
 import '@/styles.css';
@@ -27,12 +26,14 @@ export default function RootLayout({
   return (
     <html lang="fr" className="app-fonts">
       <head>
+        {/* env.ts reads this small, same-origin configuration at module initialization.
+            It must execute before deferred application chunks, even on a slow connection. */}
+        <script src="/runtime-config.js"></script>
         {LATIN_FONT_PRELOADS.map((href) => (
           <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />
         ))}
       </head>
       <body>
-        <Script src="/runtime-config.js" strategy="beforeInteractive" />
         <Providers>{children}</Providers>
       </body>
     </html>

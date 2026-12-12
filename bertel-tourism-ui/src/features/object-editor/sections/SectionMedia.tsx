@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import { Pencil, Star, Trash2 } from 'lucide-react';
 import { Fs, SortableGrid } from '../primitives';
 import type { SectionProps } from './section-types';
@@ -96,7 +97,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
         renderItem={(item, _index, handle) => (
           <article className="media-tile">
             {isVisualMedia(item) && item.url ? (
-              <img src={item.url} alt={item.description || item.title || 'Média'} />
+              <PhotoVariantImage size="small" loading="lazy" decoding="async" src={item.url} alt={item.description || item.title || 'Média'} />
             ) : (
               <div className="media-tile__badge">{mediaBadge(item)}</div>
             )}

@@ -131,6 +131,7 @@ export function TopBar() {
   // le cache, il n'y a donc pas de second aller-retour.
   const { data: suggestions } = useNameMatchQuery(suggestionsOpen ? suggestionTerm : '', nameMatchScope);
   const suggestionsVisible = !isCrm && shouldShowSuggestions(suggestionsOpen, suggestionTerm, suggestions.length);
+  const activeIndex = suggestionIndex < suggestions.length ? suggestionIndex : -1;
 
   // Remise à zéro de l'index QUAND LE TERME CHANGE, faite PENDANT LE RENDU et non
   // dans un `useEffect` (doctrine §213) : deux effets du même commit liraient tous
@@ -167,11 +168,14 @@ export function TopBar() {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      setSuggestionIndex((prev) => (prev + delta + suggestions.length) % suggestions.length);
+      setSuggestionIndex((prev) => {
+        if (prev < 0 || prev >= suggestions.length) return delta === 1 ? 0 : suggestions.length - 1;
+        return (prev + delta + suggestions.length) % suggestions.length;
+      });
       return;
     }
     if (event.key === 'Enter') {
-      const picked = suggestionIndex >= 0 ? suggestions[suggestionIndex] : undefined;
+      const picked = suggestions[activeIndex];
       if (picked) {
         // Une ligne est sélectionnée : Entrée y va. Sinon on ne fait RIEN de
         // spécial — la recherche complète continue, le store porte déjà le terme.
@@ -238,8 +242,8 @@ export function TopBar() {
               aria-expanded={isCrm ? undefined : suggestionsVisible}
               aria-controls={suggestionsVisible ? SUGGESTIONS_LISTBOX_ID : undefined}
               aria-activedescendant={
-                suggestionsVisible && suggestionIndex >= 0
-                  ? `${SUGGESTIONS_LISTBOX_ID}-${suggestionIndex}`
+                suggestionsVisible && activeIndex >= 0
+                  ? `${SUGGESTIONS_LISTBOX_ID}-${activeIndex}`
                   : undefined
               }
               className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
@@ -268,7 +272,7 @@ export function TopBar() {
             <ExplorerSearchSuggestions
               query={suggestionTerm}
               open={suggestionsOpen}
-              activeIndex={suggestionIndex}
+              activeIndex={activeIndex}
               onPick={pickSuggestion}
               listboxId={SUGGESTIONS_LISTBOX_ID}
               scope={nameMatchScope}

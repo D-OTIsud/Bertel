@@ -838,7 +838,9 @@ jobs:
           LIST_EMAIL_SUPABASE_WORKDIR: ${{ runner.temp }}/bertel-fresh
           CURRENT_RIGHTS_PORTAL_PHOTO_BROWSER: 'true'
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/bertel-editor-chromium
-        run: node --test bertel-tourism-ui/tests/current-rights/portal-photo-browser.mjs
+        run: |
+          node --test bertel-tourism-ui/tests/current-rights/portal-photo-storage.test.mjs
+          node --test bertel-tourism-ui/tests/current-rights/portal-photo-browser.mjs
 
       - name: Install the locked SDK for the Realtime witness
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.realtime_security == true && inputs.editor_browser != true && steps.list_email_owned_stack.outcome == 'success' }}

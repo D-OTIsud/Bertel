@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+import { PhotoVariantImage } from '../common/PhotoVariantImage';
 import type { NameMatch } from '../../services/name-search';
 import { NAME_MATCH_MIN_CHARS } from '../../services/name-search';
 import { useNameMatchQuery, type NameMatchScope } from '../../hooks/useNameMatchQuery';
@@ -45,6 +47,11 @@ export function ExplorerSearchSuggestions({
   // Menu fermé ⇒ terme vide ⇒ requête désactivée en amont (seuil de caractères) :
   // on ne consomme pas de CPU serveur pour un menu que personne ne regarde.
   const { data: matches } = useNameMatchQuery(open ? query : '', scope);
+  const activeOption = useRef<HTMLLIElement>(null);
+  const activeId = matches[activeIndex]?.id;
+  useEffect(() => {
+    activeOption.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+  }, [activeIndex, activeId]);
 
   if (!shouldShowSuggestions(open, query, matches.length)) {
     return null;
@@ -63,6 +70,7 @@ export function ExplorerSearchSuggestions({
           return (
             <li
               key={match.id}
+              ref={index === activeIndex ? activeOption : undefined}
               id={`${listboxId}-${index}`}
               role="option"
               aria-selected={index === activeIndex}
@@ -76,16 +84,23 @@ export function ExplorerSearchSuggestions({
               }}
               className={cn(
                 'flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1.5',
-                index === activeIndex ? 'bg-surface2' : 'hover:bg-surface2',
+                index === activeIndex ? 'bg-surface2 outline outline-2 -outline-offset-2 outline-primary-ink' : 'hover:bg-surface2',
               )}
             >
-              {/* Même rendu que les cartes de l'Exploreur : image de fond sur une
-                  boîte de taille fixe (pas de next/image ici non plus). */}
-              <span
-                aria-hidden
-                className="h-9 w-9 flex-none rounded-[8px] bg-surface2 bg-cover bg-center"
-                style={match.imageUrl ? { backgroundImage: `url(${match.imageUrl})` } : undefined}
-              />
+              <span aria-hidden className="h-9 w-9 flex-none overflow-hidden rounded-[8px] bg-surface2">
+                {match.imageUrl && (
+                  <PhotoVariantImage
+                    src={match.imageUrl}
+                    size="small"
+                    alt=""
+                    width={36}
+                    height={36}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                  />
+                )}
+              </span>
               <span className="flex min-w-0 flex-col">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-[13px] font-semibold text-ink">{match.name}</span>

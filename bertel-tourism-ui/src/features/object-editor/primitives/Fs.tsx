@@ -27,7 +27,7 @@ export function Fs({ num, title, sub, pill, headerAction, folded = false, childr
       <div className="fs__head">
         <span className="fs__num" aria-hidden="true">{num}</span>
         <div>
-          <h2>{title}</h2>
+          <h2 data-section-title tabIndex={-1}>{title}</h2>
           {sub && !folded && <p className="fs__subtitle">{sub}</p>}
         </div>
         <div className="meta">

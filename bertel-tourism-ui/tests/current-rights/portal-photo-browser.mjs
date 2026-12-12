@@ -5,6 +5,7 @@ import { expect } from '@playwright/test';
 import sharp from 'sharp';
 import { loadListEmailDisposable } from '../../../tools/list-email/disposable.mjs';
 import { launchOwnedBrowser, startApp, stopApp, waitForApp } from './editor-races.mjs';
+import { approvedPhotoKeys, managedBucket, verifyPrivateFamily } from './portal-photo-storage.mjs';
 
 const objectId = 'HOTRUN999999PP01';
 const objectName = 'Fiche fictive dépôt photo';
@@ -15,7 +16,6 @@ const bucket = 'actor-documents';
 const uploadRoute = '/api/portal-photo/upload';
 const approvalRoute = '/api/portal-photo/approve';
 const workspaceRoute = '/rest/v1/rpc/get_my_portal_photo_workspace';
-const publicObject = '/storage/v1/object/public/media/';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const expectUI = expect.configure({ timeout: 20_000 });
 const writes = 'internal.portal_photo_actor_writes_enabled()';
@@ -201,28 +201,23 @@ async function approveFromBrowser(page, appOrigin, local, office, submissionId) 
     dialog.getByRole('button', { name: 'Approuver', exact: true }).click(),
   ]);
   assert.deepEqual(response.request().postDataJSON(), { id: submissionId, batch: true, reviewNote: null, manual: false });
-  await verifyBrowserIdentity(local, response, office.userId);
+  const authorization = await verifyBrowserIdentity(local, response, office.userId);
   assert.equal(response.status(), 200, 'the fixture publisher moderator must approve the photo');
   const result = await response.json();
   assert.equal(result.submission_status, 'approved');
   assert.equal(result.applied_count, 1);
   await expectUI(dialog).toBeHidden();
+  return authorization;
 }
 
 function readPublished(local, documentId) {
   return JSON.parse(local.sql(`SELECT COALESCE(jsonb_agg(jsonb_build_object(
       'mediaId',m.id,'url',m.url,'main',m.is_main,'width',m.width,'height',m.height,
+      'claimId',d.extra->>'approval_claim_id','ready',d.extra->'photo_variants_pending'='false'::jsonb,
       'published',m.is_published,'visibility',m.visibility,'root',m.place_id IS NULL,
       'linked',d.extra->>'published_media_id'=m.id::text,'state',d.extra->>'slot_state'
     )),'[]') FROM public.media m JOIN public.ref_document d ON d.id='${documentId}'
     WHERE m.object_id='${objectId}' AND m.extra->>'portal_document_id'=d.id::text`));
-}
-
-function exactPublicKey(url, origin, documentId) {
-  const prefix = origin + publicObject + 'portal-approved/' + documentId + '/';
-  assert.ok(typeof url === 'string' && url.startsWith(prefix) && url.endsWith('.jpg')
-    && uuid.test(url.slice(prefix.length, -4)), 'the persisted URL must use the exact owned document/claim key');
-  return url.slice((origin + publicObject).length);
 }
 
 async function rereadFromBrowser(page, appOrigin, local, userId, documentId, media) {
@@ -242,12 +237,12 @@ async function rereadFromBrowser(page, appOrigin, local, userId, documentId, med
   assert.deepEqual(workspace.proposals, [], 'the consumed receipt must leave the proposal list');
   await expectUI(page.getByText('La galerie est actuellement en consultation.', { exact: true })).toBeVisible();
   const image = page.getByRole('img', { name: fileName, exact: true });
-  await expectUI(image).toHaveAttribute('src', media.url);
   await image.scrollIntoViewIfNeeded();
   await expectUI.poll(() => image.evaluate((element) => element.naturalWidth)).toBe(8);
+  await expectUI(image).toHaveAttribute('src', media.url.slice(0, -4) + '/small.webp');
 }
 
-test('real prestataire photo becomes public through authorized moderation', { timeout: 270_000 }, async (t) => {
+test('moderation publishes four private files through the managed photo route', { timeout: 270_000 }, async (t) => {
   assert.ok(process.platform === 'linux' && process.env.CURRENT_RIGHTS_PORTAL_PHOTO_BROWSER === 'true',
     'the photo browser witness requires the explicit disposable Linux CI selector');
   const local = await loadListEmailDisposable();
@@ -259,8 +254,14 @@ test('real prestataire photo becomes public through authorized moderation', { ti
   const prefix = `portal-photos/${actorId}/`;
   const keys = () => JSON.parse(local.sql(`SELECT coalesce(jsonb_agg(name),'[]') FROM storage.objects
     WHERE bucket_id='${bucket}' AND starts_with(name,'${prefix}')`));
-  const approvedKeys = (documentId) => JSON.parse(local.sql(`SELECT coalesce(jsonb_agg(name),'[]') FROM storage.objects
-    WHERE bucket_id='media' AND starts_with(name,'portal-approved/${documentId}/')`));
+  const approvedKeys = (documentId) => {
+    assert.ok(uuid.test(documentId));
+    const filter = `starts_with(name,'portal-approved/${documentId}/')`;
+    assert.equal(local.sql(`SELECT NOT EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='media' AND ${filter})`),
+      't', 'moderation must never create a public Storage copy');
+    return JSON.parse(local.sql(`SELECT coalesce(jsonb_agg(name),'[]') FROM storage.objects
+      WHERE bucket_id='${managedBucket}' AND ${filter}`)).sort();
+  };
   const closed = () => local.sql(`SELECT NOT ${writes}
     AND NOT has_function_privilege('authenticated','${reservation}','EXECUTE')
     AND NOT has_function_privilege('authenticated','${texts}','EXECUTE')
@@ -271,6 +272,7 @@ test('real prestataire photo becomes public through authorized moderation', { ti
   assert.equal(closed(), 't', 'photo writes must start closed on the fresh stack');
   assert.equal(local.sql(`SELECT EXISTS(SELECT 1 FROM storage.buckets WHERE id='${bucket}' AND public IS FALSE)
     AND EXISTS(SELECT 1 FROM storage.buckets WHERE id='media' AND public IS TRUE)
+    AND NOT EXISTS(SELECT 1 FROM storage.buckets WHERE id='${managedBucket}')
     AND EXISTS(SELECT 1 FROM internal.portal_photo_analysis_settings WHERE singleton AND enabled IS FALSE)
     AND NOT EXISTS(SELECT 1 FROM public.app_ai_provider_config WHERE is_active)
     AND NOT EXISTS(SELECT 1 FROM public.app_smtp_config WHERE enabled)
@@ -284,14 +286,30 @@ test('real prestataire photo becomes public through authorized moderation', { ti
   'unused fixtures, the expected bucket visibility, and no active AI or SMTP are required');
   assert.deepEqual(keys(), []);
   const png = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#c2305b' } }).png().toBuffer();
-  let fixtureCreated = false, writesOpened = false, witnessFailed = false, documentId;
+  let fixtureCreated = false, writesOpened = false, witnessFailed = false, documentId, ownedOrigin;
+  let bucketCreated = false;
   const authAttempted = [];
   try {
+    // The operator CLI requires HTTPS. This disposable witness has already
+    // attested its loopback stack and must not change any existing bucket.
+    const types = ['image/jpeg', 'image/webp'];
+    const created = await local.request('/storage/v1/bucket', local.service, {
+      id: managedBucket, name: managedBucket, public: false,
+      file_size_limit: 20 * 1024 * 1024, allowed_mime_types: types,
+    });
+    assert.ok(created.ok, 'private fixture bucket creation failed');
+    bucketCreated = true;
+    await created.body?.cancel();
+    const check = await local.request('/storage/v1/bucket/' + managedBucket, local.service, undefined, 'GET');
+    assert.ok(check.ok);
+    const config = await check.json();
+    assert.ok(config.id === managedBucket && config.public === false && Number(config.file_size_limit) === 20 * 1024 * 1024);
+    assert.deepEqual(config.allowed_mime_types?.sort(), types);
     runFixture(local, `INSERT INTO public.actor(id,display_name) VALUES('${actorId}','Prestataire photo fictif');
       INSERT INTO public.object(id,object_type,name,status) VALUES
         ('${objectId}','HOT','${objectName}','published'),('${orgId}','ORG','${orgName}','published');
-      INSERT INTO public.object_location(object_id,city,postcode,is_main_location)
-        VALUES('${objectId}','Entre-Deux','97414',true);
+      INSERT INTO public.object_location(object_id,city,postcode,is_main_location,latitude,longitude)
+        VALUES('${objectId}','Entre-Deux','97414',true,-21.234,55.470);
       INSERT INTO public.actor_object_role(actor_id,object_id,role_id,is_primary,visibility)
       SELECT '${actorId}','${objectId}',id,true,'public' FROM public.ref_actor_role WHERE code='operator' LIMIT 1;
       INSERT INTO public.object_org_link(object_id,org_object_id,role_id,is_primary)
@@ -322,6 +340,7 @@ test('real prestataire photo becomes public through authorized moderation', { ti
       ${changeGate(true)}`);
     writesOpened = true;
     await withOwnedBrowser(local, async (appOrigin, newPage) => {
+      ownedOrigin = appOrigin;
       const partnerPage = await newPage();
       documentId = await uploadFromBrowser(partnerPage, appOrigin, local, { userId, actorId, email, password, png });
       const key = prefix + documentId + '.jpg';
@@ -355,7 +374,7 @@ test('real prestataire photo becomes public through authorized moderation', { ti
       assert.deepEqual(readPublished(local, documentId), [], 'submission alone must publish nothing');
       assert.deepEqual(approvedKeys(documentId), []);
 
-      await approveFromBrowser(await newPage(), appOrigin, local, office, submissionId);
+      const authorization = await approveFromBrowser(await newPage(), appOrigin, local, office, submissionId);
       assert.equal(status(), 'approved:applied:' + office.userId);
       const published = readPublished(local, documentId);
       assert.equal(published.length, 1);
@@ -363,13 +382,9 @@ test('real prestataire photo becomes public through authorized moderation', { ti
       assert.ok(uuid.test(media.mediaId) && media.main && media.width === 8 && media.height === 6
         && media.published && media.visibility === 'public' && media.root && media.linked && media.state === 'consumed',
       'the canonical root media and the consumed private receipt must reference each other');
-      const publicKey = exactPublicKey(media.url, local.origin, documentId);
-      assert.deepEqual(approvedKeys(documentId), [publicKey]);
-      const publicBytes = await local.request(media.url, {}, undefined, 'GET');
-      assert.ok(publicBytes.ok && publicBytes.headers.get('content-type')?.startsWith('image/jpeg'),
-        'the exact persisted media URL must return the public JPEG without authorization');
-      assert.equal(createHash('sha256').update(Buffer.from(await publicBytes.arrayBuffer())).digest('hex'), sha,
-        'the public JPEG must match the private receipt bytes');
+      const family = approvedPhotoKeys(media, appOrigin, documentId);
+      assert.deepEqual(approvedKeys(documentId), family);
+      await verifyPrivateFamily(local, appOrigin, family, authorization, sha);
       assert.deepEqual(keys(), [key], 'approval must preserve the original in private Storage');
       const privateAsPublic = await local.request(`/storage/v1/object/public/${bucket}/${key}`, {}, undefined, 'GET');
       assert.ok([400, 401, 403, 404].includes(privateAsPublic.status), 'the original must remain inaccessible without authorization');
@@ -393,10 +408,11 @@ test('real prestataire photo becomes public through authorized moderation', { ti
       let publishedKeys = [];
       if (documentId) {
         try {
-          publishedKeys = readPublished(local, documentId).map((row) => exactPublicKey(row.url, local.origin, documentId));
-          assert.ok(publishedKeys.length <= 1);
+          const rows = readPublished(local, documentId);
+          assert.ok(rows.length <= 1);
+          publishedKeys = rows.flatMap((row) => approvedPhotoKeys(row, ownedOrigin, documentId));
           assert.deepEqual(approvedKeys(documentId), publishedKeys,
-            'cleanup may remove only the public key referenced by the fixture media');
+            'cleanup requires the exact four owned objects referenced by the fixture media');
         } catch { cleanupOk = false; publishedKeys = []; }
       }
       try {
@@ -423,8 +439,9 @@ test('real prestataire photo becomes public through authorized moderation', { ti
           AND NOT EXISTS(SELECT 1 FROM public.ref_document
             WHERE storage_bucket='${bucket}' AND starts_with(storage_path,'${prefix}'))`), 't');
         if (publishedKeys.length) {
-          const removed = await local.request('/storage/v1/object/media', local.service, { prefixes: publishedKeys }, 'DELETE');
-          assert.ok(removed.ok && approvedKeys(documentId).length === 0, 'fixture public photo cleanup failed');
+          assert.deepEqual(approvedKeys(documentId), publishedKeys);
+          const removed = await local.request('/storage/v1/object/' + managedBucket, local.service, { prefixes: publishedKeys }, 'DELETE');
+          assert.ok(removed.ok && approvedKeys(documentId).length === 0, 'fixture managed photo cleanup failed');
         }
         const paths = keys();
         assert.ok(paths.length <= 1 && paths.every((key) => key.startsWith(prefix)
@@ -433,6 +450,13 @@ test('real prestataire photo becomes public through authorized moderation', { ti
           const removed = await local.request(`/storage/v1/object/${bucket}`, local.service, { prefixes: paths }, 'DELETE');
           assert.ok(removed.ok && keys().length === 0, 'fixture photo cleanup failed');
         }
+      } catch { cleanupOk = false; }
+    }
+    if (bucketCreated) {
+      try {
+        assert.equal(local.sql(`SELECT NOT EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='${managedBucket}')`), 't');
+        const removed = await local.request('/storage/v1/bucket/' + managedBucket, local.service, undefined, 'DELETE');
+        assert.ok(removed.ok && local.sql(`SELECT NOT EXISTS(SELECT 1 FROM storage.buckets WHERE id='${managedBucket}')`) === 't');
       } catch { cleanupOk = false; }
     }
     for (const account of authAttempted) {

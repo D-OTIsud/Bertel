@@ -4,6 +4,7 @@ import {
   coerceThemeSettings,
   contrastRatio,
   defaultThemeSettings,
+  mixColors,
   sanitizeHexColor,
 } from './theme';
 
@@ -114,6 +115,8 @@ describe('theme helpers', () => {
     expect(foreground).toBe(blackRatio >= whiteRatio ? '#000000' : '#FFFFFF');
   });
   it.each([
+    defaultThemeSettings,
+    { primaryColor: '#0F6885', accentColor: '#B34B3D', textColor: '#333C4D', backgroundColor: '#FFFEFB', surfaceColor: '#FFFAF4' },
     { primaryColor: '#f5bc89', accentColor: '#eac551' },
     { primaryColor: '#192432', accentColor: '#342448' },
     { primaryColor: '#2a2a2a', textColor: '#efeee9', backgroundColor: '#222123', surfaceColor: '#16171a' },
@@ -121,6 +124,13 @@ describe('theme helpers', () => {
     applyThemeToDocument({ ...defaultThemeSettings, ...colors });
     const root = document.documentElement.style;
     const value = (name: string) => root.getPropertyValue(name);
+    // Filter counts and archive labels sit on translucent fills, not the base page color.
+    const countFill = mixColors(value('--surface'), value('--primary'), 0.1);
+    const archiveFill = mixColors(value('--bg'), value('--ink') || value('--text'), 0.1);
+    expect(contrastRatio(value('--ink-2'), countFill)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(value('--ink-2'), archiveFill)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(value('--primary-ink'), value('--surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(value('--ring'), value('--bg'))).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(value('--ring'), value('--surface'))).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(value('--field-border'), value('--surface'))).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(value('--ink-3'), value('--surface-2'))).toBeGreaterThanOrEqual(4.5);

@@ -36,13 +36,16 @@ describe('PublicListPage', () => {
   it('shows a technical error with retry, then succeeds after retry', async () => {
     getPublicListMock.mockRejectedValueOnce(new Error('backend down'));
     render(<PublicListPage />);
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('status'));
 
     expect(await screen.findByRole('button', { name: /Réessayer/ })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
 
     getPublicListMock.mockResolvedValueOnce(baseList);
     fireEvent.click(screen.getByRole('button', { name: /Réessayer/ }));
 
     expect(await screen.findByText('Escapade Sud')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
     expect(getPublicListMock).toHaveBeenCalledTimes(2);
   });
 
@@ -50,6 +53,7 @@ describe('PublicListPage', () => {
     getPublicListMock.mockResolvedValueOnce(null);
     render(<PublicListPage />);
     expect(await screen.findByText('Lien indisponible')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
   });
 
   it('ignores a stale resolution from a previous token', async () => {

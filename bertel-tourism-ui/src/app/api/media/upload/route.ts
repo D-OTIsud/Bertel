@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { getServerSupabaseClient } from '@/lib/supabase-server';
 import { isPhotoUploadConflict, PHOTO_BUCKET } from '@/lib/photo-storage-path';
+import { MANAGED_PHOTO_BUCKET, PHOTO_ROUTE } from '@/lib/managed-photo';
+import { getCanonicalAppOrigin } from '@/lib/canonical-app-origin.server';
 import { routeFailure } from '../../_route-failure';
 import { handleMediaUpload, type StorageUploader } from './handle-upload';
 import { MediaProcessingError, MAX_INPUT_BYTES } from './process-image';
@@ -50,13 +52,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { status: 429, headers: { 'Retry-After': String(SEMAPHORE_RETRY_AFTER_SECONDS) } },
     );
   }
-  return handleAuthenticatedUpload(req, server, jwt).finally(() => lease.release());
+  return handleAuthenticatedUpload(req, server, jwt, userData.user.id).finally(() => lease.release());
 }
 
 async function handleAuthenticatedUpload(
   req: NextRequest,
   server: NonNullable<ReturnType<typeof getServerSupabaseClient>>,
   jwt: string,
+  userId: string,
 ): Promise<NextResponse> {
   let form: FormData;
   try {
@@ -103,19 +106,24 @@ async function handleAuthenticatedUpload(
     );
   }
 
+  const isVideo = file.type.startsWith('video/');
+  const bucket = isVideo ? PHOTO_BUCKET : MANAGED_PHOTO_BUCKET;
+  const origin = getCanonicalAppOrigin();
   const uploader: StorageUploader = {
     async upload(path, buffer, contentType) {
-      const { error } = await server.storage.from(PHOTO_BUCKET).upload(path, buffer, {
+      const { error } = await server.storage.from(bucket).upload(path, buffer, {
         contentType,
-        cacheControl: '31536000', // 1 year — paths are uuid'd so safe to cache
+        cacheControl: isVideo ? '31536000' : '0',
+        ...(!isVideo ? { metadata: { uploadedBy: userId, previewUntil: Date.now() + 24 * 60 * 60 * 1000 } } : {}),
         upsert: false,
       });
       if (error) return { ok: false, conflict: isPhotoUploadConflict(error) };
-      const { data } = server.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-      return { ok: true, publicUrl: data.publicUrl };
+      return { ok: true, publicUrl: isVideo
+        ? server.storage.from(bucket).getPublicUrl(path).data.publicUrl
+        : origin + PHOTO_ROUTE + path };
     },
     async remove(paths) {
-      const { error } = await server.storage.from(PHOTO_BUCKET).remove(paths);
+      const { error } = await server.storage.from(bucket).remove(paths);
       if (error) throw error;
     },
   };
@@ -126,7 +134,6 @@ async function handleAuthenticatedUpload(
     // buffered before processImage's own 20 MiB check rejects it. `file.size` is metadata from
     // the multipart parser (no bytes read yet); the real MIME/decode validation downstream is
     // unchanged and remains authoritative — this only avoids buffering what will certainly fail.
-    const isVideo = file.type.startsWith('video/');
     const maxDeclaredBytes = isVideo ? MAX_VIDEO_INPUT_BYTES : MAX_INPUT_BYTES;
     if (file.size > maxDeclaredBytes) {
       throw new MediaProcessingError(
@@ -135,6 +142,12 @@ async function handleAuthenticatedUpload(
           ? `Vidéo trop volumineuse (max ${Math.round(MAX_VIDEO_INPUT_BYTES / (1024 * 1024))} Mo).`
           : `Image trop volumineuse (max ${Math.round(MAX_INPUT_BYTES / (1024 * 1024))} Mo).`,
       );
+    }
+    if (!isVideo) {
+      const target = await server.storage.getBucket(MANAGED_PHOTO_BUCKET);
+      if (!origin || target.error || target.data?.public !== false) {
+        return NextResponse.json({ error: 'private_storage_unavailable' }, { status: 503 });
+      }
     }
     const fileBuffer = Buffer.from(await file.arrayBuffer());
     const result = await handleMediaUpload({

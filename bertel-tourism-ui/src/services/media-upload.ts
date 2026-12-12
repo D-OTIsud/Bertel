@@ -4,6 +4,7 @@ export interface UploadMediaInput {
   file: File;
   objectId: string;
   accessToken: string;
+  signal?: AbortSignal;
 }
 
 export interface UploadedMedia {
@@ -14,7 +15,7 @@ export interface UploadedMedia {
   mimeType: string;
 }
 
-export async function uploadMedia({ file, objectId, accessToken }: UploadMediaInput): Promise<UploadedMedia> {
+export async function uploadMedia({ file, objectId, accessToken, signal }: UploadMediaInput): Promise<UploadedMedia> {
   const body = new FormData();
   body.append('file', file);
   body.append('object_id', objectId);
@@ -23,6 +24,7 @@ export async function uploadMedia({ file, objectId, accessToken }: UploadMediaIn
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
     body,
+    signal,
   });
 
   if (!response.ok) {

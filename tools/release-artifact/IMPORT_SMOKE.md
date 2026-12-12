@@ -68,3 +68,97 @@ it early.
 Tests use synthetic Docker effects, real Node against loopback fixtures/fake
 fetch, and native Linux-root file/mode/fsync checks. They start no real Docker
 container, build no image and contact no production host.
+
+## Photo delivery, recovery and rollback
+
+The separate `photo-browser.sh` CI check starts the same image three times
+on loopback with synthetic demo settings and legacy reads **off, on, off**.
+It delays the runtime configuration response to expose startup races.
+It checks the editor's actual requests, successful decoding, a missing public
+WebP falling back to the original and the authenticated retry for a private
+preview. Browser upload and photo responses are fixtures. The isolated importer
+above remains unchanged. This check cannot prove production access control.
+
+1. **Keep a recoverable baseline.** Retain the last working host backup, the
+   exact qualified ZIP, independent receiver pins, image identity, original
+   receipts, runtime configuration fingerprint and private worker journal
+   beyond CI artifact expiry. Keep secret settings in the deployment secret
+   store. Record the source commit and image ID for every switch change.
+2. **Restore on an isolated host first.** If the host is empty, restore the
+   trusted running baseline from its host backup with inbound traffic and
+   external writes disabled. Verify the container's identity against the
+   retained receipt. Without the genuine current container, stop. The importer
+   reads its public environment. Never supply a placeholder container or
+   edit a manifest to match.
+3. **Match all seven fields.** Compare `config_hash` in `import_and_smoke.py`
+   for that baseline against `public_config_sha256` in the qualified archive.
+   The same commit with a different legacy switch can have a different hash.
+   On mismatch obtain a qualified archive matching the restored environment.
+   Use the [receiver](RECEIVER.md) in a fresh quarantine and the normal frozen
+   writer import above. Require `70-complete.json`, exact identity and a
+   successful smoke before considering routing. Any existing operation or
+   unknown outcome follows the journal rules above.
+4. **Prefer a read rollback.** Set
+   `NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS=false` on the same approved image,
+   redeploy and refresh open tabs. Confirm the runtime file, readiness and
+   canonical requests. This leaves managed uploads and private authorization
+   active. Preserve the current cleanup routes. A pre-variant handler can
+   acknowledge erasure after removing only the JPEG. Keep destructive work
+   deferred until the handler is compatible. In isolation, use a synthetic
+   four-file family to prove an ambiguous reference remains under review and
+   receives no success acknowledgement. For any approved physical erasure,
+   independently confirm absence of all four files before reporting success.
+
+### Separate operator worker
+
+Use the reviewed source checkout in an isolated job. The web image omits
+the maintenance CLI. Keep the ordinary repository directory layout so the
+worker can distinguish its checkout from its private state. Pin the Node 22
+runtime to the same digest as the release Dockerfile builder, use the reviewed
+lockfile and record those pins. Start with one worker, two CPUs, 2 GiB and
+a 192-task ceiling. Allow network access only to the intended project during
+processing. Never install dependencies with production credentials present.
+
+From the clean checkout, before injecting credentials, run
+
+```sh
+set -eu
+test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
+test -z "$(git status --porcelain)"
+cd bertel-tourism-ui
+npm ci --legacy-peer-deps
+npm run test:photo-backfill
+node scripts/backfill-photo-variants.mjs --help
+```
+
+In the same application directory, inject `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` through the job's secret store. Use an independently
+reviewed `APPROVED_ORIGIN`, a private absolute `JOURNAL` outside the checkout
+and a single writer. Retain the original journal across restarts. Begin with
+an inventory and inspect the exclusions and unsupported paths.
+
+```sh
+set -eu
+umask 077
+test "${NEXT_PUBLIC_SUPABASE_URL%/}" = "$APPROVED_ORIGIN"
+node scripts/backfill-photo-variants.mjs --workers 1 --limit 5 --log "$JOURNAL"
+```
+
+Only for an approved repair, run the following small batch. Reconcile
+its results before increasing the limit. The command creates missing files.
+Stale, excluded or conflicting files require separate review.
+
+```sh
+node scripts/backfill-photo-variants.mjs --workers 1 --limit 5 --log "$JOURNAL" \
+  --apply --confirm-origin "$APPROVED_ORIGIN"
+```
+
+Run the full check with the original journal. This reads and decodes each
+eligible set independently and can incur substantial transfer costs. Require
+exit zero, `ready: true`, the expected inventory count and no unresolved
+conflicts or exclusions requiring action before enabling legacy reads.
+An apply exit code alone is insufficient.
+
+```sh
+node scripts/backfill-photo-variants.mjs --workers 1 --verify --log "$JOURNAL"
+```

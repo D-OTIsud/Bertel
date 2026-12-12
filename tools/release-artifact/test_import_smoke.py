@@ -246,6 +246,44 @@ class OperationTests(unittest.TestCase):
             ops.perform_operations(client, journal, EXPECTED, '/synthetic', 'synthetic-current', public, nonce=NONCE, image_identity=IDENTITY)
         self.assertEqual(client.calls, [])
 
+    def test_photo_recovery_requires_matching_archive_before_load(self):
+        switch = 'NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS'
+        for flag, opposite in [('true', 'false'), ('false', 'true')]:
+            with self.subTest(flag=flag):
+                public = dict(PUBLIC, **{switch: flag})
+                expected = dict(EXPECTED, public_config_sha256=ops.config_hash(public))
+                journal = MemoryJournal()
+                client = FakeDocker(journal, 'tag_missing')
+
+                def recover(actual):
+                    return ops.perform_operations(client, journal, expected, '/synthetic',
+                                                  'restored-current', actual, nonce=NONCE,
+                                                  image_identity=IDENTITY, sleep=lambda _: None)
+
+                with self.assertRaisesRegex(ops.Refused, 'public_configuration_changed'):
+                    recover(dict(public, **{switch: opposite}))
+                self.assertEqual(client.calls, [])
+                receipt = recover(public)
+                self.assertEqual(receipt['public_config_sha256'], expected['public_config_sha256'])
+                self.assertIn(switch + '=' + flag, next(args for args in client.calls if args[1] == 'create'))
+                self.assertEqual(journal.records['70-complete.json'], receipt)
+
+    def test_recovery_cannot_invent_a_missing_current_container(self):
+        # An empty host needs its trusted baseline restored before the importer can run.
+        journal = mock.Mock(path='/synthetic/journal')
+        client = mock.Mock()
+        client.run.side_effect = ops.UnknownOutcome('docker_nonzero_ack_unknown')
+        with mock.patch.object(ops, 'validate_inputs', return_value=(EXPECTED, '/synthetic')), \
+                mock.patch.object(ops, 'Journal', return_value=journal), \
+                mock.patch.object(ops, 'Docker', return_value=client), \
+                mock.patch.object(ops.os, 'mkdir'), mock.patch.object(ops.os, 'umask'):
+            with self.assertRaises(ops.UnknownOutcome):
+                ops.main({'current_container': 'missing', 'image_identity': IDENTITY})
+        client.run.assert_called_once()
+        self.assertEqual(client.run.call_args.args[0][:3], ['docker', 'exec', 'missing'])
+        journal.record.assert_not_called()
+        journal.close.assert_called_once()
+
     def test_transport_exception_is_constant_without_raw_output_or_environment(self):
         client = ops.Docker('/synthetic/private-config')
         with mock.patch.object(ops.subprocess, 'run', side_effect=subprocess.TimeoutExpired('PRIVATE_SENTINEL', 1)) as call:

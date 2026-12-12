@@ -1,4 +1,5 @@
 import { env } from '@/lib/env';
+import { localPhotoFamily, PHOTO_ROUTE } from './managed-photo';
 import {
   managedPhotoFromPublicUrl,
   OLD_PUBLIC_PHOTO_PREFIX,
@@ -12,6 +13,8 @@ import {
  * a managed family. Keep the canonical URL for exports and as the image fallback.
  */
 export function getPhotoVariantUrl(url: string, size: PhotoVariantSize): string {
+  const local = localPhotoFamily(url);
+  if (local) return window.location.origin + PHOTO_ROUTE + photoVariantKey(local, size);
   if (!env.supabaseUrl) return url;
   const family = managedPhotoFromPublicUrl(url, env.supabaseUrl);
   if (!family || (family.kind !== 'new' && !env.legacyPhotoVariants)) return url;

@@ -465,6 +465,25 @@ describe('auth_delete', () => {
 
 describe('cibles refusées et réussites existantes', () => {
   it.each([
+    'HOTRUN0000000001/53534b6c-cc75-4230-b011-30c18a774e75.jpg',
+    'HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75/photo.jpg',
+    'HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75/medium.webp',
+    'portal-approved/53534b6c-cc75-4230-b011-30c18a774e75/large.webp',
+  ])('photo potentiellement partagée, sans claim ni suppression (%s)', async (path) => {
+    const metadata = { bucket: 'media', path };
+    const h = harness([task(TASK_ID, 'storage_remove', metadata)], { subjectKind: 'actor', mode: 'anonymize' });
+    const res = await resume();
+    expect(res.status).toBe(207);
+    expect(h.calls('rpc_gdpr_claim_cleanup_task')).toHaveLength(0);
+    expect(h.calls('rpc_gdpr_ack_cleanup_attempt')).toHaveLength(0);
+    expect(h.remove).not.toHaveBeenCalled();
+    expect(h.calls('rpc_gdpr_refuse_cleanup_task')).toEqual([
+      expect.objectContaining({ p_expected_metadata: metadata, p_error: 'photo_family_manual_review_required' }),
+    ]);
+  });
+
+  it.each([
+    { raw_url: 'https://x.supabase.co/api/media/photo/53534b6c-cc75-4230-b011-30c18a774e75' },
     { raw_url: 'https://evil.example.com/storage/v1/object/public/media/x.jpg' },
     { raw_url: 'https://x.supabase.co/storage/v1/object/public/old_media/1a2bc3ef.Path.063124.jpg' },
     { bucket: 'old_media', path: '1a2bc3ef.Path.063124.jpg' },

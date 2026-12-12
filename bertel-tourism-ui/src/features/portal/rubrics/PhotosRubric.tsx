@@ -16,6 +16,7 @@
 import { forwardRef } from 'react';
 import { Mail, Phone } from 'lucide-react';
 import { CopyButton } from '../../../components/common/CopyButton';
+import { PhotoVariantImage } from '../../../components/common/PhotoVariantImage';
 import type { ObjectWorkspaceMediaModule } from '../../../services/object-workspace-parser';
 import { isPublishedPortalPhoto } from '../../../services/portal-photos';
 
@@ -63,8 +64,7 @@ export const PhotosRubric = forwardRef<
         <ul className="portal-gallery">
           {photos.map((photo, index) => (
             <li key={photo.id}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- média distant non optimisable */}
-              <img src={photo.url} alt={photo.title || `Photo ${index + 1}`} loading="lazy" />
+              <PhotoVariantImage src={photo.url} size="small" alt={photo.title || `Photo ${index + 1}`} loading="lazy" decoding="async" />
               {photo.isMain ? <span className="portal-gallery__tag">Photo principale</span> : null}
             </li>
           ))}

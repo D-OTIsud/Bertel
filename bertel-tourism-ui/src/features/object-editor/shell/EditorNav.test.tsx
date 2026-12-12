@@ -23,6 +23,7 @@ describe('EditorNav mobile select', () => {
     render(<EditorNav groups={makeSections('HEB')} activeNum="05" onSelect={() => {}} />);
     const select = screen.getByRole('combobox', { name: 'Aller à la section' });
     expect(select).toHaveValue('05');
+    expect(screen.getByRole('button', { current: 'location' })).toHaveTextContent('Médias');
   });
 
   it('fires onSelect when picking a distant section from the select', () => {

@@ -571,15 +571,15 @@ describe('storage path hardening', () => {
   it.each([
     ['path', 'portal-approved/53534b6c-cc75-4230-b011-30c18a774e75.jpg'],
     ['raw_url', 'portal-approved/53534b6c-cc75-4230-b011-30c18a774e75/11111111-1111-4111-8111-111111111111.jpg'],
-  ])('removes all photo siblings for authorized %s metadata', async (input, key) => {
+  ])('defers portal photo families even with canonical %s metadata', async (input, key) => {
     const metadata = input === 'path'
       ? { bucket: 'media', path: key }
       : { raw_url: `https://x.supabase.co/storage/v1/object/public/media/${key.replace('.jpg', '%2Ejpg')}?cache=1` };
     const remove = jest.fn().mockResolvedValue({ error: null });
     const ack = jest.fn();
     await runResumeWith(metadata, remove, ack);
-    expect(remove).toHaveBeenCalledWith([key, ...['small', 'medium', 'large'].map((size) => `${key.slice(0, -4)}/${size}.webp`)]);
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ p_success: true, p_effect_issued: true }));
+    expect(remove).not.toHaveBeenCalled();
+    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ p_error: 'photo_family_manual_review_required' }));
   });
 
   it('rejects a foreign origin — never removed locally', async () => {

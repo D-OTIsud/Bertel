@@ -1,6 +1,7 @@
 import { useId, useState, type ComponentProps } from 'react';
 import { Trash2, Search, Minus, Plus, ChevronDown, ChevronRight } from 'lucide-react';
 import { EditorModal, ReferenceSelect, Field, Input, Toggle, Chip, ChipSet } from '../primitives';
+import { PhotoVariantImage } from '../../../components/common/PhotoVariantImage';
 import { MarkdownEditorLazy } from '../../../components/markdown/MarkdownEditorLazy';
 import { fold } from '../../../components/ui/pickers/fold';
 import type {
@@ -184,7 +185,9 @@ export function RoomEditModal({ open, room, module, onClose, onSave }: RoomEditM
           <h3>Sur la fiche</h3>
           <div className="ed-record-modal__preview room-preview">
             <div className="room-preview__photo">
-              {linkedMedia[0]?.url ? <img src={linkedMedia[0].url} alt="" aria-hidden /> : 'Aucune photo'}
+              {linkedMedia[0]?.url ? (
+                <PhotoVariantImage src={linkedMedia[0].url} size="small" alt="" aria-hidden decoding="async" />
+              ) : 'Aucune photo'}
             </div>
             <div className="room-preview__content">
               <div className="room-preview__name">

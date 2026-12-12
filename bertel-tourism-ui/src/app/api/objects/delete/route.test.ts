@@ -29,6 +29,7 @@ const serviceClient = { storage: { from: fromMock } };
 
 describe('POST /api/objects/delete', () => {
   beforeAll(() => {
+    process.env.NEXT_PUBLIC_APP_URL = 'https://app.test';
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://supabase.test';
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
   });
@@ -167,7 +168,29 @@ describe('POST /api/objects/delete', () => {
     expect(removeMock).not.toHaveBeenCalled();
   });
 
-  it('removes only generated previews of a known old_media original when cleanup is authorized', async () => {
+  it('reports deferred private photos even when the procedure omits the shared-reference guard', async () => {
+    const key = 'HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75/photo.jpg';
+    rpcMock.mockResolvedValue({
+      data: { media_to_delete: ['https://app.test/api/media/photo/' + key] }, error: null,
+    });
+    const res = await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }));
+    expect(await res.json()).toMatchObject({ ok: true, mediaDeleted: [], storageSkipped: true });
+    expect(removeMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores a lookalike path on another origin and route names embedded in the query', async () => {
+    rpcMock.mockResolvedValue({
+      data: { media_to_delete: [
+        'https://other.test/api/media/photo/image.jpg',
+        'https://app.test/gallery?next=/api/media/photo/image.jpg',
+      ] }, error: null,
+    });
+    const res = await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }));
+    expect(await res.json()).toMatchObject({ ok: true, mediaDeleted: [], storageSkipped: false });
+    expect(removeMock).not.toHaveBeenCalled();
+  });
+
+  it('defers archive families even when a report omits the shared-reference guard', async () => {
     const key = '1a2bc3ef.Path.063124.jpg';
     const base = 'http://supabase.test/storage/v1/object/public/old_media/';
     rpcMock.mockResolvedValue({
@@ -183,25 +206,23 @@ describe('POST /api/objects/delete', () => {
     });
 
     const res = await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }));
-    const previews = ['small', 'medium', 'large'].map((size) => `photos/${key}/${size}.webp`);
-    expect(await res.json()).toMatchObject({ ok: true, mediaDeleted: previews, storageError: null });
-    expect(fromMock.mock.calls).toEqual([['old_media']]);
-    expect(removeMock.mock.calls).toEqual([[previews]]);
+    expect(await res.json()).toMatchObject({ ok: true, mediaDeleted: [], storageSkipped: true });
+    expect(removeMock).not.toHaveBeenCalled();
   });
 
-  it('sweeps the exact managed family and ignores a different storage origin', async () => {
+  it('defers a shared family and its named derivatives while ignoring an unrelated origin', async () => {
     const key = 'HOTRUN0000000001/53534b6c-cc75-4230-b011-30c18a774e75.jpg';
     const folder = 'HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75';
     rpcMock.mockResolvedValue({
       data: { media_to_delete: [
         `http://supabase.test/storage/v1/object/public/media/${key.replace('.jpg', '%2Ejpg')}?cache=1`,
+        `http://supabase.test/storage/v1/object/public/media/${folder}/medium.webp`,
         'https://external.test/storage/v1/object/public/media/HOTRUN0000000001/unrelated.jpg',
       ] },
       error: null,
     });
     expect((await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }))).status).toBe(200);
-    expect(removeMock).toHaveBeenCalledTimes(1);
-    expect(removeMock).toHaveBeenCalledWith([key, `${folder}/small.webp`, `${folder}/medium.webp`, `${folder}/large.webp`]);
+    expect(removeMock).not.toHaveBeenCalled();
   });
 
   it('still deletes the object but skips the sweep when the service key is missing (auth ≠ service key)', async () => {

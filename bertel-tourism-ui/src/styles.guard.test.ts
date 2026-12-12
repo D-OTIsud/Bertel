@@ -23,17 +23,17 @@ function blankOutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
 }
 
-function collectCssFiles(dir: string): string[] {
+function collectFiles(dir: string, pattern: RegExp): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const fullPath = join(dir, entry);
-    if (statSync(fullPath).isDirectory()) return collectCssFiles(fullPath);
-    return entry.endsWith('.css') ? [fullPath] : [];
+    if (statSync(fullPath).isDirectory()) return collectFiles(fullPath, pattern);
+    return pattern.test(entry) ? [fullPath] : [];
   });
 }
 
 describe('styles guard — tokens --*-rgb en canaux espacés', () => {
   test('aucune feuille CSS ne consomme un token via rgba(var(…), α)', () => {
-    const violations = collectCssFiles(SRC_DIR).flatMap((file) =>
+    const violations = collectFiles(SRC_DIR, /\.css$/).flatMap((file) =>
       blankOutComments(readFileSync(file, 'utf8'))
         .split('\n')
         .flatMap((line, index) =>
@@ -62,7 +62,12 @@ describe('styles guard — opacité des couleurs Tailwind', () => {
   });
 
   test('compile les classes de couleur avec des valeurs opaques et translucides', async () => {
-    const utilities = [
+    // Vérifier aussi les classes réelles, y compris les états de focus non exercés au chargement.
+    const opacity = /(?<![\w-])(?:[\w-]+:)*(?:text|bg|border|ring|fill|stroke|from|via|to|outline|divide|shadow|decoration|placeholder|accent|caret)-[\w-]+\/\d+\b/g;
+    const used = collectFiles(SRC_DIR, /^(?!.*\.(?:test|stories)\.).*\.tsx$/)
+      .flatMap((file) => readFileSync(file, 'utf8').match(opacity) ?? []);
+    const utilities = new Set([
+      ...used,
       'bg-ink', 'bg-card/95', 'bg-background/75', 'bg-background/80', 'bg-ink/5',
       'bg-ink/10', 'bg-ink/20', 'bg-ink/40', 'bg-ink-foreground/15', 'bg-surface2/60',
       'bg-surface2/95', 'bg-teal/10', 'border-ink/20', 'border-line/70', 'focus:bg-ink/5',
@@ -71,18 +76,17 @@ describe('styles guard — opacité des couleurs Tailwind', () => {
       'hover:ring-ink/20', 'ring-orange/40', 'text-foreground/70', 'text-ink-3/60',
       'text-ink-foreground/50', 'text-ink/30', 'text-ink/40', 'text-ink/45', 'text-ink/50',
       'text-ink/55', 'text-ink/60', 'text-ink/70',
-    ];
+    ]);
     const result = await postcss([tailwindcss({
       ...config,
-      content: [{ raw: utilities.join(' '), extension: 'html' }],
+      content: [{ raw: [...utilities].join(' '), extension: 'html' }],
     })]).process('@tailwind utilities;', { from: undefined });
     const selectors = new Set<string>();
-    result.root.walkRules((rule) => { selectors.add(rule.selector); });
+    result.root.walkRules((rule) => { selectors.add(rule.selector.replace(/(?<!\\):.*/, '')); });
 
     for (const utility of utilities) {
       const selector = '.' + utility.replace(/([\\:/])/g, '\\$1');
-      const pseudo = utility.startsWith('hover:') ? ':hover' : utility.startsWith('focus:') ? ':focus' : '';
-      expect(selectors.has(selector + pseudo)).toBe(true);
+      expect(selectors).toContain(selector);
     }
     expect(result.css).toContain('var(--line) calc(0.7 * 100%)');
   });

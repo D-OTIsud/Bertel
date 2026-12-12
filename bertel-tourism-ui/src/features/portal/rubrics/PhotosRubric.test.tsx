@@ -47,6 +47,17 @@ function setup(over: Partial<React.ComponentProps<typeof PhotosRubric>> = {}) {
 }
 
 describe('PhotosRubric', () => {
+  it('uses the approved portal thumbnail and preserves signed URLs', () => {
+    const dir = window.location.origin + '/api/media/photo/portal-approved/401fc2a1-549b-47fb-ae28-4d49b9cf333c/404ff2a1-445b-47fb-ae28-4d49b9cf333c';
+    const signed = 'https://storage.example/preview.jpg?token=fixture';
+    setup({ media: media({ objectItems: [
+      photo({ title: 'Vue mer', url: dir + '.jpg' }),
+      photo({ id: 'm2', title: 'Terrasse', url: signed }),
+    ] }) });
+    expect(screen.getByAltText('Vue mer')).toHaveAttribute('src', dir + '/small.webp');
+    expect(screen.getByAltText('Terrasse')).toHaveAttribute('src', signed);
+  });
+
   it.each([false, undefined])('consultation writesEnabled=%s conserve le contact et permet de voir les photos', async writesEnabled => {
     const onEdit = jest.fn();
     setup({ onEdit, writesEnabled });

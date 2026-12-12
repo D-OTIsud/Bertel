@@ -87,6 +87,11 @@ jobs:
             "$image" check-tooling-runtime.cjs /app
       - name: Private-loopback smoke with public parameters only, without a service credential
         run: node tools/release-artifact/candidate.mjs smoke
+      - name: Check photo delivery with synthetic data on this exact image
+        run: |
+          npm ci --prefix bertel-tourism-ui --legacy-peer-deps
+          (cd bertel-tourism-ui && node scripts/run-playwright.mjs install --with-deps chromium)
+          bash tools/release-artifact/photo-browser.sh "bertel-candidate:${GITHUB_SHA}"
       - name: Check out the real ungated calibration source separately
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

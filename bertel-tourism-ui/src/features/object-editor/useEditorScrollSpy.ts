@@ -8,7 +8,7 @@ const SCROLL_LOCK_MS = 900;
 interface UseEditorScrollSpyResult {
   mainRef: RefObject<HTMLDivElement | null>;
   activeNum: string;
-  scrollToSection: (num: string, behavior?: ScrollBehavior) => void;
+  scrollToSection: (num: string) => void;
 }
 
 /**
@@ -20,10 +20,11 @@ export function useEditorScrollSpy(sectionNums: readonly string[]): UseEditorScr
   const [activeNum, setActiveNum] = useState(sectionNums[0] ?? '01');
   const scrollLockRef = useRef<{ num: string; until: number } | null>(null);
 
-  const scrollToSection = useCallback((num: string, behavior: ScrollBehavior = 'smooth') => {
+  const scrollToSection = useCallback((num: string) => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     setActiveNum(num);
-    scrollLockRef.current = { num, until: Date.now() + SCROLL_LOCK_MS };
-    document.getElementById(`section-${num}`)?.scrollIntoView({ behavior, block: 'start' });
+    scrollLockRef.current = reduced ? null : { num, until: Date.now() + SCROLL_LOCK_MS };
+    document.getElementById(`section-${num}`)?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
   }, []);
 
   useEffect(() => {

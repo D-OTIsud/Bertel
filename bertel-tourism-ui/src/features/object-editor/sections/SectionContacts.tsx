@@ -174,7 +174,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
         )}
 
         <div className="contacts-group">
-          <h4 className="contacts-group__title">Coordonnées</h4>
+          <h3 className="contacts-group__title">Coordonnées</h3>
           {!essentialCompletionV4 && contactSwitch}
           {scope.conflict && <p className="contacts-notice" role="status">{PUBLIC_CONTACT_CONFLICT_MESSAGE}</p>}
           {contacts.objectItems.length === 0 ? (
@@ -234,7 +234,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
             identity (facebook/instagram/tripadvisor… + booking/airbnb/abritel…), surfaced on the
             public card. Replaces the retired §20, which projected the operator's (always-empty) channels. */}
         <div className="contacts-group contacts-group--web">
-          <h4 className="contacts-group__title">Réseaux sociaux &amp; distribution</h4>
+          <h3 className="contacts-group__title">Réseaux sociaux &amp; distribution</h3>
           {!webKindAvailable && (
             <p className="contacts-notice" role="status">
               Les réseaux et canaux de distribution ne sont pas disponibles : le référentiel n'a pas pu

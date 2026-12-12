@@ -6,6 +6,8 @@ import { useSessionStore } from '../../store/session-store';
 import { useUiStore } from '../../store/ui-store';
 import { formatPresenceDuration, initials, networkStatusLabel } from '../../lib/presence';
 
+import { avatarColors } from '../../lib/theme';
+
 const TICK_MS = 30_000;
 /** Durée d'affichage du retour visuel « ça reconnecte » quand la reprise n'aboutit pas. */
 const RETRY_FEEDBACK_MS = 4_000;
@@ -161,7 +163,7 @@ export function LivePresenceIndicator() {
                   <li key={member.userId} className="live-presence__row">
                     <span
                       className="avatar-chip"
-                      style={{ backgroundColor: member.color || 'var(--theme-primary)' }}
+                      style={avatarColors(member.color)}
                     >
                       {member.avatar || initials(member.name) || '?'}
                     </span>

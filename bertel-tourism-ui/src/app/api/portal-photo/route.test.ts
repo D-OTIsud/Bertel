@@ -1,29 +1,40 @@
 /** @jest-environment node */
+import { createHash } from 'node:crypto';
 import {POST as uploadPhoto} from './upload/route';
 import {POST as previewPhoto} from './preview/route';
 import {POST as approvePhotos} from './approve/route';
 import {authenticated,callerClient} from '../_document-auth';
 import {processImage} from '../media/upload/process-image';
 jest.mock('../_document-auth',()=>({authenticated:jest.fn(),callerClient:jest.fn(),PRIVATE_BUCKET:'actor-documents',UUID_SHAPE:/^[0-9a-f-]{36}$/i,rejectOversizedBody:()=>null}));
-jest.mock('../media/upload/process-image',()=>({MAX_INPUT_BYTES:20*1024*1024,MediaProcessingError:class extends Error{code='mime';},processImage:jest.fn(async()=>({buffer:Buffer.from('clean JPEG'),width:1800,height:1200,mimeType:'image/jpeg'}))}));
+jest.mock('../media/upload/process-image',()=>({
+ MAX_INPUT_BYTES:20*1024*1024,MediaProcessingError:class extends Error{code='mime';},
+ processImage:jest.fn(async()=>({buffer:Buffer.from('clean JPEG'),width:1800,height:1200,mimeType:'image/jpeg'})),
+ async *processPhotoSet(){
+  for(const size of ['small','medium','large']) yield {filename:`${size}.webp`,buffer:Buffer.from(size),mimeType:'image/webp'};
+ },
+}));
 jest.mock('@/lib/request-body.server',()=>({...jest.requireActual('@/lib/request-body.server'),readBoundedFormData:jest.fn(req=>req.formData()),readBoundedJson:jest.fn(req=>req.json())}));
 const DOC='00000000-0000-4000-a000-000000008404',ACTOR='00000000-0000-4000-a000-000000008402',PC='00000000-0000-4000-a000-000000008410';
-const rpc=jest.fn(),serviceRpc=jest.fn(),upload=jest.fn(),remove=jest.fn(),download=jest.fn(),sign=jest.fn(),from=jest.fn();let claim='';
+const rpc=jest.fn(),serviceRpc=jest.fn(),upload=jest.fn(),remove=jest.fn(),download=jest.fn(),info=jest.fn(),sign=jest.fn(),from=jest.fn();let claim='';
 function req(body:unknown={},form?:FormData):never{return {headers:new Headers(),json:async()=>body,formData:async()=>form} as never;}
 function photoForm(rights='true',file=new File(['raw image'],'image.jpg',{type:'image/jpeg'})){
  const f=new FormData();f.append('object_id','HOTRUN9999998401');f.append('file',file);f.append('rights',rights);f.append('upload_id',DOC);return f;
 }
 function approvalPath(claimId: string) { return `portal-approved/${DOC}/${claimId}.jpg`; }
+function approvalVariants(claimId: string) {
+  return ['small', 'medium', 'large'].map(size => `portal-approved/${DOC}/${claimId}/${size}.webp`);
+}
 function context(){return {data:{documents:[{id:DOC,bucket:'actor-documents',path:`portal-photos/${ACTOR}/source.jpg`,publicPath:approvalPath(claim)}]},error:null};}
 beforeEach(()=>{
  jest.clearAllMocks();claim='';upload.mockResolvedValue({error:null});remove.mockResolvedValue({error:null});sign.mockResolvedValue({data:{signedUrl:'https://private.test/signed'},error:null});download.mockResolvedValue({data:new Blob(['clean JPEG']),error:null});serviceRpc.mockImplementation(async(name)=>({data:name==='complete_portal_photo_upload'?{id:DOC,title:'image.jpg',width:1800,height:1200}:[],error:null}));
+ info.mockReset().mockResolvedValue({data:null,error:{statusCode:'404'}});
  rpc.mockImplementation(async(name,args)=>{if(name==='portal_photo_upload_context')return{data:{actorId:ACTOR},error:null};if(name==='reserve_portal_photo_upload')return{data:{id:DOC,actorId:ACTOR,path:`portal-photos/${ACTOR}/${DOC}.jpg`,ready:false},error:null};if(name==='portal_photo_preview')return{data:{bucket:'actor-documents',path:`portal-photos/${ACTOR}/source.jpg`},error:null};if(name==='prepare_portal_photo_approval'){claim=args.p_claim_id;return context();}return{data:{applied_count:1,submission_status:'approved'},error:null};});
  from.mockImplementation(table=>({
   insert:(data:Record<string,unknown>)=>table==='ref_document'?{select:()=>({single:async()=>({data:{id:data.id},error:null})})}:Promise.resolve({error:null}),
   select:()=>({eq:()=>({maybeSingle:async()=>({data:{extra:{approval_claim_id:claim}},error:null})})}),
   update:()=>{const chain={eq:()=>chain,select:()=>({single:async()=>({data:{id:DOC},error:null})})};return chain;},delete:()=>({eq:async()=>({error:null})})
  }));
- const server={from,schema:()=>({rpc:serviceRpc}),storage:{from:()=>({upload,remove,download,createSignedUrl:sign,getPublicUrl:()=>({data:{publicUrl:'https://public.test/approved.jpg'}})})}};
+ const server={from,schema:()=>({rpc:serviceRpc}),storage:{from:()=>({upload,remove,download,info,createSignedUrl:sign,getPublicUrl:()=>({data:{publicUrl:'https://public.test/approved.jpg'}})})}};
  jest.mocked(authenticated).mockResolvedValue({ok:true,userId:'office-user',jwt:'caller-token',server} as never);jest.mocked(callerClient).mockReturnValue({schema:()=>({rpc})} as never);
 });
 test('aucun fichier lu ou écrit sans authentification',async()=>{
@@ -90,6 +101,8 @@ test('un partenaire ou un office non habilité ne déclenche aucune copie publiq
 test('approbation : droits appelant, copie enregistrée par le serveur, puis validation SQL appelant',async()=>{
  const result=await approvePhotos(req({id:PC,batch:false,manual:false}));expect(result.status).toBe(200);
  expect(download).toHaveBeenCalledWith(`portal-photos/${ACTOR}/source.jpg`);expect(upload).toHaveBeenCalledWith(approvalPath(claim),Buffer.from('clean JPEG'),expect.objectContaining({upsert:false,contentType:'image/jpeg'}));
+ expect(upload.mock.calls.slice(1).map(([key])=>key)).toEqual(approvalVariants(claim));
+ expect(upload).toHaveBeenCalledWith(approvalVariants(claim)[0],Buffer.from('small'),expect.objectContaining({upsert:false,contentType:'image/webp'}));
  expect(rpc).toHaveBeenLastCalledWith('approve_pending_change',{p_id:PC,p_review_note:null,p_applied_manually:false});expect(callerClient).toHaveBeenCalledWith('caller-token');
 });
 test('un échec de validation retire seulement les copies confirmées sans média canonique',async()=>{
@@ -97,7 +110,24 @@ test('un échec de validation retire seulement les copies confirmées sans médi
  serviceRpc.mockImplementation(async (_name, args) => ({data:[
    approvalPath(args.p_claim_id), `portal-approved/${DOC}.jpg`, approvalPath(PC),
  ],error:null}));
- const result=await approvePhotos(req({id:PC,batch:false,manual:false}));expect(result.status).toBe(500);expect(remove).toHaveBeenCalledWith([approvalPath(claim)]);
+ const result=await approvePhotos(req({id:PC,batch:false,manual:false}));expect(result.status).toBe(500);
+ expect(remove).toHaveBeenCalledWith([approvalPath(claim), ...approvalVariants(claim)]);
+});
+test('un échec WebP nettoie seulement cette tentative et conserve l’approbation du JPEG',async()=>{
+ upload.mockResolvedValueOnce({error:null}).mockResolvedValueOnce({error:null}).mockResolvedValueOnce({error:{message:'unavailable'}});
+ expect((await approvePhotos(req({id:PC,batch:false,manual:false}))).status).toBe(200);
+ expect(remove).toHaveBeenCalledWith(approvalVariants(claim).slice(0, 2));
+ expect(rpc).toHaveBeenLastCalledWith('approve_pending_change',{p_id:PC,p_review_note:null,p_applied_manually:false});
+});
+test.each([{ statusCode: '409' }, { status: 409 }, { statusCode: 'Duplicate' }, { statusCode: 'KeyAlreadyExists' }])(
+ 'une reprise conserve une variante vérifiée de la même source et crée les tailles manquantes (%j)', async conflict => {
+ const sha256=createHash('sha256').update('clean JPEG').digest('hex');
+ upload.mockResolvedValueOnce({error:null}).mockResolvedValueOnce({error:conflict});
+ info.mockResolvedValueOnce({data:{contentType:'image/webp',metadata:{bertelPhotoSourceSha256:sha256}},error:null});
+ expect((await approvePhotos(req({id:PC,batch:false,manual:false}))).status).toBe(200);
+ expect(info).toHaveBeenCalledWith(approvalVariants(claim)[0]);
+ expect(upload).toHaveBeenLastCalledWith(approvalVariants(claim)[2],Buffer.from('large'),expect.objectContaining({metadata:{bertelPhotoSourceSha256:sha256},upsert:false}));
+ expect(remove).not.toHaveBeenCalled();
 });
 test('réponse SQL perdue après application : la compensation ne supprime aucune photo publiée',async()=>{
  rpc.mockImplementation(async(name,args)=>{if(name==='prepare_portal_photo_approval'){claim=args.p_claim_id;return context();}return{error:{message:'Network lost'},data:null};});
@@ -139,7 +169,7 @@ test('un DELETE différé de la tentative A préserve la copie publiée par B', 
   const first = approvePhotos(req({id: PC, batch: false, manual: false}));
   try {
     const paths = await waitingForDelete;
-    expect(paths).toEqual([approvalPath(claims[0])]);
+    expect(paths).toEqual([approvalPath(claims[0]), ...approvalVariants(claims[0])]);
     const second = await approvePhotos(req({id: PC, batch: false, manual: false}));
     expect(second.status).toBe(200);
   } finally {
@@ -148,6 +178,7 @@ test('un DELETE différé de la tentative A préserve la copie publiée par B', 
   expect((await first).status).toBe(500);
   expect(claims[0]).not.toBe(claims[1]);
   expect(stored.get(approvalPath(claims[1]))).toEqual(Buffer.from('clean JPEG'));
+  expect([...stored.keys()]).toEqual([approvalPath(claims[1]), ...approvalVariants(claims[1])]);
 });
 
 test('un chemin historique renvoyé par le backend est refusé avant Storage', async () => {

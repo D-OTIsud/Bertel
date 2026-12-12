@@ -102,13 +102,13 @@ export function SelectionBar() {
   }, [printPois]);
 
   const idleAction =
-    'inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition';
-  const enabledAction = `${idleAction} text-white/85 hover:bg-white/10 hover:text-white`;
-  const disabledAction = `${idleAction} cursor-not-allowed text-white/40 hover:bg-transparent`;
+    'inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground';
+  const enabledAction = `${idleAction} text-ink-foreground hover:bg-ink-foreground/10`;
+  const disabledAction = `${idleAction} cursor-not-allowed text-ink-foreground/50 hover:bg-transparent`;
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-4 left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[14px] bg-ink p-1.5 text-white shadow-l"
+      className="pointer-events-auto absolute bottom-4 left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[14px] bg-ink p-1.5 text-ink-foreground shadow-l"
       role="toolbar"
       aria-label="Actions de selection"
     >
@@ -116,8 +116,8 @@ export function SelectionBar() {
         <span
           data-selection-count-anchor
           className={cn(
-            'grid h-[22px] w-[22px] place-items-center rounded-[6px] text-[11px] font-bold text-white',
-            empty ? 'bg-white/15' : 'bg-orange',
+            'grid h-[22px] w-[22px] place-items-center rounded-[6px] text-[11px] font-bold',
+            empty ? 'bg-ink-foreground/15 text-ink-foreground' : 'bg-orange text-orange-foreground',
           )}
         >
           {count}
@@ -125,7 +125,7 @@ export function SelectionBar() {
         <span>{count > 1 ? 'fiches' : 'fiche'}</span>
       </span>
 
-      <span className="h-[18px] w-px shrink-0 bg-white/15" aria-hidden />
+      <span className="h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
 
       <button
         type="button"
@@ -198,7 +198,7 @@ export function SelectionBar() {
             Vider
           </button>
 
-          <span className="h-[18px] w-px shrink-0 bg-white/15" aria-hidden />
+          <span className="h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
 
           {/* La sélection active se transforme en LISTE (statique) : imprimer / envoyer / partager
               se font ensuite depuis le module Listes. Remplace l'ancien « Envoyer » inerte. */}
@@ -209,8 +209,8 @@ export function SelectionBar() {
               onClick={() => void handleCreateList()}
               title="Transformer la sélection en liste (imprimer, envoyer, partager)"
               className={cn(
-                'inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition',
-                creating ? 'cursor-not-allowed bg-orange/30 text-white/70' : 'bg-orange text-white hover:bg-orange/90',
+                'inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground bg-primary text-primary-foreground',
+                creating ? 'cursor-not-allowed opacity-75' : 'hover:shadow-m',
               )}
             >
               <ListPlus className="h-3.5 w-3.5 shrink-0" />

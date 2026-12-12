@@ -54,7 +54,7 @@ export function ImportExportModal({
           </DialogHeader>
           <div className="ed-modal__body io-modal">
             <section className="io-modal__group">
-              <h4 className="io-modal__heading">Exporter</h4>
+              <h3 className="io-modal__heading">Exporter</h3>
               <p className="io-modal__hint">Télécharge la fiche telle qu’enregistrée en base (vos modifications non sauvegardées ne sont pas incluses).</p>
               <div className="io-modal__actions">
                 <button type="button" className="btn" onClick={onExportJson}>Exporter en JSON</button>
@@ -63,7 +63,7 @@ export function ImportExportModal({
               </div>
             </section>
             <section className="io-modal__group">
-              <h4 className="io-modal__heading">Importer</h4>
+              <h3 className="io-modal__heading">Importer</h3>
               <p className="io-modal__hint">
                 Charge un fichier JSON précédemment exporté. Les valeurs remplaceront le brouillon
                 courant ; vous pourrez revoir puis enregistrer.

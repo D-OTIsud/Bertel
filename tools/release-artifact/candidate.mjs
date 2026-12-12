@@ -14,7 +14,8 @@ export const PROJECT_ORIGIN = 'https://ryycrdhlkmzpxwwwwupy.supabase.co';
 export const MAX_ARCHIVE_BYTES = 300 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 1024 * 1024 * 1024;
 export const KEYS = Object.freeze(['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-  'NEXT_PUBLIC_ENABLE_DEMO_MODE', 'NEXT_PUBLIC_MAP_STYLE_CLASSIC', 'NEXT_PUBLIC_MAP_STYLE_SATELLITE', 'NEXT_PUBLIC_MAP_STYLE_TOPO']);
+  'NEXT_PUBLIC_ENABLE_DEMO_MODE', 'NEXT_PUBLIC_MAP_STYLE_CLASSIC', 'NEXT_PUBLIC_MAP_STYLE_SATELLITE', 'NEXT_PUBLIC_MAP_STYLE_TOPO',
+  'NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS']);
 const styles = ['https://demotiles.maplibre.org/style.json', 'https://tiles.openfreemap.org/styles/liberty',
   'https://tiles.openfreemap.org/styles/bright'];
 const SHA = /^[a-f0-9]{40}$/;
@@ -32,6 +33,7 @@ export function validatePublicConfig(config) {
     && KEYS.every((key) => typeof config[key] === 'string' && !/[\u0000-\u001f\u007f]/.test(config[key])), 'public_config_keys');
   requireThat([PROJECT_ORIGIN, `${PROJECT_ORIGIN}/`].includes(config.NEXT_PUBLIC_SUPABASE_URL), 'public_project');
   requireThat(config.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'false', 'public_demo');
+  requireThat(['true', 'false'].includes(config.NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS), 'public_photo_variants');
   const key = config.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   requireThat(key.length <= 4096, 'public_key');
   if (!/^sb_publishable_[A-Za-z0-9_-]{20,4096}$/.test(key)) {
@@ -41,11 +43,11 @@ export function validatePublicConfig(config) {
     catch { throw new Error('public_key'); }
     requireThat(claims?.role === 'anon' && claims?.ref === 'ryycrdhlkmzpxwwwwupy', 'public_key');
   }
-  requireThat(KEYS.slice(3).every((name, index) => config[name] === styles[index]), 'public_styles');
+  requireThat(KEYS.slice(3, 6).every((name, index) => config[name] === styles[index]), 'public_styles');
   return Object.fromEntries(KEYS.map((name) => [name, config[name]]));
 }
 
-// Parse only the six string literals of our template. Never evaluate downloaded JS.
+// Parse only the approved string literals of our template. Never evaluate downloaded JS.
 export function parsePublicConfig(text) {
   requireThat(Buffer.byteLength(text) <= 16384, 'public_config_size');
   const wrapper = /^\s*window\.__APP_CONFIG__\s*=\s*\{([\s\S]*)\}\s*;\s*$/.exec(text);
@@ -59,6 +61,8 @@ export function parsePublicConfig(text) {
     requireThat(match && KEYS.includes(match[1]) && !Object.hasOwn(config, match[1]), 'public_config_syntax');
     config[match[1]] = JSON.parse(match[2]); offset = entry.lastIndex;
   }
+  // The installed predecessor predates the photo rollout switch.
+  config.NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS ??= 'false';
   return validatePublicConfig(config);
 }
 

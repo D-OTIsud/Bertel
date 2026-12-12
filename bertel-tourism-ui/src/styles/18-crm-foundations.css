@@ -10,9 +10,6 @@
   /* Tokens absents de la feuille globale (même convention que .object-editor). */
   --r-md: 12px;
   --r-lg: 16px;
-  --font-display: var(--font-display), var(--font-sans), system-ui, sans-serif;
-  --font-sans: var(--font-sans), system-ui, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, 'SFMono-Regular', monospace;
   --accent: var(--teal);
   --accent-deep: #0d4f4e;
   --accent-tint: var(--teal-tint);
@@ -80,6 +77,8 @@
 
 .crm-app .crm-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
   padding: 3px;
@@ -103,10 +102,9 @@
   transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
 .crm-app .crm-tabs button:hover { color: var(--ink); }
-/* Contraste (rectif PO point 2) : onglet actif PLEIN accent, texte blanc. */
 .crm-app .crm-tabs button.is-on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   box-shadow: var(--shadow-s);
 }
 .crm-app .crm-tabs button .n {
@@ -118,7 +116,7 @@
   border-radius: 999px;
   padding: 1px 7px;
 }
-.crm-app .crm-tabs button.is-on .n { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.crm-app .crm-tabs button.is-on .n { background: transparent; color: inherit; }
 
 /* ---------- Scroll body ---------- */
 .crm-app .crm-body {
@@ -157,65 +155,52 @@
 }
 .crm-app .crm-btn:hover { border-color: var(--line-strong); color: var(--ink); }
 .crm-app .crm-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
 }
-.crm-app .crm-btn.primary:hover { filter: brightness(1.06); }
+.crm-app .crm-btn.primary:hover { box-shadow: var(--shadow-s); }
 .crm-app .crm-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .crm-app .crm-btn:active { transform: scale(0.98); }
 .crm-app .crm-btn:disabled:active,
 .crm-app .crm-btn[aria-disabled='true']:active { transform: none; }
 .crm-app .crm-load-more { margin-top: 12px; }
 
-/* ---------- KPI strip ---------- */
+/* ---------- Résumé ---------- */
 .crm-app .crm-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin-bottom: 18px;
-}
-/* Peps PO point 1 : KPI multi-accents. Chaque carte porte un accent DISTINCT (barre
-   gauche épaissie à 4px + valeur colorée) cyclé teal / orange / bleu / prune par les vues
-   (KPI_ACCENTS). Surface calme inchangée — seul l'accent claque. */
-.crm-app .crm-kpi {
-  --kpi-accent: var(--accent);
-  --kpi-value: var(--accent-deep);
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-left: 4px solid var(--kpi-accent);
-  border-radius: var(--r-lg);
-  padding: 16px 18px 14px;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  box-shadow: var(--shadow-s);
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
 }
-.crm-app .crm-kpi--teal { --kpi-accent: var(--teal); --kpi-value: var(--accent-deep); }
-.crm-app .crm-kpi--orange { --kpi-accent: var(--crm-orange); --kpi-value: var(--crm-orange-ink); }
-.crm-app .crm-kpi--blue { --kpi-accent: var(--crm-blue); --kpi-value: var(--crm-blue-ink); }
-.crm-app .crm-kpi--plum { --kpi-accent: var(--crm-plum); --kpi-value: var(--crm-plum-ink); }
-.crm-app .crm-kpi__label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-4);
+.crm-app .crm-kpi {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
 }
+.crm-app .crm-kpi__label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .crm-app .crm-kpi__value {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--kpi-value);
-  line-height: 1.15;
+  font: 700 16px/1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .crm-app .crm-kpi__hint {
-  font-size: 11.5px;
   color: var(--ink-3);
   display: flex;
   align-items: center;
   gap: 5px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 720px) {
+  .crm-app .crm-sub { gap: 8px; padding: 14px 12px 0; }
+  .crm-app .crm-sub__actions { flex-wrap: wrap; margin-inline-start: 0; }
+  .crm-app .crm-tabs { border-radius: var(--r-md); }
+  .crm-app .crm-tabs button { padding-inline: 10px; }
+  .crm-app .crm-body { padding-inline: 12px; }
 }
 
 /* ---------- Toolbar : recherche + filtres ---------- */
@@ -240,8 +225,8 @@
   padding: 0 22px 0 18px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -251,11 +236,10 @@
 }
 .crm-app .crm-fab:hover {
   transform: translateY(-2px);
-  background: var(--accent-deep);
   box-shadow: 0 12px 28px -6px color-mix(in srgb, var(--accent) 60%, transparent), var(--shadow-m);
 }
 .crm-app .crm-fab:active { transform: translateY(0); }
-.crm-app .crm-fab:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 2px; }
+
 /* Sur écran étroit : FAB rond, label masqué (l'icône + aria-label suffisent). */
 @media (max-width: 720px) {
   .crm-app .crm-fab { right: 16px; bottom: 16px; height: 52px; width: 52px; padding: 0; justify-content: center; }
@@ -272,12 +256,9 @@
 .crm-app .crm-filter--check input { accent-color: var(--accent); }
 .crm-app .crm-input-date {
   height: 30px; padding: 0 8px;
-  border: 1px solid var(--line); border-radius: var(--r-md);
+  border: 1px solid var(--field-border); border-radius: var(--r-md);
   background: var(--bg-tint); color: var(--ink);
   font-size: 12px;
-}
-.crm-app .crm-input-date:focus {
-  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint);
 }
 .crm-app .crm-toolbar--tasks .crm-select { height: 30px; font-size: 12px; }
 .crm-app .crm-toolbar__right {
@@ -349,70 +330,57 @@
 .crm-app .topic-pill.topic--6 { background: rgba(71, 85, 105, 0.18); color: #334155; }
 .crm-app .topic-pill.topic--7 { background: var(--crm-red-tint); color: var(--crm-red-ink); }
 
-/* ---------- Annuaire : liste acteurs ---------- */
+/* ---------- Annuaire des acteurs ---------- */
 .crm-app .crm-list {
+  max-width: 100%;
+  overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-s);
-  overflow: hidden;
 }
-.crm-app .crm-list__head,
-.crm-app .crm-row {
-  display: grid;
-  grid-template-columns: minmax(210px, 1.5fr) minmax(170px, 1.1fr) minmax(150px, 1fr) 110px minmax(130px, 1fr) 30px;
-  gap: 14px;
-  align-items: center;
-  padding: 0 20px;
+.crm-app .crm-list__table {
+  width: 100%;
+  min-width: 720px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
 }
-.crm-app .crm-list__head {
-  height: 42px;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-4);
+.crm-app .crm-list__head th {
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line-soft);
   background: var(--bg-tint);
+  color: var(--ink-3);
+  font-size: 12px;
 }
-.crm-app .crm-row {
-  width: 100%;
-  min-height: 66px;
-  border: 0;
+.crm-app .crm-list__head th:first-child { width: 27%; }
+.crm-app .crm-list__head th:nth-child(2) { width: 23%; }
+.crm-app .crm-list__head th:nth-child(3) { width: 20%; }
+.crm-app .crm-row > :is(th, td) {
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line-soft);
-  background: transparent;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: background 0.12s ease;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
 }
-.crm-app .crm-row:last-child { border-bottom: 0; }
-.crm-app .crm-row:hover { background: var(--surface-2); }
-.crm-app .crm-row:hover .crm-row__go { color: var(--accent-deep); transform: translateX(2px); }
-.crm-app .crm-row__go { color: var(--ink-4); transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease, opacity 0.12s ease; }
-
-.crm-app .crm-row__id { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.crm-app .crm-row__name { min-width: 0; }
-.crm-app .crm-row__name strong {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 700;
+.crm-app .crm-row:last-child > :is(th, td) { border-bottom: 0; }
+.crm-app .crm-row:focus-within, .crm-app .crm-row:hover { background: var(--surface-2); }
+.crm-app .crm-row__id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  max-width: 100%;
+  border-radius: 6px;
   color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: left;
 }
+.crm-app .crm-row__id:hover { text-decoration: underline; }
+.crm-app .crm-row__id strong { min-width: 0; font-size: 13.5px; font-weight: 700; }
+.crm-app .crm-row__go { flex: none; color: var(--ink-3); }
 .crm-app .crm-cell { font-size: 12.5px; color: var(--ink-2); min-width: 0; }
-.crm-app .crm-cell small { display: block; font-size: 10.5px; color: var(--ink-4); margin-top: 1px; }
+.crm-app .crm-cell small { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 1px; }
 .crm-app .ctx-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.crm-app .more-n { font-size: 10.5px; color: var(--ink-4); font-weight: 600; }
-.crm-app .crm-list__empty {
-  padding: 36px 20px;
-  text-align: center;
-  color: var(--ink-4);
-  font-size: 13px;
-}
+.crm-app .more-n { font-size: 10.5px; color: var(--ink-3); font-weight: 600; }
 
 /* Avatar acteur/objet — carré arrondi teinté (teinte inline par hash) */
 .crm-app .pav {
@@ -607,11 +575,6 @@
 }
 .crm-app .crm-actor-tabs button:hover { color: var(--ink); }
 .crm-app .crm-actor-tabs button.is-on { border-bottom-color: var(--accent); color: var(--accent-deep); }
-.crm-app .crm-actor-tabs button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px 4px 0 0;
-}
 .crm-app .crm-actor-tabs .n {
   min-width: 20px;
   padding: 1px 6px;

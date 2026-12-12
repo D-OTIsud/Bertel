@@ -64,8 +64,8 @@ export function AvatarPicker({
               flex: 'none',
               display: 'grid',
               placeItems: 'center',
-              background: 'var(--accent, #1f7a6d)',
-              color: '#fff',
+              background: 'var(--primary)',
+              color: 'var(--primary-foreground)',
               fontWeight: 700,
               fontSize: 22,
             }}

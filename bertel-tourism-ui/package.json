@@ -16,6 +16,7 @@
     "verify:maplibre": "node scripts/verify-maplibre-backport.mjs",
     "test:maplibre-backport": "node --test scripts/maplibre-backport.test.mjs",
     "test:tooling-dependencies": "node --test scripts/tooling-dependencies.test.cjs",
+    "test:photo-backfill": "node --test scripts/backfill-photo-variants.test.mjs",
     "test:storybook-security": "node --test scripts/storybook-security.test.mjs",
     "test:storybook-runtime": "node scripts/run-playwright.mjs test --config playwright.storybook.config.ts",
     "test:webpack-middleware": "node --test scripts/webpack-middleware.test.cjs",

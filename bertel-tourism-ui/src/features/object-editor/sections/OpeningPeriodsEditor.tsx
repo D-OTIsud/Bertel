@@ -107,7 +107,7 @@ export function OpeningPeriodsEditor({ periods, periodTypeOptions, currentIndex,
     return (
       <div className="op opC">
         <div className="op__empty">
-          <h4>Aucune période</h4>
+          <h3>Aucune période</h3>
           <p className="muted">Ajoutez une saison, une plage horaire ou une fermeture annuelle pour structurer vos horaires.</p>
           <button type="button" className="rep-add" onClick={onAdd}>
             + Ajouter une période
@@ -283,7 +283,7 @@ export function OpeningPeriodsEditor({ periods, periodTypeOptions, currentIndex,
       {closedDays.length > 0 && (
         <div className="opC__excep-card">
           <div className="opC__excep-head">
-            <h4>Fermetures exceptionnelles & jours fériés</h4>
+            <h3>Fermetures exceptionnelles & jours fériés</h3>
           </div>
           <div className="opC__excep-list">
             {closedDays.map((entry, index) => (

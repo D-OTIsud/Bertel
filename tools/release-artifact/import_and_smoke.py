@@ -17,7 +17,8 @@ import time
 
 PUBLIC_KEYS = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
                'NEXT_PUBLIC_ENABLE_DEMO_MODE', 'NEXT_PUBLIC_MAP_STYLE_CLASSIC',
-               'NEXT_PUBLIC_MAP_STYLE_SATELLITE', 'NEXT_PUBLIC_MAP_STYLE_TOPO']
+               'NEXT_PUBLIC_MAP_STYLE_SATELLITE', 'NEXT_PUBLIC_MAP_STYLE_TOPO',
+               'NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS']
 SOURCE = 'https://github.com/D-OTIsud/Bertel'
 MAX_IMAGE_BYTES = 1024 * 1024 * 1024
 PREDECESSOR_OPERATOR_SHA = '0b37375bf632d27df2000497bd6f06af1ec0a633bd50572252ad55580403f2ad'
@@ -455,6 +456,9 @@ def main(p):
         client = Docker(cli_config)
         public_script = 'process.stdout.write(JSON.stringify(Object.fromEntries(' + json.dumps(PUBLIC_KEYS) + '.map(k=>[k,process.env[k]||""]))))'
         public = json.loads(client.run(['docker', 'exec', p['current_container'], 'node', '-e', public_script]))
+        # The previous running container has no photo rollout variable.
+        if public.get('NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS') == '':
+            public['NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS'] = 'false'
         if predecessor is not None:
             receipt = continue_loaded_operations(client, journal, expected, folder, p['current_container'], public,
                                                   p['image_identity'], predecessor)

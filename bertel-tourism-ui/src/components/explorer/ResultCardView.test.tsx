@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ObjectCard } from '../../types/domain';
 import { ResultCardView } from './ResultCardView';
 
@@ -36,6 +36,33 @@ function makeCard(overrides: Partial<ObjectCard> = {}): ObjectCard {
 }
 
 describe('ResultCardView', () => {
+  it('exposes an article with independent title, selection and tag expansion controls', () => {
+    const onOpen = jest.fn();
+    const onToggleSelect = jest.fn();
+    render(
+      <ResultCardView
+        card={makeCard({ labels: ['Qualité', 'Écolabel'] })}
+        onOpen={onOpen}
+        onToggleSelect={onToggleSelect}
+      />,
+    );
+    const article = within(screen.getByRole('article', { name: 'A RaNd O' }));
+    const title = article.getByRole('button', { name: 'A RaNd O' });
+    const star = article.getByRole('button', { name: 'Ajouter à la sélection' });
+    const more = article.getByRole('button', { name: /Afficher .* étiquette/ });
+
+    expect(title).not.toContainElement(star);
+    expect(title).not.toContainElement(more);
+    fireEvent.click(star);
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(onToggleSelect).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(title);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it('never lets the flex scroll list shrink the card below its content (shrink-0 on the root)', () => {
     render(<ResultCardView card={makeCard()} domId="card-shrink" onOpen={() => {}} />);
     const root = document.getElementById('card-shrink');
@@ -92,7 +119,7 @@ describe('ResultCardView', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Filtrer par le tag Bien-être' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   // Pastille « ouvert/fermé » — tri-état piloté par open_now (§133), pour TOUS les types.

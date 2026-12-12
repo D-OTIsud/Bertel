@@ -35,6 +35,9 @@ export function Sidebar({ onOpenProfile, onOpenNotifications, unreadNotification
   const avatarUrl = useSessionStore((state) => state.avatarUrl);
   const brandName = useThemeStore((state) => state.theme.brandName);
   const logoUrl = useThemeStore((state) => state.theme.logoUrl);
+  const sidebarLogoUrl = logoUrl === '/Logo/logo-bertel-icon.png'
+    ? '/Logo/logo-bertel-sidebar.webp'
+    : logoUrl;
   const items = visibleNavItems(role, demoMode, canEditObjects);
   const navItems = items.filter((item) => item.to !== '/settings' && item.to !== '/aide');
 
@@ -61,7 +64,7 @@ export function Sidebar({ onOpenProfile, onOpenNotifications, unreadNotification
       <div className="app-sidebar__panel">
         <div className="app-sidebar__brand">
           <span className="app-sidebar__logo">
-            {logoUrl ? <img src={logoUrl} alt={brandName} /> : brandName.slice(0, 1)}
+            {sidebarLogoUrl ? <img src={sidebarLogoUrl} alt={brandName} width={40} height={40} /> : brandName.slice(0, 1)}
           </span>
           <span className="app-sidebar__label app-sidebar__brand-name">{brandName}</span>
         </div>

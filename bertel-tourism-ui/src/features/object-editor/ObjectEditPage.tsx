@@ -816,7 +816,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           tools={editorTools}
           onToolSelect={handleToolSelect}
         />
-        <main ref={mainRef} className="edit-main">
+        <div ref={mainRef} className="edit-main">
           {sections.map(({ num, Component }) => (
             <div key={num} className="edit-section-host">
               {(presence.peersBySection[num]?.length ?? 0) > 0 && (
@@ -835,7 +835,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
               />
             </div>
           ))}
-        </main>
+        </div>
         <EditorRail
           objectId={objectId}
           status={editor.draft.generalInfo.status || 'draft'}

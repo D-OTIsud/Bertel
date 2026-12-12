@@ -505,13 +505,6 @@
 }
 
 /* ---------- Responsive (breakpoints du prototype v2, adaptés aux colonnes réelles) ---------- */
-@media (max-width: 1280px) {
-  .crm-app .crm-list__head,
-  .crm-app .crm-row {
-    grid-template-columns: minmax(200px, 1.5fr) minmax(170px, 1.1fr) minmax(150px, 1fr) 100px 24px;
-  }
-  .crm-app .crm-list .col-topics { display: none; }
-}
 @media (max-width: 1180px) {
   .crm-app .crm-fgrid { grid-template-columns: 1fr; }
   .crm-app .crm-rail { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
@@ -521,16 +514,9 @@
   .crm-app .board { grid-template-columns: 1fr; }
 }
 @media (max-width: 1100px) {
-  .crm-app .crm-kpis { grid-template-columns: 1fr; }
   .crm-app .crm-stats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 1040px) {
-  .crm-app .crm-list__head,
-  .crm-app .crm-row {
-    grid-template-columns: minmax(190px, 1.5fr) minmax(170px, 1.2fr) 90px 24px;
-  }
-  .crm-app .crm-list .col-last,
-  .crm-app .crm-cell.col-last { display: none; }
   .crm-app .crm-rail { grid-template-columns: 1fr; }
   .crm-app .crm-row2 { grid-template-columns: 1fr; }
   .crm-app .actor-address-row {

@@ -48,7 +48,7 @@ export default function PublicListPage() {
 
   if (status.kind === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#fbf9f4] text-ink/50">
+      <div className="flex min-h-screen items-center justify-center bg-[#fbf9f4] text-[#586770]">
         <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Chargement…
       </div>
     );
@@ -57,9 +57,9 @@ export default function PublicListPage() {
   if (status.kind === 'error') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#fbf9f4] px-6 text-center">
-        <Compass className="h-10 w-10 text-ink/30" />
-        <h1 className="text-[20px] font-extrabold text-ink">Une erreur est survenue · <span lang="en">Something went wrong</span></h1>
-        <p className="max-w-sm text-[14px] text-ink/60">
+        <Compass className="h-10 w-10 text-[#586770]" />
+        <h1 className="text-[20px] font-extrabold text-[#18313b]">Une erreur est survenue · <span lang="en">Something went wrong</span></h1>
+        <p className="max-w-sm text-[14px] text-[#586770]">
           Impossible d'afficher cette sélection pour le moment. Merci de réessayer.
           <br />
           <span lang="en">We couldn't load this list right now. Please try again.</span>
@@ -67,7 +67,7 @@ export default function PublicListPage() {
         <button
           type="button"
           onClick={() => setRetryKey((n) => n + 1)}
-          className="rounded-full border border-ink/20 px-4 py-2 text-[14px] font-semibold text-ink hover:bg-ink/5"
+          className="rounded-full border border-ink/20 px-4 py-2 text-[14px] font-semibold text-[#18313b] hover:bg-ink/5"
         >
           Réessayer · <span lang="en">Retry</span>
         </button>
@@ -78,9 +78,9 @@ export default function PublicListPage() {
   if (status.kind === 'notFound') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-[#fbf9f4] px-6 text-center">
-        <Compass className="h-10 w-10 text-ink/30" />
-        <h1 className="text-[20px] font-extrabold text-ink">Lien indisponible</h1>
-        <p className="max-w-sm text-[14px] text-ink/60">
+        <Compass className="h-10 w-10 text-[#586770]" />
+        <h1 className="text-[20px] font-extrabold text-[#18313b]">Lien indisponible</h1>
+        <p className="max-w-sm text-[14px] text-[#586770]">
           Cette sélection n'existe plus, a expiré, ou le lien de partage a été désactivé.
         </p>
       </div>

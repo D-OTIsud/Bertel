@@ -6,7 +6,7 @@ import { resolveActiveSectionNum } from './editor-scroll-spy';
 const SCROLL_LOCK_MS = 900;
 
 interface UseEditorScrollSpyResult {
-  mainRef: RefObject<HTMLElement | null>;
+  mainRef: RefObject<HTMLDivElement | null>;
   activeNum: string;
   scrollToSection: (num: string, behavior?: ScrollBehavior) => void;
 }
@@ -16,7 +16,7 @@ interface UseEditorScrollSpyResult {
  * Locks the nav highlight while a programmatic smooth scroll is in progress.
  */
 export function useEditorScrollSpy(sectionNums: readonly string[]): UseEditorScrollSpyResult {
-  const mainRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
   const [activeNum, setActiveNum] = useState(sectionNums[0] ?? '01');
   const scrollLockRef = useRef<{ num: string; until: number } | null>(null);
 

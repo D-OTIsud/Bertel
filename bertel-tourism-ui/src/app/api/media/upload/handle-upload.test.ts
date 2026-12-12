@@ -14,6 +14,7 @@ function fakeUploader(overrides?: Partial<StorageUploader>): StorageUploader {
         publicUrl: `https://example.test/storage/${path}`,
       }),
     ),
+    remove: jest.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -30,8 +31,37 @@ describe('handleMediaUpload', () => {
     });
     expect(result.width).toBe(100);
     expect(result.height).toBe(100);
-    expect(result.url).toMatch(/^https:\/\/example\.test\/storage\/obj-123\/.+\.jpg$/);
-    expect(uploader.upload).toHaveBeenCalledTimes(1);
+    expect(result.url).toMatch(/^https:\/\/example\.test\/storage\/obj-123\/photos\/[\da-f-]+\/photo\.jpg$/);
+    const uploads = (uploader.upload as jest.Mock).mock.calls as [string, Buffer, string][];
+    expect(uploads.map(([path]) => path.split('/').at(-1))).toEqual(['small.webp', 'medium.webp', 'large.webp', 'photo.jpg']);
+    expect(uploads.map(([, , mime]) => mime)).toEqual(['image/webp', 'image/webp', 'image/webp', 'image/jpeg']);
+    expect(uploader.remove).not.toHaveBeenCalled();
+  });
+
+  it('cleans up attempted keys after an ambiguous partial failure', async () => {
+    const uploader = fakeUploader();
+    jest.mocked(uploader.upload).mockResolvedValueOnce({ ok: true, publicUrl: 'https://example.test/first.webp' });
+    jest.mocked(uploader.upload).mockRejectedValueOnce(new Error('connection lost'));
+    await expect(handleMediaUpload({
+      fileBuffer: await jpg(), filename: 'photo.jpg', mimeType: 'image/jpeg', objectId: 'obj-123', uploader,
+    })).rejects.toThrow("n'a pas pu être enregistré");
+    const attempts = jest.mocked(uploader.upload).mock.calls.map(([path]) => path);
+    expect(attempts.map((key) => key.split('/').at(-1))).toEqual(['small.webp', 'medium.webp']);
+    expect(uploader.remove).toHaveBeenCalledWith(attempts);
+  });
+
+  it('preserves an existing key on a create-only conflict and removes just the earlier upload', async () => {
+    const uploader = fakeUploader();
+    jest.mocked(uploader.upload)
+      .mockResolvedValueOnce({ ok: true, publicUrl: 'https://example.test/first.webp' })
+      .mockResolvedValueOnce({ ok: false, conflict: true });
+
+    await expect(handleMediaUpload({
+      fileBuffer: await jpg(), filename: 'photo.jpg', mimeType: 'image/jpeg', objectId: 'obj-123', uploader,
+    })).rejects.toThrow("n'a pas pu être enregistré");
+    const attempts = jest.mocked(uploader.upload).mock.calls;
+    expect(attempts).toHaveLength(2);
+    expect(uploader.remove).toHaveBeenCalledWith([attempts[0][0]]);
   });
 
   it('propagates a MediaProcessingError when MIME is invalid', async () => {
@@ -88,6 +118,7 @@ describe('handleMediaUpload', () => {
   ])('branche %s : un échec Storage interrompt le téléversement', async (_label, mimeType, filename) => {
     const uploader: StorageUploader = {
       upload: jest.fn(async (): Promise<StorageUploadResult> => ({ ok: false })),
+      remove: jest.fn(async () => undefined),
     };
     const promise = handleMediaUpload({
       fileBuffer: await jpg(),

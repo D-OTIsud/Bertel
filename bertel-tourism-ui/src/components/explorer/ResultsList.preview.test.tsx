@@ -162,11 +162,12 @@ describe('ResultsList — map preview intent', () => {
   it('also opens after keyboard focus and preserves interest across controls in the card', () => {
     render(<ResultsList cards={[card('a')]} loading={false} />);
     const root = result('a');
-    fireEvent.focus(root);
+    const title = within(root).getByRole('heading').querySelector('button')!;
+    fireEvent.focus(title);
     advance(300);
-    const star = within(root).getByRole('button', { name: 'Ajouter a la selection' });
-    fireEvent.blur(root, { relatedTarget: star });
-    fireEvent.focus(star, { relatedTarget: root });
+    const star = within(root).getByRole('button', { name: 'Ajouter à la sélection' });
+    fireEvent.blur(title, { relatedTarget: star });
+    fireEvent.focus(star, { relatedTarget: title });
     advance(699);
     expect(preview()).toBeNull();
     advance(1);
@@ -175,10 +176,10 @@ describe('ResultsList — map preview intent', () => {
     expect(preview()).toBeNull();
   });
 
-  it('previews an addition immediately and keeps nested keyboard activation out of the drawer', () => {
+  it('previews an addition immediately while keeping selection separate from opening the drawer', () => {
     render(<ResultsList cards={[card('a')]} loading={false} />);
     const root = result('a');
-    const star = within(root).getByRole('button', { name: 'Ajouter a la selection' });
+    const star = within(root).getByRole('button', { name: 'Ajouter à la sélection' });
     fireEvent.keyDown(star, { key: 'Enter' });
     expect(useUiStore.getState().drawerObjectId).toBeNull();
     fireEvent.click(star);

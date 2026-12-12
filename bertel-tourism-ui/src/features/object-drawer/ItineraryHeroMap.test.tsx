@@ -46,7 +46,7 @@ const stages: ItineraryStageRow[] = [
 ];
 
 function renderMap(rows = stages) {
-  return render(<ItineraryHeroMap name="Parcours de démonstration" track={{ type: 'LineString', coordinates: [[55.3, -21.4], [55.7, -21]] }}
+  return render(<ItineraryHeroMap track={{ type: 'LineString', coordinates: [[55.3, -21.4], [55.7, -21]] }}
     stages={rows} location={null} />);
 }
 

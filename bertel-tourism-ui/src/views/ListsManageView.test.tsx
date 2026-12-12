@@ -110,6 +110,7 @@ describe("ListsManageView — création ouverte à tout membre (règle 1)", () =
     expect(
       await screen.findByRole("button", { name: /Nouvelle liste/ }),
     ).toBeInTheDocument();
+    expect(await screen.findByText(/Créez une liste pour regrouper/)).toBeInTheDocument();
   });
 
   it("sans organisation active, le bouton disparaît", async () => {

@@ -3,9 +3,10 @@ import LoginPage from '@/views/LoginPage';
 
 function LoginFallback() {
   return (
-    <section className="auth-page">
+    <main className="auth-page">
+      <h1 className="sr-only">Connexion</h1>
       <p className="auth-fallback">Chargement de la connexion…</p>
-    </section>
+    </main>
   );
 }
 

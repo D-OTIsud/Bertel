@@ -35,9 +35,9 @@ export interface NavItem {
  */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/explorer', label: 'Explorer', caption: 'Carte, filtres et fiches', roles: ['super_admin', 'tourism_agent'], icon: MapPinned },
-  { to: '/dashboard', label: 'Dashboard', caption: 'Vue globale du reseau', roles: ['owner', 'super_admin', 'tourism_agent'], icon: LayoutDashboard },
+  { to: '/dashboard', label: 'Dashboard', caption: 'Vue globale du réseau', roles: ['owner', 'super_admin', 'tourism_agent'], icon: LayoutDashboard },
   { to: '/crm', label: 'CRM', caption: 'Interactions et suivis', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: Users },
-  { to: '/moderation', label: 'Moderation', caption: 'Validation editoriale', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ShieldCheck },
+  { to: '/moderation', label: 'Modération', caption: 'Validation éditoriale', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ShieldCheck },
   { to: '/audits', label: 'Audits', caption: 'Terrain et incidents', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ClipboardList },
   { to: '/publications', label: 'Publications', caption: 'Exports et mises en page', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: Files },
   { to: '/listes', label: 'Listes', caption: 'Sélections à imprimer et envoyer', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ListChecks },

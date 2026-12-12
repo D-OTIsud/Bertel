@@ -41,7 +41,7 @@ export function DistinctionOverview({ data }: Props) {
       <div className="distinction-overview__bar-wrap">
         <div
           className="distinction-overview__bar"
-          style={{ width: `${Math.round((row.count / denominator) * 100)}%` }}
+          style={{ transform: `scaleX(${row.count / denominator})` }}
         />
       </div>
       <span className="distinction-overview__count">
@@ -54,7 +54,6 @@ export function DistinctionOverview({ data }: Props) {
     <article className="kpi-panel distinction-overview">
       <div className="panel-heading">
         <div>
-          <span className="eyebrow">Qualifications & labels</span>
           <h2>Distinctions</h2>
         </div>
       </div>

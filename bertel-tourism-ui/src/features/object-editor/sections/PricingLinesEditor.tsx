@@ -26,7 +26,7 @@ export function PriceList({ pricing, onAdd, onEdit, onDelete }: PriceListProps) 
   if (prices.length === 0) {
     return (
       <div className="op__empty">
-        <h4>Aucune ligne tarifaire</h4>
+        <h3>Aucune ligne tarifaire</h3>
         <p className="muted">Ajoutez un tarif (public, montant, unité) pour décrire votre grille.</p>
         <button type="button" className="rep-add" onClick={onAdd}>+ Ajouter une ligne tarifaire</button>
       </div>

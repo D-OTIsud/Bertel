@@ -16,44 +16,26 @@ interface FsProps {
  * When `folded` is true (mode rapide), only the header is shown — no collapsible body.
  */
 export function Fs({ num, title, sub, pill, headerAction, folded = false, children }: FsProps) {
-  if (folded) {
-    return (
-      <section
-        className="fs fs--rapide-folded"
-        id={`section-${num}`}
-        data-section={num}
-        role="region"
-        aria-label={title}
-      >
-        <div className="fs__head">
-          <span className="fs__num">{num}</span>
-          <h3>
-            {title}
-            {sub && <small>{sub}</small>}
-          </h3>
-          <div className="meta">
-            {headerAction}
-            {pill && <span className={`fs-pill ${pill.tone ?? 'ok'}`}>{pill.label}</span>}
-          </div>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="fs" id={`section-${num}`} data-section={num}>
+    <section
+      className={folded ? 'fs fs--rapide-folded' : 'fs'}
+      id={`section-${num}`}
+      data-section={num}
+      role={folded ? 'region' : undefined}
+      aria-label={folded ? title : undefined}
+    >
       <div className="fs__head">
-        <span className="fs__num">{num}</span>
-        <h3>
-          {title}
-          {sub && <small>{sub}</small>}
-        </h3>
+        <span className="fs__num" aria-hidden="true">{num}</span>
+        <div>
+          <h2>{title}</h2>
+          {sub && !folded && <p className="fs__subtitle">{sub}</p>}
+        </div>
         <div className="meta">
           {headerAction}
           {pill && <span className={`fs-pill ${pill.tone ?? 'ok'}`}>{pill.label}</span>}
         </div>
       </div>
-      {children !== null && children !== false && <div className="fs__body">{children}</div>}
+      {!folded && children !== null && children !== false && <div className="fs__body">{children}</div>}
     </section>
   );
 }

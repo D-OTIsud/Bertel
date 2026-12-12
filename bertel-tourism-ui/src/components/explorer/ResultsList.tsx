@@ -280,7 +280,7 @@ export function ResultsList({
   const cancelPrefetchRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelPrefetchRef.current?.(), []);
 
-  const renderCard = (card: ObjectCard) => {
+  const renderCard = (card: ObjectCard, eagerImage: boolean) => {
     const isSelected = selectedObjectIds.includes(card.id) || selectedCardId === card.id;
     const inSelection = selectedObjectIds.includes(card.id);
     return (
@@ -288,6 +288,7 @@ export function ResultsList({
         key={card.id}
         card={card}
         domId={toResultCardDomId(card.id)}
+        imageLoading={eagerImage ? 'eager' : 'lazy'}
         isSelected={isSelected}
         isHovered={hoveredCardId === card.id}
         inSelection={inSelection}
@@ -323,7 +324,7 @@ export function ResultsList({
       <section className="results-panel">
         <div className="panel-heading">
           <div className="results-panel__title-row">
-            <span className="eyebrow">Résultats</span>
+            <h2 className="eyebrow m-0">Résultats</h2>
             <span className="results-count">{resultCount} fiches</span>
             {isRefreshing ? <span className="results-refreshing">Mise à jour…</span> : null}
           </div>
@@ -339,7 +340,7 @@ export function ResultsList({
     <div className="flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
       <div className="flex h-14 flex-none items-center justify-between gap-2 border-b border-line bg-surface px-4">
         <div className="flex min-w-0 items-baseline gap-2 font-display text-[13px] font-bold tracking-tight text-ink">
-          <span className="truncate">Résultats</span>
+          <h2 className="m-0 truncate">Résultats</h2>
           <span className="truncate font-sans text-xs font-medium text-ink-3">{resultCount} fiches</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -366,7 +367,7 @@ export function ResultsList({
 
       <div ref={scrollRef} onMouseMove={mapPreview.trackPointer} onMouseLeave={mapPreview.leaveList} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
         {sections.grouped
-          ? sections.groups.map((grp) => (
+          ? sections.groups.map((grp, groupIndex) => (
               <div key={grp.group} className="flex flex-col gap-2">
                 <button
                   type="button"
@@ -379,10 +380,10 @@ export function ResultsList({
                   </span>
                   <span className="rounded-[6px] bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-4">{grp.count}</span>
                 </button>
-                {!collapsed.has(grp.group) && grp.cards.map(renderCard)}
+                {!collapsed.has(grp.group) && grp.cards.map((card, index) => renderCard(card, groupIndex === 0 && index < 4))}
               </div>
             ))
-          : orderedCards.map(renderCard)}
+          : orderedCards.map((card, index) => renderCard(card, index < 4))}
         {hasMore ? (
           <div ref={sentinelRef} className="flex h-10 flex-none items-center justify-center" aria-hidden="true">
             {isLoadingMore ? <span className="text-xs text-ink-3">Chargement…</span> : null}

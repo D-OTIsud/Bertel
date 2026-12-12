@@ -689,7 +689,7 @@ export default function SettingsPage() {
             ) : (
               <span
                 aria-hidden
-                style={{ width: 64, height: 64, borderRadius: 999, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--accent, #1f7a6d)', color: '#fff', fontWeight: 700, fontSize: 22 }}
+                style={{ width: 64, height: 64, borderRadius: 999, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--primary)', color: 'var(--primary-foreground)', fontWeight: 700, fontSize: 22 }}
               >
                 {avatarInitials}
               </span>

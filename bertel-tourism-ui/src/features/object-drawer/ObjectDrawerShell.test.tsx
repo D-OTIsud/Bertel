@@ -131,7 +131,7 @@ describe('ObjectDrawerShell', () => {
   test('affiche le nom et le type de la fiche depuis le payload léger', () => {
     render(<ObjectDrawerShell objectId="RESRUN0000000001" onClose={() => {}} />, { wrapper });
 
-    expect(screen.getByRole('heading', { name: 'Chez Testeur' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Chez Testeur', level: 2 })).toBeInTheDocument();
     expect(screen.getByTestId('detail-view')).toHaveTextContent('Chez Testeur');
   });
 

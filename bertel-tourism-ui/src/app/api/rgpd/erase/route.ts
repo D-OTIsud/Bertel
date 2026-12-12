@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { engineErrorDetail } from '@/lib/db-error-message';
 import { getServerSupabaseClient } from '@/lib/supabase-server';
+import { photoCleanupKeys } from '@/lib/photo-storage-path';
 import { readBoundedJson, BodyTooLargeError } from '@/lib/request-body.server';
 import { isAvatarStoragePathOwnedBy } from '../../avatar/avatar-storage-key';
 
@@ -454,7 +455,8 @@ async function processTasks(
     try {
       if (storageTarget) {
         effectIssued = true;
-        const { error: rmErr } = await server.storage.from(storageTarget.bucket).remove([storageTarget.path]);
+        const keys = photoCleanupKeys(storageTarget.bucket, storageTarget.path);
+        const { error: rmErr } = await server.storage.from(storageTarget.bucket).remove(keys);
         ok = !rmErr;
         error = rmErr ? 'storage_remove_failed' : null;
       } else {

@@ -13,7 +13,8 @@ const config = () => ({ NEXT_PUBLIC_SUPABASE_URL: PROJECT_ORIGIN,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: `sb_publishable_${'x'.repeat(28)}`, NEXT_PUBLIC_ENABLE_DEMO_MODE: 'false',
   NEXT_PUBLIC_MAP_STYLE_CLASSIC: 'https://demotiles.maplibre.org/style.json',
   NEXT_PUBLIC_MAP_STYLE_SATELLITE: 'https://tiles.openfreemap.org/styles/liberty',
-  NEXT_PUBLIC_MAP_STYLE_TOPO: 'https://tiles.openfreemap.org/styles/bright' });
+  NEXT_PUBLIC_MAP_STYLE_TOPO: 'https://tiles.openfreemap.org/styles/bright',
+  NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS: 'false' });
 const text = (value = config()) => `window.__APP_CONFIG__ = {\n${Object.entries(value).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(',\n')}\n};`;
 async function removeOwnTemporary(folder) {
   const absolute = resolve(folder);
@@ -25,6 +26,12 @@ async function removeOwnTemporary(folder) {
 test('reads the actual template shape without evaluating JavaScript; keys have deterministic order', () => {
   assert.deepEqual(parsePublicConfig(text()), config());
   assert.deepEqual(Object.keys(parsePublicConfig(text())), KEYS);
+  const previous = config();
+  delete previous.NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS;
+  assert.deepEqual(parsePublicConfig(text(previous)), config());
+  const enabled = { ...config(), NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS: 'true' };
+  assert.deepEqual(parsePublicConfig(text(enabled)), enabled);
+  assert.throws(() => parsePublicConfig(text({ ...config(), NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS: '1' })), /public_photo_variants/);
   assert.throws(() => parsePublicConfig(`${text()} globalThis.shouldNotExecute = true;`), /syntax/);
   assert.equal(globalThis.shouldNotExecute, undefined);
 });
@@ -62,9 +69,9 @@ test('source identity must be exactly the manual master workflow snapshot', () =
     { event: 'pull_request' }, { ref: 'refs/heads/another' }]) assert.throws(() => releaseContext({ ...context, ...patch }));
 });
 
-test('Docker gets only six public build parameters and the exact source/platform, with no shell', () => {
+test('Docker gets only seven public build parameters and the exact source/platform, with no shell', () => {
   const args = buildArguments(sha, config());
-  assert.equal(args.filter((value) => value === '--build-arg').length, 6);
+  assert.equal(args.filter((value) => value === '--build-arg').length, 7);
   assert.equal(args[args.indexOf('--platform') + 1], 'linux/amd64');
   assert.ok(args.includes(`org.opencontainers.image.revision=${sha}`));
   assert.equal(args.at(-1), 'bertel-tourism-ui');

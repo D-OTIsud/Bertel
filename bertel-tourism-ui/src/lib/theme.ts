@@ -99,12 +99,28 @@ export function contrastRatio(hexA: string, hexB: string): number {
 
 // Choisit noir ou blanc selon le ratio AA (4.5:1) réel plutôt qu'un seuil de luminance
 // arbitraire, pour rester lisible avec n'importe quelle couleur primaire valide.
-function contrastText(background: string): string {
+export function contrastText(background: string): string {
   const black = '#000000';
   const white = '#FFFFFF';
   const ratioBlack = contrastRatio(background, black);
   const ratioWhite = contrastRatio(background, white);
   return ratioBlack >= ratioWhite ? black : white;
+}
+
+export function avatarColors(value?: string | null): { backgroundColor: string; color: string } {
+  const color = value?.trim();
+  return color && /^#[0-9a-f]{6}$/i.test(color)
+    ? { backgroundColor: color, color: contrastText(color) }
+    : { backgroundColor: 'var(--primary)', color: 'var(--primary-foreground)' };
+}
+
+function readableOn(color: string, background: string, minimum: number): string {
+  const fallback = contrastText(background);
+  for (const weight of [0, 0.25, 0.5, 0.75]) {
+    const candidate = mixColors(color, fallback, weight);
+    if (contrastRatio(candidate, background) >= minimum) return candidate;
+  }
+  return fallback;
 }
 
 export async function readFileAsDataUrl(file: File): Promise<string> {
@@ -123,16 +139,17 @@ export function applyThemeToDocument(theme: ThemeSettings): void {
   const text = sanitizeHexColor(theme.textColor, defaultThemeSettings.textColor);
   const background = sanitizeHexColor(theme.backgroundColor, defaultThemeSettings.backgroundColor);
   const surface = sanitizeHexColor(theme.surfaceColor, defaultThemeSettings.surfaceColor);
+  const bgTint = mixColors(background, surface, 0.35);
+  const surface2 = mixColors(background, primary, 0.04);
   const bgStrong = mixColors(background, primary, 0.08);
   const panel = mixColors(surface, background, 0.18);
   const surfaceSoft = mixColors(surface, primary, 0.06);
   const line = mixColors(text, background, 0.9);
   const accentSoft = mixColors(accent, surface, 0.86);
   const accentStrong = mixColors(accent, text, 0.18);
-  // audit S7 : muted (texte secondaire) doit passer AA. Un mix à 0.54 vers le
-  // fond donnait #8F9797 (~2.9:1). Rapproché du texte (0.26) pour ~AA sur surface
-  // claire ; ce token injecté au runtime prime sur le :root statique.
-  const muted = mixColors(text, background, 0.26);
+  const muted = readableOn(mixColors(text, background, 0.26), surface2, 4.5);
+  const fieldBorder = readableOn(mixColors(surface, text, 0.66), surface, 3);
+  const ring = readableOn(primary, surface, 3);
   const primaryForeground = contrastText(primary);
   const shadowColor = rgbChannels(mixColors(text, '#000000', 0.12)).replace(/ /g, ', ');
 
@@ -148,6 +165,8 @@ export function applyThemeToDocument(theme: ThemeSettings): void {
     '--theme-surface': surface,
     '--theme-surface-rgb': rgbChannels(surface),
     '--bg': background,
+    '--bg-tint': bgTint,
+    '--surface-2': surface2,
     '--bg-strong': bgStrong,
     '--panel': panel,
     '--panel-strong': surface,
@@ -155,9 +174,14 @@ export function applyThemeToDocument(theme: ThemeSettings): void {
     '--line': line,
     '--text': text,
     '--text-muted': muted,
+    '--ink-2': readableOn(mixColors(text, surface, 0.17), surface2, 4.5),
+    '--ink-3': muted,
+    '--ink-4': muted,
+    '--ink-foreground': contrastText(text),
     '--accent-soft': accentSoft,
     '--accent-brand': accent,
     '--accent-brand-strong': accentStrong,
+    '--accent-brand-foreground': contrastRatio(text, accent) >= 4.5 ? text : contrastText(accent),
     '--teal': primary,
     '--warning': '#D6933A',
     '--shadow-soft': `0 18px 48px rgba(${shadowColor}, 0.08)`,
@@ -174,6 +198,7 @@ export function applyThemeToDocument(theme: ThemeSettings): void {
     '--popover-foreground': text,
     '--primary': primary,
     '--primary-foreground': primaryForeground,
+    '--primary-ink': readableOn(primary, surface2, 4.5),
     '--secondary': surfaceSoft,
     '--secondary-foreground': text,
     '--muted': surfaceSoft,
@@ -181,8 +206,8 @@ export function applyThemeToDocument(theme: ThemeSettings): void {
     '--accent': accentSoft,
     '--accent-foreground': text,
     '--border': line,
-    '--input': line,
-    '--ring': primary,
+    '--field-border': fieldBorder,
+    '--ring': ring,
     '--radius': '8px',
     '--radius-xl': '28px',
     '--radius-lg': '20px',

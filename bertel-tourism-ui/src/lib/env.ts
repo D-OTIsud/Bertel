@@ -22,6 +22,7 @@ const envSchema = z
     supabaseUrl: z.string().trim().optional(),
     supabaseAnonKey: z.string().trim().optional(),
     demoMode: z.boolean(),
+    legacyPhotoVariants: z.boolean(),
     mapStyles: z.object({
       classic: z.string().trim().min(1),
       satellite: z.string().trim().min(1),
@@ -51,6 +52,7 @@ function getBuildConfig(): Record<string, string | boolean | undefined> {
       NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       NEXT_PUBLIC_ENABLE_DEMO_MODE: process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE,
+      NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS: process.env.NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS,
       NEXT_PUBLIC_MAP_STYLE_CLASSIC: process.env.NEXT_PUBLIC_MAP_STYLE_CLASSIC,
       NEXT_PUBLIC_MAP_STYLE_SATELLITE: process.env.NEXT_PUBLIC_MAP_STYLE_SATELLITE,
       NEXT_PUBLIC_MAP_STYLE_TOPO: process.env.NEXT_PUBLIC_MAP_STYLE_TOPO,
@@ -84,6 +86,7 @@ function buildEnvPayload(sources: EnvSources): AppEnv {
     supabaseUrl: readConfigValue('NEXT_PUBLIC_SUPABASE_URL', sources) || undefined,
     supabaseAnonKey: readConfigValue('NEXT_PUBLIC_SUPABASE_ANON_KEY', sources) || undefined,
     demoMode: readBoolean(readConfigValue('NEXT_PUBLIC_ENABLE_DEMO_MODE', sources), false),
+    legacyPhotoVariants: readBoolean(readConfigValue('NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS', sources), false),
     mapStyles: {
       classic: readConfigValue('NEXT_PUBLIC_MAP_STYLE_CLASSIC', sources) || DEFAULT_MAP_STYLES.classic,
       satellite: readConfigValue('NEXT_PUBLIC_MAP_STYLE_SATELLITE', sources) || DEFAULT_MAP_STYLES.satellite,

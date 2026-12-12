@@ -21,7 +21,14 @@ describe('createEnv', () => {
     });
 
     expect(env.demoMode).toBe(true);
+    expect(env.legacyPhotoVariants).toBe(false);
     expect(env.mapStyles.classic).toContain('demotiles');
+  });
+
+  it('lets runtime configuration enable or roll back legacy photo variants', () => {
+    const key = 'NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS';
+    expect(readEnv({ runtime: { [key]: 'true' }, build: {} }).legacyPhotoVariants).toBe(true);
+    expect(readEnv({ runtime: { [key]: 'false' }, build: { [key]: 'true' } }).legacyPhotoVariants).toBe(false);
   });
 
   it('accepts production config when Supabase credentials are present', () => {

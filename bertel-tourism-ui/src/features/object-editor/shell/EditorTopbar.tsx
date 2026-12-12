@@ -103,7 +103,7 @@ export function EditorTopbar({
             {objectName} <span className="sep">›</span>
             <strong style={{ color: 'var(--accent-deep)' }}>Modifier</strong>
           </div>
-          <div className="edit-top__title">{objectName}</div>
+          <h1 className="edit-top__title">{objectName}</h1>
         </div>
       </div>
       <div className="edit-top__right">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/common/Modal';
 import { getActiveObjectDocuments, type ObjectDocument } from '../../services/object-documents';
 import { useSessionStore } from '../../store/session-store';
@@ -92,16 +93,17 @@ export function ObjectDocumentsCard({ objectId }: { objectId: string }) {
         </div>
         <div className="detail-section__body">
           <p>Consultez les justificatifs actifs liés à cette fiche.</p>
-          <button
+          <Button
             type="button"
-            className="secondary-button detail-documents-card__button"
+            variant="secondary"
+            className="detail-documents-card__button"
             onClick={() => {
               setOpen(true);
               void load();
             }}
           >
             Consulter les documents
-          </button>
+          </Button>
         </div>
       </article>
 

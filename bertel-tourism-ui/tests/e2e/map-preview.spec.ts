@@ -118,7 +118,7 @@ for (const width of [320, 390, 768, 1180]) {
     await expect(preview).toHaveCount(0);
     const drawer = page.locator('.drawer-panel');
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+    await expect(drawer.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
     await drawer.getByRole('button', { name: 'Fermer', exact: true }).click();
     await expect(drawer).toHaveCount(0);
 
@@ -165,7 +165,7 @@ for (const width of [320, 390, 768, 1180]) {
     await page.keyboard.press('Enter');
     await expect(preview).toHaveCount(0);
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+    await expect(drawer.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
     expect(unexpected).toEqual([]);
     expect(errors).toEqual([]);
   });
@@ -212,7 +212,7 @@ test.describe('compact map with touch', () => {
       await open.tap();
 
       const drawer = page.locator('.drawer-panel');
-      await expect(drawer.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+      await expect(drawer.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
       await expect(open).toHaveCount(0);
       await drawer.getByRole('button', { name: 'Fermer', exact: true }).tap();
       await expect(drawer).toHaveCount(0);
@@ -242,7 +242,7 @@ test.describe('compact map with touch', () => {
         await page.keyboard.press('Enter');
         await expect(open).toBeFocused();
         await page.keyboard.press('Enter');
-        await expect(drawer.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+        await expect(drawer.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(drawer).toHaveCount(0);
       }
@@ -264,7 +264,7 @@ test('compact map restores the opening pin after closing preview or object drawe
   const preview = page.getByRole('dialog', { name, exact: true });
   const open = preview.getByRole('button', { name: 'Ouvrir la fiche', exact: true });
   const drawer = page.locator('.drawer-panel');
-  const heading = drawer.getByRole('heading', { level: 1, name, exact: true });
+  const heading = drawer.getByRole('heading', { level: 2, name, exact: true });
   const hover = page.getByRole('article', { name, exact: true });
 
   await pin.focus();
@@ -465,7 +465,7 @@ test('map preview actions remain clickable beside the compact legend', async ({ 
   const name = (await pin.getAttribute('aria-label'))!.replace(/^Ouvrir /, '');
   // Use the same keyboard entry as the original stacking regression.
   await pin.focus();
-  const preview = page.getByRole('article', { name, exact: true });
+  const preview = page.locator('.map-panel').getByRole('article', { name, exact: true });
   const open = preview.getByRole('button', { name: `Ouvrir la fiche ${name}`, exact: true });
   const close = preview.getByRole('button', { name: `Fermer l’aperçu de ${name}`, exact: true });
   await expect(open).toBeVisible();
@@ -488,7 +488,7 @@ test('map preview actions remain clickable beside the compact legend', async ({ 
   await open.click({ position: { x: 8, y: openBounds.height - 8 } });
   await expect(preview).toHaveCount(0);
   const drawer = page.locator('.drawer-panel');
-  await expect(drawer.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+  await expect(drawer.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
 });

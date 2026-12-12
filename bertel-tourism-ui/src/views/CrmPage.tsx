@@ -126,9 +126,9 @@ export default function CrmPage() {
   // Le compteur « X live » du header est désormais alimenté par useGlobalPresence (site-wide).
   const { typingUsers } = usePresenceRoom('crm:tasks');
 
-  const canWrite = canWriteQuery.data === true;
-  // La permission reste inconnue pendant la restauration du cache, même sans requête en cours.
-  const canWriteKnown = !canWriteQuery.isPending;
+  const canWrite = hydrated && canWriteQuery.data === true;
+  // Une absence de réponse ne confirme pas une restriction d'accès.
+  const readOnly = hydrated && canWriteQuery.isSuccess && canWriteQuery.data === false;
 
   const actorCount = directoryQuery.data?.length ?? null;
   const activeTasks = (tasksQuery.data ?? []).filter((task) => task.status === 'todo' || task.status === 'in_progress').length;
@@ -181,22 +181,23 @@ export default function CrmPage() {
         <div className="crm-sub__title">
           Relation acteurs
         </div>
-        <div className="crm-tabs">
+        <nav className="crm-tabs" aria-label="Vues CRM">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               className={nav.view === tab.key && !nav.actorId && !nav.objectId ? 'is-on' : ''}
+              aria-current={nav.view === tab.key && !nav.actorId && !nav.objectId ? 'true' : undefined}
               onClick={() => goTab(tab.key)}
             >
               {tab.label}
               {tab.count !== null && <span className="n">{tab.count}</span>}
             </button>
           ))}
-        </div>
+        </nav>
         <div className="crm-sub__actions">
           {typingUsers.length > 0 && <span className="pill-mini">{typingUsers.join(' · ')}</span>}
-          {canWriteKnown && !canWrite && <span className="pill-mini crm-readonly-pill">{CRM_READ_ONLY_REASON}</span>}
+          {readOnly && <span className="pill-mini crm-readonly-pill">{CRM_READ_ONLY_REASON}</span>}
         </div>
       </div>
 

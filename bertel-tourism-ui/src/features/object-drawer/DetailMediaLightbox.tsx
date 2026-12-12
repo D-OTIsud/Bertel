@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import type { MediaItem } from './utils';
 
 export type DetailGalleryMedia = Pick<MediaItem, 'id' | 'url' | 'title' | 'description' | 'credit' | 'typeCode'>;
@@ -111,11 +112,12 @@ export function DetailMediaLightbox({
             {activeMedia.typeCode === 'video' ? (
               <video className="detail-gallery-modal__image" src={activeMedia.url} controls preload="metadata" />
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <PhotoVariantImage
                 className="detail-gallery-modal__image"
                 src={activeMedia.url}
+                size="large"
                 alt={activeMedia.description || activeMedia.title || name}
+                decoding="async"
               />
             )}
             {total > 1 && (
@@ -157,8 +159,15 @@ export function DetailMediaLightbox({
                     {item.typeCode === 'video' ? (
                       <video src={item.url} preload="metadata" muted />
                     ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.url} alt={item.description || item.title || `Photo ${index + 1}`} />
+                      <PhotoVariantImage
+                        src={item.url}
+                        size="small"
+                        alt=""
+                        width={96}
+                        height={64}
+                        loading={index < 5 ? 'eager' : 'lazy'}
+                        decoding="async"
+                      />
                     )}
                   </button>
                 ))}

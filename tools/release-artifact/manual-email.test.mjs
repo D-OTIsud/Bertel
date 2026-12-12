@@ -26,7 +26,8 @@ function proof(profile = 'protocol-v1') {
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const config = () => ({ NEXT_PUBLIC_SUPABASE_URL: PROJECT_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY: `sb_publishable_${'x'.repeat(28)}`,
   NEXT_PUBLIC_ENABLE_DEMO_MODE: 'false', NEXT_PUBLIC_MAP_STYLE_CLASSIC: 'https://demotiles.maplibre.org/style.json',
-  NEXT_PUBLIC_MAP_STYLE_SATELLITE: 'https://tiles.openfreemap.org/styles/liberty', NEXT_PUBLIC_MAP_STYLE_TOPO: 'https://tiles.openfreemap.org/styles/bright' });
+  NEXT_PUBLIC_MAP_STYLE_SATELLITE: 'https://tiles.openfreemap.org/styles/liberty', NEXT_PUBLIC_MAP_STYLE_TOPO: 'https://tiles.openfreemap.org/styles/bright',
+  NEXT_PUBLIC_ENABLE_LEGACY_PHOTO_VARIANTS: 'false' });
 async function temp() { return mkdtemp(join(tmpdir(), 'bertel-mail-unit-')); }
 async function clean(folder, names = []) {
   assert.equal(dirname(resolve(folder)), resolve(tmpdir())); assert.ok(basename(folder).startsWith('bertel-mail-unit-'));

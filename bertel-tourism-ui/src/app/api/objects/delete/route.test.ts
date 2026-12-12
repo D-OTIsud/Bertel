@@ -164,6 +164,21 @@ describe('POST /api/objects/delete', () => {
     expect(removeMock).not.toHaveBeenCalled();
   });
 
+  it('sweeps the exact managed family and ignores a different storage origin', async () => {
+    const key = 'HOTRUN0000000001/53534b6c-cc75-4230-b011-30c18a774e75.jpg';
+    const folder = 'HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75';
+    rpcMock.mockResolvedValue({
+      data: { media_to_delete: [
+        `http://supabase.test/storage/v1/object/public/media/${key.replace('.jpg', '%2Ejpg')}?cache=1`,
+        'https://external.test/storage/v1/object/public/media/HOTRUN0000000001/unrelated.jpg',
+      ] },
+      error: null,
+    });
+    expect((await POST(req({ objectId: 'HOTRUN0000000001', confirmName: 'Hôtel X' }))).status).toBe(200);
+    expect(removeMock).toHaveBeenCalledTimes(1);
+    expect(removeMock).toHaveBeenCalledWith([key, `${folder}/small.webp`, `${folder}/medium.webp`, `${folder}/large.webp`]);
+  });
+
   it('still deletes the object but skips the sweep when the service key is missing (auth ≠ service key)', async () => {
     getServerSupabaseClientMock.mockReturnValue(null); // SUPABASE_SERVICE_ROLE_KEY unset
     rpcMock.mockResolvedValue({

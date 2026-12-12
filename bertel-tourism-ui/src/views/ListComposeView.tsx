@@ -121,7 +121,7 @@ export function ListComposeEmailsButton({ listId }: { listId: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5"
+        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5"
       >
         <Mail className="h-4 w-4" /> E-mails
       </button>
@@ -517,18 +517,22 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const isDirty = hydrated && !deletedCurrentList && (dirtyMeta || (!isDynamic && dirtyItems));
   useUnsavedDraftGuard(isDirty, { message: LIST_UNSAVED_LEAVE_MESSAGE });
 
+  const pageHeading = <h1 className="sr-only">Composition de la liste</h1>;
+
   if (detailQuery.isLoading) {
     return (
-      <div className="flex h-full items-center justify-center text-ink/50">
+      <div className="flex h-full items-center justify-center text-ink-3">
+        {pageHeading}
         <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Chargement de la liste…
       </div>
     );
   }
   if (!detail) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 text-ink/60">
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-ink-3">
+        {pageHeading}
         <p>Liste introuvable ou inaccessible.</p>
-        <Link href="/listes" className="font-semibold text-orange hover:underline">← Retour aux listes</Link>
+        <Link href="/listes" className="font-semibold text-primary-ink hover:underline">← Retour aux listes</Link>
       </div>
     );
   }
@@ -847,10 +851,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
+      {pageHeading}
       {/* Barre d'action */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Link ref={backLinkRef} href="/listes" className="grid h-9 w-9 place-items-center rounded-lg border text-ink/70 hover:bg-ink/5" aria-label="Retour aux listes">
+          <Link ref={backLinkRef} href="/listes" className="grid h-9 w-9 place-items-center rounded-lg border text-ink-3 hover:bg-ink/5" aria-label="Retour aux listes">
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div className="min-w-0">
@@ -864,25 +869,25 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 queueBackgroundSave((scope) => updateMeta.mutateAsync(detail.lang === 'en' ? { name_en: name } : { name }, scope));
               }}
               disabled={locked || readOnly}
-              className="w-full truncate rounded-md bg-transparent text-[16px] font-extrabold text-ink outline-none focus:bg-ink/5 disabled:opacity-60"
+              className="w-full truncate rounded-md bg-transparent text-[16px] font-extrabold text-ink focus:bg-ink/5 disabled:opacity-60"
               placeholder="Nom de la liste"
             />
-            <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink/55">
+            <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-3">
               <span>
                 {isDynamic ? 'Liste dynamique' : 'Liste statique'} · {items.length} {items.length > 1 ? 'lieux' : 'lieu'}
               </span>
               {detail.isFeatured && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">
+                <span className="inline-flex items-center gap-1 rounded-full bg-warn-bg px-2 py-0.5 text-[10.5px] font-bold text-warn-ink">
                   <Star className="h-3 w-3 fill-current" /> À la une
                 </span>
               )}
               {detail.isArchived && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-[10.5px] font-bold text-ink/60">
+                <span className="inline-flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-[10.5px] font-bold text-ink-3">
                   Archivée
                 </span>
               )}
               {readOnly && (
-                <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[10.5px] font-semibold text-ink/50">
+                <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[10.5px] font-semibold text-ink-3">
                   Lecture seule
                 </span>
               )}
@@ -893,7 +898,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
         {/* Modèle + Canal + Langue */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-            <span className="px-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">Modèle</span>
+            <span className="px-1.5 text-[10px] font-bold text-ink-3">Modèle</span>
             {TEMPLATES.map((tpl) => (
               <button
                 key={tpl.k}
@@ -901,26 +906,26 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 aria-pressed={template === tpl.k}
                 disabled={locked || readOnly}
                 onClick={() => chooseTemplate(tpl.k)}
-                className={cn(seg, template === tpl.k ? 'bg-white text-orange shadow-sm' : 'text-ink/60 hover:text-ink')}
+                className={cn(seg, template === tpl.k ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3 hover:text-ink')}
               >
                 {tpl.label}
               </button>
             ))}
           </div>
           <div className="flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-            <button type="button" aria-pressed={channel === 'email'} onClick={() => setChannel('email')} className={cn(seg, channel === 'email' ? 'bg-white text-orange shadow-sm' : 'text-ink/60')}>
+            <button type="button" aria-pressed={channel === 'email'} onClick={() => setChannel('email')} className={cn(seg, channel === 'email' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
               <Mail className="h-3.5 w-3.5" /> Email
             </button>
-            <button type="button" aria-pressed={channel === 'pdf'} onClick={() => setChannel('pdf')} className={cn(seg, channel === 'pdf' ? 'bg-white text-orange shadow-sm' : 'text-ink/60')}>
+            <button type="button" aria-pressed={channel === 'pdf'} onClick={() => setChannel('pdf')} className={cn(seg, channel === 'pdf' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
               <Printer className="h-3.5 w-3.5" /> PDF
             </button>
-            <button type="button" aria-pressed={channel === 'web'} onClick={() => setChannel('web')} className={cn(seg, channel === 'web' ? 'bg-white text-orange shadow-sm' : 'text-ink/60')}>
+            <button type="button" aria-pressed={channel === 'web'} onClick={() => setChannel('web')} className={cn(seg, channel === 'web' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
               <Globe className="h-3.5 w-3.5" /> Lien
             </button>
           </div>
           <div className="flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
             {(['fr', 'en'] as const).map((l) => (
-              <button key={l} type="button" aria-pressed={previewLang === l} aria-label={`Aperçu en ${l === 'fr' ? 'français' : 'anglais'}`} onClick={() => setPreviewLang(l)} className={cn(seg, previewLang === l ? 'bg-white text-orange shadow-sm' : 'text-ink/60')}>
+              <button key={l} type="button" aria-pressed={previewLang === l} aria-label={`Aperçu en ${l === 'fr' ? 'français' : 'anglais'}`} onClick={() => setPreviewLang(l)} className={cn(seg, previewLang === l ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
                 {l.toUpperCase()}
               </button>
             ))}
@@ -933,7 +938,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             disabled={!canUse}
             onClick={() => window.print()}
             title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
           >
             <Printer className="h-4 w-4" /> Imprimer
           </button>
@@ -944,7 +949,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               disabled={locked || !canUse}
               onClick={() => void handleSend()}
               title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
             >
               <Mail className="h-4 w-4" /> {sending ? 'Envoi…' : 'Envoyer'}
             </button>
@@ -966,8 +971,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
             }}
             title={!canUse ? PROPOSAL_REVIEW_ONLY_TITLE : shareUrl ? 'Voir et copier le lien public' : 'Activer et copier le lien public'}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold text-white transition disabled:opacity-40',
-              shareUrl ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-orange hover:bg-orange/90',
+              'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold transition disabled:opacity-40',
+              shareUrl ? 'bg-teal-soft text-primary-ink hover:shadow-sm' : 'bg-primary text-primary-foreground hover:shadow-sm',
             )}
           >
             <Link2 className="h-4 w-4" /> {shareUrl ? 'Lien actif' : 'Partager par lien'}
@@ -977,7 +982,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             disabled={!canUse || locked || duplicate.isPending}
             onClick={() => void handleDuplicate()}
             title={canUse ? 'Dupliquer cette liste dans une nouvelle liste personnelle' : PROPOSAL_REVIEW_ONLY_TITLE}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
           >
             {duplicate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CopyListIcon className="h-4 w-4" />} Dupliquer
           </button>
@@ -988,7 +993,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               disabled={toggleFeatured.isPending || locked}
               onClick={() => toggleFeatured.mutate(false)}
               title="Retirer cette liste de la une"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
             >
               <Star className="h-4 w-4" /> Retirer de la une
             </button>
@@ -999,7 +1004,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               disabled={toggleFeatured.isPending || locked}
               onClick={() => toggleFeatured.mutate(true)}
               title="Mettre cette liste à la une de mon organisation"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
             >
               <Star className="h-4 w-4" /> Mettre à la une
             </button>
@@ -1011,7 +1016,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 disabled={review.isPending || locked}
                 onClick={() => review.mutate(true)}
                 title="Accepter cette proposition et la mettre à la une"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-orange px-3 py-2 text-[12.5px] font-bold text-white hover:bg-orange/90 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
               >
                 <Star className="h-4 w-4" /> Accepter
               </button>
@@ -1020,7 +1025,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 disabled={review.isPending || locked}
                 onClick={() => review.mutate(false)}
                 title="Refuser cette proposition"
-                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
               >
                 Refuser
               </button>
@@ -1032,13 +1037,13 @@ export default function ListComposeView({ listId }: { listId: string }) {
               disabled={proposeFeature.isPending || locked}
               onClick={() => proposeFeature.mutate()}
               title="Proposer cette liste à la une de mon organisation"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink/80 hover:bg-ink/5 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
             >
               <Star className="h-4 w-4" /> Proposer à la une
             </button>
           )}
           {featureAction === 'proposed' && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink/5 px-3 py-2 text-[12.5px] font-semibold text-ink/50">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink/5 px-3 py-2 text-[12.5px] font-semibold text-ink-3">
               <Star className="h-4 w-4" /> Proposition envoyée
             </span>
           )}
@@ -1048,7 +1053,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               disabled={restore.isPending || locked}
               onClick={() => restore.mutate()}
               title="Restaurer cette liste (réactivation explicite)"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-orange px-3 py-2 text-[12.5px] font-bold text-white hover:bg-orange/90 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
             >
               <RotateCcw className="h-4 w-4" /> Restaurer
             </button>
@@ -1063,7 +1068,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               setDeleteError(null);
               setDeleteTarget({ scope: operations.capture(), id: listId, identity: currentIdentityKey, name: name || detail.name });
             }}
-            className="grid h-9 w-9 place-items-center rounded-lg border text-red-500 hover:bg-red-50 disabled:opacity-40"
+            className="grid h-9 w-9 place-items-center rounded-lg border text-danger-ink hover:bg-danger-bg disabled:opacity-40"
             aria-label="Supprimer la liste"
           >
             <Trash2 className="h-4 w-4" />
@@ -1079,7 +1084,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             {/* MET-03 — retour visible et persistant sur l'échec d'une sauvegarde/suppression/envoi ;
                 la valeur locale reste affichée, sans laisser croire à une réussite. */}
             {errorMessage && (
-              <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700">
+              <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-3 text-[12.5px] text-danger-ink">
                 <span>{errorMessage}</span>
                 <button type="button" onClick={() => setErrorMessage(null)} className="shrink-0 font-semibold hover:underline">
                   Fermer
@@ -1092,8 +1097,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 className={cn(
                   'flex items-start justify-between gap-3 rounded-xl border p-3 text-[12.5px]',
                   sendNotice.tone === 'success'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-amber-200 bg-amber-50 text-amber-800',
+                    ? 'border-line bg-teal-soft text-primary-ink'
+                    : 'border-warn-border bg-warn-bg text-warn-ink',
                 )}
               >
                 <span>{sendNotice.message}</span>
@@ -1105,7 +1110,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             {/* A11Y-01 — annonce polie de la position après un déplacement clavier/clic. */}
             <div aria-live="polite" className="sr-only">{moveAnnouncement}</div>
             {!canUse && (
-              <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-800">
+              <div role="status" className="rounded-xl border border-warn-border bg-warn-bg p-3 text-[12.5px] text-warn-ink">
                 {PROPOSAL_REVIEW_ONLY_TITLE}
               </div>
             )}
@@ -1114,19 +1119,19 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 brouillon affiché est sauvegardé — il ne le sera plus jamais tel quel (point 3,
                 revue finale). Jamais de réhydratation automatique ici : le brouillon reste visible. */}
             {readOnly && isDirty && (
-              <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-800">
+              <div role="status" className="rounded-xl border border-warn-border bg-warn-bg p-3 text-[12.5px] text-warn-ink">
                 Vos modifications locales ne peuvent plus être enregistrées (droits d'édition perdus) — elles ne seront pas incluses si vous envoyez ou dupliquez cette liste.
               </div>
             )}
             {shareUrl && (
-              <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                <Link2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                <code className="flex-1 truncate text-[12px] text-emerald-900">{shareUrl}</code>
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-teal-soft p-3">
+                <Link2 className="h-4 w-4 shrink-0 text-primary-ink" />
+                <code className="flex-1 truncate text-[12px] text-primary-ink">{shareUrl}</code>
                 <button
                   type="button"
                   disabled={ensureShare.isPending}
                   onClick={() => void copyLink()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-[12px] font-semibold text-primary-foreground hover:shadow-sm disabled:opacity-60"
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copied ? 'Copié' : 'Copier'}
@@ -1135,7 +1140,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             )}
 
             <section className="space-y-2">
-              <label htmlFor="list-recipient" className="block text-[11px] font-bold uppercase tracking-wide text-ink/50">Destinataire</label>
+              <label htmlFor="list-recipient" className="block text-[11px] font-bold text-ink-3">Destinataire</label>
               <input
                 id="list-recipient"
                 value={recipient}
@@ -1146,9 +1151,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 }}
                 disabled={locked || readOnly}
                 placeholder="ex. Camille & Yann"
-                className="w-full rounded-xl border px-3 py-2 text-[14px] outline-none focus:border-orange disabled:opacity-60"
+                className="w-full rounded-xl border px-3 py-2 text-[14px] focus:border-ring disabled:opacity-60"
               />
-              <label htmlFor="list-intro" className="block pt-1 text-[11px] font-bold uppercase tracking-wide text-ink/50">Mot d'introduction</label>
+              <label htmlFor="list-intro" className="block pt-1 text-[11px] font-bold text-ink-3">Mot d'introduction</label>
               <textarea
                 id="list-intro"
                 value={intro}
@@ -1163,21 +1168,21 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 disabled={locked || readOnly}
                 rows={3}
                 placeholder="Un mot chaleureux pour le voyageur…"
-                className="w-full resize-y rounded-xl border px-3 py-2 text-[14px] leading-relaxed outline-none focus:border-orange disabled:opacity-60"
+                className="w-full resize-y rounded-xl border px-3 py-2 text-[14px] leading-relaxed focus:border-ring disabled:opacity-60"
               />
             </section>
 
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold uppercase tracking-wide text-ink/50">
-                  Lieux <span className="text-ink/40">({items.length})</span>
+                <label className="text-[11px] font-bold text-ink-3">
+                  Lieux <span className="text-ink-3">({items.length})</span>
                 </label>
                 {!isDynamic && dirtyItems && (
                   <button
                     type="button"
                     disabled={saveItems.isPending || locked || readOnly}
                     onClick={() => queueBackgroundSave((scope) => saveItems.mutateAsync(items, scope))}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-orange px-3 py-1.5 text-[12px] font-bold text-white hover:bg-orange/90 disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
                   >
                     {saveItems.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     Enregistrer
@@ -1186,13 +1191,13 @@ export default function ListComposeView({ listId }: { listId: string }) {
               </div>
 
               {isDynamic && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-800">
+                <div className="rounded-xl border border-warn-border bg-warn-bg p-3 text-[12.5px] text-warn-ink">
                   Liste <b>dynamique</b> : ces lieux proviennent des filtres et se mettent à jour automatiquement.
                 </div>
               )}
 
               {items.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-ink/50">
+                <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-ink-3">
                   {isDynamic
                     ? 'Aucun lieu publié ne correspond aux filtres pour le moment.'
                     : 'Aucun lieu. Ajoutez-en ci-dessous, ou depuis l’explorateur (sélection → « Créer une liste »).'}
@@ -1215,14 +1220,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
                       }}
                       onDragEnd={() => setDrag({ from: null, over: null })}
                       className={cn(
-                        'flex gap-3 rounded-xl border bg-white p-2.5 transition',
+                        'flex gap-3 rounded-xl border bg-surface p-2.5 transition',
                         drag.from === i && 'opacity-50',
                         drag.from !== null && drag.from !== i && drag.over === i && 'border-orange ring-1 ring-orange/40',
                       )}
                     >
                       {!isDynamic && !readOnly && (
                         <span
-                          className="grid w-5 shrink-0 cursor-grab place-items-center self-center text-ink/30"
+                          className="grid w-5 shrink-0 cursor-grab place-items-center self-center text-ink-3"
                           title="Glisser pour réordonner"
                           aria-hidden
                         >
@@ -1240,7 +1245,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                             disabled={i === 0 || locked}
                             onClick={() => moveItem(it.objectId, 'up')}
                             aria-label={`Monter ${it.card?.name ?? 'ce lieu'} (position ${i + 1} sur ${items.length})`}
-                            className="grid h-5 w-5 place-items-center rounded text-ink/40 hover:bg-ink/10 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+                            className="grid h-6 w-6 place-items-center rounded text-ink-3 hover:bg-ink/10 disabled:opacity-30 disabled:hover:bg-transparent"
                           >
                             <ChevronUp className="h-3.5 w-3.5" />
                           </button>
@@ -1251,7 +1256,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                             disabled={i === items.length - 1 || locked}
                             onClick={() => moveItem(it.objectId, 'down')}
                             aria-label={`Descendre ${it.card?.name ?? 'ce lieu'} (position ${i + 1} sur ${items.length})`}
-                            className="grid h-5 w-5 place-items-center rounded text-ink/40 hover:bg-ink/10 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+                            className="grid h-6 w-6 place-items-center rounded text-ink-3 hover:bg-ink/10 disabled:opacity-30 disabled:hover:bg-transparent"
                           >
                             <ChevronDown className="h-3.5 w-3.5" />
                           </button>
@@ -1263,9 +1268,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-bold tabular-nums text-ink/40">{String(i + 1).padStart(2, '0')}</span>
+                          <span className="text-[11px] font-bold tabular-nums text-ink-3">{String(i + 1).padStart(2, '0')}</span>
                           <span className="truncate text-[13px] font-bold text-ink">{it.card?.name ?? it.objectId}</span>
-                          {it.card?.city && <span className="truncate text-[11.5px] text-ink/50">{it.card.city}</span>}
+                          {it.card?.city && <span className="truncate text-[11.5px] text-ink-3">{it.card.city}</span>}
                         </div>
                         {!isDynamic && (
                           <input
@@ -1274,7 +1279,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                             disabled={locked || readOnly}
                             aria-label={`Note pour ${it.card?.name ?? 'ce lieu'}`}
                             placeholder="Note (coup de cœur)…"
-                            className="mt-1.5 w-full rounded-lg bg-ink/5 px-2.5 py-1.5 text-[12px] outline-none focus:bg-ink/10 disabled:opacity-60"
+                            className="mt-1.5 w-full rounded-lg border-input bg-ink/5 px-2.5 py-1.5 text-[12px] disabled:opacity-60"
                           />
                         )}
                       </div>
@@ -1283,7 +1288,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                           type="button"
                           disabled={locked}
                           onClick={() => removeItem(it.objectId)}
-                          className="grid h-7 w-7 shrink-0 place-items-center self-start rounded-lg text-ink/40 hover:bg-red-50 hover:text-red-500 disabled:opacity-40"
+                          className="grid h-7 w-7 shrink-0 place-items-center self-start rounded-lg text-ink-3 hover:bg-danger-bg hover:text-danger-ink disabled:opacity-40"
                           aria-label={`Retirer ${it.card?.name ?? 'ce lieu'}`}
                         >
                           <X className="h-4 w-4" />
@@ -1297,19 +1302,19 @@ export default function ListComposeView({ listId }: { listId: string }) {
               {/* Palette d'ajout (statique) — recherche nom/commune, clic = ajout en fin de liste */}
               {!isDynamic && !readOnly && (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 rounded-xl border px-3 py-2 focus-within:border-orange">
-                    <Search className="h-4 w-4 shrink-0 text-ink/40" />
+                  <div className="flex items-center gap-2 rounded-xl border px-3 py-2 focus-within:border-ring">
+                    <Search className="h-4 w-4 shrink-0 text-ink-3" />
                     <input
                       value={addQuery}
                       onChange={(e) => setAddQuery(e.target.value)}
                       disabled={locked}
                       placeholder="Ajouter un lieu (nom, commune…)"
-                      className="w-full border-0 bg-transparent p-0 text-[13.5px] outline-none disabled:opacity-60"
+                      className="w-full border-0 bg-transparent p-0 text-[13.5px] disabled:opacity-60"
                     />
-                    {objectSearch.loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink/40" />}
+                    {objectSearch.loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink-3" />}
                   </div>
                   {addQuery.trim().length >= 2 && (
-                    <ul className="overflow-hidden rounded-xl border bg-white">
+                    <ul className="overflow-hidden rounded-xl border bg-surface">
                       {(() => {
                         // Le picker global cherche published+draft (édition/relations en ont besoin),
                         // mais une liste ne peut retenir que des fiches PUBLIÉES : la base rejette
@@ -1321,7 +1326,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                         );
                         if (candidates.length === 0) {
                           return (
-                            <li className="px-3 py-2.5 text-[12.5px] text-ink/50">
+                            <li className="px-3 py-2.5 text-[12.5px] text-ink-3">
                               {objectSearch.loading ? 'Recherche…' : 'Aucun résultat.'}
                             </li>
                           );
@@ -1332,11 +1337,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
                               type="button"
                               disabled={locked}
                               onClick={() => addFromSearch(r)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-orange/5 disabled:opacity-60"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-surface2 disabled:opacity-60"
                             >
-                              <Plus className="h-3.5 w-3.5 shrink-0 text-orange" />
+                              <Plus className="h-3.5 w-3.5 shrink-0 text-primary-ink" />
                               <span className="truncate text-[13px] font-semibold text-ink">{r.name}</span>
-                              <span className="ml-auto shrink-0 text-[11px] text-ink/45">
+                              <span className="ml-auto shrink-0 text-[11px] text-ink-3">
                                 {r.type}
                                 {r.city ? ` · ${r.city}` : ''}
                               </span>
@@ -1352,7 +1357,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
 
             {/* Options du rendu — couverture, carte récap, accent, langue du message (persistés) */}
             <section className="space-y-3">
-              <label className="block text-[11px] font-bold uppercase tracking-wide text-ink/50">Options du rendu</label>
+              <label className="block text-[11px] font-bold text-ink-3">Options du rendu</label>
 
               {/* Couverture — dérivée du premier lieu illustré par défaut ; sélection explicite
                   parmi les photos des lieux, ou retour au mode automatique. Jamais persistée
@@ -1360,7 +1365,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               <div className="space-y-2 rounded-xl border p-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2.5 text-[13px] text-ink">
-                    <Camera className="h-4 w-4 shrink-0 text-ink/50" />
+                    <Camera className="h-4 w-4 shrink-0 text-ink-3" />
                     <b className="font-bold">Couverture</b>
                   </span>
                   {!readOnly && detail.coverUrl && (
@@ -1368,7 +1373,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                       type="button"
                       disabled={updateMeta.isPending || locked}
                       onClick={() => queueBackgroundSave((scope) => updateMeta.mutateAsync({ cover_url: null }, scope))}
-                      className="text-[12px] font-semibold text-orange hover:underline disabled:opacity-60"
+                      className="text-[12px] font-semibold text-primary-ink hover:underline disabled:opacity-60"
                     >
                       Automatique
                     </button>
@@ -1408,10 +1413,10 @@ export default function ListComposeView({ listId }: { listId: string }) {
 
               <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
                 <span className="flex min-w-0 items-center gap-2.5 text-[13px] text-ink">
-                  <MapPin className="h-4 w-4 shrink-0 text-ink/50" />
+                  <MapPin className="h-4 w-4 shrink-0 text-ink-3" />
                   <span className="min-w-0">
                     <b className="font-bold">Carte récap du parcours</b>
-                    <small className="block text-[11.5px] text-ink/55">Situe les lieux sur une carte du Sud</small>
+                    <small className="block text-[11.5px] text-ink-3">Situe les lieux sur une carte du Sud</small>
                   </span>
                 </span>
                 <button
@@ -1421,11 +1426,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   aria-label="Carte récap du parcours"
                   disabled={updateMeta.isPending || locked || readOnly}
                   onClick={() => queueBackgroundSave((scope) => updateMeta.mutateAsync({ show_map: !detail.showMap }, scope))}
-                  className={cn('relative h-6 w-11 shrink-0 rounded-full transition', detail.showMap ? 'bg-orange' : 'bg-ink/20')}
+                  className={cn('relative h-6 w-11 shrink-0 rounded-full transition', detail.showMap ? 'bg-primary' : 'bg-ink/20')}
                 >
                   <span
                     className={cn(
-                      'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform',
+                      'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform',
                       detail.showMap ? 'translate-x-[20px]' : 'translate-x-0',
                     )}
                   />
@@ -1434,7 +1439,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
                 <span className="min-w-0 text-[13px] text-ink">
                   <b className="font-bold">Couleur d'accent</b>
-                  <small className="block text-[11.5px] text-ink/55">Teinte du rendu OTI (hero, boutons, notes)</small>
+                  <small className="block text-[11.5px] text-ink-3">Teinte du rendu OTI (hero, boutons, notes)</small>
                 </span>
                 <div className="flex shrink-0 gap-1.5">
                   {ACCENTS.map((a) => (
@@ -1458,7 +1463,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
                 <span className="min-w-0 text-[13px] text-ink">
                   <b className="font-bold">Langue du message</b>
-                  <small className="block text-[11.5px] text-ink/55">Langue d'édition (intro, notes) et du rendu par défaut</small>
+                  <small className="block text-[11.5px] text-ink-3">Langue d'édition (intro, notes) et du rendu par défaut</small>
                 </span>
                 <div className="flex shrink-0 gap-0.5 rounded-lg bg-ink/5 p-0.5">
                   {(['fr', 'en'] as const).map((l) => (
@@ -1469,7 +1474,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                       aria-label={`Éditer en ${l === 'fr' ? 'français' : 'anglais'}`}
                       disabled={updateMeta.isPending || locked || readOnly}
                       onClick={() => void changeListLang(l)}
-                      className={cn(seg, detail.lang === l ? 'bg-white text-orange shadow-sm' : 'text-ink/60')}
+                      className={cn(seg, detail.lang === l ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}
                     >
                       {l.toUpperCase()}
                     </button>
@@ -1482,7 +1487,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
 
         {/* Aperçu live */}
         <div className="relative hidden min-h-0 flex-col overflow-hidden bg-[#e8e2d6] lg:flex">
-          <span className="absolute left-1/2 top-3 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink/80 px-3 py-1 text-[11px] font-bold text-white backdrop-blur">
+          <span className="absolute left-1/2 top-3 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-[11px] font-bold text-ink-foreground">
             {channel === 'email' ? <Mail className="h-3 w-3" /> : channel === 'pdf' ? <Printer className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
             Aperçu {channel === 'email' ? 'email' : channel === 'pdf' ? 'PDF' : 'page web'} · {previewLang.toUpperCase()}
           </span>
@@ -1504,6 +1509,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   intro={previewIntro}
                   coverUrl={detail.effectiveCoverUrl}
                   items={itemsToOtiPois(items, previewLang)}
+                  headingLevel={2}
                   narrow={channel === 'email'}
                   showMap={detail.showMap}
                   onMapSnapshot={setMapShot}
@@ -1522,7 +1528,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
         title="Supprimer la liste ?"
         message={<>
           Supprimer définitivement la liste « {deleteTarget?.name} » ? Cette action est irréversible.
-          {deleteError && <span className="block text-red-600" role="alert">{deleteError}</span>}
+          {deleteError && <span className="block text-danger-ink" role="alert">{deleteError}</span>}
         </>}
         confirmLabel="Supprimer"
         cancelLabel="Annuler"
@@ -1536,18 +1542,18 @@ export default function ListComposeView({ listId }: { listId: string }) {
       <Modal title="Partager par lien" open={shareOpen} onOpenChange={setShareOpen}>
         {shareUrl ? (
           <div className="space-y-3">
-            <p className="text-[13px] leading-relaxed text-ink/70">
+            <p className="text-[13px] leading-relaxed text-ink-3">
               Toute personne disposant de ce lien peut consulter la liste — établissements publiés uniquement,
               sans le nom du destinataire.
             </p>
             <div className="flex items-center gap-2 rounded-xl border bg-ink/5 px-3 py-2.5">
-              <Link2 className="h-4 w-4 shrink-0 text-ink/50" />
+              <Link2 className="h-4 w-4 shrink-0 text-ink-3" />
               <code className="flex-1 truncate text-[12.5px] text-ink" title={shareUrl}>{shareUrl}</code>
               <button
                 type="button"
                 disabled={ensureShare.isPending}
                 onClick={() => void copyLink()}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-[12px] font-semibold text-primary-foreground hover:shadow-sm disabled:opacity-60"
               >
                 {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? 'Copié' : 'Copier'}
@@ -1557,7 +1563,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 dernier échec de « Copier » (revérifié via ensureShare) doit rester lisible ICI,
                 pas seulement dans la bannière globale (point 1, revue finale). */}
             {ensureShare.isError && (
-              <p className="text-[12.5px] text-red-600">
+              <p className="text-[12.5px] text-danger-ink">
                 {ensureShare.error instanceof Error ? ensureShare.error.message : 'La copie du lien a échoué. Réessayez.'}
               </p>
             )}
@@ -1566,7 +1572,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 href={shareUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-orange hover:underline"
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-primary-ink hover:underline"
               >
                 <Globe className="h-3.5 w-3.5" /> Ouvrir la page publique
               </a>
@@ -1580,7 +1586,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                     share.mutate(false);
                     setShareOpen(false);
                   }}
-                  className="text-[12.5px] font-semibold text-red-600 hover:underline disabled:opacity-60"
+                  className="text-[12.5px] font-semibold text-danger-ink hover:underline disabled:opacity-60"
                 >
                   Désactiver le lien
                 </button>
@@ -1588,13 +1594,13 @@ export default function ListComposeView({ listId }: { listId: string }) {
             </div>
           </div>
         ) : share.isError || ensureShare.isError ? (
-          <p className="text-[13px] text-red-600">
+          <p className="text-[13px] text-danger-ink">
             {ensureShare.error instanceof Error
               ? ensureShare.error.message
               : "Impossible d'activer le lien de partage. Fermez et réessayez."}
           </p>
         ) : (
-          <div className="flex items-center gap-2 text-[13px] text-ink/60">
+          <div className="flex items-center gap-2 text-[13px] text-ink-3">
             <Loader2 className="h-4 w-4 animate-spin" /> Activation du lien de partage…
           </div>
         )}

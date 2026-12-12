@@ -60,7 +60,7 @@ function AuthHeroScene() {
  * get_public_branding est lisible par les anonymes) accolé à la carte formulaire.
  *
  * Trois zones d'identité (§171) : le PRODUIT (Bertel) mène ; le TERRITOIRE (Sud de La
- * Réunion · l'île intense) ancre ; l'INSTITUTION (OTI du Sud) est en appui, en attribution.
+ * Réunion · l'île intense) ancre ; l'INSTITUTION (OTi du Sud) est en appui, en attribution.
  * Territoire et opérateur viennent du branding runtime ⇒ NULL = rien affiché (white-label).
  */
 export function AuthShell({ children }: { children: React.ReactNode }) {
@@ -74,8 +74,8 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
   const showBertelAcronym = brandName.trim().toLowerCase() === 'bertel';
 
   return (
-    <section className="auth-page">
-      <div className="auth-frame">
+    <div className="auth-page">
+      <main className="auth-frame">
         <div className="auth-hero">
           <AuthHeroScene />
           <div className="auth-hero__content">
@@ -118,7 +118,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
         <div className="auth-panel">{children}</div>
-      </div>
+      </main>
       {/* Pied légal — couvre toutes les pages hors-shell (/login, /set-password). Les cibles
           sont servies en clair depuis public/legal/*.html (middleware = /api/public/* only). */}
       <footer className="auth-legal">
@@ -126,6 +126,6 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <span className="auth-legal__sep" aria-hidden="true">·</span>
         <a href="/legal/cgu.html" target="_blank" rel="noopener noreferrer">Conditions d’utilisation</a>
       </footer>
-    </section>
+    </div>
   );
 }

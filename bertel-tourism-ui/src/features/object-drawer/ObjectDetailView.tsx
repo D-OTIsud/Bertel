@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { PNA_ACCESS_OPTIONS } from '../../lib/pna-site-access';
 import { stripCombiningMarks } from '../../lib/text-fold';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import {
   Fragment,
   useCallback,
@@ -908,34 +909,19 @@ function HeroBlock({
       id="detail-section-hero"
       className={cn('detail-hero detail-hero--mosaic', !mainMedia && 'detail-hero--placeholder')}
     >
-      <h1 className="sr-only">{data.name}</h1>
       <div className={cn('detail-hero__mosaic', !hasThumbs && 'detail-hero__mosaic--single')}>
-        <div
-          className="detail-hero__main-cell"
-          role={mainMedia ? 'button' : undefined}
-          tabIndex={mainMedia ? 0 : -1}
-          aria-label={mainMedia ? 'Ouvrir la galerie photo' : undefined}
-          onClick={() => {
-            if (mainMedia) {
-              onOpenGallery();
-            }
-          }}
-          onKeyDown={(event) => {
-            if (!mainMedia) {
-              return;
-            }
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onOpenGallery();
-            }
-          }}
-        >
+        <div className="detail-hero__main-cell">
           {mainMedia?.url ? (
             mainMedia.typeCode === 'video' ? (
               <video className="detail-hero__img" src={mainMedia.url} controls preload="metadata" />
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="detail-hero__img" src={mainMedia.url} alt={mainMedia.description || mainMedia.title || data.name} />
+              <PhotoVariantImage
+                className="detail-hero__img"
+                src={mainMedia.url}
+                size="large"
+                alt={mainMedia.description || mainMedia.title || data.name}
+                decoding="async"
+              />
             )
           ) : (
             <div className="detail-hero__placeholder-art" aria-hidden="true" />
@@ -950,6 +936,16 @@ function HeroBlock({
           {mainMedia?.credit ? (
             <p className="detail-hero__credit detail-hero__credit--overlay">Photo {mainMedia.credit}</p>
           ) : null}
+          {mainMedia && (
+            <button
+              type="button"
+              className={cn('detail-hero__gallery-trigger', mainMedia.typeCode === 'video' && 'detail-hero__gallery-trigger--video')}
+              aria-label="Ouvrir la galerie photo"
+              onClick={onOpenGallery}
+            >
+              {mainMedia.typeCode === 'video' ? 'Galerie' : null}
+            </button>
+          )}
         </div>
         {thumbSlotsData.length > 0 ? (
           <div className="detail-hero__thumbs">
@@ -967,8 +963,15 @@ function HeroBlock({
                     slot.item.typeCode === 'video' ? (
                       <video src={slot.item.url} className="detail-hero__thumb-img" preload="metadata" muted />
                     ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={slot.item.url} alt="" className="detail-hero__thumb-img" />
+                      <PhotoVariantImage
+                        src={slot.item.url}
+                        size="small"
+                        alt=""
+                        className="detail-hero__thumb-img"
+                        width={320}
+                        height={180}
+                        decoding="async"
+                      />
                     )
                   ) : null}
                   {showOverlay ? <span className="detail-hero__thumb-more">+{extrasOverlay}</span> : null}
@@ -1031,8 +1034,14 @@ function ItineraryMediaGallery({ media, onOpen }: { media: MediaItem[]; onOpen: 
                   <span className="detail-itinerary-gallery__video-badge" aria-hidden="true"><Play size={16} /> Vidéo</span>
                 </>
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="detail-itinerary-gallery__image" src={item.url} alt={item.description || item.title || ''} loading="lazy" decoding="async" />
+                <PhotoVariantImage
+                  className="detail-itinerary-gallery__image"
+                  src={item.url}
+                  size="medium"
+                  alt={item.description || item.title || ''}
+                  loading="lazy"
+                  decoding="async"
+                />
               )}
               {item.title ? <span className="detail-itinerary-gallery__caption">{item.title}</span> : null}
             </button>
@@ -3188,7 +3197,6 @@ function DetailScaffold({
       {archetype?.archetype === 'ITI' ? (
         <ItineraryHeroMap
           key={data.id}
-          name={data.name}
           track={preview.itinerary?.trackGeojson ?? null}
           stages={itineraryStages}
           location={preview.location}

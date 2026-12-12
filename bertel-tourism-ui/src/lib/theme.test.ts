@@ -1,5 +1,6 @@
 import {
   applyThemeToDocument,
+  avatarColors,
   coerceThemeSettings,
   contrastRatio,
   defaultThemeSettings,
@@ -111,6 +112,26 @@ describe('theme helpers', () => {
     const blackRatio = contrastRatio('#7A8B99', '#000000');
     const whiteRatio = contrastRatio('#7A8B99', '#FFFFFF');
     expect(foreground).toBe(blackRatio >= whiteRatio ? '#000000' : '#FFFFFF');
+  });
+  it.each([
+    { primaryColor: '#f5bc89', accentColor: '#eac551' },
+    { primaryColor: '#192432', accentColor: '#342448' },
+    { primaryColor: '#2a2a2a', textColor: '#efeee9', backgroundColor: '#222123', surfaceColor: '#16171a' },
+  ])('keeps focus, fields, and accents legible with organization colors %o', (colors) => {
+    applyThemeToDocument({ ...defaultThemeSettings, ...colors });
+    const root = document.documentElement.style;
+    const value = (name: string) => root.getPropertyValue(name);
+    expect(contrastRatio(value('--ring'), value('--surface'))).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(value('--field-border'), value('--surface'))).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(value('--ink-3'), value('--surface-2'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(value('--primary-ink'), value('--surface-2'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(value('--accent-brand-foreground'), value('--accent-brand'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['#f28b54', '#4b4d69', '#176b6a'])('renders readable presence initials on %s', (background) => {
+    const style = avatarColors(background);
+    expect(style.backgroundColor).toBe(background);
+    expect(contrastRatio(style.color, background)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

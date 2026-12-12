@@ -45,6 +45,8 @@ async function openCreation(page: Page) {
     }
   });
   await page.goto('/explorer');
+  // The server-rendered button appears before its click handler is attached.
+  await page.locator('header time[datetime]').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Créer une fiche', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Créer une fiche' });
   await expect(dialog).toBeVisible();

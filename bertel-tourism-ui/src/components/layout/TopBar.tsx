@@ -85,7 +85,7 @@ function TopBarClock() {
 
   return (
     <time
-      className="hidden h-7 shrink-0 items-center rounded-[8px] border border-line bg-surface px-2.5 text-[12px] font-semibold text-ink lg:inline-flex"
+      className="hidden h-7 [min-inline-size:12em] shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] border border-line bg-surface px-2.5 text-[12px] font-semibold tabular-nums text-ink lg:inline-flex"
       dateTime={isMounted ? now.toISOString() : undefined}
       suppressHydrationWarning
     >

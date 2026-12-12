@@ -206,9 +206,10 @@ test('CLI verify reports incomplete coverage with a nonzero exit and no writes',
   const methods = [];
   const server = createServer((request, response) => {
     methods.push(request.method);
-    const path = new URL(request.url, 'http://localhost').pathname;
+    const { pathname: path, searchParams } = new URL(request.url, 'http://localhost');
     response.setHeader('content-type', 'application/json');
-    if (path === '/rest/v1/ref_code_media_type') response.end(JSON.stringify({ id: 'photo' }));
+    if (path === '/rest/v1/ref_code' && searchParams.get('domain') === 'eq.media_type'
+      && searchParams.get('code') === 'eq.photo') response.end(JSON.stringify({ id: 'photo' }));
     else if (path === '/rest/v1/media') {
       const address = 'http://127.0.0.1:' + server.address().port;
       response.end(JSON.stringify([{ id: 'm1', url: address + '/storage/v1/object/public/media/' + key,
@@ -253,7 +254,7 @@ test('CLI cutover rechecks authority after validating complete tiers', async (t)
       return;
     }
     response.setHeader('content-type', 'application/json');
-    if (url.pathname === '/rest/v1/ref_code_media_type') response.end(JSON.stringify({ id: 'photo' }));
+    if (url.pathname === '/rest/v1/ref_code') response.end(JSON.stringify({ id: 'photo' }));
     else if (url.pathname === '/rest/v1/media') {
       const address = 'http://127.0.0.1:' + server.address().port;
       const finalCheck = url.searchParams.get('url')?.startsWith('in.') && ++liveChecks === 2;

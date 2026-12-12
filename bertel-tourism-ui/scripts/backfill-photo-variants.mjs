@@ -348,7 +348,8 @@ async function main() {
   const journal = await openJournal(logPath, origin);
   const client = createClient(storageUrl, secret, { auth: { autoRefreshToken: false, persistSession: false } });
   const bucket = client.storage.from(PHOTO_BUCKET);
-  const { data: photoType, error } = await client.from('ref_code_media_type').select('id').eq('code', 'photo').single();
+  const { data: photoType, error } = await client.from('ref_code').select('id')
+    .eq('domain', 'media_type').eq('code', 'photo').single();
   if (error || !photoType?.id) throw Error('photo_type_unavailable');
   const inventory = await loadInventory(client, storageUrl, photoType.id);
   const budget = { remaining: limit };

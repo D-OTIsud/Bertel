@@ -12,7 +12,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ExplorerSearchSuggestions, shouldShowSuggestions } from './ExplorerSearchSuggestions';
 import { useNameMatchQuery } from '../../hooks/useNameMatchQuery';
 import type { NameMatch } from '../../services/name-search';
+import { env } from '@/lib/env';
 
+jest.mock('@/lib/env', () => ({ env: { supabaseUrl: 'https://storage.example.test' } }));
 jest.mock('../../hooks/useNameMatchQuery');
 const mockUseNameMatchQuery = useNameMatchQuery as jest.MockedFunction<typeof useNameMatchQuery>;
 
@@ -59,6 +61,17 @@ beforeEach(() => {
 });
 
 describe('ExplorerSearchSuggestions', () => {
+  it('affiche la petite variante décorative sans charger la photo originale', () => {
+    const directory = `${env.supabaseUrl}/storage/v1/object/public/media/HOTRUN0000000001/photos/53534b6c-cc75-4230-b011-30c18a774e75`;
+    setMatches([{ ...DIMITILE, imageUrl: `${directory}/photo.jpg` }, GUILAINE]);
+    renderSuggestions();
+    const [withPhoto, withoutPhoto] = screen.getAllByRole('option');
+    const image = withPhoto.querySelector('img');
+    expect(image).toHaveAttribute('src', `${directory}/small.webp`);
+    expect(image).toHaveAttribute('alt', '');
+    expect(withoutPhoto.querySelector('img')).toBeNull();
+  });
+
   it('rend une option par concordance, avec son type et sa commune', () => {
     renderSuggestions();
 
@@ -81,6 +94,8 @@ describe('ExplorerSearchSuggestions', () => {
     expect(options[1]).toHaveAttribute('id', 'explorer-suggestions-1');
     expect(options[0]).toHaveAttribute('aria-selected', 'false');
     expect(options[1]).toHaveAttribute('aria-selected', 'true');
+    expect(options[1]).toHaveClass('outline-primary-ink', '-outline-offset-2');
+    expect(options[0]).not.toHaveClass('outline-primary-ink');
   });
 
   it('signale les brouillons sans ajouter de badge aux fiches publiées', () => {

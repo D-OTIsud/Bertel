@@ -10,6 +10,11 @@ import { useServiceAvailability } from '@/hooks/useServiceAvailability';
 import { getList, setListItems, type ObjectListDetail, type ObjectListItem } from '@/services/lists';
 import { useObjectSearch } from '@/features/object-editor/useObjectSearch';
 
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  env: { ...jest.requireActual('@/lib/env').env, supabaseUrl: 'https://storage.example' },
+}));
+
 jest.mock('@/services/service-availability', () => ({
   getServiceAvailability: jest.fn(() => Promise.resolve({ translation: false, imageAnalysis: false, email: true })),
 }));
@@ -109,6 +114,21 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useServiceAvailability).mockReturnValue({ translation: false, imageAnalysis: false, email: true });
   jest.mocked(useObjectSearch).mockReturnValue({ results: [], loading: false, error: null });
+});
+
+it('affiche la petite photo du lieu sans charger la photo originale', async () => {
+  const directory = 'https://storage.example/storage/v1/object/public/media/HOTDEM0000000001/photos/5b86b060-67cf-4ba1-b33d-29f49e170fc6/';
+  jest.mocked(getList).mockResolvedValue(detailWith([{
+    objectId: 'HOTDEM0000000001', position: 1, noteFr: null, noteEn: null, phone: null, web: null,
+    card: { id: 'HOTDEM0000000001', name: 'Les Cimes', type: 'HOT', city: null, image: directory + 'photo.jpg', description: null, raw: {} },
+  }]));
+  const { container } = renderView();
+  await screen.findByText('Les Cimes');
+  const thumbnail = container.querySelector(`img[src="${directory}small.webp"]`);
+  expect(thumbnail).toHaveAttribute('alt', '');
+  expect(thumbnail).toHaveAttribute('loading', 'lazy');
+  expect(thumbnail).toHaveAttribute('width', '56');
+  expect(thumbnail).toHaveAttribute('height', '48');
 });
 
 describe('ListComposeView — palette « Ajouter un lieu » restreinte aux publiés', () => {

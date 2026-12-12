@@ -26,15 +26,16 @@ function approvalVariants(claimId: string) {
 }
 function context(){return {data:{documents:[{id:DOC,bucket:'actor-documents',path:`portal-photos/${ACTOR}/source.jpg`,publicPath:approvalPath(claim)}]},error:null};}
 beforeEach(()=>{
+ process.env.NEXT_PUBLIC_APP_URL='https://app.test';
  jest.clearAllMocks();claim='';upload.mockResolvedValue({error:null});remove.mockResolvedValue({error:null});sign.mockResolvedValue({data:{signedUrl:'https://private.test/signed'},error:null});download.mockResolvedValue({data:new Blob(['clean JPEG']),error:null});serviceRpc.mockImplementation(async(name)=>({data:name==='complete_portal_photo_upload'?{id:DOC,title:'image.jpg',width:1800,height:1200}:[],error:null}));
  info.mockReset().mockResolvedValue({data:null,error:{statusCode:'404'}});
  rpc.mockImplementation(async(name,args)=>{if(name==='portal_photo_upload_context')return{data:{actorId:ACTOR},error:null};if(name==='reserve_portal_photo_upload')return{data:{id:DOC,actorId:ACTOR,path:`portal-photos/${ACTOR}/${DOC}.jpg`,ready:false},error:null};if(name==='portal_photo_preview')return{data:{bucket:'actor-documents',path:`portal-photos/${ACTOR}/source.jpg`},error:null};if(name==='prepare_portal_photo_approval'){claim=args.p_claim_id;return context();}return{data:{applied_count:1,submission_status:'approved'},error:null};});
  from.mockImplementation(table=>({
   insert:(data:Record<string,unknown>)=>table==='ref_document'?{select:()=>({single:async()=>({data:{id:data.id},error:null})})}:Promise.resolve({error:null}),
-  select:()=>({eq:()=>({maybeSingle:async()=>({data:{extra:{approval_claim_id:claim}},error:null})})}),
+  select:()=>({eq:()=>({maybeSingle:async()=>({data:{extra:{approval_claim_id:claim,upload_sha256:createHash('sha256').update('clean JPEG').digest('hex')}},error:null})})}),
   update:()=>{const chain={eq:()=>chain,select:()=>({single:async()=>({data:{id:DOC},error:null})})};return chain;},delete:()=>({eq:async()=>({error:null})})
  }));
- const server={from,schema:()=>({rpc:serviceRpc}),storage:{from:()=>({upload,remove,download,info,createSignedUrl:sign,getPublicUrl:()=>({data:{publicUrl:'https://public.test/approved.jpg'}})})}};
+ const server={from,schema:()=>({rpc:serviceRpc}),storage:{getBucket:async()=>({data:{public:false},error:null}),from:()=>({upload,remove,download,info,createSignedUrl:sign})}};
  jest.mocked(authenticated).mockResolvedValue({ok:true,userId:'office-user',jwt:'caller-token',server} as never);jest.mocked(callerClient).mockReturnValue({schema:()=>({rpc})} as never);
 });
 test('aucun fichier lu ou écrit sans authentification',async()=>{
@@ -104,6 +105,13 @@ test('approbation : droits appelant, copie enregistrée par le serveur, puis val
  expect(upload.mock.calls.slice(1).map(([key])=>key)).toEqual(approvalVariants(claim));
  expect(upload).toHaveBeenCalledWith(approvalVariants(claim)[0],Buffer.from('small'),expect.objectContaining({upsert:false,contentType:'image/webp'}));
  expect(rpc).toHaveBeenLastCalledWith('approve_pending_change',{p_id:PC,p_review_note:null,p_applied_manually:false});expect(callerClient).toHaveBeenCalledWith('caller-token');
+});
+test('des octets différents du dépôt validé empêchent toute copie et toute publication', async () => {
+  download.mockResolvedValueOnce({ data: new Blob(['changed']), error: null });
+  expect((await approvePhotos(req({id:PC,batch:false,manual:false}))).status).toBe(500);
+  expect(upload).not.toHaveBeenCalled();
+  expect(serviceRpc).toHaveBeenCalledWith('portal_photo_failed_approval',{p_claim_id:claim});
+  expect(rpc).toHaveBeenCalledTimes(1);
 });
 test('un échec de validation retire seulement les copies confirmées sans média canonique',async()=>{
  rpc.mockImplementation(async(name,args)=>{if(name==='prepare_portal_photo_approval'){claim=args.p_claim_id;return context();}return{error:{code:'22023'},data:null};});

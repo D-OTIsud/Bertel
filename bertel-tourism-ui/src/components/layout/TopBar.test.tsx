@@ -123,6 +123,27 @@ describe('TopBar — menu de concordances directes', () => {
     imageUrl: null,
   };
 
+  it('atteint et révèle la dernière concordance avec Flèche haut, puis boucle dans les deux sens', async () => {
+    const matches = Array.from({ length: 8 }, (_, i) => ({ ...match, name: `Jardin ${i}`, id: `id-${i}` }));
+    searchObjectsByNameMock.mockResolvedValue(matches);
+    pathnameMock.mockReturnValue('/explorer');
+    useExplorerStore.getState().setSearch('jardin');
+    render(<TopBar />);
+    const input = screen.getByLabelText('Rechercher une fiche');
+    act(() => { input.focus(); });
+    const options = await screen.findAllByRole('option');
+    for (const option of options) option.scrollIntoView = jest.fn();
+    for (const [key, index] of [['ArrowUp', 7], ['ArrowDown', 0], ['ArrowUp', 7]] as const) {
+      fireEvent.keyDown(input, { key });
+      expect(input).toHaveFocus();
+      expect(input).toHaveAttribute('aria-activedescendant', options[index].id);
+      expect(options[index]).toHaveAttribute('aria-selected', 'true');
+      expect(options[index].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
+    }
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(useUiStore.getState().drawerObjectId).toBe('id-7');
+  });
+
   it('sur l’Explorer : choisir une concordance ouvre la fiche SANS toucher aux filtres', async () => {
     searchObjectsByNameMock.mockResolvedValue([match]);
     pathnameMock.mockReturnValue('/explorer');

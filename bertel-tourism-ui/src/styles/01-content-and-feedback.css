@@ -904,7 +904,7 @@
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--acc-fma) 12%, white);
-  color: var(--acc-fma);
+  color: var(--warn-ink);
 }
 .detail-event-next__actions { margin-top: 2px; }
 .detail-event-next__cta {
@@ -913,7 +913,7 @@
   gap: 6px;
   padding: 8px 16px;
   border-radius: var(--radius-sm);
-  background: var(--acc-fma);
+  background: var(--warn-ink);
   color: white;
   font-size: 13px;
   font-weight: 700;
@@ -931,7 +931,7 @@
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--acc-res) 12%, white);
-  color: var(--acc-res);
+  color: #93501f;
 }
 .detail-menu { margin-bottom: 14px; }
 .detail-menu__title { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
@@ -965,8 +965,8 @@
   padding: 2px 7px;
   border-radius: var(--radius-pill);
 }
-.detail-menu__tag--diet { color: var(--acc-iti); background: color-mix(in srgb, var(--acc-iti) 12%, white); }
-.detail-menu__tag--allergen { color: var(--brand-red); background: color-mix(in srgb, var(--brand-red) 10%, white); }
+.detail-menu__tag--diet { color: #1a5a30; background: color-mix(in srgb, var(--acc-iti) 12%, white); }
+.detail-menu__tag--allergen { color: var(--danger-ink); background: color-mix(in srgb, var(--brand-red) 10%, white); }
 
 /* ---- Faits d'activité (impl. 4.3) ---- */
 .detail-facts { margin: 0; display: flex; flex-direction: column; gap: 6px; }

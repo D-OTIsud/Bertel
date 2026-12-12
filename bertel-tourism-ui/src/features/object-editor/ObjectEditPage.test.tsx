@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ObjectEditPage } from './ObjectEditPage';
 import type { ObjectEditorState } from './useObjectEditorState';
@@ -51,18 +52,19 @@ jest.mock('./sections/section-registry', () => ({
   MODE_ESSENTIAL: new Set(),
   getRegisteredSections: () => [{
     num: '01',
-    Component: ({ editor, folded }: { editor: ObjectEditorState; folded: boolean }) => (
-      <section id="section-01">
-        <h3>Identité et catégorie</h3>
-        {!folded && (
+    Component: ({ editor, folded }: { editor: ObjectEditorState; folded: boolean }) => {
+      const { Fs } = jest.requireActual<typeof import('./primitives/Fs')>('./primitives/Fs');
+      return (
+        <Fs num="01" title="Identité et catégorie" folded={folded}>
+          <h3>Détail du nom</h3>
           <input
             aria-label="Nom commercial"
             value={editor.draft.generalInfo.name}
             onChange={(event) => editor.patchModule('generalInfo', { name: event.target.value })}
           />
-        )}
-      </section>
-    ),
+        </Fs>
+      );
+    },
   }],
 }));
 jest.mock('./shell/EditorTopbar', () => ({
@@ -135,7 +137,8 @@ it('keeps the existing PNA access hint only while v3 is shown', () => {
   expect(screen.getByRole('status', { name: 'Section 06' })).toHaveAttribute('data-status', 'quiet');
 });
 
-it('gates v4 on the server date, recomputes from the unsaved draft, and unfolds and focuses a missing criterion', () => {
+it('gates v4 on the server date and focuses a missing criterion in full and quick modes', async () => {
+  const user = userEvent.setup();
   const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() });
   try {
@@ -163,11 +166,28 @@ it('gates v4 on the server date, recomputes from the unsaved draft, and unfolds 
     fireEvent.change(screen.getByLabelText('Nom commercial'), { target: { value: '' } });
     expect(screen.getByRole('progressbar')).toHaveAttribute('value', '0');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rapide' }));
-    expect(screen.queryByLabelText('Nom commercial')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /À compléter.*Identité et catégorie/ }));
-    expect(screen.getByRole('heading', { name: 'Identité et catégorie' })).toHaveFocus();
-    expect(screen.getByLabelText('Nom commercial')).toHaveValue('');
+    for (const quickMode of [false, true]) {
+      if (quickMode) {
+        await user.click(screen.getByRole('button', { name: 'Rapide' }));
+        expect(screen.queryByLabelText('Nom commercial')).not.toBeInTheDocument();
+      }
+      const criterion = screen.getByRole('button', { name: /À compléter.*Identité et catégorie/ });
+      criterion.focus();
+      if (quickMode) {
+        const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+        jest.mocked(window.matchMedia).mockReturnValueOnce({ ...query, matches: true });
+      }
+      await user.keyboard('{Enter}');
+      expect(HTMLElement.prototype.scrollIntoView).toHaveBeenLastCalledWith({
+        block: 'start', behavior: quickMode ? 'instant' : 'smooth',
+      });
+      const title = screen.getByRole('heading', { level: 2, name: 'Identité et catégorie' });
+      expect(title).toHaveFocus();
+      expect(title).toHaveAttribute('tabindex', '-1');
+      await user.tab();
+      expect(screen.getByLabelText('Nom commercial')).toHaveFocus();
+      expect(screen.getByLabelText('Nom commercial')).toHaveValue('');
+    }
   } finally {
     if (scrollDescriptor) {
       Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollDescriptor);

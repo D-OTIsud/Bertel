@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Maximize2, X } from 'lucide-react';
+import { PhotoVariantImage } from '../../components/common/PhotoVariantImage';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import { DetailMediaLightbox, type DetailGalleryMedia } from './DetailMediaLightbox';
 import type { ItineraryStageRow } from './itinerary-stages';
@@ -49,9 +50,9 @@ export function ItineraryStageCard({ stage, cardRef, onSizeChange, onClose }: It
         {firstPhoto ? (
           <button type="button" className="detail-itinerary-stage-card__photo" aria-label="Agrandir les photos de cette étape"
             onClick={() => { setPhotoIndex(0); setGalleryOpen(true); }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={firstPhoto.url} alt={firstPhoto.description || firstPhoto.title || stage.name || stage.positionLabel}
-              onError={() => setFailedPhotos((current) => new Set([...current, firstPhoto.id]))} />
+            <PhotoVariantImage src={firstPhoto.url} size="small" decoding="async"
+              alt={firstPhoto.description || firstPhoto.title || stage.name || stage.positionLabel}
+              onUnavailable={() => setFailedPhotos((current) => new Set([...current, firstPhoto.id]))} />
             <span className="detail-itinerary-stage-card__photo-count">{photos.length} photo{photos.length > 1 ? 's' : ''}</span>
             <span className="detail-itinerary-stage-card__enlarge" aria-hidden><Maximize2 size={13} /></span>
           </button>

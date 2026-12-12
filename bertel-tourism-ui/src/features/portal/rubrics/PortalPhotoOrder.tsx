@@ -1,4 +1,5 @@
 "use client";
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Star } from "lucide-react";
@@ -43,7 +44,7 @@ function OrderRow({ photo, index, count, disabled, marker, onMove, rowRef }: {
       <GripVertical size={20} aria-hidden />
     </button>
     <span className="portal-photo-order__rank">{String(index + 1).padStart(2, "0")}</span>
-    <img className="portal-photo-order__thumb" src={photo.url} alt="" draggable={false} />
+    <PhotoVariantImage size="small" loading="lazy" decoding="async" className="portal-photo-order__thumb" src={photo.url} alt="" draggable={false} />
     <span className="portal-photo-order__name" data-order-title tabIndex={-1}>{title}</span>
     {index === 0 ? <span className="portal-photo-order__primary"><Star size={11} aria-hidden /> Principale</span> : null}
     <div className="portal-photo-order__moves">

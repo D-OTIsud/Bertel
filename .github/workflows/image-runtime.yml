@@ -10,6 +10,14 @@ on:
       - 'bertel-tourism-ui/Dockerfile'
       - 'bertel-tourism-ui/.dockerignore'
       - 'bertel-tourism-ui/src/app/api/media/upload/process-image*'
+      - 'bertel-tourism-ui/src/lib/*photo*.ts'
+      - 'bertel-tourism-ui/src/components/common/PhotoVariantImage.tsx'
+      - 'bertel-tourism-ui/src/features/object-editor/widgets/MediaEditModal.tsx'
+      - 'bertel-tourism-ui/src/lib/env.ts'
+      - 'bertel-tourism-ui/src/app/layout.tsx'
+      - 'bertel-tourism-ui/public/runtime-config.template.js'
+      - 'bertel-tourism-ui/docker/entrypoint.sh'
+      - 'tools/release-artifact/photo-browser.*'
       - 'bertel-tourism-ui/src/app/api/document/upload/process-document*'
       - 'bertel-tourism-ui/src/lib/pdf-rasterize.ts'
       - 'bertel-tourism-ui/public/pdf.worker.min.mjs'
@@ -28,6 +36,14 @@ on:
       - 'bertel-tourism-ui/Dockerfile'
       - 'bertel-tourism-ui/.dockerignore'
       - 'bertel-tourism-ui/src/app/api/media/upload/process-image*'
+      - 'bertel-tourism-ui/src/lib/*photo*.ts'
+      - 'bertel-tourism-ui/src/components/common/PhotoVariantImage.tsx'
+      - 'bertel-tourism-ui/src/features/object-editor/widgets/MediaEditModal.tsx'
+      - 'bertel-tourism-ui/src/lib/env.ts'
+      - 'bertel-tourism-ui/src/app/layout.tsx'
+      - 'bertel-tourism-ui/public/runtime-config.template.js'
+      - 'bertel-tourism-ui/docker/entrypoint.sh'
+      - 'tools/release-artifact/photo-browser.*'
       - 'bertel-tourism-ui/src/app/api/document/upload/process-document*'
       - 'bertel-tourism-ui/src/lib/pdf-rasterize.ts'
       - 'bertel-tourism-ui/public/pdf.worker.min.mjs'
@@ -105,6 +121,8 @@ jobs:
         run: npm ci --legacy-peer-deps
       - name: Install Chromium for the real PDF and map worker proofs
         run: node scripts/run-playwright.mjs install --with-deps chromium
+      - name: Exercise photo delivery and rollback in the compiled browser app
+        run: bash ../tools/release-artifact/photo-browser.sh bertel-image-runtime
       - name: Check health, PDF pixels and WebGL1/WebGL2 maps against the final image
         shell: bash
         run: |

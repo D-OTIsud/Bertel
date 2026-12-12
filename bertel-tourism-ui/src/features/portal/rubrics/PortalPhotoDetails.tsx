@@ -3,15 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Clock3, Pencil, RefreshCw, Star, Trash2 } from "lucide-react";
 import { Modal } from "../../../components/common/Modal";
+import { PhotoVariantImage } from "../../../components/common/PhotoVariantImage";
 import { ConfirmDialog } from "../../../components/common/ConfirmDialog";
 import { strictErrorMessage } from "../../../lib/strict-error-message";
 import { PortalField } from "./rubric-kit";
 import { PortalLocalPhoto, PortalPrivatePhoto } from "./PortalPrivatePhoto";
 import { albumPhotoStatus, displayPhotoDate, photoAppealId, photoAppealStatus, photoName, photoTextErrors, type AlbumPhoto } from "./portal-photo-album";
 
-export function AlbumPhotoImage({ photo, interactive = true }: { photo: AlbumPhoto; interactive?: boolean }) {
+export function AlbumPhotoImage({ photo, interactive = true, size = "small" }: {
+  photo: AlbumPhoto; interactive?: boolean; size?: "small" | "medium";
+}) {
   const title = photoName(photo);
-  if (photo.url) return <img src={photo.url} alt={photo.description || title} loading="lazy" draggable={false} />;
+  if (photo.url) return <PhotoVariantImage src={photo.url} size={size} alt={photo.description || title}
+    loading="lazy" decoding="async" draggable={false} />;
   if (photo.documentId) return <PortalPrivatePhoto documentId={photo.documentId} title={title} description={photo.description} retry={interactive} />;
   return <PortalLocalPhoto file={photo.file ?? null} name={title} description={photo.description} />;
 }
@@ -152,7 +156,7 @@ export function PortalPhotoDetails({ photo, replacement, principal, publicCount,
       <div ref={root} className="portal-photo-details" onKeyDownCapture={(event) => {
         if (event.key === "Escape" && (editing || (appealing && appealBody))) { event.preventDefault(); event.stopPropagation(); close(); }
       }}>
-        <div className="portal-photo-details__hero"><AlbumPhotoImage photo={photo} />
+        <div className="portal-photo-details__hero"><AlbumPhotoImage photo={photo} size="medium" />
           <div><span className={`portal-photo-state portal-photo-state--${photo.status}`}>{status}</span>
             {principal && photo.status === "online" ? <span className="portal-photo-details__primary"><Star size={14} aria-hidden /> Photo principale</span> : null}
             {date ? <p className="portal-photo-caption">{date}</p> : null}
@@ -169,7 +173,7 @@ export function PortalPhotoDetails({ photo, replacement, principal, publicCount,
         {photo.status !== "online" ? analysis(photo) : null}
         {replacement ? <section className="portal-photo-replacement"><h4>Remplacement proposé</h4>
           <p className="portal-photo-caption">La photo actuelle reste en ligne jusqu’à la décision de l’office.</p>
-          <div className="portal-photo-details__hero portal-photo-details__hero--replacement"><AlbumPhotoImage photo={replacement} />
+          <div className="portal-photo-details__hero portal-photo-details__hero--replacement"><AlbumPhotoImage photo={replacement} size="medium" />
             <span className={`portal-photo-state portal-photo-state--${replacement.status}`}>{albumPhotoStatus(replacement)}</span></div>
           {metadata(replacement, true)}
           {replacement.reviewNote ? <p>{replacement.reviewNote}</p> : null}

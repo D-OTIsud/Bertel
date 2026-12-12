@@ -36,6 +36,17 @@ const mod: Pick<ObjectWorkspaceRoomsModule, 'roomTypeOptions' | 'viewTypeOptions
 };
 
 describe('RoomEditModal', () => {
+  it('uses the managed thumbnail for the room preview and its linked media picker', () => {
+    const dir = window.location.origin + '/api/media/photo/HOTRUN9999990711/photos/401fc2a1-549b-47fb-ae28-4d49b9cf333c/';
+    const option = { ...mod.mediaOptions[0], url: dir + 'photo.jpg' };
+    render(<RoomEditModal open room={{ ...room, mediaIds: [option.id] }} module={{ ...mod, mediaOptions: [option] }}
+      onClose={jest.fn()} onSave={jest.fn()} />);
+    expect(document.querySelector('.room-preview__photo img')).toHaveAttribute('src', dir + 'small.webp');
+    const linked = screen.getByAltText(option.label);
+    expect(linked).toHaveAttribute('src', dir + 'small.webp');
+    expect(linked).toHaveAttribute('loading', 'lazy');
+  });
+
   it('clicking the Persons label targets the capacity input without decrementing it', () => {
     const onSave = jest.fn();
     render(<RoomEditModal open room={room} module={mod} onClose={() => {}} onSave={onSave} />);

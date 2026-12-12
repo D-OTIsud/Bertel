@@ -599,7 +599,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
             />
             <span className="min-w-0 flex-1 text-sm leading-5 font-semibold text-ink">{familyLabel}</span>
             {selectedCount > 0 ? (
-              <span className="rounded-full bg-teal/10 px-1.5 py-0.5 text-[10px] font-semibold text-teal">
+              <span className="rounded-full bg-teal/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
                 {selectedCount}
               </span>
             ) : null}
@@ -767,7 +767,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
               />
               <span className="flex-1 text-sm leading-5 font-semibold text-ink-2">Critères complémentaires</span>
               {complementarySelectedCount > 0 ? (
-                <span className="rounded-full bg-teal/10 px-1.5 py-0.5 text-[10px] font-semibold text-teal">
+                <span className="rounded-full bg-teal/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
                   {complementarySelectedCount}
                 </span>
               ) : null}
@@ -999,7 +999,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
             {!common.includeEquivalentPredecessors && (
               <p className="mt-2 text-xs leading-5 text-ink-3">
                 Les fiches portant un ancien terme restent dans la liste de reprise du thésaurus.
-                {sessionRole === 'super_admin' && <>{' '}<a href="/settings?section=referentiels" className="font-semibold text-teal underline underline-offset-2">Consulter le thésaurus</a></>}
+                {sessionRole === 'super_admin' && <>{' '}<a href="/settings?section=referentiels" className="font-semibold text-primary-ink underline underline-offset-2">Consulter le thésaurus</a></>}
               </p>
             )}
           </FilterColumnGroup>
@@ -1220,7 +1220,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
                     </button>
                   ))}
                 </div>
-                <button type="button" className="filter-context-action text-sm leading-5 font-semibold text-orange-2 hover:text-orange" onClick={clearTags}>
+                <button type="button" className="filter-context-action text-sm leading-5 font-semibold text-primary-ink hover:underline" onClick={clearTags}>
                   Effacer les tags
                 </button>
               </>
@@ -1272,7 +1272,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
                 {common.openAt ? (
                   <button
                     type="button"
-                    className="filter-context-action text-sm leading-5 font-semibold text-orange-2 hover:text-orange"
+                    className="filter-context-action text-sm leading-5 font-semibold text-primary-ink hover:underline"
                     onClick={() => setOpenAt(null)}
                   >
                     Effacer

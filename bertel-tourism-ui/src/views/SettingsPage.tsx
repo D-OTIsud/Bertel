@@ -272,7 +272,7 @@ export default function SettingsPage() {
       themeForm.reset({ ...snapshot.theme, logoUrl: snapshot.theme.logoUrl ?? '' });
       setPendingLogoFile(null);
       setPendingLogoCleared(false);
-      toast.success(demoMode ? 'Theme applique localement en mode demo.' : 'Branding enregistre.');
+      toast.success(demoMode ? 'Thème appliqué localement en mode démo.' : 'Identité visuelle enregistrée.');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['branding', 'public'] }),
         queryClient.invalidateQueries({ queryKey: ['branding', 'authenticated'] }),

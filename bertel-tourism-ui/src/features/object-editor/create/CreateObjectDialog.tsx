@@ -149,7 +149,7 @@ function InfoTooltipButton({ ariaLabel, tooltipId: explicitTooltipId, contentKey
           ref={tooltipRef}
           id={tooltipId}
           role="tooltip"
-          className="pointer-events-none fixed z-[1000] w-72 max-w-[calc(100vw-24px)] rounded-lg bg-ink px-3 py-2.5 text-left text-[11.5px] font-normal leading-[1.4] text-white shadow-xl"
+          className="pointer-events-none fixed z-[1000] w-72 max-w-[calc(100vw-24px)] rounded-lg bg-ink px-3 py-2.5 text-left text-[11.5px] font-normal leading-[1.4] text-ink-foreground shadow-xl"
           style={{
             left: position?.left ?? 0,
             top: position?.top ?? 0,
@@ -175,7 +175,7 @@ function InfoTooltipButton({ ariaLabel, tooltipId: explicitTooltipId, contentKey
         onMouseLeave={() => setTooltipOpen(false)}
         onFocus={() => setTooltipOpen(true)}
         onBlur={() => setTooltipOpen(false)}
-        className="mx-1 grid h-8 w-8 flex-none place-items-center rounded-lg text-current opacity-55 transition-[background-color,opacity] hover:bg-black/5 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/30"
+        className="mx-1 grid h-8 w-8 flex-none place-items-center rounded-lg text-current transition-colors hover:bg-ink/5"
       >
         <Info className="h-3.5 w-3.5" aria-hidden />
       </button>
@@ -214,6 +214,7 @@ function CreateTypeTile({
     <div
       className={[
         'relative flex items-center rounded-xl border text-[13.5px] font-medium transition-[transform,background-color,border-color,box-shadow,color] duration-150 will-change-transform active:scale-[0.98]',
+        'has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
         selected
           ? 'shadow-sm'
           : 'border-line bg-surface text-ink-2 hover:-translate-y-px hover:border-ink-3/40 hover:bg-surface2 hover:text-ink hover:shadow-sm',
@@ -222,7 +223,7 @@ function CreateTypeTile({
         selected
           ? {
               borderColor: visual.color,
-              backgroundColor: `${visual.color}14`,
+              backgroundColor: `color-mix(in srgb, ${visual.color} 8%, white)`,
               color: visual.deep,
               boxShadow: `0 0 0 3px ${visual.color}24`,
             }
@@ -259,20 +260,20 @@ function CreateTypeTile({
               : 'Sous-catégories disponibles'}
           </span>
           {taxonomyLoading ? (
-            <span className="mt-1 block text-white/75">Chargement du catalogue…</span>
+            <span className="mt-1 block">Chargement du catalogue…</span>
           ) : taxonomyError ? (
-            <span className="mt-1 block text-white/75">Catalogue momentanément indisponible.</span>
+            <span className="mt-1 block">Catalogue momentanément indisponible.</span>
           ) : subcategories.length > 0 ? (
-            <p className="mt-1 text-white/80">
+            <p className="mt-1">
               Ex. {subcategories.slice(0, TAXONOMY_PREVIEW_LIMIT).join(', ')}
               {subcategories.length > TAXONOMY_PREVIEW_LIMIT ? (
-                <span className="ml-1 whitespace-nowrap text-white/60">
+                <span className="ml-1 whitespace-nowrap">
                   +{subcategories.length - TAXONOMY_PREVIEW_LIMIT} autres
                 </span>
               ) : null}
             </p>
           ) : (
-            <span className="mt-1 block text-white/75">Aucune sous-catégorie active.</span>
+            <span className="mt-1 block">Aucune sous-catégorie active.</span>
           )}
       </InfoTooltipButton>
     </div>
@@ -594,10 +595,10 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
               className="mt-2.5 overflow-hidden rounded-xl border"
               style={{ borderColor: '#ecd9ad', backgroundColor: '#fdf7ea' }}
             >
-              <div className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-[12px] font-semibold" style={{ color: '#8a6d1f' }}>
+              <div className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-[12px] font-semibold text-warn-ink">
                 <Info className="h-3.5 w-3.5" strokeWidth={2.25} />
                 {matches.length} fiche{matches.length > 1 ? 's' : ''} au nom proche
-                <span className="ml-auto font-normal" style={{ color: '#a98c3f' }}>
+                <span className="ml-auto font-normal">
                   même nom ailleurs = OK
                 </span>
               </div>
@@ -610,10 +611,10 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                       className="group/dup flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/70"
                     >
                       <span className="h-2 w-2 flex-none rounded-full" style={{ backgroundColor: typeColor(match.type) }} />
-                      <span className="flex-none text-[11.5px] font-medium" style={{ color: typeColor(match.type) }}>
+                      <span className="flex-none text-[11.5px] font-medium text-warn-ink">
                         {createTypeLabel(match.type)}
                       </span>
-                      <span className="truncate text-[13px] font-medium text-ink">{match.name}</span>
+                      <span className="truncate text-[13px] font-medium text-warn-ink">{match.name}</span>
                       {match.exact ? (
                         <span
                           className="flex-none rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide"
@@ -623,9 +624,9 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                         </span>
                       ) : null}
                       {match.city ? (
-                        <span className="ml-auto flex-none truncate text-[12px] text-ink-3">{match.city}</span>
+                        <span className="ml-auto flex-none truncate text-[12px] text-warn-ink">{match.city}</span>
                       ) : null}
-                      <ChevronRight className="h-3.5 w-3.5 flex-none text-ink-3/60 transition-transform group-hover/dup:translate-x-0.5" />
+                      <ChevronRight className="h-3.5 w-3.5 flex-none text-warn-ink transition-transform group-hover/dup:translate-x-0.5" />
                     </button>
                   </li>
                 ))}
@@ -657,7 +658,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                   <div className="mb-2.5 flex items-center gap-2.5">
                     <span
                       className="grid h-7 w-7 flex-none place-items-center rounded-lg"
-                      style={{ backgroundColor: `${v.color}1f`, color: v.color }}
+                      style={{ backgroundColor: `color-mix(in srgb, ${v.color} 12%, white)`, color: v.deep }}
                     >
                       <Icon className="h-[15px] w-[15px]" strokeWidth={2.25} />
                     </span>
@@ -694,7 +695,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                                     ? 'shadow-sm'
                                     : 'border-line bg-surface text-ink-2 hover:-translate-y-px hover:border-ink-3/40 hover:bg-surface2 hover:text-ink',
                                 ].join(' ')}
-                                style={selected ? { borderColor: v.color, backgroundColor: `${v.color}14`, color: v.deep } : undefined}
+                                style={selected ? { borderColor: v.color, backgroundColor: `color-mix(in srgb, ${v.color} 8%, white)`, color: v.deep } : undefined}
                               >
                                 <button
                                   type="button"
@@ -713,7 +714,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                                 {explanation ? (
                                   <InfoTooltipButton ariaLabel={`Comprendre la famille ${family.name}`} contentKey={explanation}>
                                     <span className="block text-[12px] font-semibold">{family.name}</span>
-                                    <p className="mt-1 text-white/80">{explanation}</p>
+                                    <p className="mt-1">{explanation}</p>
                                   </InfoTooltipButton>
                                 ) : null}
                               </div>
@@ -751,7 +752,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                                     {explanation ? (
                                       <InfoTooltipButton ariaLabel={`Comprendre ${nature.name}`} contentKey={explanation}>
                                         <span className="block text-[12px] font-semibold">{nature.name}</span>
-                                        <p className="mt-1 text-white/80">{explanation}</p>
+                                        <p className="mt-1">{explanation}</p>
                                       </InfoTooltipButton>
                                     ) : null}
                                   </div>
@@ -783,7 +784,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                                             {childExplanation ? (
                                               <InfoTooltipButton ariaLabel={`Comprendre ${child.name}`} contentKey={childExplanation}>
                                                 <span className="block text-[12px] font-semibold">{child.name}</span>
-                                                <p className="mt-1 text-white/80">{childExplanation}</p>
+                                                <p className="mt-1">{childExplanation}</p>
                                               </InfoTooltipButton>
                                             ) : null}
                                           </div>
@@ -861,11 +862,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
               type="submit"
               disabled={busy}
               className="inline-flex h-10 items-center gap-2 rounded-xl px-5 text-[13.5px] font-semibold text-white shadow-sm transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px hover:shadow-md active:scale-[0.98] active:translate-y-0 disabled:cursor-not-allowed"
-              style={
-                accent
-                  ? { backgroundColor: accent.color }
-                  : { backgroundColor: '#176b6a' }
-              }
+              style={{ backgroundColor: accent?.deep ?? '#176b6a' }}
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

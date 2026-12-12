@@ -8,7 +8,9 @@ import {
   type ServerClient,
 } from "../../_document-auth";
 import { MAX_INPUT_BYTES, processPhotoSet } from "../../media/upload/process-image";
-import { readBoundedJson, BodyTooLargeError } from '@/lib/request-body.server';
+import { readBoundedJson, BodyTooLargeError, acquireLease, SEMAPHORE_RETRY_AFTER_SECONDS } from '@/lib/request-body.server';
+import { MANAGED_PHOTO_BUCKET, PHOTO_ROUTE } from '@/lib/managed-photo';
+import { getCanonicalAppOrigin } from '@/lib/canonical-app-origin.server';
 import {
   isPhotoUploadConflict, managedPhotoFamily, photoCleanupKeys, photoVariantMetadata,
   PHOTO_BUCKET, PHOTO_SOURCE_SHA256_METADATA_KEY, PHOTO_VARIANT_WIDTHS,
@@ -35,13 +37,13 @@ async function compensate(server: ServerClient, claimId: string) {
     if (family?.kind !== 'portal' || family.claimId !== claimId) return [];
     return photoCleanupKeys(PHOTO_BUCKET, family.canonicalKey);
   }))];
-  if (paths.length) await server.storage.from(PHOTO_BUCKET).remove(paths);
+  if (paths.length) await server.storage.from(MANAGED_PHOTO_BUCKET).remove(paths);
 }
 
 async function writePortalVariants(server: ServerClient, canonicalKey: string, buffer: Buffer, docId: string, claimId: string) {
   const family = managedPhotoFamily(canonicalKey);
   if (family?.kind !== 'portal' || family.claimId !== claimId || family.documentId !== docId) return;
-  const bucket = server.storage.from(PHOTO_BUCKET);
+  const bucket = server.storage.from(MANAGED_PHOTO_BUCKET);
   const attempted: string[] = [];
   const sourceSha256 = createHash('sha256').update(buffer).digest('hex');
   try {
@@ -49,7 +51,7 @@ async function writePortalVariants(server: ServerClient, canonicalKey: string, b
       const key = `${family.directory}/${image.filename}`;
       attempted.push(key);
       const { error } = await bucket.upload(key, image.buffer, {
-        contentType: image.mimeType, cacheControl: '3600', upsert: false,
+        contentType: image.mimeType, cacheControl: '0', upsert: false,
         metadata: { [PHOTO_SOURCE_SHA256_METADATA_KEY]: sourceSha256 },
       });
       if (error) {
@@ -76,11 +78,20 @@ async function writePortalVariants(server: ServerClient, canonicalKey: string, b
         // The authorized backfill can reconcile this published asset later.
       }
     }
-    console.warn('[portal-photo] variantes à reprendre');
+    console.warn('[portal-photo] variantes à reprendre', { documentId: docId, claimId });
+    return false;
   }
+  return true;
 }
 
 export async function POST(req: NextRequest) {
+  const lease = acquireLease('upload');
+  if (!lease) return NextResponse.json({ error: 'too_many_requests' },
+    { status: 429, headers: { 'Retry-After': String(SEMAPHORE_RETRY_AFTER_SECONDS) } });
+  try { return await approve(req); } finally { lease.release(); }
+}
+
+async function approve(req: NextRequest) {
   const auth = await authenticated(req);
   if (!auth.ok) return auth.response;
   let body: Rec | null;
@@ -121,6 +132,11 @@ export async function POST(req: NextRequest) {
     );
   if(!batch&&data.alreadyApplied===true&&data.documents.length===0)return NextResponse.json({success:true,id,status:'applied',alreadyApplied:true},{headers:{'Cache-Control':'private, no-store'}});
   try {
+    const origin = getCanonicalAppOrigin();
+    if (data.documents.length) {
+      const target = await auth.server.storage.getBucket(MANAGED_PHOTO_BUCKET);
+      if (!origin || target.error || target.data?.public !== false) throw Error('private_storage_unavailable');
+    }
     for (const value of data.documents) {
       const doc = record(value),
         docId = doc?.id;
@@ -144,15 +160,6 @@ export async function POST(req: NextRequest) {
       )
         throw Error("private_read_failed");
       const source = Buffer.from(await privateFile.data.arrayBuffer());
-      const publicBucket = auth.server.storage.from(PHOTO_BUCKET);
-      const copied = await publicBucket.upload(
-        doc.publicPath,
-        source,
-        { contentType: "image/jpeg", cacheControl: "3600", upsert: false },
-      );
-      if (copied.error) throw Error("publication_copy_failed");
-      const publicUrl = publicBucket.getPublicUrl(doc.publicPath).data
-        .publicUrl;
       const current = await auth.server
         .from("ref_document")
         .select("extra")
@@ -161,11 +168,19 @@ export async function POST(req: NextRequest) {
       const extra = record(current.data?.extra);
       if (current.error || extra?.approval_claim_id !== claimId)
         throw Error("approval_claim_lost");
-      await writePortalVariants(auth.server, doc.publicPath, source, docId, claimId);
+      if (extra.upload_sha256 !== createHash('sha256').update(source).digest('hex'))
+        throw Error('source_changed');
+      const bucket = auth.server.storage.from(MANAGED_PHOTO_BUCKET);
+      const copied = await bucket.upload(
+        doc.publicPath, source, { contentType: "image/jpeg", cacheControl: "0", upsert: false },
+      );
+      if (copied.error) throw Error("publication_copy_failed");
+      const publicUrl = origin + PHOTO_ROUTE + doc.publicPath;
+      const variantsReady = await writePortalVariants(auth.server, doc.publicPath, source, docId, claimId);
       const ready = await auth.server
         .from("ref_document")
         .update({
-          extra: { ...extra, public_url: publicUrl, publication_ready: true },
+          extra: { ...extra, public_url: publicUrl, publication_ready: true, photo_variants_pending: !variantsReady },
         })
         .eq("id", docId)
         .eq("extra->>approval_claim_id", claimId)

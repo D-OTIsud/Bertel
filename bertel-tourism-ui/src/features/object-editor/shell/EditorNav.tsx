@@ -65,6 +65,7 @@ export function EditorNav({
                   type="button"
                   key={it.num}
                   className={`edit-nav__item${activeNum === it.num ? ' is-on' : ''}`}
+                  aria-current={activeNum === it.num ? 'location' : undefined}
                   onClick={() => onSelect(it.num)}
                 >
                   <span className={`edit-nav__dot ${state?.status ?? ''}`} />

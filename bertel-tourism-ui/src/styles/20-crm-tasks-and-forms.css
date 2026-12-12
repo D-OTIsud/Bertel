@@ -296,18 +296,17 @@
 }
 .crm-app .crm-field input {
   height: 34px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--surface);
   padding: 0 10px;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
-  outline: 0;
   font-family: inherit;
   min-width: 0;
 }
-.crm-app .crm-field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.crm-app .crm-field input:focus { border-color: var(--ring); }
 .crm-app .crm-field .crm-select { max-width: none; height: 34px; }
 .crm-app .crm-field__static {
   height: 34px;

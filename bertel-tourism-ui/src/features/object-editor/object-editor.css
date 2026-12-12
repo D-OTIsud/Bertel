@@ -559,8 +559,8 @@
   font-size: 11.5px; font-weight: 600;
   cursor: pointer; user-select: none;
 }
-.object-editor .chip:not(:disabled):hover { background: var(--surface-2); }
-.object-editor .chip.is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.object-editor .chip:not(:disabled, .is-on):hover { background: var(--surface-2); }
+.object-editor .chip.is-on { background: var(--accent-deep); color: #fff; border-color: var(--accent-deep); }
 .object-editor .chip:disabled { cursor: default; }
 .object-editor .chip.size-sm { height: 26px; padding: 0 9px; font-size: 11px; }
 .object-editor .chip-set { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -656,17 +656,19 @@
   font-size: 12px;
   color: var(--ink-3);
 }
-.object-editor .media-upload-field__error {
+.object-editor .media-upload-field__error,
+.object-editor .media-upload-field [role="alert"] {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
-  color: var(--red);
+  color: var(--danger-ink);
+  background-color: var(--danger-bg);
 }
 .object-editor .media-upload-field [role="status"] {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--ink-2);
 }
 
 /* Stat card */
@@ -1108,9 +1110,9 @@
 }
 
 .object-editor .btn.primary {
-  background: var(--accent); border-color: var(--accent); color: #fff;
+  background: var(--primary); border-color: var(--primary); color: var(--primary-foreground);
 }
-.object-editor .btn.primary:hover { filter: brightness(1.05); }
+.object-editor .btn.primary:hover { box-shadow: var(--shadow-s); }
 .object-editor .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Mode toggle */

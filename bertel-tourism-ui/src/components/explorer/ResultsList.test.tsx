@@ -106,12 +106,15 @@ describe('ResultsList', () => {
     expect(document.getElementById('result-card-three-star')).not.toBeNull();
 
     // Clicking the "5 etoiles" section header collapses its cards.
-    const fiveStarHeaderButton = fiveStarHeader.closest('button');
-    expect(fiveStarHeaderButton).not.toBeNull();
-    await user.click(fiveStarHeaderButton as HTMLButtonElement);
+    const fiveStarHeaderButton = screen.getByRole('button', { name: /5 etoiles/, expanded: true });
+    await user.click(fiveStarHeaderButton);
+    expect(fiveStarHeaderButton).toHaveAttribute('aria-expanded', 'false');
 
     expect(document.getElementById('result-card-five-star')).toBeNull();
     // The other section stays expanded.
     expect(document.getElementById('result-card-three-star')).not.toBeNull();
+    await user.keyboard('{Enter}');
+    expect(fiveStarHeaderButton).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('result-card-five-star')).not.toBeNull();
   });
 });

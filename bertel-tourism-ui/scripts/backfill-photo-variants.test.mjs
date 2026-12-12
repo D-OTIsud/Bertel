@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { mkdtemp, writeFile, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,7 +17,10 @@ const family = managedPhotoFamily(key);
 const runCommand = promisify(execFile);
 const command = fileURLToPath(new URL('./backfill-photo-variants.mjs', import.meta.url));
 
-async function fixture({ alsoCover = false, canonicalKey = key, bucketName = 'media' } = {}) {
+const published = { media_type_id: 'photo', place_id: null, visibility: 'public', is_published: true, rights_expires_at: null,
+  parent: { status: 'published', is_test: false, commercial_visibility: 'active' } };
+
+async function fixture({ canonicalKey = key, bucketName = 'media' } = {}) {
   const originalUrl = 'https://storage.example.test/storage/v1/object/public/' + bucketName + '/' + canonicalKey;
   const files = new Map();
   const journal = {
@@ -40,7 +44,9 @@ async function fixture({ alsoCover = false, canonicalKey = key, bucketName = 'me
   let lostResponsePath;
   let unavailableInfoPath;
   let deletedDuringWritePath;
-  let mediaRow = { id: 'm1', url: originalUrl, media_type_id: 'photo', visibility: 'public' };
+  let mediaRow = { id: 'm1', url: originalUrl, ...published };
+  const shared = [];
+  let truncated = false;
   const removeSource = () => { mediaRow = null; files.delete(canonicalKey); };
   const uploads = [];
   const bucket = {
@@ -70,20 +76,15 @@ async function fixture({ alsoCover = false, canonicalKey = key, bucketName = 'me
   };
   const query = {
     select: () => query,
-    eq: () => query,
-    in: async () => ({ data: mediaRow ? [mediaRow] : [], error: null }),
-    maybeSingle: async () => ({ data: alsoCover ? { id: 'list1', cover_url: originalUrl } : null, error: null }),
+    in: async () => {
+      const data = mediaRow ? [mediaRow, ...shared] : shared;
+      return { data, count: data.length + Number(truncated), error: null };
+    },
   };
   const candidate = {
     family: managedPhotoFamily(canonicalKey, bucketName),
     urls: new Set([originalUrl]),
-    refs: [{
-      source: { table: 'media', fields: 'id,url', column: 'url' },
-      id: 'm1',
-      url: originalUrl,
-    }],
   };
-  if (alsoCover) candidate.refs.push({ source: { table: 'object_list', fields: 'id,cover_url', column: 'cover_url' }, id: 'list1', url: originalUrl });
   const summary = { bytesDownloaded: 0, bytesWritten: 0 };
   return {
     files, uploads, journal, bucket, insert,
@@ -92,6 +93,8 @@ async function fixture({ alsoCover = false, canonicalKey = key, bucketName = 'me
     loseResponseOn(path) { lostResponsePath = path; unavailableInfoPath = undefined; },
     deleteDuringWriteOn(path) { deletedDuringWritePath = path; },
     replaceMediaFields(fields) { mediaRow = { ...mediaRow, ...fields }; },
+    share(fields) { shared.push({ ...mediaRow, id: 'm2', ...fields }); },
+    truncate() { truncated = true; },
     removeSource,
     inspect(apply, limit = 1) {
       return inspectOrWritePhoto(candidate, {
@@ -137,7 +140,7 @@ test('both portal layouts require a matching published document and keep claim-s
   const documentId = 'c179379b-1e4b-404b-8227-d9f13e2d71a1';
   const claimId = '9ba77a7b-8abc-49f3-a764-661388dd7cb2';
   for (const directory of [`portal-approved/${documentId}`, `portal-approved/${documentId}/${claimId}`]) {
-    const testRun = await fixture({ canonicalKey: `${directory}.jpg`, alsoCover: true });
+    const testRun = await fixture({ canonicalKey: `${directory}.jpg` });
     testRun.replaceMediaFields({ is_published: false, extra: { portal_document_id: documentId } });
     assert.equal(await testRun.inspect(true), 'changed');
     testRun.replaceMediaFields({ is_published: true, extra: { portal_document_id: claimId } });
@@ -149,25 +152,60 @@ test('both portal layouts require a matching published document and keep claim-s
   }
 });
 
-test('reconciliation removes only variants this run owns after the original vanishes', async () => {
+test('a stale snapshot cannot authorize removal even if this journal created the variants', async () => {
   const testRun = await fixture();
   assert.equal(await testRun.inspect(true), 'complete');
-  testRun.removeSource();
   const replaced = family.directory + '/small.webp';
   testRun.files.get(replaced).metadata.bertelPhotoBackfillAttempt = 'a-different-owner';
   const current = { managed: new Map() };
-  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, current, false), { removed: 0, stale: 2 });
-  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, current, true), { removed: 2, stale: 0 });
-  assert.deepEqual([...testRun.files.keys()], [replaced]);
+  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, current, async () => true), { removed: 0, stale: 2 });
+  assert.equal(testRun.files.size, 4);
+  assert.equal(testRun.journal.attempts.size, 3);
 });
 
-test('a replaced authority blocks the stale Listes reference', async () => {
-  for (const fields of [{ visibility: 'private' }, { visibility: 'partners' }, { kind: 'logo' }, { media_type_id: 'video' }]) {
-    const testRun = await fixture({ alsoCover: true });
-    testRun.replaceMediaFields(fields);
+test('restricted, unpublished, expired, mixed or incomplete current references cannot authorize a write', async () => {
+  for (const fields of [{ place_id: 'place' }, { place_id: undefined }, { visibility: 'private' }, { visibility: 'partners' }, { kind: 'logo' }, { media_type_id: 'video' },
+    { parent: null }, { parent: { status: 'draft', is_test: false } }, { parent: { status: 'archived', is_test: false } },
+    { parent: { status: 'hidden', is_test: false } }, { parent: { status: 'published', is_test: true } },
+    { parent: { status: 'published', is_test: false, commercial_visibility: 'lapsed' } },
+    { visibility: null, is_published: false }, { is_published: undefined }, { rights_expires_at: '2000-01-01' },
+    { rights_expires_at: 'invalid' }, { rights_expires_at: undefined }]) {
+    const testRun = await fixture();
+    testRun.share(fields);
     assert.equal(await testRun.inspect(true), 'changed');
     assert.equal(testRun.uploads.length, 0);
   }
+  const truncated = await fixture();
+  truncated.truncate();
+  assert.equal(await truncated.inspect(true), 'changed');
+  assert.equal(truncated.uploads.length, 0);
+});
+
+test('unpublished archive imports are ineligible even with null visibility', async () => {
+  const run = await fixture({ canonicalKey: '1a2bc3ef.Path.063124.f10.webp', bucketName: 'old_media' });
+  run.replaceMediaFields({ visibility: null, is_published: false });
+  assert.equal(await run.inspect(true), 'changed');
+  assert.equal(run.uploads.length, 0);
+  run.replaceMediaFields({ is_published: true, rights_expires_at: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Indian/Reunion' }).format() });
+  assert.equal(await run.inspect(true), 'complete');
+});
+
+test('a provider accepting invalid WebP bytes does not earn a verified receipt', async () => {
+  const run = await fixture();
+  const upload = run.bucket.upload;
+  run.bucket.upload = (path, _bytes, options) => upload(path, Buffer.from('bad'), options);
+  assert.equal(await run.inspect(true), 'conflict');
+  assert.equal(run.journal.verified.size, 0);
+  assert.equal(run.uploads.length, 1);
+});
+
+test('a complete receipt does not bypass fresh byte verification', async () => {
+  const run = await fixture();
+  assert.equal(await run.inspect(true), 'complete');
+  const file = run.files.get(family.directory + '/small.webp');
+  file.bytes = Buffer.alloc(file.size);
+  assert.equal(await run.inspect(false), 'conflict');
+  assert.equal(run.uploads.length, 3);
 });
 
 test('an unproven, mismatched, or invalid existing tier blocks a partial set', async () => {
@@ -191,15 +229,15 @@ test('an unacknowledged write is resumed from its durable matching intent', asyn
   assert.equal(await testRun.inspect(true), 'complete');
   assert.equal(testRun.uploads.filter((path) => path === small).length, 1);
   testRun.removeSource();
-  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, { managed: new Map() }, true), { removed: 3, stale: 0 });
+  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, { managed: new Map() }), { removed: 0, stale: 3 });
 });
 
-test('a source deleted during writes leaves no derivative after reconciliation', async () => {
+test('a source deleted during writes stops further writes and reports the orphan for manual review', async () => {
   const testRun = await fixture();
   testRun.deleteDuringWriteOn(family.directory + '/small.webp');
   assert.equal(await testRun.inspect(true), 'changed');
-  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, { managed: new Map() }, true), { removed: 3, stale: 0 });
-  assert.equal(testRun.files.size, 0);
+  assert.deepEqual(await reconcilePhotoJournal(testRun.bucket, testRun.journal, { managed: new Map() }), { removed: 0, stale: 1 });
+  assert.equal(testRun.files.size, 1);
 });
 
 test('CLI rejects live writes with missing log, mismatched target or verify', async () => {
@@ -226,11 +264,12 @@ test('CLI verify reports incomplete coverage with a nonzero exit and no writes',
       && searchParams.get('code') === 'eq.photo') response.end(JSON.stringify({ id: 'photo' }));
     else if (path === '/rest/v1/media') {
       const address = 'http://127.0.0.1:' + server.address().port;
+      if (searchParams.get('url')?.startsWith('in.')) response.setHeader('content-range', '0-0/1');
       response.end(JSON.stringify([
-        { id: 'm1', url: address + '/storage/v1/object/public/media/' + key, media_type_id: 'photo', visibility: 'public' },
-        { id: 'm2', url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063124.jpg', media_type_id: 'photo', visibility: null },
-        { id: 'm3', url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063125.jpg', media_type_id: 'photo', visibility: 'private' },
-      ]));
+        { id: 'm1', url: address + '/storage/v1/object/public/media/' + key, ...published },
+        { id: 'm2', url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063124.jpg', ...published, visibility: null },
+        { id: 'm3', url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063125.jpg', ...published, visibility: 'private' },
+      ].filter((row) => !searchParams.get('url')?.startsWith('in.') || searchParams.get('url').includes(row.url))));
     } else if (path.startsWith('/rest/v1/')) response.end('[]');
     else {
       lookups.push(path);
@@ -248,11 +287,77 @@ test('CLI verify reports incomplete coverage with a nonzero exit and no writes',
     assert.equal(JSON.parse(error.stdout).excluded, 1);
     return true;
   });
-  assert.deepEqual(lookups.sort(), ['/storage/v1/object/info/media/' + key, '/storage/v1/object/info/old_media/1a2bc3ef.Path.063124.jpg']);
+  assert.deepEqual(lookups.sort(), ['/storage/v1/object/info/media/' + key, '/storage/v1/object/info/old_media/1a2bc3ef.Path.063124.jpg',
+    ...['large', 'medium', 'small'].map((size) => '/storage/v1/object/info/old_media/photos/1a2bc3ef.Path.063125.jpg/' + size + '.webp')]);
   assert.equal(methods.some((method) => method !== 'GET'), false);
 });
 
-test('CLI cutover rechecks authority after validating complete tiers', async (t) => {
+test('CLI reports excluded variants without a journal and never sweeps other scopes on apply', async (t) => {
+  const methods = [];
+  const lookups = [];
+  const staged = await fixture();
+  assert.equal(await staged.inspect(true), 'complete');
+  const archive = '1a2bc3ef.Path.063124.jpg';
+  const server = createServer((request, response) => {
+    methods.push(request.method);
+    const { pathname } = new URL(request.url, 'http://localhost');
+    const address = 'http://127.0.0.1:' + server.address().port;
+    response.setHeader('content-type', 'application/json');
+    if (pathname === '/rest/v1/ref_code') response.end(JSON.stringify({ id: 'photo' }));
+    else if (pathname === '/rest/v1/media') {
+      const url = address + '/storage/v1/object/public/old_media/' + archive;
+      response.end(JSON.stringify([
+        { id: 'm1', url, ...published, visibility: null },
+        { id: 'm2', url, ...published, visibility: null, is_published: false },
+      ]));
+    } else if (pathname === '/rest/v1/object_list') {
+      response.end(JSON.stringify([{ id: 'l1', cover_url: address + '/storage/v1/object/public/old_media/1a2bc3ef.Path.063125.jpg' }]));
+    } else if (pathname.startsWith('/rest/v1/')) response.end('[]');
+    else {
+      lookups.push(pathname);
+      if (pathname.includes(archive)) response.end(JSON.stringify({ id: 'existing' }));
+      else {
+        response.statusCode = 404;
+        response.end(JSON.stringify({ statusCode: '404', message: 'not found' }));
+      }
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: origin, SUPABASE_SERVICE_ROLE_KEY: 'test-secret' };
+  await assert.rejects(runCommand(process.execPath, [command, '--verify'], { env, windowsHide: true }), (error) => {
+    const report = JSON.parse(error.stdout);
+    assert.equal(report.ready, false);
+    assert.equal(report.currentEligible, 0);
+    assert.equal(report.excluded, 2);
+    assert.equal(report.excludedVariants, 3);
+    assert.equal(report.bytesDownloaded, 0);
+    return true;
+  });
+  assert.equal(lookups.length, 6);
+  assert.ok(lookups.every((p) => p.startsWith('/storage/v1/object/info/old_media/photos/')));
+  const temp = await mkdtemp(join(tmpdir(), 'bertel-photo-audit-'));
+  const log = join(temp, 'journal.jsonl');
+  t.after(async () => {
+    await rm(log, { force: true });
+    await rmdir(temp);
+  });
+  const entries = [{ type: 'bertel-photo-backfill', version: 2, origin }, ...staged.journal.attempts.values()];
+  await writeFile(log, entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n');
+  for (const scope of [['--kind', 'imported'], ['--after-key', key]]) {
+    lookups.length = 0;
+    const { stdout } = await runCommand(process.execPath, [command, '--apply', '--confirm-origin', origin, '--log', log, ...scope],
+      { env, windowsHide: true });
+    const report = JSON.parse(stdout);
+    assert.equal(report.removed, 0);
+    assert.equal(report.ready, false);
+    assert.ok(lookups.every((p) => p.startsWith('/storage/v1/object/info/old_media/photos/')));
+  }
+  assert.ok(methods.every((m) => m === 'GET'));
+});
+
+test('CLI cutover verifies bytes, then rechecks authority before reporting ready', async (t) => {
   const testRun = await fixture();
   assert.equal(await testRun.inspect(true), 'complete');
   let liveChecks = 0;
@@ -277,14 +382,20 @@ test('CLI cutover rechecks authority after validating complete tiers', async (t)
     if (url.pathname === '/rest/v1/ref_code') response.end(JSON.stringify({ id: 'photo' }));
     else if (url.pathname === '/rest/v1/media') {
       const address = 'http://127.0.0.1:' + server.address().port;
-      const finalCheck = url.searchParams.get('url')?.startsWith('in.') && ++liveChecks === 2;
+      const finalCheck = url.searchParams.get('url')?.startsWith('in.') && ++liveChecks === 6;
+      response.setHeader('content-range', '0-0/1');
       response.end(JSON.stringify([{ id: 'm1', url: address + '/storage/v1/object/public/media/' + key,
-        media_type_id: 'photo', visibility: finalCheck ? 'private' : 'public' }]));
+        ...published, visibility: finalCheck ? 'private' : 'public' }]));
     } else response.end('[]');
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:' + server.address().port, SUPABASE_SERVICE_ROLE_KEY: 'test-secret' };
+  const { stdout } = await runCommand(process.execPath, [command, '--verify'], { env, windowsHide: true });
+  const good = JSON.parse(stdout);
+  assert.equal(good.ready, true);
+  assert.equal(good.bytesDownloaded, [...testRun.files.values()].reduce((sum, file) => sum + file.size, 0));
+  assert.equal(liveChecks, 3);
   await assert.rejects(runCommand(process.execPath, [command, '--verify'], { env, windowsHide: true }), (error) => {
     const report = JSON.parse(error.stdout);
     assert.equal(error.code, 1);
@@ -293,6 +404,6 @@ test('CLI cutover rechecks authority after validating complete tiers', async (t)
     assert.equal(report.ready, false);
     return true;
   });
-  assert.equal(liveChecks, 2);
+  assert.equal(liveChecks, 6);
   assert.equal(methods.some((method) => method !== 'GET'), false);
 });

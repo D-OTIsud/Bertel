@@ -1,5 +1,7 @@
 /** Shared key rules for managed public photos. No server dependencies. */
 export const PHOTO_BUCKET = 'media';
+export const MANAGED_PHOTO_BUCKET = 'managed-photos';
+export const PHOTO_ROUTE = '/api/media/photo/';
 export const PUBLIC_PHOTO_PREFIX = '/storage/v1/object/public/media/';
 export const OLD_PHOTO_BUCKET = 'old_media';
 export const OLD_PUBLIC_PHOTO_PREFIX = '/storage/v1/object/public/old_media/';

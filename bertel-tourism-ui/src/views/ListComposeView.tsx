@@ -43,6 +43,7 @@ import {
 } from '@/features/lists/compose/list-draft';
 import { useListOperationScope, useScopedListMutation, obsoleteListOperation, type ListOperationScope } from '@/features/lists/compose/useListOperationScope';
 import { Modal } from '@/components/common/Modal';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { CopyEmailsModal } from '@/components/explorer/CopyEmailsModal';
 import { ACCENT_INK } from '@/features/lists/type-meta';
@@ -882,7 +883,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 </span>
               )}
               {detail.isArchived && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-[10.5px] font-bold text-ink-3">
+                <span className="inline-flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-[10.5px] font-bold text-ink-2">
                   Archivée
                 </span>
               )}
@@ -1262,10 +1263,20 @@ export default function ListComposeView({ listId }: { listId: string }) {
                           </button>
                         </div>
                       )}
-                      <span
-                        className="h-12 w-14 shrink-0 rounded-lg bg-ink/10 bg-cover bg-center"
-                        style={{ backgroundImage: it.card?.image ? `url("${it.card.image}")` : undefined }}
-                      />
+                      <span className="h-12 w-14 shrink-0 overflow-hidden rounded-lg bg-ink/10">
+                        {it.card?.image && (
+                          <PhotoVariantImage
+                            src={it.card.image}
+                            size="small"
+                            alt=""
+                            width={56}
+                            height={48}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] font-bold tabular-nums text-ink-3">{String(i + 1).padStart(2, '0')}</span>

@@ -372,6 +372,7 @@ export function ResultsList({
                 <button
                   type="button"
                   onClick={() => toggleCollapsed(grp.group)}
+                  aria-expanded={!collapsed.has(grp.group)}
                   className="sticky top-0 z-[1] -mx-3 flex items-center justify-between gap-2 border-b border-line bg-surface2/95 px-3 py-1.5 backdrop-blur"
                 >
                   <span className="flex items-center gap-1.5">

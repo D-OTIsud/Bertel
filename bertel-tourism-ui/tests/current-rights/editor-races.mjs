@@ -47,7 +47,7 @@ export async function startApp(local, { signDocuments = false } = {}) {
     detached: true,
     stdio: 'ignore',
     env: {
-      ...safeEnv, NEXT_TELEMETRY_DISABLED: '1',
+      ...safeEnv, NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_APP_URL: origin,
       NEXT_PUBLIC_ENABLE_DEMO_MODE: 'false', NEXT_PUBLIC_SUPABASE_URL: local.origin,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: local.anonymous.apikey,
       SUPABASE_SERVICE_ROLE_KEY: signDocuments ? local.service.apikey : '',

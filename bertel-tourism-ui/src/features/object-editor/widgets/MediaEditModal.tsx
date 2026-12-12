@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import {
   Disclosure,
   EditorModal,
@@ -40,6 +41,7 @@ const LANG_LABELS: Record<string, string> = { fr: 'FR', en: 'EN', cre: 'CRE' };
 /** Focused add/edit form for one media item, with per-language title/description. */
 export function MediaEditModal({ open, media, typeOptions, languages, objectId, onClose, onSave }: Props) {
   const [draft, setDraft] = useState(media);
+  const [uploading, setUploading] = useState(false);
   const primary = languages[0] ?? 'fr';
   const [lang, setLang] = useState(primary);
   const set = (patch: Partial<ObjectWorkspaceMediaItem>) => setDraft((d) => ({ ...d, ...patch }));
@@ -89,10 +91,10 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
       title={media.url ? 'Modifier le média' : 'Ajouter un média'}
       eyebrow="Médias · Légende et diffusion"
       onClose={onClose}
-      onSave={() => onSave(draft)}
+      onSave={() => { if (!uploading) onSave(draft); }}
       // A media row without a file would fail the DB chk_media_url_* constraints at
       // global save — block here with a disabled action instead of a late raw error.
-      saveDisabled={!draft.url.trim()}
+      saveDisabled={uploading || !draft.url.trim()}
       saveLabel={media.url ? 'Appliquer' : 'Ajouter'}
       aside={
         <>
@@ -102,7 +104,8 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
               draft.typeCode === 'video' ? (
                 <video className="ed-modal__preview" src={draft.url} controls preload="metadata" />
               ) : typeIsAuthorable ? (
-                <img
+                <PhotoVariantImage
+                  size="medium"
                   className="ed-modal__preview"
                   src={draft.url}
                   alt={draft.description || draft.title || 'Aperçu'}
@@ -137,7 +140,7 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
                 key={option.id || option.code}
                 type="button"
                 aria-pressed={draft.typeCode === option.code}
-                disabled={option.disabled && draft.typeCode !== option.code}
+                disabled={uploading || (option.disabled && draft.typeCode !== option.code)}
                 onClick={() => set({ typeCode: option.code, typeId: option.id ?? '', typeLabel: option.label ?? '' })}
               >
                 {option.label || option.code}
@@ -160,6 +163,7 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
       )}
       {typeIsAuthorable && accessToken && (
         <MediaUploadField
+          onPendingChange={setUploading}
           objectId={objectId}
           accessToken={accessToken}
           kind={draft.typeCode === 'video' ? 'video' : 'photo'}

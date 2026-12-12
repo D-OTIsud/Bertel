@@ -497,13 +497,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const goToEssentialSection = useCallback((num: string) => {
     const section = document.getElementById(`section-${num}`);
     if (!section) return;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    scrollToSection(num, reduceMotion ? 'instant' : 'smooth');
-    const heading = section.querySelector<HTMLElement>('h3');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
+    scrollToSection(num);
+    section.querySelector<HTMLElement>('[data-section-title]')?.focus({ preventScroll: true });
   }, [scrollToSection]);
   function followEssentialCriterion(num: string) {
     if (mode === 'rapide' && !MODE_ESSENTIAL.has(num)) {

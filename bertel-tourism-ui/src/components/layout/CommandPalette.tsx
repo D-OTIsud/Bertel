@@ -9,6 +9,7 @@ import { CornerDownLeft, Keyboard, MapPin, Plus, Search } from 'lucide-react';
 import { visibleNavItems } from '../../config/nav-items';
 import { searchPaletteObjects, PALETTE_SEARCH_MIN_CHARS } from '../../services/palette-search';
 import { useSessionStore } from '../../store/session-store';
+import { sessionQueryScopeKey } from '../../app/session-query-cache';
 import { useUiStore } from '../../store/ui-store';
 import { resolveTypeLabel } from '../../utils/labels';
 import { Modal } from '../common/Modal';
@@ -17,6 +18,12 @@ import { confirmNavigation } from '@/lib/navigation-guard';
 import { cn } from '@/lib/utils';
 
 const SEARCH_DEBOUNCE_MS = 250;
+
+function searchOwner(session: ReturnType<typeof useSessionStore.getState>) {
+  const subject = session.authAuthority;
+  if (subject && (!subject.hydrated || subject.userId !== session.userId)) return null;
+  return JSON.stringify([sessionQueryScopeKey(session), subject?.epoch, session.demoMode]);
+}
 
 interface PaletteEntry {
   key: string;
@@ -77,8 +84,13 @@ export function CommandPalette() {
   const router = useRouter();
 
   const [query, setQuery] = useState('');
+  const owner = useSessionStore(searchOwner);
+  const authEpoch = useSessionStore((state) => state.authAuthority?.epoch ?? null);
+  const [inputOwner, setInputOwner] = useState<string | null>(null);
+  const owned = inputOwner !== null && inputOwner === owner;
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [highlight, setHighlight] = useState(0);
+  // undefined sélectionne le premier résultat, null attend un nouveau choix.
+  const [chosenKey, setChosenKey] = useState<string | null>();
   const [createOpen, setCreateOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -100,26 +112,51 @@ export function CommandPalette() {
     if (!open) {
       setQuery('');
       setDebouncedQuery('');
-      setHighlight(0);
+      setChosenKey(undefined);
     }
   }, [open]);
 
+  // An observer can retain its last value after the session cache was cleared.
+  // Expire the request even if two transitions are batched into a single render.
+  useEffect(() => useSessionStore.subscribe((next, previous) => {
+    if (searchOwner(next) === searchOwner(previous)) return;
+    setInputOwner(null);
+    setDebouncedQuery('');
+  }), []);
+
   useEffect(() => {
+    if (!owned) return;
     const timer = window.setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, owned]);
 
   const objectsQuery = useQuery({
-    queryKey: ['palette-search', debouncedQuery],
+    // A rapid A → B → A transition can leave the visible profile unchanged.
+    queryKey: [demoMode ? 'palette-search-demo' : 'palette-search', debouncedQuery,
+      ...(authEpoch === null ? [] : [authEpoch])],
     queryFn: () => searchPaletteObjects(debouncedQuery),
-    enabled: open && debouncedQuery.trim().length >= PALETTE_SEARCH_MIN_CHARS,
+    enabled: open && owned && debouncedQuery.trim().length >= PALETTE_SEARCH_MIN_CHARS,
     staleTime: 30 * 1000,
   });
+  const currentSearch = open && owned && query === debouncedQuery && query.trim().length >= PALETTE_SEARCH_MIN_CHARS;
+  const matchingObjects = currentSearch && !objectsQuery.isPlaceholderData && !objectsQuery.isError
+    ? objectsQuery.data : undefined;
 
   const entries = useMemo<PaletteEntry[]>(() => {
     if (!open) return [];
     const needle = normalize(query);
-    const navEntries: PaletteEntry[] = visibleNavItems(role, demoMode, canEditObjects)
+    // The session or its grants can change before a pending render commits,
+    // including while the editor asks for permission to leave.
+    function mayLeave() {
+      const current = () => {
+        const session = useSessionStore.getState();
+        return owner !== null && owner === searchOwner(session)
+          && canEditObjects === session.canEditObjects
+          && canCreateObjects === session.canCreateObjects;
+      };
+      return current() && confirmNavigation() && current();
+    }
+    const navEntries: PaletteEntry[] = (owner === null ? [] : visibleNavItems(role, demoMode, canEditObjects))
       .filter((item) => !needle || normalize(`${item.label} ${item.caption}`).includes(needle))
       .map((item) => ({
         key: `nav:${item.to}`,
@@ -129,21 +166,21 @@ export function CommandPalette() {
         run: () => {
           // MET-01 — a dirty editor's guard must be honored before leaving via the palette,
           // same as an in-app link; cancelling keeps the palette open with its state intact.
-          if (!confirmNavigation()) return;
+          if (!mayLeave()) return;
           setOpen(false);
           router.push(item.to);
         },
       }));
 
     const actionEntries: PaletteEntry[] = [];
-    if (canCreateObjects && (!needle || normalize('créer une fiche nouvelle').includes(needle))) {
+    if (owner !== null && canCreateObjects && (!needle || normalize('créer une fiche nouvelle').includes(needle))) {
       actionEntries.push({
         key: 'action:create',
         group: 'action',
         label: 'Créer une fiche',
         caption: 'Nouvel établissement, itinéraire, événement…',
         run: () => {
-          if (!confirmNavigation()) return;
+          if (!mayLeave()) return;
           setOpen(false);
           setCreateOpen(true);
         },
@@ -162,35 +199,37 @@ export function CommandPalette() {
       });
     }
 
-    const objectEntries: PaletteEntry[] = (objectsQuery.data ?? []).map((card) => ({
+    const objectEntries: PaletteEntry[] = (matchingObjects ?? []).map((card) => ({
       key: `object:${card.id}`,
       group: 'object' as const,
       label: card.name,
       caption: [resolveTypeLabel(card.type), card.location?.city].filter(Boolean).join(' · '),
       run: () => {
+        if (inputOwner === null || inputOwner !== searchOwner(useSessionStore.getState())) return;
         setOpen(false);
         openDrawer(card.id);
       },
     }));
 
     return [...objectEntries, ...navEntries, ...actionEntries];
-  }, [open, query, role, demoMode, canEditObjects, canCreateObjects, objectsQuery.data, router, setOpen, openDrawer]);
+  }, [open, query, role, demoMode, canEditObjects, canCreateObjects, matchingObjects, inputOwner, owner, router, setOpen, openDrawer]);
 
-  // Surbrillance re-clampée quand la liste change (résultats async).
+  const highlight = chosenKey === undefined ? 0 : entries.findIndex((entry) => entry.key === chosenKey);
+  const active = entries[highlight];
   useEffect(() => {
-    setHighlight((current) => Math.min(current, Math.max(0, entries.length - 1)));
-  }, [entries.length]);
+    // Une destination retirée ne doit pas redevenir active si elle réapparaît.
+    if (open && typeof chosenKey === 'string' && !active) setChosenKey(null);
+  }, [open, chosenKey, active]);
 
   function handleInputKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      setHighlight((current) => Math.min(entries.length - 1, current + 1));
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setHighlight((current) => Math.max(0, current - 1));
+      const next = event.key === 'ArrowDown' ? Math.min(entries.length - 1, highlight + 1) : Math.max(0, highlight - 1);
+      if (entries[next]) setChosenKey(entries[next].key);
     } else if (event.key === 'Enter') {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       event.preventDefault();
-      entries[highlight]?.run();
+      active?.run();
     }
   }
 
@@ -207,7 +246,7 @@ export function CommandPalette() {
     nav: 'Aller à',
     action: 'Actions',
   };
-  const searching = objectsQuery.isFetching && debouncedQuery.trim().length >= PALETTE_SEARCH_MIN_CHARS;
+  const searching = currentSearch && objectsQuery.isFetching;
 
   return (
     <>
@@ -220,13 +259,14 @@ export function CommandPalette() {
               role="combobox"
               aria-expanded="true"
               aria-controls="palette-list"
-              aria-activedescendant={entries[highlight] ? `palette-item-${entries[highlight].key}` : undefined}
+              aria-activedescendant={active ? `palette-item-${active.key}` : undefined}
               aria-label="Rechercher une fiche, un module ou une action"
               placeholder="Rechercher une fiche, un module, une action…"
               value={query}
               onChange={(event) => {
+                setInputOwner(owner);
                 setQuery(event.target.value);
-                setHighlight(0);
+                setChosenKey(undefined);
               }}
               onKeyDown={handleInputKeyDown}
             />
@@ -235,7 +275,7 @@ export function CommandPalette() {
           <ul id="palette-list" role="listbox" aria-label="Résultats de la palette" ref={listRef} className="palette__list">
             {entries.length === 0 ? (
               <li className="palette__empty" role="presentation">
-                {query.trim().length >= PALETTE_SEARCH_MIN_CHARS
+                {owned && query.trim().length >= PALETTE_SEARCH_MIN_CHARS
                   ? 'Aucun résultat — essayez un autre terme.'
                   : 'Tapez pour chercher une fiche, un module ou une action.'}
               </li>
@@ -257,7 +297,7 @@ export function CommandPalette() {
                     aria-selected={index === highlight}
                     data-highlighted={index === highlight || undefined}
                     className={cn('palette__item', index === highlight && 'is-highlighted')}
-                    onMouseEnter={() => setHighlight(index)}
+                    onMouseEnter={() => setChosenKey(entry.key)}
                     onClick={() => entry.run()}
                   >
                     <span className="palette__item-icon" aria-hidden>

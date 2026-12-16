@@ -1,17 +1,22 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CommandPalette } from './CommandPalette';
-import { useSessionStore } from '../../store/session-store';
-import { useUiStore } from '../../store/ui-store';
+import { CommandPalette } from '@/components/layout/CommandPalette';
+import { useSessionStore } from '@/store/session-store';
+import { useUiStore } from '@/store/ui-store';
 import { registerNavigationGuard } from '@/lib/navigation-guard';
+import { searchPaletteObjects } from '@/services/palette-search';
+import { useExplorerUrlSync } from '@/hooks/useExplorerUrlSync';
+import { useExplorerStore } from '@/store/explorer-store';
 
 const pushMock = jest.fn();
+const mockRouter = { push: pushMock, replace: jest.fn(), prefetch: jest.fn() };
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock, replace: jest.fn(), prefetch: jest.fn() }),
+  useRouter: () => mockRouter,
+  useSearchParams: () => new URLSearchParams(window.location.search),
   usePathname: () => '/explorer',
 }));
 
-jest.mock('../../services/palette-search', () => ({
+jest.mock('@/services/palette-search', () => ({
   PALETTE_SEARCH_MIN_CHARS: 2,
   searchPaletteObjects: jest.fn(async (q: string) =>
     q.includes('basalte')
@@ -90,6 +95,110 @@ describe('CommandPalette (D24)', () => {
     useUiStore.setState({ commandPaletteOpen: true });
     renderPalette();
     expect(screen.queryByRole('option', { name: /Créer une fiche/ })).not.toBeInTheDocument();
+  });
+
+  describe('08.2 — activer uniquement le choix visible', () => {
+    const type = (text: string) => fireEvent.change(screen.getByRole('combobox'), { target: { value: text } });
+    const key = (key: string) => fireEvent.keyDown(screen.getByRole('combobox'), { key });
+    const advance = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
+    beforeEach(() => {
+      jest.useFakeTimers();
+      useUiStore.setState({ commandPaletteOpen: true, drawerObjectId: 'existing' });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      mockRouter.replace.mockClear();
+    });
+
+    it.each(['aide', 'x'])('ne garde pas un ancien résultat pendant le délai avant « %s »', async (query) => {
+      renderPalette();
+      type('basalte');
+      await advance(250);
+      await advance(10);
+      expect(screen.getByRole('option', { name: /Hotel Basalte/ })).toBeVisible();
+      type(query);
+      key('Enter');
+      expect(useUiStore.getState().drawerObjectId).toBe('existing');
+      expect(pushMock).toHaveBeenCalledWith(query === 'aide' ? '/aide' : '/explorer');
+    });
+
+    it.each(['clavier', 'pointeur'])('une insertion tardive préserve le choix au %s', async (mode) => {
+      let resolve!: (rows: unknown[]) => void;
+      (searchPaletteObjects as jest.Mock).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+      renderPalette();
+      type('dash');
+      await advance(250);
+      const item = screen.getByRole('option', { name: /Dashboard/ });
+      if (mode === 'clavier') key('ArrowDown');
+      else fireEvent.mouseEnter(item);
+      await act(async () => resolve([{ id: 'HOT-2', name: 'Dash Hôtel', type: 'HOT' }]));
+      await advance(10);
+      expect(screen.getByRole('option', { name: /Dash Hôtel/ })).toBeVisible();
+      expect(item).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', item.id);
+      key('Enter');
+      expect(pushMock).toHaveBeenCalledWith('/dashboard');
+      expect(useUiStore.getState().drawerObjectId).toBe('existing');
+    });
+
+    it('demande un nouveau choix si le rôle retire la destination explicite', () => {
+      renderPalette();
+      fireEvent.mouseEnter(screen.getByRole('option', { name: /CRM/ }));
+      act(() => useSessionStore.setState({ role: 'owner' }));
+      expect(screen.getByRole('combobox')).not.toHaveAttribute('aria-activedescendant');
+      key('Enter');
+      expect(pushMock).not.toHaveBeenCalled();
+      key('ArrowDown');
+      key('Enter');
+      expect(pushMock).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('ignore la confirmation IME et Entrée sans option', () => {
+      renderPalette();
+      const input = screen.getByRole('combobox');
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+      type('zzz-inconnu');
+      key('Enter');
+      expect(pushMock).not.toHaveBeenCalled();
+      expect(useUiStore.getState().commandPaletteOpen).toBe(true);
+    });
+
+    it('ignore un échec obsolète après fermeture et réouverture', async () => {
+      let reject!: (error: Error) => void;
+      (searchPaletteObjects as jest.Mock).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+      renderPalette();
+      type('basalte');
+      await advance(250);
+      act(() => useUiStore.getState().setCommandPaletteOpen(false));
+      act(() => useUiStore.getState().setCommandPaletteOpen(true));
+      type('aide');
+      await act(async () => reject(new Error('synthetic unavailable')));
+      await advance(10);
+      key('Enter');
+      expect(pushMock).toHaveBeenCalledWith('/aide');
+      expect(useUiStore.getState().drawerObjectId).toBe('existing');
+    });
+
+    it('CM-17 préserve la fiche et la recherche effacée pendant les deux délais', async () => {
+      useUiStore.setState({ commandPaletteOpen: false });
+      const sync = renderHook(() => useExplorerUrlSync());
+      renderPalette();
+      act(() => useExplorerStore.getState().setSearch('terme effacé'));
+      act(() => useExplorerStore.getState().setSearch(''));
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      type('basalte');
+      await advance(260);
+      type('zzz-inconnu');
+      key('Enter');
+      await advance(50);
+      expect(useUiStore.getState().drawerObjectId).toBe('existing');
+      expect(useExplorerStore.getState().common.search).toBe('');
+      for (const [url] of mockRouter.replace.mock.calls) {
+        expect(new URL(url, 'http://localhost').searchParams.has('search')).toBe(false);
+      }
+      sync.unmount();
+    });
   });
 
   describe('garde de sortie (MET-01)', () => {

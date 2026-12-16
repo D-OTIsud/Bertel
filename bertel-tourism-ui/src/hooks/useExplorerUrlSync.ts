@@ -37,10 +37,15 @@ export function useExplorerUrlSync() {
   const replaceFiltersFromUrl = useExplorerStore((state) => state.replaceFiltersFromUrl);
   const lastUrlRef = useRef<string | null>(null);
   const pendingRestorationRef = useRef(false);
+  const returnedBeforeRender = useRef(false);
 
   // 1. URL -> Store : On lit l'URL au chargement ou lors d'un "Précédent / Suivant"
   useEffect(() => {
     const filterParams = filtersView(searchParamsString);
+    // After a coalesced round trip, a late render can still describe the page
+    // we just left. Do not let it replace a newer search or reset map bounds.
+    if (returnedBeforeRender.current && filterParams !== filtersView(window.location.search)) return;
+    returnedBeforeRender.current = false;
     // useSearchParams peut encore refléter l'ancienne URL pendant la
     // restauration. Ne pas réappliquer cet état intermédiaire au store.
     if (pendingRestorationRef.current && !filterParams) return;
@@ -78,15 +83,76 @@ export function useExplorerUrlSync() {
     const pathname = window.location.pathname;
     let debounceTimer: ReturnType<typeof setTimeout>;
 
-    const unsubscribe = useExplorerStore.subscribe((state) => {
-      const next = buildSearchParams(state);
-      const str = next.toString();
+    // Match the filter keys consumed by parseSearchParams (including legacy
+    // names). Sort by key only. Keep duplicate order and explicit defaults.
+    const filterKeys = new Set([
+      'accessibilityAmenities', 'accessibilityTypes', 'accommodationPositionings', 'accommodationUnitTypes',
+      'amenityFamilies', 'buckets', 'cities', 'city',
+      'environment', 'evtFrom', 'evtTo', 'hotCapacity',
+      'hotClassifications', 'hotSubtypes', 'hotTaxonomy', 'includeEquivalentPredecessors',
+      'itiDifficultyMax', 'itiDifficultyMin', 'itiDistanceMaxKm', 'itiDistanceMinKm',
+      'itiDurationMaxH', 'itiDurationMinH', 'itiIsLoop', 'itiPractices',
+      'lieuDit', 'manque', 'openAt', 'openNow',
+      'pets', 'pmr', 'providerOnly', 'rankedLabel',
+      'rankedLabelExact', 'rankedLabelValues', 'remplissage', 'remplissageMode',
+      'resCapacity', 'resCuisines', 'search', 'srvSubtypes',
+      'status', 'sustainabilityActions', 'sustainabilityCategories', 'sustainable',
+      'taxonomy', 'visSubtypes',
+    ]);
+    const filterIdentity = (search: string) => {
+      const current = new URLSearchParams(search);
+      const recognized = new URLSearchParams();
+      current.forEach((value, key) => {
+        if (filterKeys.has(key)) recognized.append(key, value);
+      });
+      recognized.sort();
+      return recognized.toString();
+    };
+    const isCurrent = (applied: string) =>
+      window.location.pathname === pathname &&
+      filterIdentity(window.location.search) === filterIdentity(applied);
 
+    // Invalidate a pending callback even on a quick Back then Forward.
+    // A hover alone must not re-arm an interrupted edit before Next catches up.
+    let interruptedOrigin: string | null = null;
+    let restoringSearch = false;
+    const onTraversal = () => {
+      const applied = lastUrlRef.current;
+      if (applied === null) return;
+      if (!isCurrent(applied)) {
+        clearTimeout(debounceTimer);
+        interruptedOrigin = window.location.pathname === pathname ? applied : null;
+        return;
+      }
+      // Next can coalesce Back and Forward into the same searchParams value.
+      // Restore only the term. A complete filter reset would also clear map bounds.
+      if (interruptedOrigin !== applied) return;
+      returnedBeforeRender.current = true;
+      const store = useExplorerStore.getState();
+      const entry = parseSearchParams(new URLSearchParams(window.location.search));
+      const search = entry.common?.search ?? DEFAULT_EXPLORER_FILTERS.common.search;
+      if (store.common.search === search) return;
+      restoringSearch = true;
+      try {
+        store.setSearch(search);
+      } finally {
+        restoringSearch = false;
+      }
+    };
+    window.addEventListener('popstate', onTraversal);
+
+    const unsubscribe = useExplorerStore.subscribe((state, previous) => {
       clearTimeout(debounceTimer);
-      if (lastUrlRef.current === str) return;
+      if (restoringSearch) return;
+      const str = buildSearchParams(state).toString();
+      const applied = lastUrlRef.current ?? '';
+      if (!isCurrent(applied)) return;
+      if (interruptedOrigin === applied && str === buildSearchParams(previous).toString()) return;
+      interruptedOrigin = null;
+      if (applied === str) return;
 
       debounceTimer = setTimeout(() => {
-        if (window.location.pathname !== pathname) return;
+        if (lastUrlRef.current !== applied || !isCurrent(applied)) return;
         lastUrlRef.current = str;
         replaceFilterUrl(str);
       }, 300);
@@ -94,6 +160,7 @@ export function useExplorerUrlSync() {
 
     return () => {
       unsubscribe();
+      window.removeEventListener('popstate', onTraversal);
       clearTimeout(debounceTimer);
     };
   }, []);

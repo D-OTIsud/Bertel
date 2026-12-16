@@ -475,24 +475,84 @@ describe('DashboardPage — onglets', () => {
     expect(crmOpenMock).toHaveBeenCalledTimes(1);
   });
 
-  it.each([0, 1])('le reset %i efface critères et période en préservant onglet, sélection et Explorer', async (entry) => {
-    act(() => {
-      useDashboardFilterStore.setState({ updatedAtFrom: '2026-01-01', updatedAtTo: '2026-10-28', activeTab: 'offer' });
-      useDashboardExplorerStore.getState().setCities(['Le Tampon']);
-      useDashboardExplorerStore.setState({ selectedObjectIds: ['dashboard-selection'] });
-      useExplorerStore.getState().setCities(['Salazie']);
-      useExplorerStore.setState({ selectedObjectIds: ['explorer-selection'] });
+  describe.each([
+    { model: 'v3', isV4: false, scorecards: getDashboardScorecards, inactive: getDashboardScorecardsV4 },
+    { model: 'v4', isV4: true, scorecards: getDashboardScorecardsV4, inactive: getDashboardScorecards },
+  ])('statuts du tableau de bord $model', ({ isV4, scorecards, inactive }) => {
+    beforeEach(() => {
+      completionModel.mockReturnValue({ isV4, asOf: isV4 ? '2026-12-15T00:00:00Z' : undefined });
+      jest.mocked(scorecards).mockClear();
+      jest.mocked(inactive).mockClear();
     });
-    renderPage();
-    await screen.findByRole('heading', { name: 'Distinctions' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Réinitialiser' })[entry]);
-    expect(useDashboardFilterStore.getState()).toMatchObject({ updatedAtFrom: null, updatedAtTo: null, activeTab: 'offer' });
-    expect(useDashboardExplorerStore.getState().common.cities).toEqual([]);
-    expect(useDashboardExplorerStore.getState().selectedObjectIds).toEqual(['dashboard-selection']);
-    expect(useExplorerStore.getState().common.cities).toEqual(['Salazie']);
-    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['explorer-selection']);
-    expect(screen.queryByRole('button', { name: 'Retirer le filtre : Fiches mises à jour' })).not.toBeInTheDocument();
-    expect(screen.getByText('Statut appliqué : Publié, Brouillon')).toBeInTheDocument();
+
+    async function expectImplicitStatuses() {
+      expect(useDashboardExplorerStore.getState().common.statuses).toEqual([]);
+      expect(screen.getByText('Statut appliqué : Publié, Brouillon')).toBeInTheDocument();
+      for (const label of ['Publié', 'Brouillon']) {
+        expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      }
+      await waitFor(() => expect(scorecards).toHaveBeenLastCalledWith(expect.objectContaining({
+        p_status: ['published', 'draft'], p_updated_at_from: null, p_updated_at_to: null,
+      })));
+      expect(inactive).not.toHaveBeenCalled();
+    }
+
+    it('inclut les fiches publiées et les brouillons sans sélection explicite à l’ouverture', async () => {
+      renderPage();
+      await expectImplicitStatuses();
+    });
+
+    it.each([
+      { status: 'published', label: 'Publié', other: 'Brouillon' },
+      { status: 'draft', label: 'Brouillon', other: 'Publié' },
+    ])('limite les statistiques au statut explicite $label et affiche sa puce', async ({ status, label, other }) => {
+      renderPage();
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      expect(useDashboardExplorerStore.getState().common.statuses).toEqual([status]);
+      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: other })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: `Retirer le filtre : Statut · ${label}` })).toBeInTheDocument();
+      expect(screen.queryByText(/^Statut appliqué/)).not.toBeInTheDocument();
+      await waitFor(() => expect(scorecards).toHaveBeenLastCalledWith(
+        expect.objectContaining({ p_status: [status] }),
+      ));
+      expect(inactive).not.toHaveBeenCalled();
+    });
+
+    const resetCases = [
+      { entry: 0, choice: 'publié', statuses: ['published'] },
+      { entry: 1, choice: 'brouillon', statuses: ['draft'] },
+      { entry: 0, choice: 'implicite', statuses: [] },
+      { entry: 1, choice: 'implicite', statuses: [] },
+      { entry: 0, choice: 'les deux', statuses: ['published', 'draft'] },
+      { entry: 1, choice: 'les deux', statuses: ['published', 'draft'] },
+    ] as const;
+    it.each(resetCases)('le reset $entry ($choice) efface critères et période en préservant onglet, sélection et Explorer', async ({ entry, statuses }) => {
+      act(() => {
+        useDashboardFilterStore.setState({ updatedAtFrom: '2026-01-01', updatedAtTo: '2026-10-28', activeTab: 'offer' });
+        useDashboardExplorerStore.getState().setCities(['Le Tampon']);
+        if (statuses.length) useDashboardExplorerStore.getState().setStatuses([...statuses]);
+        useDashboardExplorerStore.setState({ selectedObjectIds: ['dashboard-selection'] });
+        useExplorerStore.getState().setCities(['Salazie']);
+        useExplorerStore.setState({ selectedObjectIds: ['explorer-selection'] });
+      });
+      // The initial period differs from the reset state even for implicit statuses.
+      renderPage();
+      await screen.findByRole('heading', { name: 'Distinctions' });
+      expect(useDashboardExplorerStore.getState().common.statuses).toEqual(statuses);
+      await waitFor(() => expect(scorecards).toHaveBeenLastCalledWith(expect.objectContaining({
+        p_status: statuses.length ? statuses : ['published', 'draft'],
+        p_updated_at_from: '2026-01-01', p_updated_at_to: '2026-10-28',
+      })));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Réinitialiser' })[entry]);
+      expect(useDashboardFilterStore.getState()).toMatchObject({ updatedAtFrom: null, updatedAtTo: null, activeTab: 'offer' });
+      expect(useDashboardExplorerStore.getState().common.cities).toEqual([]);
+      expect(useDashboardExplorerStore.getState().selectedObjectIds).toEqual(['dashboard-selection']);
+      expect(useExplorerStore.getState().common.cities).toEqual(['Salazie']);
+      expect(useExplorerStore.getState().selectedObjectIds).toEqual(['explorer-selection']);
+      expect(screen.queryByRole('button', { name: 'Retirer le filtre : Fiches mises à jour' })).not.toBeInTheDocument();
+      await expectImplicitStatuses();
+    });
   });
 
   it('le retrait de période garde les critères d’objets', async () => {

@@ -10,26 +10,79 @@ test.beforeEach(async ({ page }) => {
 test('Dashboard status, period and both reset entries agree', async ({ page }) => {
   const published = page.getByRole('button', { name: 'Publié', exact: true });
   const draft = page.getByRole('button', { name: 'Brouillon', exact: true });
-  await expect(published).toHaveAttribute('aria-pressed', 'false');
-  await expect(draft).toHaveAttribute('aria-pressed', 'false');
+  const bar = page.getByRole('region', { name: 'Filtres actifs' });
+  const caption = bar.getByText('Statut appliqué : Publié, Brouillon', { exact: true });
+  const expectImplicitStatuses = async () => {
+    await expect(published).toHaveAttribute('aria-pressed', 'false');
+    await expect(draft).toHaveAttribute('aria-pressed', 'false');
+    await expect(caption).toBeVisible();
+  };
+  await expectImplicitStatuses();
+  for (const { button, scope, status } of [
+    { button: published, scope: bar, status: 'published' },
+    { button: draft, scope: page.locator('.filter-context-panel'), status: 'draft' },
+  ]) {
+    await button.click();
+    await expect(published).toHaveAttribute('aria-pressed', String(status === 'published'));
+    await expect(draft).toHaveAttribute('aria-pressed', String(status === 'draft'));
+    await expect(caption).toHaveCount(0);
+    await page.getByRole('button', { name: '7 j', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Retirer le filtre : Fiches mises à jour', exact: true })).toBeVisible();
+    await expect(page.locator('#dash-period-from')).not.toHaveValue('');
+    await expect(page.locator('#dash-period-to')).not.toHaveValue('');
+    await scope.getByRole('button', { name: 'Réinitialiser', exact: true }).click();
+    await expect(page.locator('#dash-period-from')).toHaveValue('');
+    await expect(page.locator('#dash-period-to')).toHaveValue('');
+    await expectImplicitStatuses();
+  }
+
+  // Explicitly selecting both statuses remains distinct from the implicit default.
   await draft.click();
   await expect(published).toHaveAttribute('aria-pressed', 'false');
   await expect(draft).toHaveAttribute('aria-pressed', 'true');
   await published.click();
   await expect(published).toHaveAttribute('aria-pressed', 'true');
   await expect(draft).toHaveAttribute('aria-pressed', 'true');
+  await expect(caption).toHaveCount(0);
 
-  for (const resetInBar of [true, false]) {
+  // Preserve the original transitions from both selected, then from neither selected.
+  for (const scope of [bar, page.locator('.filter-context-panel')]) {
     await page.getByRole('button', { name: '7 j', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Retirer le filtre : Fiches mises à jour', exact: true })).toBeVisible();
-    const scope = resetInBar ? page.getByRole('region', { name: 'Filtres actifs' }) : page.locator('.filter-context-panel');
+    await expect(page.locator('#dash-period-from')).not.toHaveValue('');
+    await expect(page.locator('#dash-period-to')).not.toHaveValue('');
     await scope.getByRole('button', { name: 'Réinitialiser', exact: true }).click();
     await expect(page.locator('#dash-period-from')).toHaveValue('');
     await expect(page.locator('#dash-period-to')).toHaveValue('');
-    await expect(published).toHaveAttribute('aria-pressed', 'false');
-    await expect(draft).toHaveAttribute('aria-pressed', 'false');
+    await expectImplicitStatuses();
   }
 });
+
+for (const { labels, status } of [
+  { labels: [], status: 'published,draft' },
+  { labels: ['Publié'], status: 'published' },
+  { labels: ['Brouillon'], status: 'draft' },
+  { labels: ['Publié', 'Brouillon'], status: 'published,draft' },
+]) {
+  test(`Dashboard transfers ${status}${labels.length === 2 ? ' (explicit)' : ''} to Explorer without its period`, async ({ page }) => {
+    for (const label of labels) await page.getByRole('button', { name: label, exact: true }).click();
+    for (const name of ['Publié', 'Brouillon']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', String(labels.includes(name)));
+    }
+    await page.getByRole('button', { name: '7 j', exact: true }).click();
+    const from = await page.locator('#dash-period-from').inputValue();
+    const to = await page.locator('#dash-period-to').inputValue();
+    expect(from).not.toBe('');
+    expect(to).not.toBe('');
+    await page.getByRole('button', { name: 'Ouvrir dans l’Explorateur', exact: true }).click();
+    await expect(page).toHaveURL(/\/explorer\?/, { timeout: 15000 });
+    const params = new URL(page.url()).searchParams;
+    expect(params.getAll('status')).toEqual([status]);
+    expect([...params.keys()].filter((key) => /updated|period|date/i.test(key))).toEqual([]);
+    expect(params.toString()).not.toContain(from);
+    expect(params.toString()).not.toContain(to);
+  });
+}
 
 test('a capacity is remembered in multi-type, restored in mono-type and excluded from the bridge', async ({ page }) => {
   await page.getByRole('button', { name: 'Hébergements', exact: true }).click();

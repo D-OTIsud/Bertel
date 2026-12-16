@@ -1,11 +1,9 @@
 name: SQL fresh-apply gate
 
-# Proves that a BLANK database built from the canonical manifest
-# (docs/SQL_ROLLOUT_RUNBOOK.md → "Fresh Database — Complete Ordered Manifest")
-# applies cleanly, in order, with no error. This enforces the
-# "Deploy integrity (no PROD-only DDL)" invariant in CLAUDE.md: if a future
-# migration is applied only to live PROD and never folded into the manifest,
-# a fresh apply diverges and this gate goes red.
+# Tests the checked-in manifest on a blank disposable database only.
+# See "Fresh Database — Complete Ordered Manifest" in docs/SQL_ROLLOUT_RUNBOOK.md.
+# It cannot detect live-only drift, approve an incremental upgrade or
+# establish equivalence with a deployed database.
 #
 # Environment: the SQL files target Supabase (auth/storage schemas, auth.uid(),
 # roles anon/authenticated/service_role), so the gate boots a real Supabase

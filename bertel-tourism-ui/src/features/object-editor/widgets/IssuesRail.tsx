@@ -3,9 +3,10 @@ import type { Issue } from '../editor-validation';
 interface IssuesRailProps {
   items: Issue[];
   onGoToSection: (num: string) => void;
+  onGoToIssue?: (issue: Issue) => void;
 }
 
-export function IssuesRail({ items, onGoToSection }: IssuesRailProps) {
+export function IssuesRail({ items, onGoToSection, onGoToIssue }: IssuesRailProps) {
   return (
     <div className="card">
       <h3>
@@ -19,7 +20,7 @@ export function IssuesRail({ items, onGoToSection }: IssuesRailProps) {
             type="button"
             key={`${item.section}-${item.message}`}
             className="issue"
-            onClick={() => onGoToSection(item.section)}
+            onClick={() => onGoToIssue ? onGoToIssue(item) : onGoToSection(item.section)}
           >
             <span className={`issue__dot ${item.tone}`} />
             <span className="issue__body">

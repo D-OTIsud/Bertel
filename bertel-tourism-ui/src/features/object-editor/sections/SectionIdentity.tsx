@@ -443,7 +443,7 @@ export function SectionIdentity({ editor, objectId, folded, archetype, typeCode 
       folded={folded}
       pill={{ tone: 'ok', label: 'OK' }}
     >
-      <div className="grid-2-1" style={{ marginBottom: 12 }}>
+      <div className="grid-2-1" data-identity-name="" style={{ marginBottom: 12 }}>
         <Field
           label={copy.name}
           required

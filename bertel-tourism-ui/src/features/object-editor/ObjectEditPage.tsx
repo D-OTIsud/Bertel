@@ -25,7 +25,7 @@ import {
 } from './editor-completion';
 import { evaluateEssentialCompletion } from './editor-essential-completion';
 import { visitScope } from './section-applicability';
-import { validateForPublication, type Issue } from './editor-validation';
+import { COMMERCIAL_NAME_REQUIRED, validateForPublication, type Issue } from './editor-validation';
 import { saveResultToIssues, publishErrorToIssue } from './save-issues';
 import { BlockersModal } from './widgets/BlockersModal';
 import { VersionHistoryModal } from './widgets/VersionHistoryModal';
@@ -224,6 +224,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [blockersModalOpen, setBlockersModalOpen] = useState(false);
+  const [reviewButton, setReviewButton] = useState<HTMLButtonElement | null>(null);
   const [modalContext, setModalContext] = useState<'publish' | 'save' | 'publish-deferred'>('publish');
   const [saveErrors, setSaveErrors] = useState<Issue[]>([]);
   const [saveFeedback, setSaveFeedback] = useState<EditorActionFeedback>('idle');
@@ -514,6 +515,15 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     pendingEssentialSection.current = null;
     goToEssentialSection(destination);
   }, [mode, goToEssentialSection]);
+  // Only the commercial-name publication error in section 01 gets a
+  // field target. Keep the section navigator and other corrections scroll-only.
+  function commercialNameTarget(issue: Issue) {
+    if (issue.section !== '01' || issue.tone !== 'req' || issue.message !== COMMERCIAL_NAME_REQUIRED ||
+        meta.archetype === 'ITI' || String(editor.draft.generalInfo.name ?? '').trim()) return null;
+    return mainRef.current?.querySelector<HTMLInputElement>(
+      '#section-01 [data-identity-name] input[aria-required="true"][aria-invalid="true"]:enabled',
+    ) ?? null;
+  }
   const dirtyCount = Object.values(editor.dirtySections).filter(Boolean).length;
   // Realtime collaboration: who else is on this fiche, on which section, and the
   // "a peer just saved" conflict signal (§ collab presence design).
@@ -697,10 +707,16 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   }
 
   /** Open the explanatory modal from the topbar validation chip. */
-  function showBlockers() {
+  function showBlockers(button: HTMLButtonElement) {
+    setReviewButton(button);
     setSaveErrors([]);
     setModalContext('publish');
     setBlockersModalOpen(true);
+  }
+
+  function closeBlockers() {
+    setBlockersModalOpen(false);
+    setReviewButton(null);
   }
 
   function exitToExplorer() {
@@ -842,6 +858,10 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           issues={validationIssues}
           historyItems={historyItems}
           onGoToSection={scrollToSection}
+          onGoToIssue={(issue) => {
+            commercialNameTarget(issue)?.focus({ preventScroll: true });
+            scrollToSection(issue.section);
+          }}
           onGoToEssentialSection={followEssentialCriterion}
         />
       </div>
@@ -884,15 +904,17 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       />
       <BlockersModal
         open={blockersModalOpen}
-        onClose={() => setBlockersModalOpen(false)}
+        onClose={closeBlockers}
+        reviewButton={reviewButton}
         context={modalContext}
         requiredBlockers={validation.blockers}
+        getCorrectionTarget={commercialNameTarget}
         saveErrors={saveErrors}
         warnings={validation.warnings}
         sectionLabels={sectionLabels}
         onGoToSection={(num) => {
           scrollToSection(num);
-          setBlockersModalOpen(false);
+          closeBlockers();
         }}
       />
       <ImportExportModal

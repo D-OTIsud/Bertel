@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ObjectEditPage } from './ObjectEditPage';
+import { rememberCreationOutcome } from './create/creation-notice';
+import { SectionIdentity } from './sections/SectionIdentity';
 import type { ObjectEditorState } from './useObjectEditorState';
 import { fullModulesFixture, allowAll } from './sections/section-fixture.test-utils';
 import { useSessionStore } from '../../store/session-store';
 import {
-  saveObjectWorkspaceGeneralInfo, saveObjectWorkspaceContacts, saveObjectWorkspaceRooms,
+  saveObjectWorkspaceGeneralInfo, saveObjectWorkspaceContacts, saveObjectWorkspaceRooms, saveObjectWorkspaceTaxonomy,
   saveObjectWorkspaceMeetingRooms, saveObjectWorkspacePlaces, type ObjectWorkspaceResource,
 } from '../../services/object-workspace';
 import { submitPendingChange } from '../../services/moderation';
@@ -17,6 +20,8 @@ import { loadObjectWorkspace } from '../../hooks/useExplorerQueries';
 
 let mockResource: ObjectWorkspaceResource;
 let mockEditor: ObjectEditorState;
+let mockShowIdentity = false;
+let mockInitialRead: Promise<ObjectWorkspaceResource> | undefined;
 const mockPublish = jest.fn();
 const mockToast = jest.fn();
 
@@ -24,6 +29,7 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock('../../lib/supabase', () => ({ getApiClient: jest.fn(() => null), getSupabaseClient: jest.fn(() => null) }));
 jest.mock('../../services/object-workspace', () => ({
   ...jest.requireActual('../../services/object-workspace'),
+  saveObjectWorkspaceTaxonomy: jest.fn(),
   saveObjectWorkspaceGeneralInfo: jest.fn(), saveObjectWorkspaceContacts: jest.fn(),
   saveObjectWorkspaceRooms: jest.fn(), saveObjectWorkspaceMeetingRooms: jest.fn(), saveObjectWorkspacePlaces: jest.fn(),
 }));
@@ -40,7 +46,8 @@ jest.mock('../../hooks/useExplorerQueries', () => {
     ...actual,
     loadObjectWorkspace: jest.fn(),
     useObjectWorkspaceQuery: (id: string) => useQuery({
-      queryKey: ['object-workspace', id], initialData: mockResource, staleTime: Infinity, queryFn: async () => mockResource,
+      queryKey: ['object-workspace', id], initialData: mockInitialRead ? undefined : mockResource, staleTime: Infinity,
+      queryFn: async () => mockInitialRead ?? mockResource,
     }),
     usePublishObjectWorkspaceMutation: () => ({ mutateAsync: mockPublish }),
     useObjectVersionsQuery: () => ({ data: [] }),
@@ -61,6 +68,7 @@ jest.mock('./sections/section-registry', () => ({ MODE_ESSENTIAL: new Set(), get
   num: '01', Component: ({ editor }: { editor: ObjectEditorState }) => {
     mockEditor = editor;
     return <>
+      {mockShowIdentity && <SectionIdentity editor={editor} permissions={allowAll} archetype="HEB" typeCode="HOT" />}
       <input aria-label="Synthetic name" value={editor.draft.generalInfo.name} onChange={(event) => editor.patchModule('generalInfo', { name: event.target.value })} />
       <select aria-label="Synthetic visibility" value={editor.draft.generalInfo.commercialVisibility} onChange={(event) => editor.patchModule('generalInfo', { commercialVisibility: event.target.value })}>
         <option value="active">Active</option><option value="lapsed">Paused</option><option value="suspended">Hidden</option>
@@ -125,6 +133,96 @@ beforeEach(() => {
 });
 
 afterEach(() => { jest.restoreAllMocks(); });
+
+describe('08.1 — avertissement de nature à confirmer', () => {
+  const notice = 'Fiche créée. Vérifiez la nature dans Identité.';
+  beforeEach(() => {
+    mockShowIdentity = true;
+    mockResource.modules.taxonomy.domains = [{
+      domain: 'taxonomy_hot', label: 'Nature', description: '', objectType: 'HOT', nodes: [],
+      assignment: {
+        recordId: 'tx1', nodeId: 'n1', code: 'hotel', label: 'Hôtel', description: '', depth: 0,
+        path: [{ id: 'n1', code: 'hotel', label: 'Hôtel', description: '', depth: 0 }], updatedAt: '', source: '',
+      },
+    }];
+    rememberCreationOutcome('HOT-ACK', 'nature-unconfirmed');
+  });
+  afterEach(() => {
+    mockShowIdentity = false;
+    mockInitialRead = undefined;
+    act(() => rememberCreationOutcome('HOT-ACK'));
+  });
+
+  it('conserve le message pendant la lecture initiale et sa relance', async () => {
+    const first = deferred<ObjectWorkspaceResource>();
+    mockInitialRead = first.promise;
+    mount();
+    expect(screen.getByText(/Chargement de l.éditeur/)).toBeInTheDocument();
+    first.reject(new Error('Lecture indisponible'));
+    const retry = await screen.findByRole('button', { name: 'Réessayer' });
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    mockInitialRead = undefined;
+    fireEvent.click(retry);
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(saveObjectWorkspaceTaxonomy).not.toHaveBeenCalled();
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it('retire le message uniquement après confirmation de la correction', async () => {
+    const write = deferred<void>();
+    jest.mocked(saveObjectWorkspaceTaxonomy).mockReturnValueOnce(write.promise);
+    mount();
+    const domain = mockEditor.draft.taxonomy.domains[0];
+    act(() => mockEditor.replaceModule('taxonomy', {
+      ...mockEditor.draft.taxonomy, domains: [{ ...domain, assignment: { ...domain.assignment!, nodeId: 'n2', code: 'hotel_2' } }],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveObjectWorkspaceTaxonomy).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(notice)).toBeVisible();
+    await act(async () => write.resolve());
+    await waitFor(() => expect(screen.queryByText(notice)).not.toBeInTheDocument());
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it('survit au remontage et à une nature existante, rejoint Identité sans écrire et se masque', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = <StrictMode><QueryClientProvider client={client}><ObjectEditPage objectId="HOT-ACK" /></QueryClientProvider></StrictMode>;
+    const first = render(page);
+    expect(await screen.findAllByText(notice)).toHaveLength(1);
+    expect(screen.getByText(notice)).toHaveAttribute('aria-live', 'polite');
+    first.unmount();
+    render(page);
+    expect(await screen.findByText(notice)).toHaveAttribute('role', 'status');
+    expect(screen.getByText(notice)).toHaveAttribute('aria-live', 'off');
+    const section = document.getElementById('section-01')!;
+    section.scrollIntoView = jest.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'Aller à Identité' }));
+    expect(section.scrollIntoView).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Modifier la nature/ })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Masquer cet avertissement' }));
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(mockPublish).not.toHaveBeenCalled();
+    expect(submitPendingChange).not.toHaveBeenCalled();
+    expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
+    expect(mockEditor.isDirty).toBe(false);
+  });
+
+  it.each([{ userId: 'other' }, { orgId: 'other' }, { isTestRealm: true }, { status: 'guest' as const }])(
+    'ne restitue pas le message après une transition de session %p', (state) => {
+      const current = useSessionStore.getState();
+      act(() => { useSessionStore.setState(state); useSessionStore.setState(current); });
+      mount();
+      expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    },
+  );
+
+  it('ne transmet jamais le message à la fiche suivante', () => {
+    mockResource = { ...mockResource, id: 'HOT-NEXT' };
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><ObjectEditPage objectId="HOT-NEXT" /></QueryClientProvider>);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+});
 
 function failDraftStorage() {
   return jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

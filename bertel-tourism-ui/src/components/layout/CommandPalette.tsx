@@ -3,7 +3,7 @@ import { stripCombiningMarks } from '../../lib/text-fold';
 
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { CornerDownLeft, Keyboard, MapPin, Plus, Search } from 'lucide-react';
 import { visibleNavItems } from '../../config/nav-items';
@@ -14,6 +14,7 @@ import { useUiStore } from '../../store/ui-store';
 import { resolveTypeLabel } from '../../utils/labels';
 import { Modal } from '../common/Modal';
 import { CreateObjectDialog } from '../../features/object-editor/create/CreateObjectDialog';
+import { clearAbandonedCreation, rememberCreationOutcome } from '../../features/object-editor/create/creation-notice';
 import { confirmNavigation } from '@/lib/navigation-guard';
 import { cn } from '@/lib/utils';
 
@@ -82,6 +83,9 @@ export function CommandPalette() {
   const canEditObjects = useSessionStore((state) => state.canEditObjects);
   const canCreateObjects = useSessionStore((state) => state.canCreateObjects);
   const router = useRouter();
+  const pathname = usePathname();
+  // The palette stays mounted across AppShell navigations from both creation buttons.
+  useEffect(() => { if (pathname) clearAbandonedCreation(pathname); }, [pathname]);
 
   const [query, setQuery] = useState('');
   const owner = useSessionStore(searchOwner);
@@ -322,7 +326,8 @@ export function CommandPalette() {
       <CreateObjectDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(id) => {
+        onCreated={(id, outcome) => {
+          rememberCreationOutcome(id, outcome);
           setCreateOpen(false);
           router.push(`/objects/${id}/edit`);
         }}

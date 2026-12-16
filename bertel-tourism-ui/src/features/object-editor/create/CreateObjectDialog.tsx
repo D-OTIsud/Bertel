@@ -49,12 +49,13 @@ import { strictErrorMessage } from '../../../lib/strict-error-message';
 import { listCreationCommunes, type CreationCommune } from '../../../services/commune-reference';
 import { useSessionStore } from '../../../store/session-store';
 import { sessionQueryScopeKey } from '../../../app/session-query-cache';
+import type { CreationOutcome } from './creation-notice';
 
 interface CreateObjectDialogProps {
   open: boolean;
   onClose: () => void;
   /** Called with the new object id once creation succeeds (caller navigates to the editor). */
-  onCreated: (id: string) => void;
+  onCreated: (id: string, outcome?: CreationOutcome) => void;
   /** Called when the user opens an existing similar fiche from the duplicate hint. */
   onOpenExisting?: (id: string) => void;
 }
@@ -360,7 +361,17 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   const creationInFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const sessionGeneration = useRef(0);
+  useLayoutEffect(() => {
+    // A logout and re-login can be batched in one render, including for the same user.
+    const unsubscribe = useSessionStore.subscribe((next, previous) => {
+      if (!next.canCreateObjects || next.authAuthority?.epoch !== previous.authAuthority?.epoch
+        || sessionQueryScopeKey(next) !== sessionQueryScopeKey(previous)) {
+        sessionGeneration.current++;
+      }
+    });
+    return () => { sessionGeneration.current++; unsubscribe(); };
+  }, []);
   const [justCreated, setJustCreated] = useState(false);
   const { items: taxonomies, failed: taxonomyError, retry: retryTaxonomies } = useCreationCatalog(listTaxonomyReferences);
   const { items: accommodationFamilyRefs, failed: familiesError, retry: retryFamilies } = useCreationCatalog(listAccommodationFamilies);
@@ -444,7 +455,6 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
     setSubmitted(false);
     creationInFlight.current = false;
     setError(null);
-    setNotice(null);
     setJustCreated(false);
     setBusy(false);
     setGuided(false);
@@ -484,14 +494,18 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
       return;
     }
     creationInFlight.current = true;
+    const generation = sessionGeneration.current;
     setBusy(true);
     setError(null);
-    setNotice(null);
     const pendingNature = guided ? natureSelection : null;
     let id: string;
     try {
       id = await createObject({ type: effectiveType, name: name.trim(), city: selectedCommune.name, postcode: postcode.trim() });
     } catch (err) {
+      if (generation !== sessionGeneration.current) {
+        reset();
+        return;
+      }
       setError(strictErrorMessage(err, 'Création impossible pour le moment.'));
       setBusy(false);
       creationInFlight.current = false;
@@ -501,20 +515,22 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
     // La fiche EXISTE désormais. Un échec d'affectation de la nature ne doit pas
     // être présenté comme un échec de création — ce serait pousser l'agent à
     // recommencer et à créer un doublon.
-    let assignmentNotice: string | null = null;
+    let outcome: CreationOutcome | undefined;
     if (pendingNature) {
       try {
         await assignObjectTaxonomy({ objectId: id, domain: pendingNature.domain, code: pendingNature.code });
       } catch {
-        assignmentNotice = "Fiche créée, mais la nature n'a pas pu être enregistrée : choisissez-la dans la section Identité.";
+        outcome = 'nature-unconfirmed';
       }
     }
 
+    // Batched permission loss and restoration can leave this form mounted.
+    // Release both locks once settled, without forwarding a stale outcome.
     reset();
-    // APRÈS reset : celui-ci efface les messages, et l'avertissement doit survivre.
-    setNotice(assignmentNotice);
+    if (generation !== sessionGeneration.current) return;
     setJustCreated(true);
-    onCreated(id);
+    if (outcome) onCreated(id, outcome);
+    else onCreated(id);
   }
 
   return (
@@ -883,16 +899,6 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
               {error}
             </p>
           ) : null}
-          {notice ? (
-            <p
-              role="status"
-              className="rounded-xl border px-3.5 py-2.5 text-[13px]"
-              style={{ borderColor: '#ecd9ad', backgroundColor: '#fdf7ea', color: '#8a6d1f' }}
-            >
-              {notice}
-            </p>
-          ) : null}
-
           <div className="flex items-center justify-end gap-2.5">
             <button
               type="button"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
-import { evaluateCapabilities } from './capabilities.mjs';
+import { consumeCapabilities, evaluateCapabilities } from './capabilities.mjs';
 
 // Ephemeral identities, no persisted keys, no service client or network.
 const pair = () => generateKeyPairSync('ed25519');
@@ -65,6 +65,65 @@ function assertBlocked(result, code) {
   if (code) assert.equal(result.code, code);
   assert.ok(!JSON.stringify(result).includes(sentinel));
 }
+
+test('only one full-service check can consume a run, even with separate replay snapshots', async () => {
+  const { context, probes, review } = fixture();
+  const records = [seal(probes, host), seal(review, reviewer)];
+  const claimed = new Set();
+  const reserve = async id => {
+    await new Promise(resolve => setImmediate(resolve));
+    if (claimed.has(id)) return false;
+    claimed.add(id);
+    return true;
+  };
+  const run = () => consumeCapabilities({ ...context, usedRunIds: new Set() }, ...records, reserve, () => now);
+  const results = await Promise.all([run(), run()]);
+  assert.deepEqual(results.map(r => r.code).sort(), ['ok', 'replayed_run']);
+  assert.equal(results.filter(r => r.capabilities.fullService).length, 1);
+  assert.deepEqual([...claimed], [runId]);
+  assertBlocked(await run(), 'replayed_run');
+  const replay = results.find(r => r.code === 'replayed_run');
+  assert.equal(Object.values(replay.capabilities).some(Boolean), false);
+});
+
+test('a ledger that never answers cannot hold the check beyond its deadline', { timeout: 2000 }, async () => {
+  const { context, probes, review } = fixture();
+  context.deadline = now + 30;
+  probes.expiresAt = review.expiresAt = context.deadline;
+  const result = await consumeCapabilities(context, seal(probes, host), seal(review, reviewer),
+    () => new Promise(() => {}), () => now);
+  assertBlocked(result, 'ledger_unavailable');
+  assert.equal(Object.values(result.capabilities).some(Boolean), false);
+});
+
+test('uncertain claim, unavailable ledger and stale or reversed clock refuse consumption', async () => {
+  const { context, probes, review } = fixture();
+  const run = (reserve, at = now) => consumeCapabilities(context, seal(probes, host), seal(review, reviewer),
+    reserve, () => at);
+  for (const invalid of [undefined, null, 1, 'true', { ok: true }]) {
+    assertBlocked(await run(() => invalid), 'ledger_unavailable');
+  }
+  const error = await run(async () => { throw Error(sentinel); });
+  assertBlocked(error, 'ledger_unavailable');
+  assert.ok(!JSON.stringify(error).includes(sentinel));
+  assertBlocked(await run(() => true, now + 1000), 'invalid_evidence');
+  assertBlocked(await run(() => true, now - 1), 'invalid_evidence');
+  assertBlocked(await run(() => true, now + 10000), 'invalid_evidence');
+});
+
+test('no reservation for smoke-only, malformed or conflicting evidence', async () => {
+  let claims = 0;
+  for (const mode of ['demo', 'public-only', 'full-service']) {
+    const { context, probes, review } = fixture(mode);
+    if (mode === 'full-service') review.checks.auth.ok = false;
+    for (const other of [null, seal(review, reviewer)]) {
+      const result = await consumeCapabilities(context, seal(probes, host), other,
+        () => { claims++; return true; }, () => now);
+      assertBlocked(result);
+    }
+  }
+  assert.equal(claims, 0);
+});
 
 test('a reviewer disagreeing with a positive host observation blocks readiness', () => {
   const f = fixture();

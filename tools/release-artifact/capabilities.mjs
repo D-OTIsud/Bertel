@@ -127,3 +127,42 @@ export function evaluateCapabilities(context, hostEvidence, reviewEvidence) {
     return result;
   }
 }
+
+/**
+ * Host-side check only. The operator supplies a separate durable store with
+ * atomic insert-if-absent semantics for run IDs and a trusted UTC clock.
+ * A lost acknowledgment consumes the attempt. Never delete or retry a claim
+ * here. The pure evaluator alone cannot grant an exclusive claim.
+ */
+export async function consumeCapabilities(context, hostEvidence, reviewEvidence, reserve, clock) {
+  const result = evaluateCapabilities(context, hostEvidence, reviewEvidence);
+  if (result.code !== 'ok') return result;
+  const blocked = code => ({
+    ...result, code, capabilities: Object.fromEntries(Object.keys(result.capabilities).map(key => [key, false])),
+  });
+  let timer;
+  try {
+    // Keep the original signed envelopes and key bindings across the wait.
+    const snapshot = { ...context, usedRunIds: new Set(context.usedRunIds) };
+    const host = { ...hostEvidence };
+    const review = { ...reviewEvidence };
+    if (typeof reserve !== 'function' || typeof clock !== 'function') return blocked('ledger_unavailable');
+    // Bound a stalled asynchronous reservation. A late claim must be treated
+    // as consumed even though this attempt cannot use it.
+    const remaining = Math.min(snapshot.deadline, parseRecord(host.payload).expiresAt,
+      parseRecord(review.payload).expiresAt) - result.at;
+    const timeout = new Promise(resolve => {
+      timer = setTimeout(resolve, Math.min(remaining, 2_147_483_647));
+    });
+    const claimed = await Promise.race([timeout, reserve(result.runId)]);
+    if (claimed === false) return blocked('replayed_run');
+    if (claimed !== true) return blocked('ledger_unavailable');
+    const now = clock();
+    if (!timestamp(now) || now < result.at) return blocked('invalid_evidence');
+    return evaluateCapabilities({ ...snapshot, now }, host, review);
+  } catch {
+    return blocked('ledger_unavailable');
+  } finally {
+    clearTimeout(timer);
+  }
+}

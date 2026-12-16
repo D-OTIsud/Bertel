@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import './heb-room-list.css';
 import { Trash2 } from 'lucide-react';
 import { Field, Fs, Input, Repeater, SortableList, StatCard, ChipMultiSelect } from '../../primitives';
 import { RoomEditModal } from '../../widgets/RoomEditModal';
@@ -15,6 +16,7 @@ import {
   createRoomDraft,
   computeRoomsCapacitySum,
   computeUnitCount,
+  roomPriceLabel,
   reindexRoomPositions,
   roomCouchages,
   syncCapacityWithRooms,
@@ -208,11 +210,13 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
       ) : (
         <>
           {hasRooms && (
-          <>
+          <div className="heb-room-list">
           <div className="chip-group__label" style={{ marginTop: 0 }}>
             Chambres / unités locatives
           </div>
-          {repHeader(ROOM_COLS, ['', 'Type · vue', 'Couchages', 'Surface', 'Unités', 'Tarif', ''])}
+          <div className="heb-room-list__head">
+            {repHeader(ROOM_COLS, ['', 'Type · vue', 'Couchages', 'Surface', 'Unités', 'Tarif', ''])}
+          </div>
           <SortableList
             items={rooms.items}
             getId={(item) => item.recordId ?? item.code}
@@ -221,7 +225,7 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
             renderItem={(item, index) => (
               <>
                 {/* Compact summary — full editing is done inside RoomEditModal */}
-                <div>
+                <div className="heb-room-list__name">
                   <span style={{ fontWeight: 600 }}>{item.name || '—'}</span>
                   {(item.roomTypeLabel || item.viewTypeLabel) && (
                     <span style={{ color: 'var(--ink-4)', marginLeft: 6, fontSize: 12 }}>
@@ -229,10 +233,10 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
                     </span>
                   )}
                 </div>
-                <span>{roomCouchages(item) || '—'}</span>
-                <span>{item.sizeSqm ? `${item.sizeSqm} m²` : '—'}</span>
-                <span>{item.quantity || '—'}</span>
-                <span>{item.basePrice ? `${item.basePrice} €` : '—'}</span>
+                <span data-room-label="Couchages">{roomCouchages(item) || '—'}</span>
+                <span data-room-label="Surface">{item.sizeSqm ? `${item.sizeSqm} m²` : '—'}</span>
+                <span data-room-label="Unités">{item.quantity || '—'}</span>
+                <span data-room-label="Tarif">{roomPriceLabel(item.basePrice, item.currency)}</span>
                 <div className="rep-row__act">
                   {item.accessible && (
                     <span style={{ fontSize: 11, color: 'var(--ink-3)' }} title="Chambre PMR">PMR</span>
@@ -271,7 +275,7 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
               ♿ {accessibleRoomsCount} chambre(s) PMR — équipements dans {EDITOR_SECTION_REFERENCES.accessibility.label} (§{EDITOR_SECTION_REFERENCES.accessibility.num}).
             </p>
           )}
-          </>
+          </div>
           )}
 
           {/* Per-room edit modal — opens when editingRoom is set. Amenities are edited here,

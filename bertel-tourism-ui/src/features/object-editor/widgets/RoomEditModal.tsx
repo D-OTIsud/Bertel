@@ -16,6 +16,8 @@ import {
   setBedType,
   removeBedRow,
   updateBedQuantity,
+  roomCurrencySuffix,
+  roomPriceLabel,
   splitRoomAmenities,
 } from '../sections/blocks/rooms-utils';
 import { MediaLinkField } from './MediaLinkField';
@@ -82,7 +84,6 @@ export function RoomEditModal({ open, room, module, onClose, onSave }: RoomEditM
   const [equipQuery, setEquipQuery] = useState('');
   const [openFamilies, setOpenFamilies] = useState<Set<string>>(new Set());
   const set = (patch: Partial<ObjectWorkspaceRoomTypeItem>) => setDraft((d) => ({ ...d, ...patch }));
-  const priceUnit = `${draft.currency === 'EUR' ? '€' : draft.currency} / nuit`;
 
   function selectRoomType(code: string) {
     const option = module.roomTypeOptions.find((candidate) => candidate.code === code);
@@ -200,7 +201,7 @@ export function RoomEditModal({ open, room, module, onClose, onSave }: RoomEditM
                 {selectedAmenities.slice(0, 4).map((option) => <span key={option.code}>{option.label}</span>)}
                 {selectedAmenities.length > 4 && <span>+{selectedAmenities.length - 4}</span>}
               </div>}
-              {draft.basePrice && <p>À partir de <b>{draft.basePrice} {priceUnit}</b></p>}
+              {draft.basePrice && <p>À partir de <b>{roomPriceLabel(draft.basePrice, draft.currency)} / nuit</b></p>}
               {draft.accessible && <p>Accessible (PMR)</p>}
               {!draft.published && <p>Non visible sur la fiche</p>}
             </div>
@@ -285,7 +286,7 @@ export function RoomEditModal({ open, room, module, onClose, onSave }: RoomEditM
         <div className="room-section__heading"><h3 id={`${expansionId}-price-title`}>Prix indicatif</h3>
           <span>facultatif · le détail se saisit dans la section Tarifs</span></div>
         <div className="room-price"><span>À partir de</span><div>
-          <Input type="number" value={draft.basePrice} mono suffix={draft.currency === 'EUR' ? '€' : draft.currency}
+          <Input type="number" value={draft.basePrice} mono suffix={roomCurrencySuffix(draft.currency)}
             aria-label="Tarif indicatif" onChange={(basePrice) => set({ basePrice })} /></div><span>par nuit</span></div>
       </section>
 

@@ -237,3 +237,25 @@ describe('RoomEditModal', () => {
     expect(screen.getByText(/Ajoutez des photos dans la/i)).toBeInTheDocument();
   });
 });
+
+describe('RoomEditModal price display', () => {
+  it.each([
+    ['150', 'USD', '150 USD / nuit', 'USD'],
+    ['150', 'EUR', '150 € / nuit', '€'],
+    ['0', 'USD', '0 USD / nuit', 'USD'],
+    ['12.50', 'XYZ', '12.50 XYZ / nuit', 'XYZ'],
+    ['150', '', '150 / nuit', ''],
+    ['', 'USD', '', 'USD'],
+  ])('preserves "%s" with currency "%s"', (basePrice, currency, expected, suffix) => {
+    const item = { ...room, basePrice, currency };
+    const onSave = jest.fn();
+    render(<RoomEditModal open room={item} module={mod} onClose={jest.fn()} onSave={onSave} />);
+    const input = screen.getByLabelText('Tarif indicatif') as HTMLInputElement;
+    expect(input.value).toBe(basePrice);
+    expect(input.parentElement?.querySelector('.suffix')?.textContent ?? '').toBe(suffix);
+    expect(document.querySelector('.room-preview__content p b')?.textContent ?? '').toBe(expected);
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    expect(onSave).toHaveBeenCalledWith(item);
+  });
+});

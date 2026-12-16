@@ -1,0 +1,43 @@
+/* Only the accommodation inventory, never meeting rooms or other repeaters. */
+.object-editor .heb-room-list {
+  container: heb-rooms / inline-size;
+}
+
+.object-editor .heb-room-list__name,
+.object-editor .heb-room-list [data-room-label] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container heb-rooms (max-width: 660px) {
+  .object-editor .heb-room-list__head {
+    display: none;
+  }
+
+  .object-editor .heb-room-list .rep-row {
+    /* SortableList supplies the shared desktop tracks as an inline style. */
+    grid-template-columns: 14px minmax(0, 1fr) !important;
+  }
+
+  .object-editor .heb-room-list .rep-row > :not(.rep-row__handle) {
+    grid-column: 2;
+  }
+
+  .object-editor .heb-room-list [data-room-label] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+
+  .object-editor .heb-room-list [data-room-label]::before {
+    content: attr(data-room-label);
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+
+  .object-editor .heb-room-list .rep-row__act {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}

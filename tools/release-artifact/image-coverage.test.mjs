@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { caseCounts, demoAddress, specs, verifyContainer, verifyRuntime } from './image-runtime.mjs';
+import { requiredCases } from './image-cases.mjs';
+import { caseCounts, combineCases, demoAddress, specs, verifyContainer, verifyRuntime } from './image-runtime.mjs';
 
 const ui = new URL('../../bertel-tourism-ui/', import.meta.url);
 const read = path => readFileSync(new URL(path, ui), 'utf8');
@@ -41,6 +42,7 @@ function check(doc, source, paths) {
     assert.ok(commands.includes(token), token);
   }
   assert.match(commands, /image-runtime\.mjs missing[\s\S]+start -e NEXT_PUBLIC_SUPABASE_ANON_KEY=[\s\S]+image-runtime\.mjs browser/);
+  assert.match(commands, /start -e NEXT_PUBLIC_SUPABASE_URL= -e NEXT_PUBLIC_SUPABASE_ANON_KEY=\s+node .*image-runtime\.mjs offline[\s\S]+docker rm -f[\s\S]+image-runtime\.mjs browser/);
   assert.doesNotMatch(commands + source, /run-e2e\.mjs|next dev|npm run dev|docker logs|secrets\.|-p 3000:3000/);
   for (const token of ["PLAYWRIGHT_SKIP_WEBSERVER: '1'", 'PLAYWRIGHT_BASE_URL: loopback',
     "BERTEL_IMAGE_TEST: '1'", 'scripts/run-playwright.mjs', '--project=chromium', '--workers=1',
@@ -55,6 +57,8 @@ function check(doc, source, paths) {
   assert.equal(uploads[0].if, 'always()');
   assert.match(uploads[0].with.name, /^image-vulnerabilities-/);
   assert.equal(uploads[1].with['if-no-files-found'], 'error');
+  assert.ok(commands.includes('if [[ ! -f "$RUNNER_TEMP/image-runtime-summary.json" ]]'));
+  assert.match(source, /command === 'browser' \|\| !summary\.passed/);
   assert.deepEqual(paths.toSorted(), required.map(name => name + '.spec.ts').sort());
   assert.equal(JSON.parse(read('package.json')).scripts.playwright, 'node scripts/run-playwright.mjs');
   const config = read('playwright.config.ts');
@@ -123,8 +127,13 @@ test('demo runtime rejects the missing fixture, stale server, wrong mode and inj
   const demo = { health: { ok: true, service: 'bertel-tourism-ui' }, ready: { ready: true, mode: 'demo' }, script };
   verifyRuntime(demo, fixture);
   const missing = { ...demo, script: script.replace(fixture, '') };
-  verifyRuntime(missing, fixture, true);
-  assert.throws(() => verifyRuntime(demo, fixture, true));
+  const offline = { ...demo, script: missing.script.replace(values.NEXT_PUBLIC_SUPABASE_URL, '') };
+  verifyRuntime(offline, fixture, 'offline');
+  for (const other of [demo, missing]) assert.throws(() => verifyRuntime(other, fixture, 'offline'));
+  assert.throws(() => verifyRuntime(offline, fixture, 'missing'));
+  assert.throws(() => verifyRuntime(offline, fixture));
+  verifyRuntime(missing, fixture, 'missing');
+  assert.throws(() => verifyRuntime(demo, fixture, 'missing'));
   for (const invalid of [missing, { ...demo, health: { ok: false } },
     { ...demo, ready: { ready: true, mode: 'live' } },
     { ...demo, script: script.replace(fixture, 'synthetic-image-' + 'b'.repeat(32)) },
@@ -137,18 +146,40 @@ test('demo runtime rejects the missing fixture, stale server, wrong mode and inj
 
 test('the Chromium report needs all journey groups and every distinct type even when all reported cases pass', () => {
   const counts = [1, 8, 7, 3, 7, 19, 12, 3, 1, 2];
-  const codes = 'RES ITI FMA ASC LOI PCU PNA PSV SPU PRD VIL COM ACT HOT HLO HPA CAMP RVA ORG'.split(' ');
+  assert.deepEqual(required.map(name => requiredCases[name + '.spec.ts'].length), counts);
   const report = { errors: [], suites: required.map((name, i) => ({
     specs: Array.from({ length: counts[i] }, (_, n) => ({
-      file: name + '.spec.ts', ok: true, title: name === 'type-routing' ? codes[n] : 'case ' + n,
+      file: name + '.spec.ts', ok: true, title: requiredCases[name + '.spec.ts'][n],
       tests: [{ projectName: 'chromium', expectedStatus: 'passed', results: [{ status: 'passed' }] }],
     })),
   })) };
   assert.deepEqual(caseCounts(report), Object.fromEntries(required.map((name, i) => [name + '.spec.ts', counts[i]])));
+  const needsReference = suite => ['type-routing.spec.ts', 'create-object-location.spec.ts'].includes(suite.specs[0].file);
+  const browser = { ...report, suites: report.suites.filter(needsReference) };
+  const offline = { ...report, suites: report.suites.filter(suite => !needsReference(suite)) };
+  assert.deepEqual({ ...caseCounts(offline, 'offline'), ...caseCounts(browser, 'browser') }, caseCounts(report));
+  const prior = { image: 'test-image', cases: caseCounts(offline, 'offline') };
+  const creation = caseCounts(browser, 'browser');
+  assert.deepEqual(combineCases(prior.image, prior, creation), caseCounts(report));
+  assert.throws(() => combineCases('other-image', prior, creation));
+  for (const bad of [0, 1, '3', 3.5]) {
+    const cases = { ...prior.cases, 'local-draft-export.spec.ts': bad };
+    assert.throws(() => combineCases(prior.image, { ...prior, cases }, creation));
+  }
+  assert.throws(() => combineCases(prior.image, prior, { ...creation, extra: 1 }));
+  for (const [phase, group] of [['offline', offline], ['browser', browser]]) {
+    assert.throws(() => caseCounts(report, phase));
+    for (const missing of group.suites) {
+      assert.throws(() => caseCounts({ ...group, suites: group.suites.filter(s => s !== missing) }, phase));
+    }
+  }
   for (const i of required.keys()) {
     const partial = structuredClone(report);
     partial.suites[i].specs.pop();
     assert.throws(() => caseCounts(partial));
+    const replaced = structuredClone(report);
+    replaced.suites[i].specs[0].title += ' substitute';
+    assert.throws(() => caseCounts(replaced));
   }
   const extra = structuredClone(report);
   const added = structuredClone(extra.suites[2].specs[0]);

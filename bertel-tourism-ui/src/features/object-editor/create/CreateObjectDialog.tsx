@@ -230,13 +230,21 @@ function CreateTypeTile({
           : undefined
       }
     >
-      <label className="flex min-w-0 flex-1 cursor-pointer items-center py-2.5 pl-3">
+      <label className="create-type-choice flex min-w-0 flex-1 cursor-pointer items-center py-2.5 pl-3">
         <input
           type="radio"
           name="create-object-type"
           value={option.code}
           checked={selected}
           onChange={onSelect}
+          onFocus={(event) => {
+            // Le navigateur ne révèle normalement que le pixel du radio masqué.
+            const input = event.currentTarget;
+            // Après la sélection, la coche peut renvoyer le libellé à la ligne.
+            requestAnimationFrame(() => {
+              if (input.matches(':focus-visible')) input.parentElement?.scrollIntoView?.({ block: 'nearest' });
+            });
+          }}
           aria-label={option.label}
           className="sr-only"
         />
@@ -648,7 +656,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
             </p>
           ) : null}
         </div>
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="group/types relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="min-h-0 max-h-[38vh] flex-1 space-y-5 overflow-y-auto px-6 pb-6 pt-1">
             {groups.map((group) => {
               const v = ARCHETYPE_VISUAL[group.archetype];
@@ -825,7 +833,7 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
             })}
           </div>
           {/* scroll affordance: fade hints there is more below */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-background to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-background to-transparent group-focus-within/types:opacity-0" />
         </div>
 
         {/* 3 · Footer */}

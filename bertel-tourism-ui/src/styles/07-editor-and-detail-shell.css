@@ -1,3 +1,19 @@
+/* Radio de création. Le bouton d’aide adjacent a son propre focus. */
+.create-type-choice {
+  border-radius: 0.5rem;
+  scroll-margin-block: 6px;
+}
+.create-type-choice:has(> input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@supports not selector(:has(input:focus-visible)) {
+  .create-type-choice:focus-within {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
 /* ─── Detail view preview ─────────────────────────────────────────────────── */
 
 .object-detail-view {

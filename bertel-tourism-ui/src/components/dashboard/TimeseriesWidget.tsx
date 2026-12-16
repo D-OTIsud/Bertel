@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Info } from 'lucide-react';
 import { useMetricSnapshotSeries } from '../../hooks/useMetricSnapshotSeries';
 import { TimeseriesChart } from './TimeseriesChart';
@@ -12,13 +12,16 @@ interface MetricOption {
   unit?: string;
   decimals?: number;
   color?: string;
+  /** Date ISO du premier relevé mesuré, après la période reconstituée. */
+  estimatedBefore?: string;
 }
 
 interface Props {
   providerOnly?: boolean;
   eyebrow: string;
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  fitChartWidth?: boolean;
   metrics: MetricOption[];
   scope: 'global' | 'type' | 'category' | 'commune' | 'status';
   /** false tant que l'onglet porteur n'est pas affiché — évite une requête inutile. */
@@ -26,6 +29,8 @@ interface Props {
 }
 
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const plurals = new Intl.PluralRules('fr-FR', { maximumFractionDigits: 1 });
+const dateLabel = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' });
 
 /**
  * Durée réellement couverte entre le premier et le dernier relevé source.
@@ -47,8 +52,9 @@ function historyDepthDays(firstDate: string, lastDate: string): number | null {
  * tout le reste de l'écran), et l'historique est jeune (une courbe presque plate
  * est la réalité du corpus, pas une panne d'affichage).
  */
-export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, enabled, providerOnly = false }: Props) {
+export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, enabled, providerOnly = false, fitChartWidth }: Props) {
   const [active, setActive] = useState(metrics[0].key);
+  const estimateNoteId = useId();
   const metric = metrics.find((m) => m.key === active) ?? metrics[0];
 
   const query = useMetricSnapshotSeries({ metricKey: metric.key, scope, grain: 'week' }, enabled && !providerOnly);
@@ -71,8 +77,17 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
   const last = points[points.length - 1];
   const first = points[0];
   const delta = last && first ? last.value - first.value : 0;
+  const deltaUnit = metric.unit === ' %'
+    ? (plurals.select(delta) === 'one' ? ' point' : ' points')
+    : metric.unit;
   const historyDays = first && query.data?.firstSnapshotDate && query.data?.lastSnapshotDate
     ? historyDepthDays(query.data.firstSnapshotDate, query.data.lastSnapshotDate)
+    : null;
+  // Les dates sources sont des jours ISO. Le lundi du premier bucket peut
+  // précéder le premier relevé mesuré, même sans historique reconstitué.
+  const estimatedBefore = historyDays !== null && metric.estimatedBefore && query.data?.firstSnapshotDate
+    && query.data.firstSnapshotDate < metric.estimatedBefore
+    ? metric.estimatedBefore
     : null;
 
   if (providerOnly) {
@@ -95,7 +110,7 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
           <div>
             <span className="eyebrow">{eyebrow}</span>
             <h2>{title}</h2>
-            <p>{subtitle}</p>
+            {subtitle && <p>{subtitle}</p>}
           </div>
           {metrics.length > 1 && (
             <div className="timeseries-metrics" role="group" aria-label="Métrique affichée">
@@ -125,7 +140,7 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
                 <span>
                   {delta >= 0 ? '+' : '−'}
                   {nf.format(Math.abs(delta))}
-                  {metric.unit ?? ''} depuis le premier relevé
+                  {deltaUnit} depuis le premier relevé
                 </span>
               </div>
             )}
@@ -133,6 +148,8 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
             <TimeseriesChart
               points={points}
               label={metric.label}
+              fitWidth={fitChartWidth}
+              describedBy={estimatedBefore ? estimateNoteId : undefined}
               unit={metric.unit ?? ''}
               decimals={metric.decimals ?? 0}
               color={metric.color ?? 'var(--teal)'}
@@ -149,6 +166,12 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
                   {historyDays === 0
                     ? 'Premier relevé disponible — l’historique débute.'
                     : `${historyDays} jour${historyDays > 1 ? 's' : ''} d’historique — la comparaison année sur année s’activera en 2027.`}
+                </span>
+              )}
+              {estimatedBefore && (
+                <span className="timeseries-note" id={estimateNoteId}>
+                  <Info aria-hidden="true" />
+                  Les valeurs antérieures au {dateLabel.format(Date.parse(estimatedBefore))} sont estimées.
                 </span>
               )}
             </div>

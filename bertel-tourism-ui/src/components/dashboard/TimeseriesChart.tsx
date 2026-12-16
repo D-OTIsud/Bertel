@@ -1,18 +1,21 @@
 'use client';
 
+import { useCallback, useState } from 'react';
 import type { MetricSnapshotPoint } from '../../types/metric-snapshot';
 
 interface Props {
   points: MetricSnapshotPoint[];
   /** Libellé de la métrique — sert l'accessibilité et l'infobulle. */
   label: string;
+  describedBy?: string;
+  fitWidth?: boolean;
   color?: string;
   unit?: string;
   decimals?: number;
   height?: number;
 }
 
-const W = 900;
+const MAX_WIDTH = 900;
 const PAD = { left: 52, right: 16, top: 14, bottom: 26 };
 
 function frMonth(iso: string): string {
@@ -31,16 +34,32 @@ function frMonth(iso: string): string {
 export function TimeseriesChart({
   points,
   label,
+  describedBy,
+  fitWidth = false,
   color = 'var(--teal)',
   unit = '',
   decimals = 0,
   height = 210,
 }: Props) {
+  const [width, setWidth] = useState(MAX_WIDTH);
+  // Sur téléphone, adapter le tracé à la place disponible pour garder les
+  // libellés à leur taille CSS. La hauteur du panneau reste inchangée.
+  const observeWidth = useCallback((svg: SVGSVGElement | null) => {
+    if (!svg) return;
+    const measure = () => setWidth(Math.min(MAX_WIDTH, Math.max(220, svg.clientWidth)));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+
   if (points.length === 0) {
     return <p className="dashboard-widget-state">Aucun relevé sur cette période.</p>;
   }
 
-  const iw = W - PAD.left - PAD.right;
+  const viewWidth = fitWidth ? width : MAX_WIDTH;
+  const iw = viewWidth - PAD.left - PAD.right;
   const ih = height - PAD.top - PAD.bottom;
 
   const values = points.map((p) => p.value);
@@ -65,10 +84,12 @@ export function TimeseriesChart({
 
   return (
     <svg
-      viewBox={`0 0 ${W} ${height}`}
+      ref={fitWidth ? observeWidth : undefined}
+      viewBox={`0 0 ${viewWidth} ${height}`}
       width="100%"
       height={height}
       role="img"
+      aria-describedby={describedBy}
       aria-label={`${label} : ${points.length} relevés, de ${frMonth(points[0].bucket_date)} à ${frMonth(last.bucket_date)}`}
       className="timeseries-chart"
     >

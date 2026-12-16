@@ -9,6 +9,18 @@ const plate: MetricSnapshotPoint[] = [
 ];
 
 describe('TimeseriesChart', () => {
+  it('adapte le tracé aux écrans étroits sans réduire les libellés ni changer la hauteur', () => {
+    const width = jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(308);
+    try {
+      const { rerender } = render(<TimeseriesChart points={plate} label="Remplissage" fitWidth />);
+      expect(screen.getByRole('img')).toHaveAttribute('viewBox', '0 0 308 210');
+      rerender(<TimeseriesChart points={plate} label="Corpus" />);
+      expect(screen.getByRole('img')).toHaveAttribute('viewBox', '0 0 900 210');
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   it('trace un point par relevé', () => {
     const { container } = render(<TimeseriesChart points={plate} label="Remplissage moyen" />);
     const poly = container.querySelector('polyline');

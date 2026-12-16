@@ -24,14 +24,8 @@ import {
   getDashboardTeamActivity,
 } from '../services/dashboard-rpc';
 import { useDashboardQuery, DASHBOARD_STALE_TIME_MS } from '../hooks/useDashboardQuery';
-import { useMetricSnapshotSeries } from '../hooks/useMetricSnapshotSeries';
 import { useVisitorCompletionModel } from '../hooks/useVisitorCompletionModel';
-import {
-  COMPLETENESS_V2_METRIC_KEY,
-  COMPLETENESS_V3_METRIC_KEY,
-  COMPLETENESS_V4_METRIC_KEY,
-  LEGACY_COMPLETENESS_METRIC_KEY,
-} from '../types/metric-snapshot';
+import { COMPLETENESS_V4_METRIC_KEY } from '../types/metric-snapshot';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
 import { ExplorerActiveFilters } from '../components/explorer/ExplorerActiveFilters';
 import { DashboardPeriodSection } from '../components/dashboard/DashboardPeriodSection';
@@ -50,7 +44,17 @@ import { DashboardTabs } from '../components/dashboard/DashboardTabs';
 import { TimeseriesWidget } from '../components/dashboard/TimeseriesWidget';
 import { WidgetFrame } from '../components/dashboard/WidgetFrame';
 
-const PERCENT = { unit: ' %', decimals: 1 } as const;
+// La série globale reste en v4 pendant la résolution du modèle des widgets filtrés.
+const QUALITY_METRICS = [
+  {
+    key: COMPLETENESS_V4_METRIC_KEY,
+    label: 'Remplissage',
+    unit: ' %',
+    decimals: 1,
+    estimatedBefore: '2026-12-10',
+  },
+  { key: 'classified_count', label: 'Classés' },
+];
 
 export default function DashboardPage() {
   const activeTab = useDashboardFilterStore((s) => s.activeTab);
@@ -130,27 +134,6 @@ export default function DashboardPage() {
     'completeness-v4', params, getDashboardCompletenessV4, activeTab === 'quality' && isV4,
   );
   const completeness = isV4 ? completenessV4 : completenessV3;
-  const v2Completeness = useMetricSnapshotSeries(
-    { metricKey: COMPLETENESS_V2_METRIC_KEY, scope: 'global', grain: 'week' },
-    activeTab === 'quality' && !providerOnly,
-  );
-  const hasV2Completeness = !v2Completeness.isPlaceholderData
-    && Boolean(v2Completeness.data?.points.length);
-  // Chaque version reste une série séparée, sélectionnable seule (aucune concaténation).
-  const completenessMetrics = isV4
-    ? [
-      { key: COMPLETENESS_V4_METRIC_KEY, label: 'Remplissage (calcul v4)', ...PERCENT },
-      { key: COMPLETENESS_V3_METRIC_KEY, label: 'Calcul v3', ...PERCENT },
-      ...(hasV2Completeness ? [{ key: COMPLETENESS_V2_METRIC_KEY, label: 'Calcul v2', ...PERCENT }] : []),
-      { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', ...PERCENT },
-      { key: 'classified_count', label: 'Classés' },
-    ]
-    : [
-      { key: COMPLETENESS_V3_METRIC_KEY, label: 'Remplissage', ...PERCENT },
-      ...(hasV2Completeness ? [{ key: COMPLETENESS_V2_METRIC_KEY, label: 'Calcul précédent', ...PERCENT }] : []),
-      { key: LEGACY_COMPLETENESS_METRIC_KEY, label: 'Ancien calcul', ...PERCENT },
-      { key: 'classified_count', label: 'Classés' },
-    ];
   // Même périmètre que la carte CRM ; fetch uniquement sur l'onglet visible.
   const teamActivity = useQuery({
     queryKey: ['dashboard', 'team-activity', providerOnly],
@@ -219,16 +202,13 @@ export default function DashboardPage() {
           {activeTab === 'quality' && (
             <section className="dashboard-panel" role="tabpanel" id="dashboard-panel-quality" aria-labelledby="dashboard-tab-quality">
               <TimeseriesWidget
-                // Le widget mémorise sa métrique active au montage : on le remonte
-                // quand le modèle change pour ouvrir la série de la version en vigueur.
-                key={isV4 ? 'completion-v4' : 'completion-v3'}
                 eyebrow="Qualité"
                 title="Remplissage dans le temps"
+                fitChartWidth
                 providerOnly={providerOnly}
-                subtitle="Chaque version du calcul affiche ses propres relevés."
                 scope="global"
                 enabled={activeTab === 'quality'}
-                metrics={completenessMetrics}
+                metrics={QUALITY_METRICS}
               />
               {/* Ordre maquette 5.1 : corpus par type → complétude par type → actualisation. */}
               <WidgetFrame

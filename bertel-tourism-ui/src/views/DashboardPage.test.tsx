@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DashboardPage from './DashboardPage';
 import { useDashboardFilterStore } from '../store/dashboard-filter-store';
@@ -150,7 +150,7 @@ describe('DashboardPage — onglets', () => {
     act(() => useDashboardExplorerStore.getState().resetAll());
   });
 
-  it('modèle v3 (défaut) : RPC v3 seules (bandeau + tableau), aucune série ni RPC v4', async () => {
+  it('conserve le bandeau et le tableau v3 par défaut mais ouvre uniquement l’historique v4', async () => {
     const v3 = jest.mocked(getDashboardCompleteness);
     const v4 = jest.mocked(getDashboardCompletenessV4);
     const cardsV3 = jest.mocked(getDashboardScorecards);
@@ -163,12 +163,11 @@ describe('DashboardPage — onglets', () => {
     expect(cardsV3).toHaveBeenCalledTimes(1);
     expect(cardsV4).not.toHaveBeenCalled();
     expect(v4).not.toHaveBeenCalled();
-    expect(fetchSeries).not.toHaveBeenCalledWith(expect.objectContaining({ metricKey: 'completeness_v4_avg' }));
-    expect(screen.queryByRole('button', { name: /calcul v4/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Chaque version du calcul affiche ses propres relevés.')).toBeInTheDocument();
+    expect(fetchSeries).toHaveBeenCalledTimes(1);
+    expect(fetchSeries).toHaveBeenCalledWith({ metricKey: 'completeness_v4_avg', scope: 'global', grain: 'week' });
   });
 
-  it('modèle v4 actif : RPC v4 (bandeau + tableau), série v4 en tête, chaque version précédente sélectionnable seule', async () => {
+  it('modèle v4 actif : RPC v4 (bandeau + tableau) et choix entre Remplissage et Classés uniquement', async () => {
     completionModel.mockReturnValue({ isV4: true, asOf: '2026-12-15T00:00:00Z' });
     const v3 = jest.mocked(getDashboardCompleteness);
     const v4 = jest.mocked(getDashboardCompletenessV4);
@@ -185,9 +184,13 @@ describe('DashboardPage — onglets', () => {
     await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
       expect.objectContaining({ metricKey: 'completeness_v4_avg' }),
     ));
-    expect(await screen.findByRole('button', { name: 'Remplissage (calcul v4)' })).toHaveAttribute('aria-pressed', 'true');
+    const metrics = within(await screen.findByRole('group', { name: 'Métrique affichée' }));
+    expect(metrics.getAllByRole('button')).toHaveLength(2);
+    expect(metrics.getByRole('button', { name: 'Remplissage', pressed: true })).toBeVisible();
+    expect(metrics.getByRole('button', { name: 'Classés', pressed: false })).toBeVisible();
+    expect(fetchSeries).toHaveBeenCalledTimes(1);
     // asOf est la date métier du calcul, pas celle du changement de version : jamais affichée ici.
-    expect(screen.getByText('Chaque version du calcul affiche ses propres relevés.')).toBeInTheDocument();
+    expect(screen.queryByText(/Chaque version du calcul/)).not.toBeInTheDocument();
     expect(screen.queryByText(/en vigueur/)).not.toBeInTheDocument();
     expect(screen.queryByText(/décembre 2026/)).not.toBeInTheDocument();
     // Clés de cache isolées : un payload v4 ne partage jamais l'entrée de la v3.
@@ -199,19 +202,9 @@ describe('DashboardPage — onglets', () => {
     expect(cache.findAll({ queryKey: ['dashboard', 'scorecards-v4'] }).map((q) => q.state.data))
       .toEqual([expect.objectContaining({ avg_completeness: 96 })]);
     expect(cache.findAll({ queryKey: ['dashboard', 'scorecards'] }).every((q) => q.state.data === undefined)).toBe(true);
-
-    for (const [label, metricKey] of [
-      ['Calcul v3', 'completeness_v3_avg'],
-      ['Calcul v2', 'completeness_v2_avg'],
-      ['Ancien calcul', 'completeness_avg'],
-    ] as const) {
-      fireEvent.click(await screen.findByRole('button', { name: label }));
-      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
-      await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(expect.objectContaining({ metricKey })));
-    }
   });
 
-  it('bascule sur la v4 quand l’activation arrive après le premier rendu', async () => {
+  it('préserve le choix Classés lorsque le modèle des widgets filtrés arrive après le premier rendu', async () => {
     const v4 = jest.mocked(getDashboardCompletenessV4);
     const cardsV4 = jest.mocked(getDashboardScorecardsV4);
     const fetchSeries = jest.mocked(getMetricSnapshotSeries);
@@ -220,16 +213,15 @@ describe('DashboardPage — onglets', () => {
     expect(await screen.findByRole('button', { name: 'Remplissage' })).toHaveAttribute('aria-pressed', 'true');
     expect(v4).not.toHaveBeenCalled();
     expect(cardsV4).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Classés' }));
 
     completionModel.mockReturnValue({ isV4: true, asOf: undefined });
     rerenderPage();
 
     await waitFor(() => expect(v4).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(cardsV4).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole('button', { name: 'Remplissage (calcul v4)' })).toHaveAttribute('aria-pressed', 'true');
-    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
-      expect.objectContaining({ metricKey: 'completeness_v4_avg' }),
-    ));
+    expect(await screen.findByRole('button', { name: 'Classés', pressed: true })).toBeVisible();
+    expect(fetchSeries.mock.calls.map(([args]) => args.metricKey)).toEqual(['completeness_v4_avg', 'classified_count']);
   });
 
   it('une erreur de la RPC v4 est affichée, sans repli silencieux sur la v3', async () => {
@@ -338,38 +330,63 @@ describe('DashboardPage — onglets', () => {
     });
   });
 
-  it('opens v3 history and keeps each previous calculation separately available', async () => {
-    const fetchSeries = getMetricSnapshotSeries as jest.Mock;
-    fetchSeries.mockClear();
+  it('indique la période estimée et la variation en points uniquement pour le remplissage reconstitué', async () => {
+    const fetchSeries = jest.mocked(getMetricSnapshotSeries).mockClear();
+    fetchSeries.mockResolvedValueOnce({
+      points: [
+        { bucket_date: '2026-06-15', value: 91.4, denominator: 360 },
+        { bucket_date: '2026-12-14', value: 92.7, denominator: 510 },
+      ],
+      firstSnapshotDate: '2026-06-19', lastSnapshotDate: '2026-12-16',
+    });
     renderPage();
-    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
-      expect.objectContaining({ metricKey: 'completeness_v3_avg' }),
-    ));
-    fireEvent.click(await screen.findByRole('button', { name: 'Calcul précédent' }));
-    expect(screen.getByRole('button', { name: 'Calcul précédent' })).toHaveAttribute('aria-pressed', 'true');
-    expect(fetchSeries).toHaveBeenCalledWith(
-      expect.objectContaining({ metricKey: 'completeness_v2_avg' }),
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Ancien calcul' }));
-    await waitFor(() => expect(fetchSeries).toHaveBeenCalledWith(
-      expect.objectContaining({ metricKey: 'completeness_avg' }),
-    ));
+    const note = 'Les valeurs antérieures au 10 décembre 2026 sont estimées.';
+    expect(await screen.findByText(note)).toBeVisible();
+    expect(screen.getByRole('img', { name: /^Remplissage : 2 relevés/ })).toHaveAccessibleDescription(note);
+    expect(screen.getByText(/180 jours d’historique/)).toBeVisible();
+    expect(screen.getByText('92,7 %', { selector: '.timeseries-value strong' })).toBeVisible();
+    expect(screen.getByText('+1,3 point depuis le premier relevé')).toBeVisible();
+
+    fetchSeries.mockResolvedValueOnce({
+      points: [
+        { bucket_date: '2026-10-26', value: 151, denominator: null },
+        { bucket_date: '2026-12-14', value: 156, denominator: null },
+      ],
+      firstSnapshotDate: '2026-10-30', lastSnapshotDate: '2026-12-16',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Classés' }));
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(await screen.findByText('+5 depuis le premier relevé')).toBeVisible();
+    expect(screen.getByText('156', { selector: '.timeseries-value strong' })).toBeVisible();
+    expect(screen.getByText(/47 jours d’historique/)).toBeVisible();
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Classés : 2 relevés/ })).not.toHaveAttribute('aria-describedby');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remplissage' }));
+    expect(await screen.findByText(note)).toBeVisible();
+    expect(fetchSeries.mock.calls.map(([args]) => args.metricKey)).toEqual(['completeness_v4_avg', 'classified_count']);
   });
 
-  it('omits the v2 control when its historical series has no points', async () => {
-    const fetchSeries = getMetricSnapshotSeries as jest.Mock;
-    const usualResponse = fetchSeries.getMockImplementation();
-    fetchSeries.mockImplementation((args) => args.metricKey === 'completeness_v2_avg'
-      ? Promise.resolve({ points: [], firstSnapshotDate: null, lastSnapshotDate: null })
-      : usualResponse?.(args));
-    try {
-      renderPage();
-      await screen.findByRole('button', { name: 'Ancien calcul' });
-      expect(fetchSeries).toHaveBeenCalledWith(expect.objectContaining({ metricKey: 'completeness_v2_avg' }));
-      expect(screen.queryByRole('button', { name: 'Calcul précédent' })).not.toBeInTheDocument();
-    } finally {
-      if (usualResponse) fetchSeries.mockImplementation(usualResponse);
-    }
+  it('ne qualifie pas d’estimée la semaine du premier relevé mesuré si l’historique commence ce jour-là', async () => {
+    jest.mocked(getMetricSnapshotSeries).mockResolvedValueOnce({
+      points: [
+        { bucket_date: '2026-12-07', value: 92.7, denominator: 510 },
+        { bucket_date: '2026-12-14', value: 92.7, denominator: 510 },
+      ],
+      firstSnapshotDate: '2026-12-10', lastSnapshotDate: '2026-12-16',
+    });
+    renderPage();
+    expect(await screen.findByText(/6 jours d’historique/)).toBeVisible();
+    expect(screen.queryByText(/sont estimées/)).not.toBeInTheDocument();
+  });
+
+  it('ne remplace pas une série v4 vide par une édition précédente', async () => {
+    const fetchSeries = jest.mocked(getMetricSnapshotSeries).mockClear();
+    fetchSeries.mockResolvedValueOnce({ points: [], firstSnapshotDate: null, lastSnapshotDate: null });
+    renderPage();
+    expect(await screen.findByText(/Aucun relevé/)).toBeVisible();
+    expect(screen.queryByText(/sont estimées/)).not.toBeInTheDocument();
+    expect(fetchSeries.mock.calls.map(([args]) => args.metricKey)).toEqual(['completeness_v4_avg']);
   });
 
   it("l'onglet Qualité (défaut) montre corpus + complétude + actualisation, pas les communes", async () => {

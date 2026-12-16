@@ -16,6 +16,11 @@ import { buildTableCsv, sortCards, TABLE_COLUMNS } from './table-columns';
 import { cn } from '@/lib/utils';
 
 interface ResultsTableViewProps {
+  /** Omit for a static array only. Explorer always supplies both guards. */
+  cardsReady?: boolean;
+  canExportNow?: () => boolean;
+  cardsError?: boolean;
+  hasLocalPolygon?: boolean;
   cards: ObjectCard[];
   loading: boolean;
   isRefreshing?: boolean;
@@ -140,6 +145,10 @@ function ColumnManager() {
  * lignes affichées, clic ligne = fiche (le nom reste un vrai bouton clavier).
  */
 export function ResultsTableView({
+  cardsReady = true,
+  canExportNow,
+  cardsError = false,
+  hasLocalPolygon = false,
   cards,
   loading,
   isRefreshing = false,
@@ -191,7 +200,18 @@ export function ResultsTableView({
       return next;
     });
 
+  const loaded = sortedCards.length;
+  const updating = !cardsReady || loading || isRefreshing || isLoadingMore;
+  const canExport = !cardsError && !updating && loaded > 0;
+  const denominator = !hasLocalPolygon && totalCount != null && totalCount >= loaded ? ` sur ${totalCount}` : '';
+  const exportLabel = cardsError ? 'CSV indisponible'
+    : updating ? 'CSV · mise à jour…'
+      : `CSV · ${loaded} ${loaded === 1 ? 'fiche chargée' : 'fiches chargées'}${denominator}`;
+
   function handleExportCsv() {
+    if (!canExport || (canExportNow && !canExportNow())) return;
+    const view = useExplorerViewStore.getState();
+    if (view.tableSort !== tableSort || view.tableColumns !== tableColumns) return;
     const csv = buildTableCsv(sortedCards, tableColumns);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -246,14 +266,14 @@ export function ResultsTableView({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
-      <div className="flex h-14 flex-none items-center justify-between gap-2 border-b border-line bg-surface px-4">
+      <div className="flex min-h-14 flex-none flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
         <div className="flex min-w-0 items-baseline gap-2 font-display text-[13px] font-bold tracking-tight text-ink">
           <span className="truncate">Résultats</span>
           <span className="truncate font-sans text-xs font-medium text-ink-3">
             {totalCount ?? cards.length} fiches{isRefreshing ? ' · mise à jour…' : ''}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             className="ghost-button results-table__tool"
@@ -269,10 +289,11 @@ export function ResultsTableView({
             type="button"
             className="ghost-button results-table__tool"
             onClick={handleExportCsv}
-            aria-disabled={sortedCards.length === 0 || undefined}
+            disabled={!canExport}
+            aria-disabled={!canExport}
           >
             <Download size={13} aria-hidden />
-            CSV
+            {exportLabel}
           </button>
           {headerActions}
         </div>

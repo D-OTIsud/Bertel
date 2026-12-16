@@ -10,6 +10,7 @@ import { assertWorkspaceSaveAvailable } from '../services/object-workspace-safet
 import { assertWriteCompatible, readWriteCompatibility, type WriteCompatibility } from '../services/write-compatibility';
 import { useExplorerStore } from '../store/explorer-store';
 import { useSessionStore } from '../store/session-store';
+import { sessionQueryScopeKey } from '../app/session-query-cache';
 import { useDebouncedValue } from './useDebouncedValue';
 import { useVisitorCompletionModel } from './useVisitorCompletionModel';
 import { resolveExplorerCompletionModel } from '../utils/remplissage';
@@ -196,6 +197,12 @@ function useExplorerQueryFilters(isV4: boolean) {
   }, [canEditObjects, debouncedSearch, filters, isV4]);
 }
 
+function csvSessionKey(session: ReturnType<typeof useSessionStore.getState>) {
+  const subject = session.authAuthority;
+  if (session.status !== 'ready' || (subject && (!subject.hydrated || subject.userId !== session.userId))) return null;
+  return JSON.stringify([sessionQueryScopeKey(session), subject?.epoch, session.canEditObjects, session.demoMode, session.langPrefs]);
+}
+
 // §125 — lazy, server-paginated card list. Replaces the eager all-pages fetch +
 // client-preview cache. Each selected bucket carries its own cursor (composite
 // pageParam) so per-bucket filters stay scoped; pages accumulate and load on scroll.
@@ -206,8 +213,12 @@ export function useExplorerCardsQuery() {
   const model = queryFilters.common.missingEssentialsModel;
   const langPrefs = useSessionStore((state) => state.langPrefs);
 
+  const common = useExplorerStore((state) => state.common);
+  const scope = useSessionStore(csvSessionKey);
+  const client = useQueryClient();
+  const queryKey = ['explorer-cards', queryFilters, langPrefs, model] as const;
   const query = useInfiniteQuery({
-    queryKey: ['explorer-cards', queryFilters, langPrefs, model],
+    queryKey,
     // Le `signal` va jusqu'à supabase-js : une requête rendue obsolète par un
     // changement de filtre est ABANDONNÉE au lieu d'aller au bout. Sans lui, chaque
     // requête dépassée continue de consommer du CPU serveur pour un résultat que
@@ -240,9 +251,33 @@ export function useExplorerCardsQuery() {
   // not just the lazily-loaded cards — and stays aligned with the map's full matching set.
   const totalCount = useMemo(() => query.data?.pages?.[0]?.totalCount ?? 0, [query.data]);
 
+  const csvReady = scope !== null && common.search === queryFilters.common.search
+    && query.isSuccess && !query.isPlaceholderData && query.fetchStatus === 'idle';
+
+  // Filters and the cache can change before React commits the next button state.
+  // Read the same query synchronously. Do not fetch or change the selection.
+  function canExportNow() {
+    if (!csvReady || csvSessionKey(useSessionStore.getState()) !== scope) return false;
+    const live = useExplorerStore.getState();
+    if (live.common !== common || live.selectedBuckets !== queryFilters.selectedBuckets
+      || live.hot !== queryFilters.hot || live.res !== queryFilters.res || live.iti !== queryFilters.iti
+      || live.evt !== queryFilters.evt || live.vis !== queryFilters.vis || live.srv !== queryFilters.srv) return false;
+    // The capability cache can change the effective key before observers rerender.
+    const { userId, demoMode, canEditObjects } = useSessionStore.getState();
+    const capability = client.getQueryData<{ model_version: string }>(['visitor-completion-model', userId]);
+    const currentV4 = !demoMode && Boolean(userId) && capability?.model_version === 'visitor-completion-v4';
+    const effectiveV4 = canEditObjects && resolveExplorerCompletionModel(live.common, currentV4) === 'v4';
+    if (Boolean(effectiveV4) !== (model === 'v4')) return false;
+    const latest = client.getQueryState(queryKey);
+    return latest?.status === 'success' && latest.fetchStatus === 'idle' && latest.data === query.data;
+  }
+
   return {
     ...query,
     data,
+    csvReady,
+    canExportNow,
+    hasLocalPolygon: Boolean(common.polygon),
     isRefreshing,
     labelRankCounts,
     totalCount,

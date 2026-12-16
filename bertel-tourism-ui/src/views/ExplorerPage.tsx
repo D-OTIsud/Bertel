@@ -287,6 +287,10 @@ export default function ExplorerPage() {
           {viewMode === 'table' ? (
             <ResultsTableView
               cards={cards}
+              cardsReady={cardsQuery.csvReady === true}
+              canExportNow={cardsQuery.canExportNow}
+              cardsError={cardsQuery.isError}
+              hasLocalPolygon={cardsQuery.hasLocalPolygon}
               loading={isInitialLoading}
               isRefreshing={isRefreshing}
               hasMore={cardsQuery.hasNextPage}

@@ -165,6 +165,44 @@ describe('ObjectDetailView', () => {
     expect(getPnaSiteAccess).toHaveBeenCalledWith('pna1');
   });
 
+  describe('11.4 — horaire local des événements', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-12T07:00:00Z'));
+    });
+    afterEach(() => { jest.useRealTimers(); });
+
+    it('garde la note de la date annulée sans proposer la réservation', () => {
+      const { container } = renderDetail({ id: 'fma-cancelled', type: 'FMA', name: 'Festival', raw: {
+        fma: [{ event_start_date: '2026-12-12', event_start_time: '12:00' }],
+        fma_occurrences: [{ start_at: '2026-12-12T08:00:00Z', state: 'cancelled', note: 'Pluie' }],
+        web_channels: [{ kind_code: 'booking_engine', value: 'https://booking.invalid/demo', is_public: true }],
+      } });
+      expect(container.querySelector('#detail-section-events-next, [aria-controls="detail-section-events-next"], .detail-event-next__cta')).toBeNull();
+      const cancelled = container.querySelector('.detail-event-list__row--cancelled');
+      expect(cancelled).toHaveTextContent('Pluie');
+      expect(cancelled).toHaveTextContent('Annulé');
+      expect(cancelled).toHaveTextContent('12:00');
+    });
+
+    it.each([
+      ['Indian/Reunion', '2026-12-12T19:45Z', '2026-12-12T20:15Z', /12 décembre 2026.*23:45.*13 décembre 2026.*00:15/],
+      ['Indian/Reunion', '2026-12-12T08:00Z', '2026-12-12T12:00+04:00', /12 décembre 2026.*12:00$/],
+      ['Europe/Paris', '2026-12-12T07:30Z', '', /12 décembre 2026.*08:30$/],
+      ['America/Los_Angeles', '2026-12-12T07:30Z', '', /11 décembre 2026.*23:30$/],
+    ] as const)('aligne la carte et la liste dans %s à %s', (zone, start, end, expected) => {
+      const { container } = renderDetail({ id: 'fma-time', type: 'FMA', name: 'Festival', raw: {
+        business_timezone: zone,
+        fma_occurrences: [{ start_at: start, end_at: end }],
+      } });
+      expect(container.querySelector('[aria-controls="detail-section-events-next"]')).toBeInTheDocument();
+      const card = container.querySelector('.detail-event-next__date');
+      expect(card).toHaveTextContent(expected);
+      expect(container.querySelector('.detail-event-list__date')).toHaveTextContent(expected);
+      if (end === '2026-12-12T12:00+04:00') expect(card).not.toHaveTextContent('→');
+    });
+  });
+
   it('4.1 : affiche le bloc « Prochaines dates » d’un événement (FMA)', () => {
     const data: ObjectDetail = {
       id: 'evt-1',

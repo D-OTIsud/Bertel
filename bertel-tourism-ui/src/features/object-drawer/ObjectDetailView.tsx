@@ -49,7 +49,7 @@ import { Map, Marker, NavigationControl } from 'react-map-gl/maplibre';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { csvCell } from '@/lib/safe-output';
 import { cn } from '@/lib/utils';
-import { buildEventDisplayData, type EventDateRange, type EventDisplayData } from './event-occurrences';
+import { buildEventDisplayData, eventRangeLabels, type EventDateRange, type EventDisplayData } from './event-occurrences';
 import { formatRoomSleepDetails } from './room-sleep-details';
 import { buildRestaurantMenuData } from './restaurant-menu';
 import { buildItineraryStages, type ItineraryStageRow } from './itinerary-stages';
@@ -3316,41 +3316,9 @@ function ActivityFactsSection({ raw }: { raw: Record<string, unknown> }) {
   );
 }
 
-/**
- * Formate une valeur ISO-like en date FR SANS décalage UTC (impl. 4.1). Une
- * date-only (`YYYY-MM-DD`) n'est JAMAIS passée à `new Date(iso)` (qui la lirait en
- * UTC et pourrait la décaler d'un jour) : on extrait les composantes et on
- * construit une date LOCALE. L'heure n'est ajoutée que si elle est présente.
- */
-function formatEventDate(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value);
-  if (!match) {
-    return value;
-  }
-  const [, y, mo, d, hh, mm] = match;
-  const hasTime = hh !== undefined && mm !== undefined;
-  const date = new Date(Number(y), Number(mo) - 1, Number(d), hasTime ? Number(hh) : 0, hasTime ? Number(mm) : 0);
-  return new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-    ...(hasTime ? { hour: '2-digit', minute: '2-digit' } : {}),
-  }).format(date);
-}
-
-/** Deux valeurs ISO-like tombent-elles le même jour civil (comparaison sur la partie date). */
-function isSameCalendarDay(a: string, b: string): boolean {
-  return Boolean(a) && Boolean(b) && a.slice(0, 10) === b.slice(0, 10);
-}
-
-/** Libellé d'une plage d'occurrence : « Du … au … » quand les jours diffèrent, sinon la date seule. */
 function formatEventRangeLabel(range: EventDateRange): string {
-  const start = range.start ? formatEventDate(range.start) : '';
-  const end = range.end ? formatEventDate(range.end) : '';
-  if (start && end && !isSameCalendarDay(range.start, range.end)) {
-    return `Du ${start} au ${end}`;
-  }
-  return start || end;
+  const { start, end, sameDay } = eventRangeLabels(range);
+  return start && end && !sameDay ? `Du ${start} au ${end}` : start || end;
 }
 
 /**
@@ -3372,12 +3340,7 @@ function EventNextDateSection({
   location: DetailLocation | null;
   reservationHref: string;
 }) {
-  const startLabel = next.start ? formatEventDate(next.start) : '';
-  // Fin affichée seulement si elle diffère du début (autre jour OU autre heure).
-  const endLabel =
-    next.end && (!isSameCalendarDay(next.start, next.end) || next.end !== next.start)
-      ? formatEventDate(next.end)
-      : '';
+  const { start: startLabel, end: endLabel } = eventRangeLabels(next);
   // Un événement « jusqu'au … » (start NULL, end futur — état DB valide) : pas de flèche
   // orpheline. Repli sur la seule date présente ; la flèche n'apparaît qu'avec les deux.
   const primaryDateLabel = startLabel || endLabel;
@@ -3755,8 +3718,8 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
   const langPrefs = useSessionStore((state) => state.langPrefs);
   // §4.1 : projection now-relative des dates FMA (canonique + occurrences) — une seule source.
   const eventData = useMemo(
-    () => buildEventDisplayData(parsed.itinerary.fma, parsed.itinerary.fmaOccurrences),
-    [parsed.itinerary.fma, parsed.itinerary.fmaOccurrences],
+    () => buildEventDisplayData(parsed.itinerary.fma, parsed.itinerary.fmaOccurrences, new Date(), raw.business_timezone),
+    [parsed.itinerary.fma, parsed.itinerary.fmaOccurrences, raw.business_timezone],
   );
   // §4.1 : réservation = premier canal web public de type booking_engine (pas de repli site).
   const reservationHref = useMemo(

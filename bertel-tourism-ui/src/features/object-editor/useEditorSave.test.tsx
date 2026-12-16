@@ -316,6 +316,7 @@ describe('useEditorSave.save — fork routing', () => {
     });
     expect(outcome.blocked).toEqual([{ module: 'rooms', reason: 'Lits non chargés' }]);
     expect(mockSaveModule).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
     expect(mockSubmit).not.toHaveBeenCalled();
     expect(mockPing).not.toHaveBeenCalled();
   });
@@ -367,6 +368,22 @@ describe('useEditorSave.save — fork routing', () => {
     expect(outcome.failed).toEqual([{ module: 'contacts', message: 'réseau' }]);
     // Something reached the DB — the caches still refresh once.
     expect(mockInvalidate).toHaveBeenCalledTimes(1);
+    expect(mockInvalidate.mock.calls[0][1]).toBe('HOTRUN0000000001');
+  });
+
+  it('does not refresh discovery after an entirely failed direct batch', async () => {
+    mockSaveModule.mockRejectedValue(new Error('Échec de test'));
+    const permissions = { contacts: perm(true), characteristics: perm(true) } as ObjectWorkspacePermissions;
+    const { result } = renderHook(() => useEditorSave('HOTRUN0000000001'), { wrapper });
+    await act(async () => {
+      const outcome = await result.current.save(['contacts', 'characteristics'], permissions, makeModules(), {
+        canWriteCanonicalDirect: true,
+      });
+      expect(outcome.saved).toEqual([]);
+      expect(outcome.failed).toHaveLength(2);
+    });
+    expect(mockSaveModule).toHaveBeenCalledTimes(2);
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
   it('contributor submits a proposal per dirty module and never writes directly', async () => {

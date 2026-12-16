@@ -50,6 +50,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { csvCell } from '@/lib/safe-output';
 import { cn } from '@/lib/utils';
 import { buildEventDisplayData, type EventDateRange, type EventDisplayData } from './event-occurrences';
+import { formatRoomSleepDetails } from './room-sleep-details';
 import { buildRestaurantMenuData } from './restaurant-menu';
 import { buildItineraryStages, type ItineraryStageRow } from './itinerary-stages';
 import { ItineraryHeroMap } from './ItineraryHeroMap';
@@ -2127,12 +2128,12 @@ function AmenitiesSection({
   );
 }
 
-function RoomList({ rooms }: { rooms: RoomTypeItem[] }) {
+function RoomList({ rooms, sleepDetails }: { rooms: RoomTypeItem[]; sleepDetails: string[] }) {
   if (!rooms.length) {
     return null;
   }
 
-  const hasAnyDetail = rooms.some((r) => r.capacityAdults !== 'n/a' || r.beds !== 'n/a');
+  const hasAnyDetail = sleepDetails.some(Boolean);
   const hasAnyQty = rooms.some((r) => r.quantity && r.quantity !== 'n/a');
 
   return (
@@ -2147,20 +2148,13 @@ function RoomList({ rooms }: { rooms: RoomTypeItem[] }) {
           </tr>
         </thead>
         <tbody>
-          {rooms.map((room) => {
-            const bedsLine = [
-              room.capacityAdults !== 'n/a' ? `${room.capacityAdults} adultes` : '',
-              room.beds !== 'n/a' ? room.beds : '',
-            ]
-              .filter(Boolean)
-              .join(' · ');
-
+          {rooms.map((room, index) => {
             return (
-              <tr key={room.id}>
+              <tr key={`${room.id}-${index}`}>
                 <td>
                   <strong>{room.name}</strong>
                 </td>
-                {hasAnyDetail ? <td>{bedsLine || '—'}</td> : null}
+                {hasAnyDetail ? <td>{sleepDetails[index] || '—'}</td> : null}
                 {hasAnyQty ? (
                   <td className="detail-rooms-table__num">
                     {room.quantity && room.quantity !== 'n/a' ? room.quantity : '—'}
@@ -3912,7 +3906,10 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
           : null;
       // Sections principales SANS onglet — rendues telles quelles (auto-gate à null si vide).
       case 'rooms':
-        return { key: 'rooms', id: '', label: '', placement: 'main', render: () => <RoomList key="rooms" rooms={preview.roomTypes} /> };
+        return {
+          key: 'rooms', id: '', label: '', placement: 'main',
+          render: () => <RoomList key="rooms" rooms={preview.roomTypes} sleepDetails={formatRoomSleepDetails(raw, preview.roomTypes)} />,
+        };
       case 'meetingRooms':
         return { key: 'meetings', id: '', label: '', placement: 'main', render: () => <MeetingRoomList key="meetings" rooms={preview.meetingRooms} /> };
       case 'weekSchedule':

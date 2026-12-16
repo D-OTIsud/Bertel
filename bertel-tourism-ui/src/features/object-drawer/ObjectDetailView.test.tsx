@@ -97,6 +97,66 @@ describe('ObjectDetailView', () => {
     });
   });
 
+  const roomCases = ['HOT', 'HLO', 'CAMP', 'HPA', 'RVA'].flatMap(type =>
+    ['room_types', 'object_room_types'].map(alias => ({ type, alias })));
+
+  it.each(roomCases)('affiche les couchages par unité pour $type ($alias)', ({ type, alias }) => {
+    mockPrivateNoteAccess.data = false;
+    const client = new QueryClient();
+    const view = (id: string, raw: ObjectDetail['raw']) => (
+      <QueryClientProvider client={client}>
+        <ObjectDetailView data={{ id, name: 'Hébergement', type, raw }} raw={raw} />
+      </QueryClientProvider>
+    );
+    const total = { id: 'total', name: 'Double', capacity_total: 4, quantity: 3 };
+    const { rerender } = render(view('h1', { [alias]: [total] }));
+    const cells = (name: string) => within(screen.getByText(name).closest('tr')!)
+      .getAllByRole('cell').map(cell => cell.textContent);
+    expect(screen.getAllByRole('columnheader').map(cell => cell.textContent))
+      .toEqual(['Type', 'Couchages', 'Unités', 'Équipements']);
+    expect(cells('Double')).toEqual(['Double', '4 places', '3', '—']);
+
+    rerender(view('h1', {
+      [alias]: [
+        { name: 'Familiale', capacity_total: 4, capacity_adults: 2, capacity_children: 2, total_rooms: 3,
+          beds: [{ quantity: 2, bed_type: { name: 'Lit double' } }], bed_config: 'Texte ancien',
+          amenities: [{ name: 'Climatisation' }] },
+        total,
+        { name: 'Triple', capacity_adults: 2, capacity_children: 1 },
+        { name: 'Duo', capacity_adults: 2, capacity_children: 0 },
+        { name: 'Solo', capacity_adults: 1, bed_config: 'Lit simple' },
+        { name: 'Zéro', capacity_total: 0, capacity_adults: 2, capacity_children: 2 },
+        { name: 'Inconnue' },
+        { name: 'Ancienne', max_capacity: 5 },
+        { name: 'Enfant', capacity_children: 1 },
+      ],
+      meeting_rooms: [{ name: 'Salle Basalte', cap_theatre: 40 }],
+      legal_records: [
+        { type: { name: 'Mention publique', is_public: true } },
+        { type: { name: '   ', is_public: true } },
+        { type: { name: 'Mention confidentielle', is_public: false } },
+      ],
+    }));
+    expect(cells('Familiale')).toEqual(['Familiale', '4 places · 2 adultes · 2 enfants · 2 × Lit double', '3', 'Climatisation']);
+    expect(cells('Triple')[1]).toBe('3 places · 2 adultes · 1 enfant');
+    expect(cells('Duo')[1]).toBe('2 places · 2 adultes · 0 enfant');
+    expect(cells('Solo')[1]).toBe('1 adulte · Lit simple');
+    expect(cells('Zéro')[1]).toBe('0 place · 2 adultes · 2 enfants');
+    expect(cells('Inconnue')[1]).toBe('—');
+    expect(cells('Ancienne')[1]).toBe('5 places');
+    expect(cells('Enfant')[1]).toBe('1 enfant');
+    expect(screen.getByText('Salle Basalte')).toBeVisible();
+    expect(screen.getByText('Mention publique').closest('ul')?.children).toHaveLength(1);
+    expect(screen.queryByText('Mention confidentielle')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chambres|Reunions|Mentions légales/ })).not.toBeInTheDocument();
+    rerender(view('h2', { [alias]: [], meeting_rooms: [], legal_records: [] }));
+    expect(screen.queryByText(/Chambres|Couchages|places|Salle Basalte|Mentions légales|Mention publique/)).not.toBeInTheDocument();
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
+    expect(mockDeleteMutateAsync).not.toHaveBeenCalled();
+    expect(mockGetObjectItineraryGpx).not.toHaveBeenCalled();
+  });
+
   it('shows the natural site access answer from the scoped reader', async () => {
     (getPnaSiteAccess as jest.Mock).mockResolvedValue('restricted');
     renderDetail({ id: 'pna1', type: 'PNA', name: 'Site naturel', raw: {} });

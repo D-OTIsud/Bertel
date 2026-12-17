@@ -208,6 +208,15 @@ describe('ListComposeView — réconciliation post-enregistrement (rejet vs ajou
     // jamais rejeté) reste affiché.
     await waitFor(() => expect(screen.queryByText('Alpha')).not.toBeInTheDocument());
     expect(screen.getByText('Beta')).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/n'a pas pu être enregistré/);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/n'a pas pu être enregistré/);
+    expect(alert).toHaveTextContent('« Alpha »');
+    expect(alert).not.toHaveTextContent('Beta');
+    await waitFor(() => expect(setListItems).toHaveBeenCalledTimes(2));
+    expect(jest.mocked(setListItems).mock.calls.map(([, sent]) => sent.map((it) => it.object_id)))
+      .toEqual([['A'], ['A', 'B']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(setListItems).toHaveBeenCalledTimes(2);
   });
 });

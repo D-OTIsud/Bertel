@@ -182,7 +182,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const restoreDeleteFocusRef = useRef(false);
   const [drag, setDrag] = useState<{ from: number | null; over: number | null }>({ from: null, over: null });
   const [addQuery, setAddQuery] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [error, setErrorMessage] = useState<string | { identity: string; message: string } | null>(null);
   const [sendNotice, setSendNotice] = useState<{ tone: 'success' | 'warning'; message: string } | null>(null);
   const [moveAnnouncement, setMoveAnnouncement] = useState('');
   // Identité (liste + utilisateur + organisation) déjà hydratée dans l'état local. `detail.id`
@@ -193,6 +193,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // architecte, §listes 2026-09-07).
   const hydratedIdentityKey = useRef<string | null>(null);
   const currentIdentityKey = `${listId}:${userId ?? ''}:${orgId ?? ''}`;
+  // Never show names from a previous list while the new view is being hydrated.
+  const errorMessage = typeof error === 'string' ? error : error?.identity === currentIdentityKey ? error.message : null;
   const identityRef = useRef(currentIdentityKey);
   identityRef.current = currentIdentityKey;
   const saveFailuresRef = useRef(new Map<string, number>());
@@ -391,9 +393,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
       if (!applyFresh(fresh, scope) || !fresh || !operations.isViewCurrent(scope)) return;
       const { items: merged, rejectedIds } = mergeEnrichedListItems(itemsRef.current, fresh.items, sent);
       setItems(merged);
-      if (rejectedIds.length > 0) setErrorMessage(rejectedIds.length === 1
-        ? "Un lieu n'a pas pu être enregistré (fiche non publiée) et a été retiré de la liste."
-        : `${rejectedIds.length} lieux n'ont pas pu être enregistrés (fiches non publiées) et ont été retirés de la liste.`);
+      if (rejectedIds.length > 0) {
+        const names = new Map(sent.map(({ objectId, card }) => [objectId, card?.name?.trim()]));
+        const removed = rejectedIds.map(id => `« ${names.get(id) || id} »`).join(', ');
+        const reason = rejectedIds.length === 1
+          ? "Un lieu n'a pas pu être enregistré et a été retiré de la liste."
+          : `${rejectedIds.length} lieux n'ont pas pu être enregistrés et ont été retirés de la liste.`;
+        setErrorMessage({ identity: currentIdentityKey, message: `${reason} ${removed}` });
+      }
     },
     onError: (e) => setErrorMessage(strictErrorMessage(e, 'Enregistrement des lieux impossible. Réessayez.')),
   });
@@ -1086,7 +1093,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 la valeur locale reste affichée, sans laisser croire à une réussite. */}
             {errorMessage && (
               <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-3 text-[12.5px] text-danger-ink">
-                <span>{errorMessage}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{errorMessage}</span>
                 <button type="button" onClick={() => setErrorMessage(null)} className="shrink-0 font-semibold hover:underline">
                   Fermer
                 </button>

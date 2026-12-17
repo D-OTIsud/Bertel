@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { confirmNavigation } from '@/lib/navigation-guard';
 import { useSessionStore } from '../../../store/session-store';
 import { CreateObjectDialog } from './CreateObjectDialog';
+import { rememberCreationOutcome } from './creation-notice';
 
 /**
  * Gated "Créer une fiche" CTA (B1, §107). Visible only to users who can actually CREATE a
@@ -37,7 +38,8 @@ export function CreateObjectButton() {
       <CreateObjectDialog
         open={open}
         onClose={() => setOpen(false)}
-        onCreated={(id) => {
+        onCreated={(id, outcome) => {
+          rememberCreationOutcome(id, outcome);
           setOpen(false);
           router.push(`/objects/${id}/edit`);
         }}

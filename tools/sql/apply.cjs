@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Applique un fichier SQL a la base live via node-pg.
  *
- * Usage: node tools/sql/apply.cjs <fichier.sql> [--dry-run]
- *   --dry-run : execute tout puis ROLLBACK (le COMMIT final du fichier est neutralise).
+ * Usage: node tools/sql/apply.cjs <fichier.sql>
+ * Exécution réelle uniquement. Ne pas utiliser pour les répétitions ou routines.
  *
  * psql n'est pas installe sur ce poste (cf. tools/db-graph/README) — d'ou ce
  * runner. Il n'execute qu'UN fichier : les meta-commandes psql (\set, \echo, \ir)
@@ -10,6 +10,14 @@
  *
  * Creds : .env.schemaspy a la racine du depot (jamais commitee).
  */
+// Refuse any options or extra arguments before loading pg or touching a file.
+const args = process.argv.slice(2);
+const file = args[0];
+if (args.length !== 1 || !file.trim() || file.trimStart().startsWith('-') || !/\.sql$/i.test(file)) {
+  console.error('Usage: node tools/sql/apply.cjs <fichier.sql> (exécution réelle uniquement). Répétitions sur une base isolée jetable.');
+  process.exit(2);
+}
+
 const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
@@ -33,13 +41,6 @@ function loadEnv() {
 }
 
 (async () => {
-  const file = process.argv[2];
-  const dry = process.argv.includes('--dry-run');
-  if (!file) {
-    console.error('usage: apply.cjs <fichier.sql> [--dry-run]');
-    process.exit(2);
-  }
-
   let sql = fs.readFileSync(file, 'utf8');
 
   // Meta-commandes psql : pas du SQL, le protocole les rejette.
@@ -47,10 +48,6 @@ function loadEnv() {
     .split(/\r?\n/)
     .filter(function (l) { return !/^\s*\\/.test(l); })
     .join('\n');
-
-  // Le fichier porte son propre BEGIN/COMMIT ; en dry-run on remplace le COMMIT
-  // final par un ROLLBACK pour valider la totalite sans rien laisser derriere.
-  if (dry) sql = sql.replace(/^COMMIT;\s*$/m, 'ROLLBACK;');
 
   const env = loadEnv();
   const client = new Client({
@@ -67,7 +64,7 @@ function loadEnv() {
   await client.connect();
   try {
     await client.query(sql);
-    console.log(dry ? 'DRY-RUN OK (annule)' : 'APPLIQUE');
+    console.log('APPLIQUE');
   } catch (e) {
     console.error('ECHEC:', e.message);
     if (e.position) {

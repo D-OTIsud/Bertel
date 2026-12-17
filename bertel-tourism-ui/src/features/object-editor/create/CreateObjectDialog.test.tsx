@@ -1,4 +1,10 @@
 import type { ObjectSearchResult } from '../useObjectSearch';
+import { StrictMode, useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const mockRouter = { push: jest.fn() };
+jest.mock('next/navigation', () => ({ useRouter: () => mockRouter, usePathname: () => '/explorer' }));
+jest.mock('../../../services/palette-search', () => ({ PALETTE_SEARCH_MIN_CHARS: 2, searchPaletteObjects: jest.fn() }));
 
 jest.mock('../../../services/rpc', () => ({ createObject: jest.fn(), assignObjectTaxonomy: jest.fn() }));
 const mockListCreationCommunes = jest.fn();
@@ -15,7 +21,12 @@ type SearchReturn = { results: ObjectSearchResult[]; loading: boolean };
 const mockUseObjectSearch = jest.fn((): SearchReturn => ({ results: [], loading: false }));
 jest.mock('../useObjectSearch', () => ({ useObjectSearch: () => mockUseObjectSearch() }));
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { useSessionStore } from '../../../store/session-store';
+import { useUiStore } from '../../../store/ui-store';
+import { CommandPalette } from '../../../components/layout/CommandPalette';
+import { CreateObjectButton } from './CreateObjectButton';
+import { clearAbandonedCreation, useCreationNotice } from './creation-notice';
 import { CreateObjectDialog } from './CreateObjectDialog';
 import { contrastRatio, rgbToHex } from '@/lib/theme';
 import { assignObjectTaxonomy, createObject } from '../../../services/rpc';
@@ -121,6 +132,177 @@ async function selectTypeAndName(name: string) {
   await fillLocation();
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((accept, fail) => { resolve = accept; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+describe('V2 — chargement indépendant des familles et des natures', () => {
+  const dialog = (open = true) => <CreateObjectDialog open={open} onClose={() => {}} onCreated={() => {}} />;
+  const currentSession = useSessionStore.getState();
+  afterEach(() => { act(() => useSessionStore.setState(currentSession)); });
+
+  it.each([
+    ['HOT', 'hotellerie', 'Hôtellerie', 'Hôtel', 'hotel'],
+    ['HLO', 'locatif', 'Hébergement locatif', 'Meublé de tourisme', 'location_saisonniere'],
+    ['HPA', 'campings terrains', 'Campings et terrains', 'Aire naturelle de camping', 'natural_camp_area'],
+    ['CAMP', 'campings terrains', 'Campings et terrains', 'Camping', 'camping'],
+    ['RVA', 'collectif', 'Hébergement collectif', 'Résidence de tourisme', 'tourism_residence'],
+  ])('remplace les libellés de repli sans changer la nature choisie (%s)', async (type, fallback, family, nature, code) => {
+    const families = deferred<ExplorerAccommodationFamily[]>();
+    const objectId = `${type}RUN0000000001`;
+    mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockReturnValueOnce(families.promise);
+    mockCreateObject.mockResolvedValueOnce(objectId);
+    render(dialog());
+    fireEvent.click(await screen.findByRole('button', { name: fallback }));
+    fireEvent.click(screen.getByRole('button', { name: nature }));
+    const group = screen.getByRole('group', { name: "Familles d'hébergement" });
+    expect(group).toHaveAttribute('aria-busy', 'true');
+    await act(async () => families.resolve(ACCOMMODATION_FAMILIES));
+    expect(group).toHaveAttribute('aria-busy', 'false');
+    expect(within(group).getByRole('button', { pressed: true })).toHaveAccessibleName(family);
+    expect(within(group).getAllByRole('button').filter((el) => el.hasAttribute('aria-pressed')).map((el) => el.textContent))
+      .toEqual(ACCOMMODATION_FAMILIES.map((family) => family.name));
+    fireEvent.focus(screen.getByRole('button', { name: 'Comprendre la famille Hôtellerie' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/services hôteliers/);
+    fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Le Piton' } });
+    await fillLocation();
+    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
+    await waitFor(() => expect(mockAssignObjectTaxonomy.mock.calls).toEqual([
+      [{ objectId, domain: `taxonomy_${type.toLowerCase()}`, code }],
+    ]));
+    expect(mockCreateObject.mock.calls).toEqual([[{ type, name: 'Le Piton', postcode: '97414', city: 'Entre-Deux' }]]);
+  });
+
+  it('garde le repli sans chargement ni erreur quand la liste des familles est vide', async () => {
+    mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockResolvedValueOnce([]);
+    render(dialog());
+    expect(await screen.findByRole('button', { name: 'hotellerie' })).toBeVisible();
+    expect(screen.getByRole('group', { name: "Familles d'hébergement" })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.queryByRole('button', { name: /Réessayer/ })).not.toBeInTheDocument();
+    expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(1);
+  });
+
+  it('garde les noms si les familles arrivent avant la taxonomie', async () => {
+    const catalog = deferred<ExplorerTaxonomyDomain[]>();
+    mockListTaxonomyReferences.mockReturnValueOnce(catalog.promise);
+    mockListAccommodationFamilies.mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
+    render(dialog());
+    await fillLocation();
+    expect(screen.queryByRole('button', { name: 'Hôtellerie' })).not.toBeInTheDocument();
+    await act(async () => catalog.resolve(V2_TAXONOMIES));
+    expect(screen.getByRole('button', { name: 'Hôtellerie' })).toBeVisible();
+  });
+
+  it.each(['familles', 'natures'])('réessaie seulement les %s après un échec tardif', async (part) => {
+    const delayed = deferred<never>();
+    const failed = part === 'familles' ? mockListAccommodationFamilies : mockListTaxonomyReferences;
+    const other = part === 'familles' ? mockListTaxonomyReferences : mockListAccommodationFamilies;
+    failed.mockReturnValueOnce(delayed.promise);
+    mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
+    render(dialog());
+    await selectTypeAndName('Le Piton');
+    await act(async () => delayed.reject(new Error('synthetic unavailable')));
+    const retry = screen.getByRole('button', { name: `Réessayer le chargement des ${part}` });
+    fireEvent.click(retry);
+    expect(await screen.findByRole('button', { name: 'Hôtellerie' })).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'Restaurant' })).toBeChecked();
+    expect(retry).not.toBeInTheDocument();
+    expect(failed).toHaveBeenCalledTimes(2);
+    expect(other).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['compte', 'droits'])('invalide les requêtes en cours même après un aller-retour immédiat de %s', async (reason) => {
+    const catalog = deferred<ExplorerTaxonomyDomain[]>();
+    const families = deferred<ExplorerAccommodationFamily[]>();
+    mockListTaxonomyReferences.mockReturnValueOnce(catalog.promise).mockResolvedValueOnce(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockReturnValueOnce(families.promise).mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
+    render(dialog());
+    await selectTypeAndName('Le Piton');
+    act(() => {
+      useSessionStore.setState(reason === 'compte' ? { userId: 'autre-agent' } : { canCreateObjects: false });
+      useSessionStore.setState(currentSession);
+    });
+    expect(mockListTaxonomyReferences).toHaveBeenCalledTimes(1);
+    expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Réessayer le chargement des familles' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer le chargement des natures' }));
+    expect(await screen.findByRole('button', { name: 'hotellerie' })).toBeVisible();
+    expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer le chargement des familles' }));
+    expect(await screen.findByRole('button', { name: 'Hôtellerie' })).toBeVisible();
+    await act(async () => {
+      catalog.resolve([]);
+      families.reject(new Error('ancienne requête'));
+    });
+    expect(screen.getByRole('button', { name: 'Hôtellerie' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Réessayer/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Restaurant' })).toBeChecked();
+    expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('Le Piton');
+    expect(screen.getByLabelText(/^Commune$/)).toHaveValue('97403');
+    expect(mockListCreationCommunes).toHaveBeenCalledTimes(1);
+    expect(mockListTaxonomyReferences).toHaveBeenCalledTimes(2);
+    expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(2);
+    expect(mockCreateObject).not.toHaveBeenCalled();
+    expect(mockAssignObjectTaxonomy).not.toHaveBeenCalled();
+  });
+
+  it('préserve la nature acquise si les droits disparaissent puis reviennent avant les libellés', async () => {
+    const families = deferred<ExplorerAccommodationFamily[]>();
+    mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockReturnValueOnce(families.promise).mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
+    render(dialog());
+    fireEvent.click(await screen.findByRole('button', { name: 'hotellerie' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hôtel' }));
+    act(() => {
+      useSessionStore.setState({ canCreateObjects: false });
+      useSessionStore.setState({ canCreateObjects: true });
+    });
+    await act(async () => families.resolve(ACCOMMODATION_FAMILIES));
+    expect(screen.getByRole('button', { name: 'hotellerie', pressed: true })).toBeVisible();
+    expect(screen.getByRole('group', { name: "Familles d'hébergement" })).toHaveAttribute('aria-busy', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer le chargement des familles' }));
+    expect(await screen.findByRole('button', { name: 'Hôtellerie', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Hôtel', pressed: true })).toBeVisible();
+    expect(mockListTaxonomyReferences).toHaveBeenCalledTimes(1);
+    expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(2);
+    expect(mockCreateObject).not.toHaveBeenCalled();
+    expect(mockAssignObjectTaxonomy).not.toHaveBeenCalled();
+  });
+
+  it.each(['fermeture', 'organisation', 'droits'])('ignore les deux réponses périmées après changement de %s', async (reason) => {
+    const catalog = deferred<ExplorerTaxonomyDomain[]>();
+    const families = deferred<ExplorerAccommodationFamily[]>();
+    mockListTaxonomyReferences.mockReturnValueOnce(catalog.promise).mockResolvedValueOnce([]);
+    mockListAccommodationFamilies.mockReturnValueOnce(families.promise).mockResolvedValueOnce([]);
+    const { rerender } = render(dialog());
+    if (reason === 'fermeture') {
+      rerender(dialog(false));
+      rerender(dialog());
+    } else if (reason === 'organisation') {
+      act(() => useSessionStore.setState({ orgId: 'nouvelle-organisation' }));
+    } else {
+      act(() => useSessionStore.setState({ canCreateObjects: false }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      act(() => useSessionStore.setState({ canCreateObjects: true }));
+    }
+    await act(async () => {
+      catalog.resolve(V2_TAXONOMIES);
+      families.resolve(ACCOMMODATION_FAMILIES);
+    });
+    expect(mockListTaxonomyReferences).toHaveBeenCalledTimes(2);
+    expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Aucune nature d’hébergement disponible.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Hôtellerie' })).not.toBeInTheDocument();
+    expect(mockCreateObject).not.toHaveBeenCalled();
+  });
+});
+
 /** Charge le parcours guidé avec le catalogue v2 résolu. */
 async function openGuidedAccommodation() {
   mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
@@ -220,6 +402,30 @@ it('calls createObject with the chosen type+name and forwards the new id', async
   expect(mockAssignObjectTaxonomy).not.toHaveBeenCalled();
 });
 
+it.each([
+  { label: 'Restaurant', type: 'RES' },
+  { label: 'Fête / manifestation', type: 'FMA' },
+])('08.4 conserve le contraste du bouton $label pendant la création', async ({ label, type }) => {
+  const pending = deferred<string>();
+  mockCreateObject.mockReturnValueOnce(pending.promise);
+  const onCreated = jest.fn();
+  render(<CreateObjectDialog open onClose={() => {}} onCreated={onCreated} />);
+  fireEvent.click(screen.getByRole('radio', { name: label }));
+  fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Le Piton' } });
+  await fillLocation();
+  const button = screen.getByRole('button', { name: 'Créer la fiche' });
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  expect(button).toHaveTextContent('Création…');
+  expect(button).toHaveStyle({ backgroundColor: '#93501f' });
+  expect(button.querySelector('svg')).toHaveClass('animate-spin');
+  await act(async () => pending.resolve('synthetic-id'));
+  expect(button).toHaveTextContent('Créée');
+  expect(button).toHaveStyle({ backgroundColor: '#176b6a' });
+  expect(onCreated.mock.calls).toEqual([['synthetic-id']]);
+  expect(mockCreateObject.mock.calls).toEqual([[{ type, name: 'Le Piton', postcode: '97414', city: 'Entre-Deux' }]]);
+});
+
 it('surfaces a backend error and stays open (no onCreated)', async () => {
   mockCreateObject.mockRejectedValue(new Error('Pas la permission de créer'));
   const onCreated = jest.fn();
@@ -257,6 +463,93 @@ it('warns about existing fiches with a close name and opens one on click', () =>
 });
 
 describe("§201 — création guidée d'un hébergement", () => {
+  it.each(['création réussie', 'création refusée', 'affectation refusée'])(
+    '08.1 déverrouille le formulaire après perte et retour des droits dans un même rendu (%s)',
+    async (result) => {
+      const onCreated = jest.fn();
+      const created = deferred<string>();
+      const assigned = deferred<void>();
+      const guided = result === 'affectation refusée';
+      mockCreateObject.mockReturnValueOnce(created.promise).mockResolvedValueOnce('RESRUN0000000002');
+      if (guided) mockAssignObjectTaxonomy.mockReturnValueOnce(assigned.promise);
+      mockListTaxonomyReferences.mockResolvedValue(V2_TAXONOMIES);
+      mockListAccommodationFamilies.mockResolvedValue(ACCOMMODATION_FAMILIES);
+      render(<CreateObjectDialog open onClose={() => {}} onCreated={onCreated} />);
+      if (guided) {
+        fireEvent.click(await screen.findByRole('button', { name: 'Hôtellerie' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Hôtel' }));
+        fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Le Piton' } });
+        await fillLocation();
+      } else {
+        await selectTypeAndName('Le Piton');
+      }
+      const submit = screen.getByRole('button', { name: 'Créer la fiche' });
+      fireEvent.click(submit);
+      if (guided) {
+        await act(async () => created.resolve('HOTRUN0000000001'));
+        expect(mockAssignObjectTaxonomy).toHaveBeenCalledTimes(1);
+      }
+      act(() => {
+        useSessionStore.setState({ canCreateObjects: false });
+        useSessionStore.setState({ canCreateObjects: true });
+      });
+      expect(submit).toBeDisabled();
+      await act(async () => {
+        if (guided) assigned.reject(new Error('Ancienne affectation'));
+        else if (result === 'création refusée') created.reject(new Error('Ancienne erreur'));
+        else created.resolve('RESRUN0000000001');
+      });
+      expect(submit).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Annuler' })).toBeEnabled();
+      expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(mockCreateObject.mock.calls).toEqual([
+        [{ type: guided ? 'HOT' : 'RES', name: 'Le Piton', postcode: '97414', city: 'Entre-Deux' }],
+      ]);
+      await selectTypeAndName('Autre fiche');
+      fireEvent.click(submit);
+      await waitFor(() => expect(onCreated.mock.calls).toEqual([['RESRUN0000000002']]));
+      expect(mockCreateObject).toHaveBeenCalledTimes(2);
+      expect(mockAssignObjectTaxonomy.mock.calls).toEqual(guided
+        ? [[{ objectId: 'HOTRUN0000000001', domain: 'taxonomy_hot', code: 'hotel' }]] : []);
+    },
+  );
+
+  it.each(['bouton', 'palette'])('08.1 le lanceur %s conserve la nature non confirmée pour la bonne fiche', async (launcher) => {
+    mockRouter.push.mockClear();
+    const id = 'HOTRUN0000000001';
+    const pending = deferred<void>();
+    mockCreateObject.mockResolvedValueOnce(id);
+    mockAssignObjectTaxonomy.mockReturnValueOnce(pending.promise);
+    mockListTaxonomyReferences.mockResolvedValue(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockResolvedValue(ACCOMMODATION_FAMILIES);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const palette = launcher === 'palette';
+    useUiStore.setState({ commandPaletteOpen: palette });
+    render(<QueryClientProvider client={client}>
+      {palette ? <CommandPalette /> : <CreateObjectButton />}
+    </QueryClientProvider>);
+    fireEvent.click(screen.getByRole(palette ? 'option' : 'button', { name: /Créer une fiche/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Hôtellerie' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hôtel' }));
+    fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Le Piton' } });
+    await fillLocation();
+    fireEvent.click(screen.getByRole('button', { name: 'Créer la fiche' }));
+    await waitFor(() => expect(mockAssignObjectTaxonomy).toHaveBeenCalledTimes(1));
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    await act(async () => pending.reject(new Error('synthetic unavailable')));
+    expect(mockRouter.push.mock.calls).toEqual([[`/objects/${id}/edit`]]);
+    expect(screen.queryByRole('dialog', { name: 'Créer une fiche' })).not.toBeInTheDocument();
+    expect(mockCreateObject.mock.calls).toEqual([[{ type: 'HOT', name: 'Le Piton', postcode: '97414', city: 'Entre-Deux' }]]);
+    expect(mockAssignObjectTaxonomy.mock.calls).toEqual([[{ objectId: id, domain: 'taxonomy_hot', code: 'hotel' }]]);
+    const notice = renderHook(() => useCreationNotice(id));
+    act(() => clearAbandonedCreation(`/objects/${id}/edit`));
+    expect(notice.result.current).toEqual(expect.any(Function));
+    act(() => clearAbandonedCreation('/dashboard'));
+    expect(notice.result.current).toBeNull();
+  });
+
   it('affiche directement les cinq familles, sans bouton intermédiaire Hébergement', async () => {
     await openGuidedAccommodation();
 
@@ -354,24 +647,38 @@ describe("§201 — création guidée d'un hébergement", () => {
     }));
   });
 
-  it("ne présente jamais un échec d'affectation comme un échec de création", async () => {
+  it('08.1 transmet l’avertissement après une réponse tardive, même quand le lanceur démonte la fenêtre', async () => {
+    const assigned = deferred<void>();
     mockCreateObject.mockResolvedValue('HPARUN0000000002');
-    mockAssignObjectTaxonomy.mockRejectedValue(new Error('RLS'));
+    mockAssignObjectTaxonomy.mockReturnValueOnce(assigned.promise);
     const onCreated = jest.fn();
+    function Launcher() {
+      const [open, setOpen] = useState(true);
+      return open ? <CreateObjectDialog open onClose={() => setOpen(false)} onCreated={(...args) => {
+        onCreated(...args);
+        setOpen(false);
+      }} /> : null;
+    }
 
-    mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
-    mockListAccommodationFamilies.mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
-    render(<CreateObjectDialog open onClose={() => {}} onCreated={onCreated} />);
-    await waitFor(() => expect(mockListAccommodationFamilies).toHaveBeenCalledTimes(1));
+    mockListTaxonomyReferences.mockResolvedValue(V2_TAXONOMIES);
+    mockListAccommodationFamilies.mockResolvedValue(ACCOMMODATION_FAMILIES);
+    render(<StrictMode><Launcher /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: 'Aires et haltes de plein air' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Aire de bivouac' }));
     fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Bivouac du Piton' } });
     await fillLocation();
-    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
-
-    // La fiche EXISTE : re-proposer « créer » ferait fabriquer un doublon.
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('HPARUN0000000002'));
-    expect(await screen.findByRole('status')).toHaveTextContent(/nature n'a pas pu être enregistrée/i);
+    const submit = screen.getByRole('button', { name: /créer la fiche/i });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await waitFor(() => expect(mockAssignObjectTaxonomy).toHaveBeenCalledTimes(1));
+    expect(onCreated).not.toHaveBeenCalled();
+    await act(async () => assigned.reject(new Error('synthetic unavailable')));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockCreateObject).toHaveBeenCalledTimes(1);
+    expect(mockAssignObjectTaxonomy.mock.calls).toEqual([
+      [{ objectId: 'HPARUN0000000002', domain: 'taxonomy_hpa', code: 'bivouac_area' }],
+    ]);
+    expect(onCreated.mock.calls).toEqual([['HPARUN0000000002', 'nature-unconfirmed']]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

@@ -1,4 +1,5 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../../components/ui/dialog';
+import { useRef } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogPrimitiveDescription } from '../../../components/ui/dialog';
 import type { Issue } from '../editor-validation';
 import { groupIssuesBySection } from '../save-issues';
 
@@ -16,6 +17,8 @@ interface BlockersModalProps {
   /** num → human section label. */
   sectionLabels: Record<string, string>;
   onGoToSection: (num: string) => void;
+  getCorrectionTarget?: (issue: Issue) => HTMLInputElement | null;
+  reviewButton?: HTMLButtonElement | null;
 }
 
 /**
@@ -32,7 +35,11 @@ export function BlockersModal({
   warnings,
   sectionLabels,
   onGoToSection,
+  getCorrectionTarget,
+  reviewButton,
 }: BlockersModalProps) {
+  const correctionTarget = useRef<HTMLInputElement | null>(null);
+  const escapeTarget = useRef<HTMLButtonElement | null>(null);
   const deferred = context === 'publish-deferred';
   const title = deferred ? 'Publication reportée' : context === 'publish' ? 'Publication impossible' : 'Enregistrement incomplet';
   const intro =
@@ -47,12 +54,36 @@ export function BlockersModal({
 
   return (
     <Dialog open={open} onOpenChange={(next: boolean) => { if (!next) onClose(); }}>
-      <DialogContent className="object-editor">
+      <DialogContent
+        className="object-editor"
+        onEscapeKeyDown={() => {
+          // Capture the exact opener before the parent clears it on close.
+          escapeTarget.current = context === 'publish' ? reviewButton ?? null : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          // Restore focus only after the dialog's focus trap releases.
+          const field = correctionTarget.current;
+          const button = escapeTarget.current;
+          correctionTarget.current = null;
+          escapeTarget.current = null;
+          if (!field && button?.isConnected && button.matches(':enabled') &&
+              !button.closest('[hidden], [inert], [aria-disabled="true"]')) {
+            button.focus({ preventScroll: true });
+            if (button.ownerDocument.activeElement === button) event.preventDefault();
+            return;
+          }
+          if (!field?.isConnected || !field.matches(':enabled[aria-invalid="true"]')) return;
+          field.focus({ preventScroll: true });
+          if (field.ownerDocument.activeElement === field) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="blockers-modal__body">
-          <p className="blockers-modal__intro">{intro}</p>
+          <DialogPrimitiveDescription asChild>
+            <p className="blockers-modal__intro">{intro}</p>
+          </DialogPrimitiveDescription>
 
           {displayedErrors.length > 0 && (
             <section className="blockers-group">
@@ -104,7 +135,10 @@ export function BlockersModal({
                   type="button"
                   key={`${group.num}-${issue.message}-${idx}`}
                   className="issue"
-                  onClick={() => onGoToSection(group.num)}
+                  onClick={() => {
+                    correctionTarget.current = context === 'publish' ? getCorrectionTarget?.(issue) ?? null : null;
+                    onGoToSection(group.num);
+                  }}
                 >
                   <span className="issue__dot req" />
                   <span className="issue__body"><small>{issue.message}</small></span>

@@ -694,18 +694,25 @@ export function invalidateObjectWorkspaceCaches(queryClient: QueryClient, object
   void queryClient.invalidateQueries({ queryKey: ['object-workspace', objectId] });
   void queryClient.invalidateQueries({ queryKey: ['object-detail', objectId] });
   void queryClient.invalidateQueries({ queryKey: ['location-reference-options'] });
-  invalidateLiveCompletionCaches(queryClient);
+  invalidateDiscoveryCaches(queryClient);
 }
 
-function invalidateLiveCompletionCaches(queryClient: QueryClient): void {
+function invalidateDiscoveryCaches(queryClient: QueryClient): void {
+  function refresh(queryKey: string[]) {
+    // Cancel the old generation first. A first read without cached data can
+    // otherwise complete after the edit and satisfy the invalidation itself.
+    void queryClient.cancelQueries({ queryKey });
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
+  }
   for (const key of ['explorer-cards', 'explorer-markers', 'explorer-selection-cards']) {
-    void queryClient.invalidateQueries({ queryKey: [key] });
+    refresh([key]);
   }
   for (const key of [
     'completeness', 'completeness-v4', 'scorecards', 'scorecards-v4',
+    'type-breakdown', 'actualisation', 'city-distribution', 'distinctions', 'team-activity',
     'type-breakdown-v4', 'actualisation-v4', 'city-distribution-v4', 'distinctions-v4',
   ]) {
-    void queryClient.invalidateQueries({ queryKey: ['dashboard', key] });
+    refresh(['dashboard', key]);
   }
 }
 
@@ -735,7 +742,7 @@ export function usePublishObjectWorkspaceMutation(objectId: string | null) {
       void queryClient.invalidateQueries({ queryKey: ['object-workspace', publishedObjectId] });
       void queryClient.invalidateQueries({ queryKey: ['object-detail', publishedObjectId] });
       void queryClient.invalidateQueries({ queryKey: ['object-lifecycle-details', publishedObjectId] });
-      invalidateLiveCompletionCaches(queryClient);
+      invalidateDiscoveryCaches(queryClient);
     },
   });
 }
@@ -760,12 +767,12 @@ export function useSetObjectStatusMutation(objectId: string | null) {
         return;
       }
 
+      invalidateDiscoveryCaches(queryClient);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['object-workspace', changedObjectId] }),
         queryClient.invalidateQueries({ queryKey: ['object-detail', changedObjectId] }),
         queryClient.invalidateQueries({ queryKey: ['object-lifecycle-details', changedObjectId] }),
       ]);
-      invalidateLiveCompletionCaches(queryClient);
     },
   });
 }
@@ -938,6 +945,7 @@ export function useRestoreObjectVersionMutation(objectId: string | null) {
       return request.objectId;
     },
     onSuccess: async (restoredObjectId) => {
+      invalidateDiscoveryCaches(queryClient);
       // Mutation options may follow a new route while the old request is in
       // flight. Invalidate the object actually restored, not the latest prop.
       await Promise.all([
@@ -948,7 +956,6 @@ export function useRestoreObjectVersionMutation(objectId: string | null) {
       // The workspace loader reuses object-detail. Mark/refetch that dependency
       // first, otherwise a fresh cached A can rebuild the workspace after restore B.
       await queryClient.invalidateQueries({ queryKey: ['object-workspace', restoredObjectId] });
-      invalidateLiveCompletionCaches(queryClient);
     },
   });
   const capture = (versionNumber: number) => ({

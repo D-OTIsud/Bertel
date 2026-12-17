@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../../components/ui/dialog';
 import {
   computeVersionDiff,
@@ -19,6 +19,14 @@ interface VersionHistoryModalProps {
   /** versionNumber being restored (spinner/disable), or null. */
   restoringVersion: number | null;
   onRestore: (versionNumber: number) => void;
+}
+
+interface Comparison {
+  objectId: string;
+  version: number;
+  previous: number | null;
+  generation: number;
+  result: 'loading' | 'error' | ObjectVersionDiffField[];
 }
 
 function formatDate(iso: string): string {
@@ -45,37 +53,53 @@ export function VersionHistoryModal({
   restoringVersion,
   onRestore,
 }: VersionHistoryModalProps) {
-  const [expanded, setExpanded] = useState<number | null>(null);
-  const [diff, setDiff] = useState<ObjectVersionDiffField[]>([]);
-  const [diffLoading, setDiffLoading] = useState(false);
-  const [diffError, setDiffError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const index = comparison ? versions.findIndex(row => row.versionNumber === comparison.version) : -1;
+  // Hide a mismatched pair during render, including when a refetch changes the
+  // predecessor without changing the displayed version number.
+  const active = open && comparison?.objectId === objectId && index >= 0
+    && comparison.previous === (versions[index + 1]?.versionNumber ?? null) ? comparison : null;
 
-  async function toggleExpand(row: ObjectVersionRow) {
-    if (expanded === row.versionNumber) {
-      setExpanded(null);
+  useLayoutEffect(() => {
+    if (comparison && !active) {
+      generation.current++;
+      setComparison(null);
+    }
+  }, [active, comparison]);
+  useLayoutEffect(() => () => { generation.current++; }, []);
+
+  function close() {
+    generation.current++;
+    setComparison(null);
+    onClose();
+  }
+
+  async function toggleExpand(version: number, previous: number | null) {
+    const request = ++generation.current;
+    if (active?.version === version) {
+      setComparison(null);
       return;
     }
-    setExpanded(row.versionNumber);
-    setDiff([]);
-    setDiffError(null);
-    setDiffLoading(true);
+    const pair = { objectId, version, previous, generation: request };
+    setComparison({ ...pair, result: 'loading' });
+    let result: Comparison['result'];
     try {
-      const idx = versions.findIndex((v) => v.versionNumber === row.versionNumber);
-      const previous = idx >= 0 ? versions[idx + 1] : undefined; // versions are newest-first
       const [after, before] = await Promise.all([
-        getObjectVersionSnapshot(objectId, row.versionNumber),
-        previous ? getObjectVersionSnapshot(objectId, previous.versionNumber) : Promise.resolve(null),
+        getObjectVersionSnapshot(objectId, version),
+        previous !== null ? getObjectVersionSnapshot(objectId, previous) : Promise.resolve(null),
       ]);
-      setDiff(computeVersionDiff(before, after));
+      result = computeVersionDiff(before, after);
     } catch {
-      setDiffError('Impossible de charger le détail de cette version.');
-    } finally {
-      setDiffLoading(false);
+      result = 'error';
+    }
+    if (generation.current === request) {
+      setComparison(current => current?.generation === request ? { ...current, result } : current);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next: boolean) => { if (!next) onClose(); }}>
+    <Dialog open={open} onOpenChange={(next: boolean) => { if (!next) close(); }}>
       <DialogContent className="object-editor max-w-2xl">
         <DialogHeader>
           <DialogTitle>Versions / historique</DialogTitle>
@@ -92,8 +116,8 @@ export function VersionHistoryModal({
             <p className="version-history__empty">Aucun historique pour cette fiche.</p>
           )}
 
-          {versions.map((row) => {
-            const isExpanded = expanded === row.versionNumber;
+          {versions.map((row, i) => {
+            const isExpanded = active !== null && active.version === row.versionNumber;
             const isRestoring = restoringVersion === row.versionNumber;
             return (
               <div key={row.versionNumber} className="version-row">
@@ -107,7 +131,8 @@ export function VersionHistoryModal({
                       type="button"
                       className="btn btn--ghost"
                       aria-label={`Voir les changements de la version ${row.versionNumber}`}
-                      onClick={() => void toggleExpand(row)}
+                      aria-expanded={isExpanded}
+                      onClick={() => void toggleExpand(row.versionNumber, versions[i + 1]?.versionNumber ?? null)}
                     >
                       {isExpanded ? 'Masquer' : 'Détail'}
                     </button>
@@ -125,12 +150,12 @@ export function VersionHistoryModal({
                 </div>
                 {isExpanded && (
                   <div className="version-row__diff">
-                    {diffLoading && <p className="version-history__empty">Chargement du détail…</p>}
-                    {diffError && <p className="version-history__empty">{diffError}</p>}
-                    {!diffLoading && !diffError && diff.length === 0 && (
+                    {active.result === 'loading' && <p className="version-history__empty">Chargement du détail…</p>}
+                    {active.result === 'error' && <p className="version-history__empty">Impossible de charger le détail de cette version.</p>}
+                    {Array.isArray(active.result) && active.result.length === 0 && (
                       <p className="version-history__empty">Aucun changement de champ principal.</p>
                     )}
-                    {!diffLoading && !diffError && diff.map((field) => (
+                    {Array.isArray(active.result) && active.result.map((field) => (
                       <div key={field.key} className="version-diff__field">
                         <span className="version-diff__key">{field.key}</span>
                         <span className="version-diff__before">{field.before || '—'}</span>
@@ -145,7 +170,7 @@ export function VersionHistoryModal({
           })}
         </div>
         <DialogFooter>
-          <button type="button" className="btn primary" onClick={onClose}>Fermer</button>
+          <button type="button" className="btn primary" onClick={close}>Fermer</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

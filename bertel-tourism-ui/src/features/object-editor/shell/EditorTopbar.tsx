@@ -55,7 +55,7 @@ interface EditorTopbarProps {
   onCancel: () => void;
   onPublish: () => void;
   onSaveDraft?: () => void;
-  onShowBlockers?: () => void;
+  onShowBlockers?: (button: HTMLButtonElement) => void;
 }
 
 export function EditorTopbar({
@@ -140,7 +140,7 @@ export function EditorTopbar({
               : `${warningCount} alerte${warningCount > 1 ? 's' : ''}`;
           const validationClass = `edit-top__validation${blockerCount > 0 ? ' has-blockers' : ''}`;
           return onShowBlockers ? (
-            <button type="button" className={validationClass} onClick={onShowBlockers}>
+            <button type="button" className={validationClass} onClick={(event) => onShowBlockers(event.currentTarget)}>
               {validationLabel}
             </button>
           ) : (

@@ -37,3 +37,76 @@ test('an addressless fiche keeps its commune and GPS fields', async ({ page }) =
   await noStreet.uncheck();
   await expect(location.getByRole('combobox', { name: 'Adresse', exact: true })).toBeVisible();
 });
+
+test('the commercial name error focuses the missing field from both correction actions', async ({ page }) => {
+  await page.goto('/objects/HOTRUN0000000001/edit');
+  const field = page.locator('#section-01').getByRole('textbox', { name: /Nom commercial/ });
+  await expect(field).toBeVisible({ timeout: 15000 });
+  await field.fill('');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  const error = /nom commercial est obligatoire/i;
+  const sidebar = page.locator('.edit-side').getByRole('button', { name: error });
+  await sidebar.focus();
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+
+  const review = page.locator('.edit-top').getByRole('button', { name: /blocage/i });
+  const dialog = page.getByRole('dialog', { name: 'Publication impossible' });
+  await review.click();
+  const correction = dialog.getByRole('button', { name: error });
+  await correction.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+  await expect(field).toHaveValue('');
+
+  await review.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(field).not.toBeFocused();
+});
+
+// CM-10. These are the three detailed records bundled with the demo.
+// Keep the acceptance order independent from makeSections and the renderer.
+const journeys = [
+  ['HOTRUN0000000001', '01 02 03 04 05 06 08 09 10 11 13 14 15 16 17 18 19 21 22'],
+  ['RESRUN0000000002', '01 02 03 04 05 06 07 08 09 10 11 13 14 15 16 17 18 19 21 22'],
+  ['ITIRUN000000003', '01 02 03 04 05 06 09 13 16 15 08 10 11 17 18 19 21 22'],
+] as const;
+for (const [id, order] of journeys) {
+  test('editor navigation and keyboard scrolling match the cards for ' + id, async ({ page }) => {
+    await page.goto('/objects/' + id + '/edit');
+    const nav = page.locator('.edit-nav__num');
+    const cards = page.locator('.edit-main section.fs[data-section]');
+    const numbers = order.split(' ');
+    const checkOrder = async () => {
+      await expect(nav).toHaveText(numbers);
+      await expect.poll(() => cards.evaluateAll(els => els.map(el => el.id)))
+        .toEqual(numbers.map(num => 'section-' + num));
+    };
+    await expect(page.locator('.edit-nav')).toBeVisible({ timeout: 15000 });
+    const full = page.getByRole('button', { name: 'Complet', exact: true });
+    const rapid = page.getByRole('button', { name: 'Rapide', exact: true });
+    const target = page.locator('#section-08');
+    const link = page.locator('.edit-nav__item').filter({ has: page.locator('.edit-nav__num', { hasText: /^08$/ }) });
+    await full.click();
+    await expect(full).toHaveAttribute('aria-pressed', 'true');
+    await checkOrder();
+    await expect(target.locator('.fs__body')).toHaveCount(1);
+    await rapid.click();
+    await expect(rapid).toHaveAttribute('aria-pressed', 'true');
+    await checkOrder();
+    await expect(target).toHaveClass(/fs--rapide-folded/);
+    await expect(target.locator('.fs__body')).toHaveCount(0);
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await expect(link).toBeFocused();
+    await expect(target).toBeInViewport();
+    await full.click();
+    await checkOrder();
+    await expect(target.locator('.fs__body')).toBeVisible();
+  });
+}

@@ -6,55 +6,17 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'bertel-tourism-ui/package*.json'
-      - 'bertel-tourism-ui/Dockerfile'
-      - 'bertel-tourism-ui/.dockerignore'
-      - 'bertel-tourism-ui/src/app/api/media/upload/process-image*'
-      - 'bertel-tourism-ui/src/lib/*photo*.ts'
-      - 'bertel-tourism-ui/src/components/common/PhotoVariantImage.tsx'
-      - 'bertel-tourism-ui/src/features/object-editor/widgets/MediaEditModal.tsx'
-      - 'bertel-tourism-ui/src/lib/env.ts'
-      - 'bertel-tourism-ui/src/app/layout.tsx'
-      - 'bertel-tourism-ui/public/runtime-config.template.js'
-      - 'bertel-tourism-ui/docker/entrypoint.sh'
-      - 'tools/release-artifact/photo-browser.*'
-      - 'bertel-tourism-ui/src/app/api/document/upload/process-document*'
-      - 'bertel-tourism-ui/src/lib/pdf-rasterize.ts'
-      - 'bertel-tourism-ui/public/pdf.worker.min.mjs'
-      - 'bertel-tourism-ui/tests/e2e/pdf-runtime.spec.ts'
-      - 'bertel-tourism-ui/tests/e2e/map-runtime.spec.ts'
-      - 'bertel-tourism-ui/vendor/**'
-      - 'bertel-tourism-ui/scripts/*maplibre*'
-      - 'bertel-tourism-ui/scripts/*tooling*'
-      - 'bertel-tourism-ui/scripts/*supabase-cli*'
-      - 'bertel-tourism-ui/scripts/check-native-image-runtime.cjs'
+      - 'bertel-tourism-ui/**'
       - '.github/workflows/image-runtime.yml'
+      - 'tools/release-artifact/image-*.mjs'
+      - 'tools/release-artifact/photo-browser.*'
       - 'tools/security/**'
   pull_request:
     paths:
-      - 'bertel-tourism-ui/package*.json'
-      - 'bertel-tourism-ui/Dockerfile'
-      - 'bertel-tourism-ui/.dockerignore'
-      - 'bertel-tourism-ui/src/app/api/media/upload/process-image*'
-      - 'bertel-tourism-ui/src/lib/*photo*.ts'
-      - 'bertel-tourism-ui/src/components/common/PhotoVariantImage.tsx'
-      - 'bertel-tourism-ui/src/features/object-editor/widgets/MediaEditModal.tsx'
-      - 'bertel-tourism-ui/src/lib/env.ts'
-      - 'bertel-tourism-ui/src/app/layout.tsx'
-      - 'bertel-tourism-ui/public/runtime-config.template.js'
-      - 'bertel-tourism-ui/docker/entrypoint.sh'
-      - 'tools/release-artifact/photo-browser.*'
-      - 'bertel-tourism-ui/src/app/api/document/upload/process-document*'
-      - 'bertel-tourism-ui/src/lib/pdf-rasterize.ts'
-      - 'bertel-tourism-ui/public/pdf.worker.min.mjs'
-      - 'bertel-tourism-ui/tests/e2e/pdf-runtime.spec.ts'
-      - 'bertel-tourism-ui/tests/e2e/map-runtime.spec.ts'
-      - 'bertel-tourism-ui/vendor/**'
-      - 'bertel-tourism-ui/scripts/*maplibre*'
-      - 'bertel-tourism-ui/scripts/*tooling*'
-      - 'bertel-tourism-ui/scripts/*supabase-cli*'
-      - 'bertel-tourism-ui/scripts/check-native-image-runtime.cjs'
+      - 'bertel-tourism-ui/**'
       - '.github/workflows/image-runtime.yml'
+      - 'tools/release-artifact/image-*.mjs'
+      - 'tools/release-artifact/photo-browser.*'
       - 'tools/security/**'
 
 permissions:
@@ -67,7 +29,7 @@ concurrency:
 jobs:
   node22-alpine:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: bertel-tourism-ui
@@ -119,34 +81,56 @@ jobs:
           cache-dependency-path: bertel-tourism-ui/package-lock.json
       - name: Install the locked browser proof dependencies
         run: npm ci --legacy-peer-deps
-      - name: Install Chromium for the real PDF and map worker proofs
+      - name: Check image coverage and missing-fixture controls
+        run: node --test ../tools/release-artifact/image-coverage.test.mjs
+      - name: Install Chromium for demo image journeys
         run: node scripts/run-playwright.mjs install --with-deps chromium
       - name: Exercise photo delivery and rollback in the compiled browser app
         run: bash ../tools/release-artifact/photo-browser.sh bertel-image-runtime
-      - name: Check health, PDF pixels and WebGL1/WebGL2 maps against the final image
+      - name: Verify the isolated demo runtime and browser journeys
+        id: journeys
         shell: bash
         run: |
           set -euo pipefail
-          docker run -d --name bertel-image-smoke -p 3000:3000 -e NEXT_PUBLIC_ENABLE_DEMO_MODE=true bertel-image-runtime
-          trap 'docker logs bertel-image-smoke; docker rm -f bertel-image-smoke' EXIT
-          healthy=0
-          for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:3000/api/health > /tmp/bertel-health.json; then
-              node -e 'const h = require("/tmp/bertel-health.json"); if (h.ok !== true) process.exit(1)'
-              healthy=1
-              break
+          network=''
+          container=''
+          cleanup() {
+            if [[ ! -f "$RUNNER_TEMP/image-runtime-summary.json" ]]; then
+              printf '%s\n' '{"mode":"demo","stage":"setup","passed":false}' > "$RUNNER_TEMP/image-runtime-summary.json"
             fi
-            sleep 2
-          done
-          test "$healthy" = 1
-          PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 \
-            npm run playwright -- test tests/e2e/pdf-runtime.spec.ts tests/e2e/map-runtime.spec.ts --project=chromium --workers=1 --retries=0
-      - name: Upload browser proof diagnostics on failure
-        if: failure()
+            if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null; fi
+            if [[ -n "$network" ]]; then docker network rm "$network" >/dev/null; fi
+          }
+          trap cleanup EXIT
+          BERTEL_IMAGE_ID="$(docker image inspect --format '{{.Id}}' bertel-image-runtime)"
+          BERTEL_IMAGE_FIXTURE="synthetic-image-$(node -p "require('node:crypto').randomBytes(16).toString('hex')")"
+          export BERTEL_IMAGE_ID BERTEL_IMAGE_FIXTURE
+          network="$(docker network create --internal bertel-image-smoke)"
+          start() {
+            container="$(docker run --pull never -d --network "$network" \
+              -e NEXT_PUBLIC_ENABLE_DEMO_MODE=true \
+              "$@" "$BERTEL_IMAGE_ID")"
+            test "$(docker inspect --format '{{.Image}}' "$container")" = "$BERTEL_IMAGE_ID"
+            test -z "$(docker port "$container")"
+            export BERTEL_DEMO_CONTAINER="$container" BERTEL_DEMO_NETWORK="$network"
+          }
+          start -e NEXT_PUBLIC_SUPABASE_URL=https://creation-reference.supabase.co
+          node ../tools/release-artifact/image-runtime.mjs missing
+          docker rm -f "$container" >/dev/null
+          container=''
+          # Editor drafts and capacity controls use the built-in demo records.
+          start -e NEXT_PUBLIC_SUPABASE_URL= -e NEXT_PUBLIC_SUPABASE_ANON_KEY=
+          node ../tools/release-artifact/image-runtime.mjs offline
+          docker rm -f "$container" >/dev/null
+          container=''
+          start -e NEXT_PUBLIC_SUPABASE_ANON_KEY="$BERTEL_IMAGE_FIXTURE" -e NEXT_PUBLIC_SUPABASE_URL=https://creation-reference.supabase.co
+          node ../tools/release-artifact/image-runtime.mjs browser
+          test "$(docker inspect --format '{{.Image}}' "$container")" = "$BERTEL_IMAGE_ID"
+      - name: Archive only the sanitized demo summary
+        if: always() && steps.journeys.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: image-browser-proof
-          path: |
-            bertel-tourism-ui/test-results
-            bertel-tourism-ui/playwright-report
+          path: ${{ runner.temp }}/image-runtime-summary.json
+          if-no-files-found: error
           retention-days: 7

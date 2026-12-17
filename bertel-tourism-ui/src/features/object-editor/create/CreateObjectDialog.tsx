@@ -41,19 +41,21 @@ import {
 } from './accommodation-create-flow';
 import { splitDuplicateMatches } from './duplicate-hint';
 import { listAccommodationFamilies, listTaxonomyReferences } from '../../../services/explorer-reference';
-import type { ExplorerAccommodationFamily, ExplorerTaxonomyDomain } from '../../../types/domain';
 import {
   accommodationFamilyDescription,
   accommodationNatureDescription,
 } from '../../../utils/accommodation-help';
 import { strictErrorMessage } from '../../../lib/strict-error-message';
 import { listCreationCommunes, type CreationCommune } from '../../../services/commune-reference';
+import { useSessionStore } from '../../../store/session-store';
+import { sessionQueryScopeKey } from '../../../app/session-query-cache';
+import type { CreationOutcome } from './creation-notice';
 
 interface CreateObjectDialogProps {
   open: boolean;
   onClose: () => void;
   /** Called with the new object id once creation succeeds (caller navigates to the editor). */
-  onCreated: (id: string) => void;
+  onCreated: (id: string, outcome?: CreationOutcome) => void;
   /** Called when the user opens an existing similar fiche from the duplicate hint. */
   onOpenExisting?: (id: string) => void;
 }
@@ -288,13 +290,58 @@ function CreateTypeTile({
   );
 }
 
+// Each list owns its request. Resolving or retrying one cannot cancel the other.
+function useCreationCatalog<T>(load: () => Promise<T[]>) {
+  const [items, setItems] = useState<T[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    // React can batch A → B → A into one render. Retire only outstanding
+    // requests and offer a retry without discarding the user's existing choice.
+    const unsubscribe = useSessionStore.subscribe((next, previous) => {
+      if (!next.canCreateObjects || next.authAuthority?.epoch !== previous.authAuthority?.epoch
+        || sessionQueryScopeKey(next) !== sessionQueryScopeKey(previous)) {
+        fail();
+      }
+    });
+    function stop() {
+      active = false;
+      unsubscribe();
+    }
+    function fail() {
+      if (!active) return;
+      stop();
+      setFailed(true);
+    }
+    load().then((rows) => {
+      if (!active) return;
+      stop();
+      setItems(rows);
+    }, fail);
+    return stop;
+  }, [load, attempt]);
+  function retry() {
+    setFailed(false);
+    setAttempt((value) => value + 1);
+  }
+  return { items, failed, retry };
+}
+
 /**
  * Object-creation dialog: name and locate the fiche, pick a type, then create the
  * object and its INSEE-backed main location atomically through the live RPC. As the name is
  * typed, existing fiches with a close name are surfaced (type + location) so an
  * accidental duplicate is caught early; a same name elsewhere stays legitimate.
  */
-export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }: CreateObjectDialogProps) {
+export function CreateObjectDialog(props: CreateObjectDialogProps) {
+  const session = useSessionStore((state) => state.canCreateObjects
+    ? sessionQueryScopeKey(state) : null);
+  // A new dialog session must never reuse pending results or choices from another identity.
+  return props.open && session ? <CreateObjectForm key={session} {...props} /> : null;
+}
+
+function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateObjectDialogProps) {
   const groups = useMemo(() => buildCreateTypeOptions(), []);
   const [type, setType] = useState('');
   const [name, setName] = useState('');
@@ -314,12 +361,20 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
   const creationInFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const sessionGeneration = useRef(0);
+  useLayoutEffect(() => {
+    // A logout and re-login can be batched in one render, including for the same user.
+    const unsubscribe = useSessionStore.subscribe((next, previous) => {
+      if (!next.canCreateObjects || next.authAuthority?.epoch !== previous.authAuthority?.epoch
+        || sessionQueryScopeKey(next) !== sessionQueryScopeKey(previous)) {
+        sessionGeneration.current++;
+      }
+    });
+    return () => { sessionGeneration.current++; unsubscribe(); };
+  }, []);
   const [justCreated, setJustCreated] = useState(false);
-  const [taxonomies, setTaxonomies] = useState<ExplorerTaxonomyDomain[] | null>(null);
-  const [accommodationFamilyRefs, setAccommodationFamilyRefs] = useState<ExplorerAccommodationFamily[]>([]);
-  const [taxonomyError, setTaxonomyError] = useState(false);
-  const [familiesError, setFamiliesError] = useState(false);
+  const { items: taxonomies, failed: taxonomyError, retry: retryTaxonomies } = useCreationCatalog(listTaxonomyReferences);
+  const { items: accommodationFamilyRefs, failed: familiesError, retry: retryFamilies } = useCreationCatalog(listAccommodationFamilies);
   /** §201 — parcours hébergement : famille ouverte + nature (ou sous-type) retenue. */
   const [guided, setGuided] = useState(false);
   const [familyCode, setFamilyCode] = useState<string | null>(null);
@@ -346,28 +401,8 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
       : candidates.some((commune) => commune.code === current) ? current : '');
   }, [communes, postcode]);
 
-  useEffect(() => {
-    if (!open || taxonomies || taxonomyError) return;
-    let cancelled = false;
-
-    // Les deux catalogues sont chargés INDÉPENDAMMENT : un `Promise.all` ferait
-    // dépendre l'aide des tuiles de type (13 types hors hébergement) de la
-    // disponibilité des familles d'hébergement, qui ne la concernent pas.
-    listTaxonomyReferences()
-      .then((catalog) => { if (!cancelled) setTaxonomies(catalog); })
-      .catch(() => { if (!cancelled) setTaxonomyError(true); });
-
-    listAccommodationFamilies()
-      .then((families) => { if (!cancelled) setAccommodationFamilyRefs(families); })
-      .catch(() => { if (!cancelled) setFamiliesError(true); });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, taxonomies, taxonomyError]);
-
   const accommodationFamilies = useMemo(
-    () => (taxonomies ? buildCreateAccommodationFamilies(taxonomies, accommodationFamilyRefs) : []),
+    () => (taxonomies ? buildCreateAccommodationFamilies(taxonomies, accommodationFamilyRefs ?? []) : []),
     [taxonomies, accommodationFamilyRefs],
   );
   const openFamily = accommodationFamilies.find((family) => family.code === familyCode) ?? null;
@@ -420,7 +455,6 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
     setSubmitted(false);
     creationInFlight.current = false;
     setError(null);
-    setNotice(null);
     setJustCreated(false);
     setBusy(false);
     setGuided(false);
@@ -460,14 +494,18 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
       return;
     }
     creationInFlight.current = true;
+    const generation = sessionGeneration.current;
     setBusy(true);
     setError(null);
-    setNotice(null);
     const pendingNature = guided ? natureSelection : null;
     let id: string;
     try {
       id = await createObject({ type: effectiveType, name: name.trim(), city: selectedCommune.name, postcode: postcode.trim() });
     } catch (err) {
+      if (generation !== sessionGeneration.current) {
+        reset();
+        return;
+      }
       setError(strictErrorMessage(err, 'Création impossible pour le moment.'));
       setBusy(false);
       creationInFlight.current = false;
@@ -477,20 +515,22 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
     // La fiche EXISTE désormais. Un échec d'affectation de la nature ne doit pas
     // être présenté comme un échec de création — ce serait pousser l'agent à
     // recommencer et à créer un doublon.
-    let assignmentNotice: string | null = null;
+    let outcome: CreationOutcome | undefined;
     if (pendingNature) {
       try {
         await assignObjectTaxonomy({ objectId: id, domain: pendingNature.domain, code: pendingNature.code });
       } catch {
-        assignmentNotice = "Fiche créée, mais la nature n'a pas pu être enregistrée : choisissez-la dans la section Identité.";
+        outcome = 'nature-unconfirmed';
       }
     }
 
+    // Batched permission loss and restoration can leave this form mounted.
+    // Release both locks once settled, without forwarding a stale outcome.
     reset();
-    // APRÈS reset : celui-ci efface les messages, et l'avertissement doit survivre.
-    setNotice(assignmentNotice);
+    if (generation !== sessionGeneration.current) return;
     setJustCreated(true);
-    onCreated(id);
+    if (outcome) onCreated(id, outcome);
+    else onCreated(id);
   }
 
   return (
@@ -683,14 +723,26 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
                       HOT/HLO/RVA/CAMP/HPA n'est présenté à l'agent. */}
                   {group.archetype === 'HEB' ? (
                     <div className="space-y-2.5">
-                      {taxonomyError || familiesError ? (
-                        <p className="text-[12.5px] text-ink-3">
-                          Catalogue momentanément indisponible : réessayez dans un instant.
+                      {familiesError && (
+                        <p role="alert" className="text-[12.5px] text-ink-2">
+                          Libellés des familles indisponibles.{' '}
+                          <button type="button" className="font-semibold underline underline-offset-2" onClick={retryFamilies}
+                            aria-label="Réessayer le chargement des familles">Réessayer</button>
                         </p>
-                      ) : accommodationFamilies.length === 0 ? (
+                      )}
+                      {taxonomyError ? (
+                        <p role="alert" className="text-[12.5px] text-ink-2">
+                          Natures d’hébergement indisponibles.{' '}
+                          <button type="button" className="font-semibold underline underline-offset-2" onClick={retryTaxonomies}
+                            aria-label="Réessayer le chargement des natures">Réessayer</button>
+                        </p>
+                      ) : !taxonomies ? (
                         <p className="text-[12.5px] text-ink-3">Chargement des familles d&apos;hébergement…</p>
+                      ) : accommodationFamilies.length === 0 ? (
+                        <p className="text-[12.5px] text-ink-3">Aucune nature d’hébergement disponible.</p>
                       ) : (
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Familles d'hébergement">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Familles d'hébergement"
+                          aria-busy={accommodationFamilyRefs === null && !familiesError}>
                           {accommodationFamilies.map((family) => {
                             const selected = guided && familyCode === family.code;
                             const explanation = accommodationFamilyDescription(family.code) ?? family.description;
@@ -847,16 +899,6 @@ export function CreateObjectDialog({ open, onClose, onCreated, onOpenExisting }:
               {error}
             </p>
           ) : null}
-          {notice ? (
-            <p
-              role="status"
-              className="rounded-xl border px-3.5 py-2.5 text-[13px]"
-              style={{ borderColor: '#ecd9ad', backgroundColor: '#fdf7ea', color: '#8a6d1f' }}
-            >
-              {notice}
-            </p>
-          ) : null}
-
           <div className="flex items-center justify-end gap-2.5">
             <button
               type="button"

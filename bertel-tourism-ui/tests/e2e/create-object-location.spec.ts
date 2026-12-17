@@ -1,60 +1,107 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+import { openCreation } from './creation-fixture';
 
-// Keep the synthetic, intercepted API within the application's existing CSP.
-const referenceOrigin = 'https://creation-reference.supabase.co';
-const communes = [
-  { insee_code: '97403', name: 'Entre-Deux', is_active: true, thesaurus_lifecycle: 'active', thesaurus_assignable: true, thesaurus_valid_today: true },
-  { insee_code: '97422', name: 'Le Tampon', is_active: true, thesaurus_lifecycle: 'active', thesaurus_assignable: true, thesaurus_valid_today: true },
-];
-const postcodes = [
-  { postcode: '97414', insee_code: '97403' },
-  { postcode: '97418', insee_code: '97422' },
-  { postcode: '97430', insee_code: '97422' },
-  { postcode: '99998', insee_code: '97403' },
-  { postcode: '99998', insee_code: '97422' },
-];
-
-async function openCreation(page: Page) {
-  await page.addInitScript(({ origin }) => {
-    window.__APP_CONFIG__ = {
-      NEXT_PUBLIC_ENABLE_DEMO_MODE: 'true',
-      NEXT_PUBLIC_SUPABASE_URL: origin,
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-public-key',
-    };
-  }, { origin: referenceOrigin });
-  await page.route('**/rest/v1/**', async (route) => {
-    const url = new URL(route.request().url());
-    const headers = {
-      'access-control-allow-origin': '*',
-      'access-control-allow-headers': '*',
-      'access-control-allow-methods': 'GET,POST,OPTIONS',
-    };
-    if (route.request().method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers });
-      return;
-    }
-    if (url.pathname.endsWith('/rpc/thesaurus_generation')) {
-      await route.fulfill({ headers, json: 1 });
-    } else if (url.pathname.endsWith('/rpc/thesaurus_reference_snapshot')) {
-      await route.fulfill({ headers, json: { meta: { vocabulary_release: 1 }, refCodeByDomain: {}, tables: { ref_commune: communes } } });
-    } else if (url.pathname.endsWith('/ref_commune_postcode')) {
-      await route.fulfill({ headers, json: postcodes });
-    } else {
-      // Demo creation must never send a mutation to a real service.
-      await route.abort();
+for (const viewport of [
+  { width: 1280, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 720 },
+  { width: 640, height: 540 }, // CSS viewport of a 1280 × 1080 display at 200%.
+  { width: 1280, height: 900, forcedColors: true },
+]) {
+  test(`08.3 type focus ${viewport.width}px${viewport.forcedColors ? ' forced colors' : ''}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: viewport.forcedColors ? 'active' : 'none' });
+    const dialog = await openCreation(page);
+    await dialog.getByLabel(/code postal/i).fill('97414');
+    const commune = dialog.getByLabel(/^commune/i);
+    await expect(commune).toHaveValue('97403');
+    await commune.focus();
+    await page.keyboard.press('Tab');
+    const radios = dialog.getByRole('radio');
+    await expect(radios).toHaveCount(13);
+    const first = radios.first();
+    await expect(first).toBeFocused();
+    await expect(first).not.toBeChecked();
+    for (let index = 0; index < 13; index++) {
+      const radio = radios.nth(index);
+      if (index > 0) await page.keyboard.press('ArrowRight');
+      await expect(radio).toBeFocused();
+      const label = radio.locator('..');
+      await expect(label).toHaveCSS('outline-style', 'solid');
+      await expect(label).toHaveCSS('outline-width', '2px');
+      await expect(label).toHaveCSS('outline-offset', '2px');
+      await expect.poll(() => label.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const container = element.closest('.overflow-y-auto')!;
+        const scroller = container.getBoundingClientRect();
+        const fade = container.nextElementSibling!;
+        const bottom = getComputedStyle(fade).opacity === '0' ? scroller.bottom : fade.getBoundingClientRect().top;
+        return rect.width > 30 && rect.height > 20 && rect.top - 4 >= scroller.top
+          && rect.bottom + 4 <= bottom && rect.left - 4 >= 0 && rect.right + 4 <= window.innerWidth;
+      })).toBe(true);
+      if (index === 0) {
+        await page.screenshot({ path: testInfo.outputPath('focused.png') });
+        await page.keyboard.press('Space');
+        await expect(radio).toBeChecked();
+        await page.keyboard.press('Tab');
+        await expect(dialog.getByRole('button', { name: /Voir des exemples/ }).first()).toBeFocused();
+        await expect(label).toHaveCSS('outline-style', 'none');
+        await page.keyboard.press('Shift+Tab');
+        await expect(radio).toBeFocused();
+      }
+      await expect(radio).toBeChecked();
     }
   });
-  await page.goto('/explorer');
-  // The server-rendered button appears before its click handler is attached.
-  await page.locator('header time[datetime]').waitFor({ state: 'attached' });
-  await page.getByRole('button', { name: 'Créer une fiche', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Créer une fiche' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel(/code postal/i)).toBeEnabled();
-  await expect(dialog.getByLabel(/^commune/i)).toHaveAttribute('aria-busy', 'false');
-  await expect(dialog.getByText('Impossible de charger les communes.', { exact: false })).toBeHidden();
-  return dialog;
 }
+
+async function submitContrast(button: Locator) {
+  return button.evaluate((element) => {
+    function luminance(rgb: string) {
+      const [r, g, b] = rgb.match(/[\d.]+/g)!.map((part) => {
+        const c = Number(part) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const style = getComputedStyle(element);
+    const foreground = luminance(style.color);
+    const background = luminance(style.backgroundColor);
+    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+  });
+}
+
+test('08.4 create label remains legible across all seven archetypes', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dialog = await openCreation(page);
+  const submit = dialog.getByRole('button', { name: 'Créer la fiche', exact: true });
+  await expect(submit).toBeEnabled();
+  const dimensions = () => submit.evaluate((element) => {
+    if (!(element instanceof HTMLButtonElement)) throw new Error('Expected the creation submit button');
+    return [element.offsetWidth, element.offsetHeight];
+  });
+  const size = await dimensions();
+  expect(await submitContrast(submit)).toBeGreaterThanOrEqual(4.5);
+  for (const name of ['Restaurant', 'Fête / manifestation', 'Activité', 'Itinéraire', 'Patrimoine', 'Commerce', 'Hôtel']) {
+    if (name === 'Hôtel') {
+      await dialog.getByRole('button', { name: 'Hôtellerie', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Hôtel', exact: true }).click();
+    } else {
+      const radio = dialog.getByRole('radio', { name, exact: true });
+      await radio.locator('..').click();
+      await expect(radio).toBeChecked();
+    }
+    expect(await dimensions()).toEqual(size);
+    expect(await submitContrast(submit), name).toBeGreaterThanOrEqual(4.5);
+    if (name === 'Restaurant' || name === 'Fête / manifestation') {
+      await expect(submit).toHaveCSS('background-color', 'rgb(147, 80, 31)');
+      await page.screenshot({ path: testInfo.outputPath(name === 'Restaurant' ? 'restaurant.png' : 'event.png') });
+    }
+    await submit.hover();
+    expect(await submitContrast(submit), `${name} hover`).toBeGreaterThanOrEqual(4.5);
+    await page.mouse.down();
+    expect(await submitContrast(submit), `${name} pressed`).toBeGreaterThanOrEqual(4.5);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+});
 
 test('creation requires an address and derives the commune from a postal code', async ({ page }, testInfo) => {
   let requestedEditor = '';

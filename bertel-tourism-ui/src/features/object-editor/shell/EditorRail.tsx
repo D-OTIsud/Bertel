@@ -19,6 +19,7 @@ interface EditorRailProps {
   issues: Issue[];
   historyItems: HistoryRailItem[];
   onGoToSection: (num: string) => void;
+  onGoToIssue?: (issue: Issue) => void;
   onGoToEssentialSection?: (num: string) => void;
 }
 
@@ -33,6 +34,7 @@ export function EditorRail({
   issues,
   historyItems,
   onGoToSection,
+  onGoToIssue,
   onGoToEssentialSection = onGoToSection,
 }: EditorRailProps) {
   return (
@@ -49,7 +51,7 @@ export function EditorRail({
       ) : (
         <CompletionRing overall={overallCompletion} publishable={publishable} sections={sections.slice(0, 8)} />
       )}
-      <IssuesRail items={issues} onGoToSection={onGoToSection} />
+      <IssuesRail items={issues} onGoToSection={onGoToSection} onGoToIssue={onGoToIssue} />
       <PresenceRail objectId={objectId} />
       <HistoryRail items={historyItems} />
     </aside>

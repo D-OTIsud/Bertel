@@ -97,12 +97,110 @@ describe('ObjectDetailView', () => {
     });
   });
 
+  const roomCases = ['HOT', 'HLO', 'CAMP', 'HPA', 'RVA'].flatMap(type =>
+    ['room_types', 'object_room_types'].map(alias => ({ type, alias })));
+
+  it.each(roomCases)('affiche les couchages par unité pour $type ($alias)', ({ type, alias }) => {
+    mockPrivateNoteAccess.data = false;
+    const client = new QueryClient();
+    const view = (id: string, raw: ObjectDetail['raw']) => (
+      <QueryClientProvider client={client}>
+        <ObjectDetailView data={{ id, name: 'Hébergement', type, raw }} raw={raw} />
+      </QueryClientProvider>
+    );
+    const total = { id: 'total', name: 'Double', capacity_total: 4, quantity: 3 };
+    const { rerender } = render(view('h1', { [alias]: [total] }));
+    const cells = (name: string) => within(screen.getByText(name).closest('tr')!)
+      .getAllByRole('cell').map(cell => cell.textContent);
+    expect(screen.getAllByRole('columnheader').map(cell => cell.textContent))
+      .toEqual(['Type', 'Couchages', 'Unités', 'Équipements']);
+    expect(cells('Double')).toEqual(['Double', '4 places', '3', '—']);
+
+    rerender(view('h1', {
+      [alias]: [
+        { name: 'Familiale', capacity_total: 4, capacity_adults: 2, capacity_children: 2, total_rooms: 3,
+          beds: [{ quantity: 2, bed_type: { name: 'Lit double' } }], bed_config: 'Texte ancien',
+          amenities: [{ name: 'Climatisation' }] },
+        total,
+        { name: 'Triple', capacity_adults: 2, capacity_children: 1 },
+        { name: 'Duo', capacity_adults: 2, capacity_children: 0 },
+        { name: 'Solo', capacity_adults: 1, bed_config: 'Lit simple' },
+        { name: 'Zéro', capacity_total: 0, capacity_adults: 2, capacity_children: 2 },
+        { name: 'Inconnue' },
+        { name: 'Ancienne', max_capacity: 5 },
+        { name: 'Enfant', capacity_children: 1 },
+      ],
+      meeting_rooms: [{ name: 'Salle Basalte', cap_theatre: 40 }],
+      legal_records: [
+        { type: { name: 'Mention publique', is_public: true } },
+        { type: { name: '   ', is_public: true } },
+        { type: { name: 'Mention confidentielle', is_public: false } },
+      ],
+    }));
+    expect(cells('Familiale')).toEqual(['Familiale', '4 places · 2 adultes · 2 enfants · 2 × Lit double', '3', 'Climatisation']);
+    expect(cells('Triple')[1]).toBe('3 places · 2 adultes · 1 enfant');
+    expect(cells('Duo')[1]).toBe('2 places · 2 adultes · 0 enfant');
+    expect(cells('Solo')[1]).toBe('1 adulte · Lit simple');
+    expect(cells('Zéro')[1]).toBe('0 place · 2 adultes · 2 enfants');
+    expect(cells('Inconnue')[1]).toBe('—');
+    expect(cells('Ancienne')[1]).toBe('5 places');
+    expect(cells('Enfant')[1]).toBe('1 enfant');
+    expect(screen.getByText('Salle Basalte')).toBeVisible();
+    expect(screen.getByText('Mention publique').closest('ul')?.children).toHaveLength(1);
+    expect(screen.queryByText('Mention confidentielle')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chambres|Reunions|Mentions légales/ })).not.toBeInTheDocument();
+    rerender(view('h2', { [alias]: [], meeting_rooms: [], legal_records: [] }));
+    expect(screen.queryByText(/Chambres|Couchages|places|Salle Basalte|Mentions légales|Mention publique/)).not.toBeInTheDocument();
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
+    expect(mockDeleteMutateAsync).not.toHaveBeenCalled();
+    expect(mockGetObjectItineraryGpx).not.toHaveBeenCalled();
+  });
+
   it('shows the natural site access answer from the scoped reader', async () => {
     (getPnaSiteAccess as jest.Mock).mockResolvedValue('restricted');
     renderDetail({ id: 'pna1', type: 'PNA', name: 'Site naturel', raw: {} });
 
     expect(await screen.findByText('Accès réglementé')).toBeInTheDocument();
     expect(getPnaSiteAccess).toHaveBeenCalledWith('pna1');
+  });
+
+  describe('11.4 — horaire local des événements', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-12T07:00:00Z'));
+    });
+    afterEach(() => { jest.useRealTimers(); });
+
+    it('garde la note de la date annulée sans proposer la réservation', () => {
+      const { container } = renderDetail({ id: 'fma-cancelled', type: 'FMA', name: 'Festival', raw: {
+        fma: [{ event_start_date: '2026-12-12', event_start_time: '12:00' }],
+        fma_occurrences: [{ start_at: '2026-12-12T08:00:00Z', state: 'cancelled', note: 'Pluie' }],
+        web_channels: [{ kind_code: 'booking_engine', value: 'https://booking.invalid/demo', is_public: true }],
+      } });
+      expect(container.querySelector('#detail-section-events-next, [aria-controls="detail-section-events-next"], .detail-event-next__cta')).toBeNull();
+      const cancelled = container.querySelector('.detail-event-list__row--cancelled');
+      expect(cancelled).toHaveTextContent('Pluie');
+      expect(cancelled).toHaveTextContent('Annulé');
+      expect(cancelled).toHaveTextContent('12:00');
+    });
+
+    it.each([
+      ['Indian/Reunion', '2026-12-12T19:45Z', '2026-12-12T20:15Z', /12 décembre 2026.*23:45.*13 décembre 2026.*00:15/],
+      ['Indian/Reunion', '2026-12-12T08:00Z', '2026-12-12T12:00+04:00', /12 décembre 2026.*12:00$/],
+      ['Europe/Paris', '2026-12-12T07:30Z', '', /12 décembre 2026.*08:30$/],
+      ['America/Los_Angeles', '2026-12-12T07:30Z', '', /11 décembre 2026.*23:30$/],
+    ] as const)('aligne la carte et la liste dans %s à %s', (zone, start, end, expected) => {
+      const { container } = renderDetail({ id: 'fma-time', type: 'FMA', name: 'Festival', raw: {
+        business_timezone: zone,
+        fma_occurrences: [{ start_at: start, end_at: end }],
+      } });
+      expect(container.querySelector('[aria-controls="detail-section-events-next"]')).toBeInTheDocument();
+      const card = container.querySelector('.detail-event-next__date');
+      expect(card).toHaveTextContent(expected);
+      expect(container.querySelector('.detail-event-list__date')).toHaveTextContent(expected);
+      if (end === '2026-12-12T12:00+04:00') expect(card).not.toHaveTextContent('→');
+    });
   });
 
   it('4.1 : affiche le bloc « Prochaines dates » d’un événement (FMA)', () => {

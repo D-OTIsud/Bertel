@@ -411,3 +411,21 @@ describe('BlockHEB — §46 disabled-with-reason (rooms / meetingRooms modules)'
     expect(screen.getByText(/Ajouter un descriptif de chambre/)).toBeInTheDocument();
   });
 });
+
+describe('BlockHEB room price display', () => {
+  it.each([
+    ['150', 'USD', '150 USD'],
+    ['150', 'EUR', '150 €'],
+    ['0', 'USD', '0 USD'],
+    ['12.50', 'XYZ', '12.50 XYZ'],
+    ['150', '', '150'],
+    ['', 'USD', '—'],
+  ])('shows the room price for "%s" with currency "%s"', (basePrice, currency, expected) => {
+    mountHEB((m) => {
+      m.rooms.items = [{ ...m.rooms.items[0], name: 'Suite', basePrice, currency }];
+    });
+    const row = screen.getByText('Suite').closest('.rep-row')!;
+    const price = row.querySelector('.rep-row__act')!.previousElementSibling;
+    expect(price?.textContent).toBe(expected);
+  });
+});

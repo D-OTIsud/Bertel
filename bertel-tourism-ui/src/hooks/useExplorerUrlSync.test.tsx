@@ -23,6 +23,65 @@ describe('useExplorerUrlSync — persistance de la recherche entre les pages', (
 
   afterEach(() => replace.mockRestore());
 
+  it.each([
+    ['cilaos', '', false],
+    ['', 'interrompu', false],
+    ['', 'interrompu', true],
+  ] as const)('retrouve « %s » après un aller-retour rapide (saisie « %s », URL nue %s)', (saved, pending, bare) => {
+    jest.useFakeTimers();
+    try {
+      const store = useExplorerStore.getState;
+      const params = bare ? new URLSearchParams() : buildSearchParams(store());
+      if (saved) params.set('search', saved);
+      params.set('fiche', 'HOT-42');
+      const current = '/explorer?' + params;
+      const previous = '/explorer?search=pr%C3%A9c%C3%A9dent&fiche=RES-1';
+      // Le navigateur traverse deux entrées avant le prochain rendu du routeur.
+      const traverse = (url: string) => {
+        window.history.replaceState(null, '', url);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      };
+      window.history.replaceState(null, '', current);
+      mockSearch = new URLSearchParams(window.location.search);
+      const { rerender } = renderHook(() => useExplorerUrlSync(), { reactStrictMode: true });
+      const polygon: GeoPolygon = { type: 'Polygon', coordinates: [[[55, -21], [56, -21], [56, -22], [55, -21]]] };
+      act(() => {
+        store().setPolygon(polygon, [55, -22, 56, -21]);
+        store().setSearch(pending);
+        jest.advanceTimersByTime(299);
+      });
+      replace.mockClear();
+      act(() => {
+        traverse(previous);
+        traverse(current);
+        store().setHoveredCard('HOT-42');
+        jest.advanceTimersByTime(301);
+      });
+      expect(replace.mock.calls.map(call => call[2])).toEqual([previous, current]);
+      expect(store().common.search).toBe(saved);
+      expect(store().common.polygon).toEqual(polygon);
+
+      // La notification retardée de l'entrée intermédiaire ne doit pas écraser la nouvelle saisie.
+      replace.mockClear();
+      act(() => store().setSearch('nouveau'));
+      mockSearch = new URL(previous, window.location.origin).searchParams;
+      rerender();
+      expect(store().common.search).toBe('nouveau');
+      mockSearch = new URLSearchParams(window.location.search);
+      rerender();
+      act(() => jest.advanceTimersByTime(299));
+      expect(replace).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(1));
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(new URLSearchParams(window.location.search).get('search')).toBe('nouveau');
+      expect(new URLSearchParams(window.location.search).get('fiche')).toBe('HOT-42');
+      expect(store().common.polygon).toEqual(polygon);
+      expect(routerReplace).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("réécrit l'URL depuis le store quand on revient sur /explorer par la nav (URL nue)", async () => {
     // L'utilisateur a cherché, puis est parti éditer une fiche : le store (singleton
     // de module) porte encore la recherche, mais le lien de nav est `/explorer` nu.

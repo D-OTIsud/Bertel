@@ -368,3 +368,15 @@ export function buildBedRows(
   }
   return rows;
 }
+
+// Display only. Preserve the original precision and never infer a currency.
+export function roomCurrencySuffix(currency?: string | null): string {
+  const code = currency?.trim() ?? '';
+  return code === 'EUR' ? '€' : code;
+}
+
+export function roomPriceLabel(amount: string, currency?: string | null): string {
+  const value = amount.trim();
+  if (!value) return '—';
+  return [value, roomCurrencySuffix(currency)].filter(Boolean).join(' ');
+}

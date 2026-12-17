@@ -51,11 +51,13 @@ function canUsePublicationGate(permissions: ObjectWorkspacePermissions): boolean
   return publication.canDirectWrite || publication.canPrepareProposal || publication.canSubmitProposal;
 }
 
+export const COMMERCIAL_NAME_REQUIRED = 'Le nom commercial est obligatoire avant publication.';
+
 const VALIDATION_RULES: ValidationRule[] = [
   ({ draft, archetype }) =>
     hasText(draft.generalInfo.name)
       ? null
-      : { section: '01', message: archetype === 'ITI' ? 'Le nom de l’itinéraire est obligatoire avant publication.' : 'Le nom commercial est obligatoire avant publication.', tone: 'req' },
+      : { section: '01', message: archetype === 'ITI' ? 'Le nom de l’itinéraire est obligatoire avant publication.' : COMMERCIAL_NAME_REQUIRED, tone: 'req' },
   ({ permissions }) =>
     canUsePublicationGate(permissions)
       ? null

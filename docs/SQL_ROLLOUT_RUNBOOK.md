@@ -9,6 +9,8 @@ restauration. Une demande de correction, de mise à jour ou de déploiement ne v
 pas autorisation de restaurer un ancien corps. Les recettes et comptes rendus
 historiques plus bas ne dérogent pas à cette règle.
 
+Les [mises à jour de bases existantes](#incremental-update-order) exigent la vérification du garde installé sur la cible. Les interfaces décrites ici documentent les sources du dépôt. Les vérifier avant toute utilisation. Les séquences, commandes et résultats historiques ne constituent pas une autorisation de déploiement.
+
 Pour une correction normale, partir de la définition complète **actuellement
 installée sur la cible**, relever ses attributs et permissions, puis y intégrer le
 changement voulu. Une ancienne révision peut expliquer une différence ; elle ne
@@ -147,7 +149,8 @@ ou remplacent des routines après le manifeste. Sur **sa pile vierge jetable don
 la propriété a déjà été vérifiée**, il fournit
 `ci_defer_routine_guard_install=true` à psql : cela diffère la **première
 installation** du garde jusqu'après ces fixtures. Il exécute ensuite le même
-fichier de finalisation comme dernière étape SQL avant l'arrêt de la pile. Ce
+fichier de finalisation comme dernière étape SQL de la base vierge principale.
+La répétition IA qui suit utilise une autre base jetable dans la même pile. Ce
 paramètre n'est ni un réglage PostgreSQL ni un droit de déploiement : aucun
 trigger existant n'est désactivé ou supprimé. Le manifeste refuse dès son entrée
 une base où `routine_guard` existe déjà, y compris si ce paramètre est fourni.
@@ -163,17 +166,8 @@ une transaction ni de sauter un contrôle : utiliser un transport adapté au fic
 complet. La réussite de l'appel ne remplace pas le postcontrôle du catalogue et du
 registre de migrations.
 
-Avec psql, utiliser `-X -v ON_ERROR_STOP=1 -f <migration-courante.sql>` et une cible
-explicitement configurée. `tools/sql/apply.cjs` est un autre transport du paquet
-revu : `node tools/sql/apply.cjs <migration-courante.sql> [--dry-run]`, avec les
-mêmes déclarations littérales. Ce runner historique ne prend qu'un fichier et
-retire les méta-commandes psql : lui fournir uniquement du SQL autonome, jamais un
-manifeste avec inclusions. Il utilise sa configuration opérateur existante ;
-vérifier la cible effective avant appel. Pour les manifestes, utiliser psql qui
-respecte les inclusions et `ON_ERROR_STOP`. Une répétition annulée ne prouve pas
-une livraison effective ; forcer les contrôles différés par
-`SET CONSTRAINTS ALL IMMEDIATE` avant le `ROLLBACK` de recette pour éprouver
-l'état final.
+Pour un déploiement autorisé avec psql, utiliser `-X -v ON_ERROR_STOP=1 -f <migration-courante.sql>` et une cible explicitement configurée. Réserver les manifestes avec inclusions au parcours sur base vierge jetable. Le lanceur `tools/sql/apply.cjs` accepte seulement un fichier `.sql` pour une exécution réelle et retire les méta-commandes psql. Il refuse les options. L'exclure des répétitions et de toute livraison de routine. Suivre la [procédure de répétition isolée](#rehearsal).
+Une transaction annulée ne prouve aucune livraison. Sur une instance jetable autorisée, vérifier les contrôles différés par `SET CONSTRAINTS ALL IMMEDIATE` avant le `ROLLBACK` de recette.
 
 L'accès technique d'un outil MCP ou d'un script ne constitue ni une demande de
 restauration ni un droit applicatif supplémentaire. Utiliser uniquement le rôle
@@ -202,9 +196,10 @@ restauration ancienne a été expressément demandée.
 
 Ce lot se prépare IA fermée. Les identifiants ci-dessous sont les versions exactes
 des fichiers du dépôt ; leur présence ne prouve pas une application sur une cible.
-Sur base existante, contrôler le registre puis appliquer uniquement les migrations
-manquantes avant l’image compatible. L’ordre du manifeste neuf est explicite ; ne
-pas le reconstruire à partir des seules dates des fichiers :
+Sur base existante, contrôler le registre et les versions installées selon la
+[procédure de mise à jour](#incremental-update-order). Préparer les seuls écarts
+revus avant l’image compatible. L’ordre du manifeste neuf est explicite et ne se
+déduit pas des seules dates des fichiers.
 
 1. `20261209194228_privileged_mfa.sql`
 2. `20261209090200_ai_provider_boundary.sql`
@@ -355,10 +350,10 @@ La livraison applicative suit le [Compose préconstruit existant](releases/2026-
 
 ## Thésaurus gouverné — 2026-11-06 (production activée)
 
-Le dossier de recette est [l'audit d'implémentation](audits/2026-11-06-thesaurus-implementation.md), associé à la [PR 95](https://github.com/D-OTIsud/Bertel/pull/95). Les neuf migrations nécessaires ont été appliquées en production (historique 182 → 191), puis l'application livrée à 18:00:06 UTC. Le bootstrap explicite a produit R1 (15 concepts HLO), R2 (26 concepts cumulés), puis R3 à 18:20:33 UTC : **66 domaines gouvernés/publics et 1 319 concepts**. Les trois tâches d'outbox sont terminées. Les 35 contrôles HTTP réels passent, avec catalogue historique inchangé et clé de recette révoquée. Les étapes suivantes restent la procédure de référence pour une autre cible ou une reprise.
+Le dossier de recette est [l'audit d'implémentation](audits/2026-11-06-thesaurus-implementation.md), associé à la [PR 95](https://github.com/D-OTIsud/Bertel/pull/95). Les neuf migrations nécessaires ont été appliquées en production (historique 182 → 191), puis l'application livrée à 18:00:06 UTC. Le bootstrap explicite a produit R1 (15 concepts HLO), R2 (26 concepts cumulés), puis R3 à 18:20:33 UTC : **66 domaines gouvernés/publics et 1 319 concepts**. Les trois tâches d'outbox sont terminées. Les 35 contrôles HTTP réels passent, avec catalogue historique inchangé et clé de recette révoquée. Les étapes suivantes documentent cette opération. Pour une autre cible, suivre la [procédure de mise à jour](#incremental-update-order) avec des témoins synthétiques en environnement isolé.
 
-1. Avant migration, capturer la réponse de `/api/public/catalog`, ses domaines autorisés et une empreinte de `api.list_reference_bundle()` pour la langue/date témoin. Sauvegarder la cible avec son schéma privé `thesaurus`, ses sources `public.ref_*`, affectations, révisions, publications, instantanés, pointeur de génération et outbox. Conserver les rôles/propriétaires/ACL nécessaires à la restauration, les versions de migrations et la configuration applicative. Répéter la restauration dans une base isolée avant activation, puis vérifier nombres de publications, empreintes des exports historiques et affectations. Une sauvegarde des seules tables `public` est insuffisante.
-2. Faire passer le manifeste frais et les tests sur la source SQL exacte de release. Sur une cible existante, rapprocher les signatures/privilèges des fonctions remplacées et son historique Supabase. Le portail livré exige aussi les six prérequis d'autorisation et de documents ci-dessous : installer seulement ceux qui manquent, dans cet ordre de dépendances, puis les trois migrations du thésaurus. Ne pas déduire cet ordre du seul tri des timestamps. Le manifeste [ci_fresh_apply.sql](<../Base de donnée DLL et API/ci_fresh_apply.sql>) ordonne l'installation vierge ; ne jamais le rejouer sur une cible existante. La migration seule n'active aucune publication.
+1. Lors de la répétition isolée, capturer la réponse de `/api/public/catalog`, ses domaines autorisés et une empreinte de `api.list_reference_bundle()` pour la langue/date témoin. Sauvegarder la cible avec son schéma privé `thesaurus`, ses sources `public.ref_*`, affectations, révisions, publications, instantanés, pointeur de génération et outbox. Conserver les rôles/propriétaires/ACL nécessaires à la restauration, les versions de migrations et la configuration applicative. Répéter la restauration dans une base isolée avant activation, puis vérifier nombres de publications, empreintes des exports historiques et affectations. Une sauvegarde des seules tables `public` est insuffisante.
+2. Faire passer le manifeste frais et les tests sur la source SQL exacte de release. Sur une cible existante, rapprocher les signatures/privilèges des fonctions remplacées et son historique Supabase. Le portail livré exige aussi les six prérequis d'autorisation et de documents ci-dessous : examiner les écarts et dépendances de ces six prérequis, puis ceux des trois migrations du thésaurus. Seul un changement revu sur le prédécesseur actuel est admissible. Ne pas déduire cet ordre du seul tri des timestamps. Le manifeste [ci_fresh_apply.sql](<../Base de donnée DLL et API/ci_fresh_apply.sql>) ordonne l'installation vierge ; ne jamais le rejouer sur une cible existante. La migration seule n'active aucune publication.
 
    | Ordre | Migration |
    |---|---|
@@ -380,7 +375,7 @@ Le dossier de recette est [l'audit d'implémentation](audits/2026-11-06-thesauru
 
 **Incident.** Suspendre les publications et placer l'administration en lecture seule au niveau du déploiement ; conserver les gardes SQL. Désactiver temporairement les nouvelles routes à l'entrée HTTP si nécessaire, sans modifier le contrat historique `/catalog` ni présenter cette mesure comme un bouton déjà implémenté. Corriger un contenu publié par une **nouvelle publication validée**, sans réécrire/supprimer l'historique ni reculer arbitrairement son pointeur. Une reprise technique s'effectue d'abord sur la copie restaurée : comparer instantanés/empreintes, ACL et affectations, puis appliquer la procédure de restauration approuvée de la cible et reprendre l'outbox. Ne pas restaurer uniquement une ancienne source en laissant une génération ou des représentations plus récentes.
 
-**Réapplication des sources SQL.** Après installation du thésaurus, ne pas réappliquer isolément `schema_unified.sql`, `api_views_functions.sql` ou les anciennes migrations de filtres : ils peuvent remplacer les quatre gardes de triggers de `object` ou la lecture des équivalences. Sur une base existante, toute maintenance qui réapplique ces définitions doit réappliquer ensuite les **trois migrations du thésaurus, dans l'ordre indiqué**, puis les tests de publication, préparation et consommateurs avant remise en service. Sur une installation vierge, utiliser le manifeste complet ordonné. Vérifier les clauses `WHEN` des quatre triggers, le contrat `thesaurus.assert_preparation_contract()`, les droits du rôle de publication et les index uniques des deux vues matérialisées requises avant toute activation ou généralisation aux adaptateurs autonomes.
+**Préservation des sources du thésaurus.** Après installation du thésaurus, `schema_unified.sql`, `api_views_functions.sql` et les anciennes migrations de filtres peuvent remplacer les quatre gardes de triggers de `object` ou la lecture des équivalences. Suivre la [procédure de mise à jour](#incremental-update-order) et vérifier les tests de publication, préparation et consommateurs avant remise en service. Sur une installation vierge jetable, utiliser le manifeste complet ordonné. Vérifier les clauses `WHEN` des quatre triggers, le contrat `thesaurus.assert_preparation_contract()`, les droits du rôle de publication et les index uniques des deux vues matérialisées requises avant toute activation ou généralisation aux adaptateurs autonomes.
 
 **Publication préparée et conflits.** La publication exige `READ COMMITTED`. Elle prend d'abord le verrou transactionnel exclusif de sources `(741126,2)` et calcule les neuf caches sans verrouiller les fiches. Les mutations des propriétaires sont journalisées avec le XID de transaction principal ; les tags polymorphes et les transferts de propriétaire sont inclus. Le verrou exclusif d'écriture `(741126,1)` est acquis ensuite par essais bornés, sans mise en file d'un verrou exclusif qui bloquerait de nouveaux éditeurs. Sous ce verrou, l'autorité de l'opérateur, le contrat SQL, les propriétaires actuels et le journal sont vérifiés à nouveau. Un conflit `PT409` annule toute la publication et préserve les brouillons ; recharger l'aperçu et reprendre avec une nouvelle clé d'idempotence. Aucune publication partielle ni tâche asynchrone de reconstruction n'est engagée. Les écritures de sources dans une transaction qui détient déjà le verrou d'éditeur refusent immédiatement une inversion de verrous. `TRUNCATE` est refusé après activation ; avant activation, le rejeu des seeds est protégé par les mêmes verrous. La désactivation privilégiée de triggers ou `session_replication_role=replica` relève uniquement de la maintenance exceptionnelle fermée décrite ci-dessous.
 
@@ -434,6 +429,7 @@ Top-level SQL file inventory (in `Base de donnée DLL et API/`):
 
 ## Fresh Database — Complete Ordered Manifest (authoritative)
 
+**Blank disposable database only.** Check [the existing-target workflow](#incremental-update-order) for every upgrade. Historical ordering notes and any earlier advice for existing databases in this manifest apply only to the initial bootstrap.
 A fresh database MUST be built in this exact order; each step depends on the previous. Verified 2026-06-02 against live PROD (every object below exists there) — see `bertel-tourism-ui/claude_brief/lot1_mapping_decisions.md` §24 (P0.1). Skipping the migrations/RPCs/bucket (as the old order did) leaves a fresh DB that **cannot save tags or room-types and errors on the V5 sustainability seeds**.
 
 0. **Extensions:** `uuid-ossp`, `postgis`, `unaccent` (schema `extensions`), `pg_trgm`, `btree_gist`, `pgcrypto`; `pg_cron` optional.
@@ -904,18 +900,52 @@ Le corps connu est gardé, le rejeu du post-état est neutre, et les OID/ACL/att
 sont conservés. Les anciennes RPC RGPD restent owner-only. Cette source n'active
 pas l'effacement et ne fournit pas un mécanisme de résolution de la revue.
 
-### CI enforcement (deploy integrity)
-A GitHub Actions gate, `.github/workflows/sql-fresh-apply.yml`, executes this manifest against a fresh Supabase local database on every change to `Base de donnée DLL et API/*.sql`, via the executable driver `Base de donnée DLL et API/ci_fresh_apply.sql` (which mirrors the manifest step for step **hormis les étapes foldées — no-op sur base fraîche — et `migration_gdpr_erasure.sql` (14j), dont l'entrée est activement INTERDITE par le step CI *RGPD mirror alignment***, with `ON_ERROR_STOP`). If a migration is ever applied only to live PROD and never folded into the manifest/files, a fresh apply diverges and the gate goes red. Run it on demand from the Actions tab (**Run workflow** / `workflow_dispatch`). The driver is also the recommended way to bootstrap a local dev DB: `psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f "Base de donnée DLL et API/ci_fresh_apply.sql"`.
+### CI enforcement (fresh installation)
+
+The GitHub Actions gate `.github/workflows/sql-fresh-apply.yml` checks the committed `Base de donnée DLL et API/ci_fresh_apply.sql` with `ON_ERROR_STOP` on a blank disposable Supabase database. The driver omits folded steps. The RGPD mirror alignment check excludes `migration_gdpr_erasure.sql` (14j). The job verifies its own inputs and final guard installation. It cannot detect live-only drift, authorize an upgrade or certify a deployed database.
 
 ## Incremental Update Order
 
+**Existing databases, including local rehearsals.** Stop if the target or installed guard cannot be identified. The complete manifest and `ci_fresh_apply.sql` belong only on a blank disposable database. Earlier release transcripts and historical recipes below record prior decisions. This procedure supersedes generic replay orders, linked-project rehearsals, bulk refreshes and routine rollback advice elsewhere in the runbook.
+
+Follow [capture](#capture), [rehearsal](#rehearsal), [drift](#drift), [postcheck](#postcheck) and [restore](#restore). Require independent review for the exact target and reviewed SQL before any deployment. The single-file runner rejects the retired dry-run flag. Keep it out of rehearsals and routine rollouts.
+
+### Capture
+
+Record the target identity, UTC time, PostgreSQL version, source revision, migration history and reviewer privately. For every affected routine in every schema, capture the complete current `pg_get_functiondef` where applicable, exact signature and overload, argument names, defaults, result, kind, language, volatility, strictness, parallel and security flags, owner, configuration including search path, comments, raw ACL and effective grants including PUBLIC, anon, authenticated and service_role. Include dependencies, triggers, RLS status, policy predicates and current behavior. Keep the guard's predecessor fingerprint separately. Compare the installed preimage against Git and migrations and explain any drift. Preserve unrelated behavior. Never use a bootstrap excerpt, an extractor output or an earlier migration as the incremental source.
+
+### Rehearsal
+
+Confirm the actual guard's installed interface, privileges, activation, schema coverage and history against the [versioning rules](#empreintes-et-déclaration-exactes-du-garde). Stop if any evidence or an independently reproducible offline fingerprint method is missing. Rebase the approved delta on the complete captured definition. Derive and review the exact candidate fingerprint before guarded execution. Store the reviewed SQL and rollback preimage privately. For each signature declare both predecessor and target fingerprints as **literal values in the same transaction as the DDL**. Never derive the expected version from a live query inside that transaction. Never disable a guard or expose its helpers to applications.
+
+Use independent disposable copies of the verified predecessor, synthetic data and a separately verified blank instance for fresh installation. Require an operator-supplied `Invoke-BertelFixture` wrapper and independent review before any fixture. This name describes a requirement. Stop until the operator supplies the implementation and proof.
+
+- Verify signed provisioning, wrapper and client digests, local-only authentication and isolation without network egress, forwarding, shared mounts or credentials. Start with empty home and application-data directories. Reject inherited PostgreSQL settings, passwords, startup files, prompts, arbitrary hosts and connection strings.
+- Permit only approved SQL basenames and pinned transitive includes with verified guard coverage, including temporary routines. Reject traversal, links, redirects, process commands, connection changes and unreviewed directives.
+- On the **same connection**, check the provisioner's random marker, database, role, instance, isolation and expiry against the signed record before loading any fixture. The wrapper must never set its own marker. Enforce `ON_ERROR_STOP`. Reject missing or mismatched results, errors and lost connections. Every new session must repeat validation.
+- Prove each refusal with a fake client and zero fixture statements before a single authorized disposable trial. Retain identity digests, counts, guard results and exit status. Discard disposable instances after use.
+
+### Drift
+
+On separate isolated copies use approved synthetic fixtures to verify refusal for an undeclared change, stale predecessor, wrong target and undeclared historical target. Require the documented guard error, transaction failure and unchanged definitions, ACLs, policies and behavior confirmed from another connection. Never attempt a historical restore to test rejection. Rehearse the accepted exact pair, verify the result before commit and independently recheck the installed fingerprint. Confirm the latest target still matches the reviewed predecessor before a separately authorized rollout. On drift recapture, rebase, obtain renewed review and repeat rehearsal.
+
+### Postcheck
+
+Compare installed definitions, metadata, fingerprints, effective permissions, migration state, behavior for authorized and denied roles, side effects and exact partner output on isolated fixtures. A fresh CI pass cannot establish equivalence to production.
+
+- Q1a and Q1b must preserve revocations for anonymous and PUBLIC access to maintenance, trigger and write routines. Check authenticated and service grants separately, including the anonymous denylist tests and permitted public readers.
+- Sections 47 and 48 must preserve per-command write policies, the actor link editor rules and the current actor-aware relations writer. `object_workspace_safe_write_rpcs.sql` creates the owner-based `workspace_opening_period_write` for ALL. `migration_write_policy_percommand.sql` removes it. Running the former last can restore the old rule. Compare the reviewed policies on `public.opening_period` instead. Require the `read_opening_period` SELECT gate, **no FOR ALL** policy, and the reviewed canonical write predicate `api.user_can_write_object_canonical(object_id)` on `canonical_ins_opening_period` (WITH CHECK), `canonical_upd_opening_period` (USING and WITH CHECK) and `canonical_del_opening_period` (USING). Verify with `test_write_policy_percommand.sql` in isolation.
+- Section 146 must preserve wrapped auth checks in public and audit policies. Require `test_rls_initplan_broad_sweep.sql` on the disposable predecessor and candidate.
+- Section 18a must preserve unlinking `app_user_profile.actor_id` during erasure and verified account cleanup. Use only synthetic cases.
+- Assess schema-cache and materialized-view impacts individually. Any required refresh, recalculation or repair needs separate review and partner-output checks.
+
+### Restore
+
+Roll back a failed open transaction. After a committed change pause affected writes and preserve evidence. Prefer a guarded forward correction against current definitions. A complete older routine requires a separate explicit user request, its actual reference, the exact signature and historical target hash in the reviewed plan. Pin the new predecessor and historical target literally under the same guard. A generic fix or revert is insufficient. History before guard installation may be incomplete. An unknown version confers no authorization.
+
 ### Visitor information and completion v2 (2026-12-10)
 
-Apply the location, visitor-information and completion migrations in timestamp order under the
-installed routine guard. The fresh manifest runs them in its final guarded stage. On an existing
-target, confirm the pinned predecessors against its current catalog and preserve the reviewed
-[completion preimages](releases/2026-12-10-visitor-completion-preimage.json). Treat fingerprint
-drift as a signal to rebase the migration on the current catalog.
+The fresh manifest places the location, visitor-information and completion changes in its final guarded stage. For an existing target, follow [capture](#capture) and [drift](#drift) and preserve the reviewed [completion preimages](releases/2026-12-10-visitor-completion-preimage.json). Treat these as historical evidence. Verify current definitions and any required ordering before a new change.
 
 1. Audit incomplete, invalid and placeholder main coordinate pairs, plus publication evidence
    for previously published records without a valid pin. The migration stores verified exceptions
@@ -931,25 +961,9 @@ drift as a signal to rebase the migration on the current catalog.
 4. Verify the reloaded editor, Explorer filters and cards, dashboard totals and distinct history
    series before completing the rollout. See the [rehearsal record](releases/2026-12-10-visitor-completion-verification.json).
 
-> For routine SQL **updates** to an already-deployed database. A **fresh** install must follow the complete manifest above. For incremental updates, apply every changed DDL/RPC/storage file in the same dependency order as the fresh manifest before verification.
-
-1. Apply changed schema/DDL/storage files in manifest order: `schema_unified.sql`, changed `migration_*.sql`, and `media_bucket.sql` if bucket or storage RLS changed.
-2. Apply changed API, RLS, and RPC files in dependency order: `api_views_functions.sql`, `rls_policies.sql`, `object_workspace_safe_write_rpcs.sql`, `object_workspace_gap_rpcs.sql`, `ui_whitelabel_branding.sql`.
-   > **Q1a caveat (audit 2026-06-30):** after `api_views_functions.sql`, run `migration_revoke_ops_grants_anon.sql` — it removes `anon` (via `PUBLIC`) from 7 ops/maintenance functions (cache refresh/disable/enable, taxonomy-closure refresh, open-status refresh, monthly-partition create) and re-grants `authenticated, service_role`. On a **fresh** DB those functions are born with `PUBLIC EXECUTE`, so this must run **after** their CREATE. `CREATE OR REPLACE FUNCTION` preserves grants, so re-applying `api_views_functions.sql` on an existing DB does NOT undo it. The fresh-apply gate does NOT catch a missing REVOKE (grant hygiene, not correctness).
-   > **Q1b caveat (audit 2026-06-30, denylist — applied 2026-07-01):** run `migration_revoke_anon_q1b_denylist.sql` **last** (after ALL files that create/replace `api.*`, incl. the `16b`/`15e`/dashboard migrations) — it removes `anon` (via `PUBLIC`) from **57** functions proven not anon-needed: **31 trigger functions** (`RETURNS trigger`; EXECUTE not checked when a trigger fires ⇒ `REVOKE` only, no re-grant) + **26 write/admin/dashboard** functions (legal writes, `rpc_*_ref_code` admin, `get_dashboard_*`, `upsert_app_branding`, `set_itinerary_track`, exports… ⇒ `REVOKE PUBLIC,anon` + re-`GRANT authenticated, service_role`). Same fresh-DB rationale as Q1a (functions born `PUBLIC EXECUTE`). **KEEPS anon** on the 13 SELECT-applicable RLS-policy helpers + the public reader RPCs + i18n helpers (`user_can_write_canonical`/`user_can_create_object` are policy-referenced only in WRITE arms ⇒ already NOT anon-exec, untouched). Outside the fresh-apply gate (grant hygiene, like Q1a); verified LIVE by `tests/test_revoke_anon_q1b.sql` (anon-exec `api` count 180 → 123). Idempotent.
-   > ⚠ **§47/§48 caveat (manifest 8o + 8r):** After re-applying `rls_policies.sql` or `object_workspace_safe_write_rpcs.sql` to a deployed DB, ALWAYS re-run `migration_write_policy_percommand.sql` (8o) **and `migration_actor_links_editor.sql` (8r)** — those source files still create the retired `FOR ALL` write families (`rls_policies.sql` also recreates the legacy `admin_actor_object_role_write` FOR ALL + the per-row read policy on `actor_object_role`, and `object_workspace_safe_write_rpcs.sql` still ships the actors-skip `save_object_relations` body), and this incremental order runs `migration_*` (step 1) before them, so skipping this silently **resurrects ~90 FOR ALL policies** on live (the P0.3 write-predicate-pollutes-read gotcha returns; `test_write_policy_percommand.sql` flags it as live-vs-fresh drift) and reverts the §48 actors write path. A **fresh** apply is safe without this — all FOR ALL creators sit at steps 6/7/8b/8c/8g, before 8o/8r.
-   > ⚠ **§146 caveat (manifest 16h) :** après re-application de `rls_policies.sql` (ou de tout fichier créant des policies avec `auth.*()` brut) sur une base déployée, re-run **`migration_rls_initplan_broad_sweep.sql` (16h)** — `rls_policies.sql` recrée encore des centaines de policies en forme brute (seules les boucles par-partition, `admin_pending_change`/`admin_object_version` et la paire `ref_code`/`ref_code_other` sont wrappées à la source) ; 16h est catalog-driven donc reconverge tout en un run. Le test `test_rls_initplan_broad_sweep.sql` (gate CI, fin de manifest) matérialise l'oubli en rouge.
-   > ⚠ **Caveat 18a §8.5 (manifest 14j) :** après toute ré-application de `migration_gdpr_erasure.sql` **ou** de `schema_unified.sql` sur une base déployée, TOUJOURS re-jouer `migration_actor_portal.sql` (18a) — sinon `api.rpc_gdpr_erase_subject` retombe silencieusement sur une rédaction sans le déliage `app_user_profile.actor_id`, et l'effacement Art. 17 d'un acteur laisse son compte portail ouvert. Hors portée du gate fresh-apply, qui ne surveille que `ci_fresh_apply.sql`.
-3. Apply changed post-seed/post-import fixups only when their preconditions match the target database.
-4. Reload the PostgREST schema cache after function, grant, or exposed-schema changes: `NOTIFY pgrst, 'reload schema';`
-5. Refresh materialized views introduced or affected by the update:
-   - `REFRESH MATERIALIZED VIEW CONCURRENTLY internal.mv_ref_data_json;`
-   - `REFRESH MATERIALIZED VIEW CONCURRENTLY internal.mv_filtered_objects;`
-6. Smoke tests on key endpoints.
-
 ## Verification (Before/After)
 
-Run on staging and compare before/after metrics:
+Use only verified disposable instances for these comparisons. Review the examples through [rehearsal](#rehearsal) before running them with synthetic data.
 
 ```sql
 EXPLAIN (ANALYZE, BUFFERS, VERBOSE)
@@ -998,34 +1012,34 @@ LIMIT 100;
 
 ## Success Criteria
 
-- API responses remain contract-compatible for existing clients.
+- Existing partners receive identical observable responses on the isolated comparison.
 - Key endpoints show stable or improved execution time.
 - No permission regressions on protected data paths.
-- No migration rerun failures for policy creation.
+- Installed policy definitions match the reviewed predicates and effective permissions.
 
 ## Rollback Plan
 
-1. Re-deploy previous SQL revisions for modified files.
-2. If index operations were introduced and need removal, drop newly added indexes:
+1. Follow [restore](#restore) for every schema and routine. Historic file revisions confer no restoration authority.
+2. Review dependencies, workload and recovery separately before proposing removal of any index. Historical index names include
    - `idx_pending_change_validated_effective_ts`
    - `idx_object_updated_at_id`
    - `idx_object_updated_at_source_id`
    - `idx_object_published_updated_at_id`
    - `idx_object_published_updated_at_source_id`
-3. Re-run smoke tests and confirm endpoint behavior matches pre-deploy baseline.
+3. Repeat the [postcheck](#postcheck) against the reviewed baseline in isolation.
 
 ## Post-Deployment Monitoring (24h)
 
 - Track P95/P99 latency of list/filter endpoints.
 - Track database CPU and buffer/cache pressure during peak periods.
 - Check for permission-denied errors on RPC calls.
-- Confirm no unexpected policy drift after reruns.
+- Confirm no unexpected policy drift after the authorized change.
 - Confirm `mv_filtered_objects` freshness remains within target SLA (5-15 minutes).
 - Alert if refresh fails repeatedly or row-count drifts unexpectedly from published main-location baseline.
 
 ## MV Refresh Scheduling (Supabase pg_cron)
 
-Use a cadence aligned with your accepted staleness budget:
+This historical example changes scheduled work. Assess necessity, cost and staleness during [postcheck](#postcheck). A schedule change requires separate authorization.
 
 ```sql
 SELECT cron.schedule(
@@ -1200,7 +1214,7 @@ sabotage (renommage de `kbis` ; `attestation_assurance` repassé public).
 
 Dans le manifeste, ces deux étapes sont très en amont — la contrainte est donc déjà satisfaite.
 
-### ⚠ Caveat de rejeu n°1 — re-déployer `api_views_functions.sql` sur une base LIVE
+### ⚠ Risque de rejeu n°1 — effets de `api_views_functions.sql` sur une base existante
 
 `api_views_functions.sql` (étape 5) contient une **déclaration anticipée** de
 `api.current_user_readable_object_ids` sous forme de **STUB** : `SELECT NULL::text WHERE false`, sans
@@ -1213,10 +1227,9 @@ Conséquences, aucune ne produisant d'erreur :
 - **`api.list_object_markers` se vide aussi** : tous les pins de la carte disparaissent, sans message
   nulle part. C'est un bug d'interface sans trace, pas une panne visible.
 
-**Après tout re-déploiement de l'étape 5 sur live :** rejouer **8j**, *puis* les `ALTER FUNCTION` de
-16u. Dans cet ordre.
+Vérifier le corps actuel, le durcissement du chemin de recherche et les résultats de la carte. Toute correction suit la [procédure de mise à jour](#incremental-update-order).
 
-### ⚠ Caveat de rejeu n°2 — appliquer 16u AVANT tout re-apply des étapes 7 / 8r
+### ⚠ Risque de rejeu n°2 — dépendance des étapes 7 et 8r envers 16u
 
 `api.save_object_relations` (défini en **7** `object_workspace_safe_write_rpcs.sql` et en **8r**
 `migration_actor_links_editor.sql`, deux copies synchronisées — c'est bien l'ordre du manifeste :
@@ -1235,8 +1248,7 @@ entièrement au `CREATE` (42883 / 42P01). `api.save_object_relations` **est** pl
 l'**exécution** — au premier enregistrement de relations par un conseiller, en production, sans
 qu'aucun déploiement n'ait rougi.
 
-Sur live : **16u d'abord**. Non pas parce que le moteur le refuserait, mais parce que rien ne le
-refusera.
+Pour une [mise à jour](#incremental-update-order), contrôler cette dépendance sur la cible et tester le chemin d'écriture sur une copie isolée.
 
 ### Ce que la migration installe
 
@@ -1355,8 +1367,7 @@ enregistrement du module.
 
 `object_workspace_safe_write_rpcs.sql` (7) et `migration_actor_links_editor.sql` (8r) portent tous
 deux une copie du corps. Elle est **repliée** (les trois sont désormais byte-identiques ; les
-copies 7 et 8r avaient divergé sur un bloc de commentaires, corrigé au passage). Si l'un des deux
-est ré-appliqué à une base vive, **re-jouer 16x derrière** — sinon le delete-all revient.
+copies 7 et 8r avaient divergé sur un bloc de commentaires, corrigé au passage). Lors d'une [mise à jour](#incremental-update-order), préserver la réconciliation différentielle du corps courant et tester que les liens inchangés conservent leurs droits.
 
 ### Le jumeau `actors`, refermé dans la même passe
 
@@ -1896,12 +1907,14 @@ rang, pas une non-nullité : classe différente, hors sujet.
 
 ### ✅ APPLIQUÉE EN PRODUCTION — 2026-09-04
 
+**Historique uniquement.** Le message de succès ci-dessous ne démontre pas l'annulation des écritures. Ces commandes sont retirées des répétitions. Suivre la [procédure isolée](#rehearsal).
+
 Appliquée par `node tools/sql/apply.cjs` (runner node-pg du dépôt, qui lit le fichier lui-même —
 `psql` n'est pas installé sur ce poste et le plafond de l'outil MCP interdisait un envoi de 123 Ko).
 
 | Étape | Résultat |
 |---|---|
-| `apply.cjs migration_actor_portal.sql --dry-run` | `DRY-RUN OK (annule)` — la migration entière exécutée puis annulée |
+| `apply.cjs migration_actor_portal.sql --dry-run` | `DRY-RUN OK (annule)` — message historique du lanceur |
 | `apply.cjs migration_actor_portal.sql` | `APPLIQUE` |
 | `apply.cjs migration_ref_amenity_visit_modes.sql --dry-run` puis réel | `DRY-RUN OK` puis `APPLIQUE` |
 | **`apply.cjs tests/test_actor_portal.sql`** | **`blocs A-D1, E, H, D2, G, F2, F, I, J OK`** — ⇒ **le bloc F est enfin exécuté** (obligation O5 levée) |
@@ -2280,7 +2293,7 @@ vérification oubliée n'est pas un retard : c'est un partenaire muré.
 
 ### Ordre de déploiement
 
-Chaque geste vient à sa place pour une raison ; elle est écrite en dessous.
+**Historique uniquement.** Cette chronologie décrit le lot de l'époque. Pour toute nouvelle livraison, suivre la [procédure de mise à jour](#incremental-update-order). Un ancien MD5 ne remplace jamais l'empreinte du garde.
 
 **1. Pousser la branche.** C'est ce geste qui referme la **seule preuve manquante du SQL**. Le
 bloc F de `tests/test_actor_portal.sql` (lignes 1891-2399) **n'a jamais été exécuté**, dans aucun
@@ -2830,14 +2843,15 @@ Les trois grilles de listes émettent aussi `has_active_share_link`, calculé de
 signification éditoriale et historique : il ne doit jamais servir de preuve qu'un
 lien de capacité est encore actif.
 
-Validation transactionnelle, sans envoi SMTP :
+Vérifier hors ligne le refus des simulations par le lanceur. Cette commande utilise des doublures sans connexion et ne valide pas les notifications.
 
 ```powershell
-node tools/sql/apply.cjs "Base de donnée DLL et API/tests/test_list_feature_notifications.sql" --dry-run
+node --test tools/sql/apply.test.cjs
 ```
 
-Pour une cible Supabase déjà liée, appliquer la migration ciblée via le flux de
-release, puis rejouer le test transactionnel. Le manifeste frais l'insère après
+Réserver `tests/test_list_feature_notifications.sql` à une instance jetable,
+isolée et vérifiée selon la procédure de [mise à jour](#incremental-update-order).
+Ne jamais utiliser un projet lié pour cette répétition. Le manifeste frais l'insère après
 19d, car il dépend de `app_notification` (16z/18a) et du contrat de listes 19d.
 
 Appliquée en production le 7 septembre 2026, projet `ryycrdhlkmzpxwwwwupy`,

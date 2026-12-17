@@ -6,6 +6,7 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useUiStore } from '../../store/ui-store';
 import { useSessionStore } from '../../store/session-store';
 import { sessionQueryScopeKey } from '../../app/session-query-cache';
+import { useCreationAnnouncement, useCreationNotice } from './create/creation-notice';
 import { useToast } from '../../hooks/useToast';
 import { useVisitorCompletionModel } from '../../hooks/useVisitorCompletionModel';
 import { loadObjectWorkspace, useObjectWorkspaceQuery, usePublishObjectWorkspaceMutation, useSetObjectStatusMutation, useObjectVersionsQuery, useRestoreObjectVersionMutation } from '../../hooks/useExplorerQueries';
@@ -25,7 +26,7 @@ import {
 } from './editor-completion';
 import { evaluateEssentialCompletion } from './editor-essential-completion';
 import { visitScope } from './section-applicability';
-import { validateForPublication, type Issue } from './editor-validation';
+import { COMMERCIAL_NAME_REQUIRED, validateForPublication, type Issue } from './editor-validation';
 import { saveResultToIssues, publishErrorToIssue } from './save-issues';
 import { BlockersModal } from './widgets/BlockersModal';
 import { VersionHistoryModal } from './widgets/VersionHistoryModal';
@@ -202,6 +203,17 @@ function buildHistoryItems(draft: ObjectWorkspaceModules): HistoryRailItem[] {
     .slice(0, 5);
 }
 
+function NatureNotice({ onReview, onDismiss }: { onReview: () => void; onDismiss: () => void }) {
+  const { visible, repeated } = useCreationAnnouncement();
+  return (
+    <div className="contributor-banner flex flex-wrap items-center gap-2">
+      <span role="status" aria-live={repeated ? 'off' : 'polite'}>{visible && 'Fiche créée. Vérifiez la nature dans Identité.'}</span>
+      <button type="button" className="ghost-button" onClick={onReview}>Aller à Identité</button>
+      <button type="button" className="ghost-button" onClick={onDismiss}>Masquer cet avertissement</button>
+    </div>
+  );
+}
+
 function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceReadReady, workspaceReadFailed }: { resource: ObjectWorkspaceResource; objectId: string; meta: ArchetypeMeta; workspaceQueryKey: QueryKey; workspaceReadReady: boolean; workspaceReadFailed: boolean }) {
   const router = useRouter();
   const toast = useToast();
@@ -221,9 +233,11 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const contributorMode = !canWriteCanonicalDirect;
   const publishObject = usePublishObjectWorkspaceMutation(objectId);
   const [mode, setMode] = useState<EditorMode>('complet');
+  const dismissCreationNotice = useCreationNotice(objectId);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [blockersModalOpen, setBlockersModalOpen] = useState(false);
+  const [reviewButton, setReviewButton] = useState<HTMLButtonElement | null>(null);
   const [modalContext, setModalContext] = useState<'publish' | 'save' | 'publish-deferred'>('publish');
   const [saveErrors, setSaveErrors] = useState<Issue[]>([]);
   const [saveFeedback, setSaveFeedback] = useState<EditorActionFeedback>('idle');
@@ -514,6 +528,22 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     pendingEssentialSection.current = null;
     goToEssentialSection(destination);
   }, [mode, goToEssentialSection]);
+  // Only the commercial-name publication error in section 01 gets a
+  // field target. Keep the section navigator and other corrections scroll-only.
+  function commercialNameTarget(issue: Issue) {
+    if (issue.section !== '01' || issue.tone !== 'req' || issue.message !== COMMERCIAL_NAME_REQUIRED ||
+        meta.archetype === 'ITI' || String(editor.draft.generalInfo.name ?? '').trim()) return null;
+    return mainRef.current?.querySelector<HTMLInputElement>(
+      '#section-01 [data-identity-name] input[aria-required="true"][aria-invalid="true"]:enabled',
+    ) ?? null;
+  }
+
+  function reviewNature() {
+    if (!MODE_ESSENTIAL.has('01')) setMode('complet');
+    scrollToSection('01');
+    requestAnimationFrame(() => mainRef.current?.querySelector<HTMLButtonElement>('#section-01 .identity-taxo-trigger')
+      ?.focus({ preventScroll: true }));
+  }
   const dirtyCount = Object.values(editor.dirtySections).filter(Boolean).length;
   // Realtime collaboration: who else is on this fiche, on which section, and the
   // "a peer just saved" conflict signal (§ collab presence design).
@@ -602,6 +632,13 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     // changed the DB — submitted proposals are pending and must not signal a peer reload.
     if (result.saved.length > 0) {
       presence.broadcastSaved();
+    }
+
+    // A pre-existing assignment or a submitted proposal cannot confirm the correction.
+    if (dismissCreationNotice && result.saved.includes('taxonomy')) {
+      const savedNature = sentModules.taxonomy.domains[0]?.assignment?.nodeId;
+      if (savedNature && savedNature !== editor.baseline.taxonomy.domains[0]?.assignment?.nodeId
+        && savedNature === latestDraft.current.taxonomy.domains[0]?.assignment?.nodeId) dismissCreationNotice();
     }
 
     const issues = saveResultToIssues(result, meta.archetype);
@@ -697,10 +734,16 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   }
 
   /** Open the explanatory modal from the topbar validation chip. */
-  function showBlockers() {
+  function showBlockers(button: HTMLButtonElement) {
+    setReviewButton(button);
     setSaveErrors([]);
     setModalContext('publish');
     setBlockersModalOpen(true);
+  }
+
+  function closeBlockers() {
+    setBlockersModalOpen(false);
+    setReviewButton(null);
   }
 
   function exitToExplorer() {
@@ -776,6 +819,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         </div>
       )}
       <div style={{ display: 'contents' }} inert={workspaceReadFailed || undefined}>
+      {dismissCreationNotice && resource.id === objectId && editor.objectId === objectId && !workspaceReadFailed && (
+        <NatureNotice onReview={reviewNature} onDismiss={dismissCreationNotice} />
+      )}
       {editor.recoveryConflicts.length > 0 && (
         <div className="contributor-banner" role="alert">
           <strong>Brouillon à vérifier</strong> — vos modifications locales sont conservées, mais certaines données ont aussi changé sur le serveur. La sauvegarde est bloquée jusqu’à votre choix.
@@ -842,6 +888,10 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           issues={validationIssues}
           historyItems={historyItems}
           onGoToSection={scrollToSection}
+          onGoToIssue={(issue) => {
+            commercialNameTarget(issue)?.focus({ preventScroll: true });
+            scrollToSection(issue.section);
+          }}
           onGoToEssentialSection={followEssentialCriterion}
         />
       </div>
@@ -884,15 +934,17 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       />
       <BlockersModal
         open={blockersModalOpen}
-        onClose={() => setBlockersModalOpen(false)}
+        onClose={closeBlockers}
+        reviewButton={reviewButton}
         context={modalContext}
         requiredBlockers={validation.blockers}
+        getCorrectionTarget={commercialNameTarget}
         saveErrors={saveErrors}
         warnings={validation.warnings}
         sectionLabels={sectionLabels}
         onGoToSection={(num) => {
           scrollToSection(num);
-          setBlockersModalOpen(false);
+          closeBlockers();
         }}
       />
       <ImportExportModal

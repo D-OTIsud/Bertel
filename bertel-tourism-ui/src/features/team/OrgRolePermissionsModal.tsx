@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -97,7 +97,7 @@ export function OrgRolePermissionsModal({
           </thead>
           <tbody>
             {groups.map(({ category, label, perms }) => (
-              <>
+              <Fragment key={category}>
                 <tr key={`head-${category}`} className="role-matrix__group">
                   <th scope="colgroup" colSpan={roles.length + 1}>{label}</th>
                 </tr>
@@ -122,7 +122,7 @@ export function OrgRolePermissionsModal({
                     })}
                   </tr>
                 ))}
-              </>
+              </Fragment>
             ))}
           </tbody>
         </table>

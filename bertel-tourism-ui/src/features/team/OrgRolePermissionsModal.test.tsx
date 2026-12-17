@@ -46,6 +46,17 @@ function renderModal() {
 beforeEach(() => setRolePermission.mockClear());
 
 describe('OrgRolePermissionsModal', () => {
+  it('identifie chaque groupe par une clé React sans modifier les droits', () => {
+    const errors = jest.spyOn(console, 'error');
+    try {
+      renderModal();
+      expect(errors.mock.calls.flat().join(' ')).not.toMatch(/Each child in a list|same key/);
+      expect(setRolePermission).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('masque les quatre lignes du catalogue même déjà accordées à un rôle', () => {
     renderModal();
     for (const { name } of HIDDEN_PERMISSIONS) {

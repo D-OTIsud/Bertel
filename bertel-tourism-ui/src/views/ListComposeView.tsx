@@ -1512,6 +1512,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 shareUrl={shareUrl}
               >
                 <OtiTemplate
+                  internalServiceLabels={channel === 'pdf'}
                   template={template}
                   lang={previewLang}
                   accent={detail.accent}
@@ -1623,6 +1624,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
         createPortal(
           <div className="oti-print-portal">
             <OtiTemplate
+              internalServiceLabels
               template={template}
               lang={previewLang}
               accent={detail.accent}

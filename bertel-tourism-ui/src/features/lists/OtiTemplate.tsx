@@ -8,6 +8,7 @@
 import type { CSSProperties } from 'react';
 import {
   Bed,
+  Building2,
   Compass,
   Globe,
   Landmark,
@@ -51,10 +52,20 @@ export const ICON_BY_TYPE: Record<string, IconCmp> = {
   SPU: TreePine, PNA: TreePine, LOI: Compass, EVT: Star, FMA: Star,
 };
 
-function typeMeta(code: string, lang: 'fr' | 'en'): { label: string; hue: ListHue; Icon: IconCmp } {
+interface LabelOptions {
+  lang: 'fr' | 'en';
+  internalServiceLabels?: boolean;
+}
+
+export function listTypeMeta(code: string, { lang, internalServiceLabels }: LabelOptions): { label: string; hue: ListHue; Icon: IconCmp } {
   const hue = HUE_BY_TYPE[code] ?? 'teal';
   const label = LABEL_BY_TYPE[code]?.[lang] ?? code;
   const Icon = ICON_BY_TYPE[code] ?? MapPin;
+  if (internalServiceLabels) {
+    if (code === 'SPU') return { label: lang === 'fr' ? 'Service public' : 'Public service', hue, Icon: Building2 };
+    if (code === 'PSV') return { label: lang === 'fr' ? 'Service touristique' : 'Tourism service', hue, Icon };
+    if (code === 'VIL') return { label: lang === 'fr' ? 'Ville ou village' : 'Town or village', hue, Icon };
+  }
   return { label, hue, Icon };
 }
 
@@ -95,8 +106,8 @@ function Wave({ tone, flip }: { tone: 'paper' | 'ink'; flip?: boolean }) {
   );
 }
 
-function Eyebrow({ poi, lang, withCity }: { poi: OtiPoi; lang: 'fr' | 'en'; withCity?: boolean }) {
-  const m = typeMeta(poi.typeCode, lang);
+function Eyebrow({ poi, labels, withCity }: { poi: OtiPoi; labels: LabelOptions; withCity?: boolean }) {
+  const m = listTypeMeta(poi.typeCode, labels);
   const Icon = m.Icon;
   return (
     <span className={`oti-eyebrow hue-${m.hue}`}>
@@ -111,8 +122,8 @@ function Eyebrow({ poi, lang, withCity }: { poi: OtiPoi; lang: 'fr' | 'en'; with
   );
 }
 
-function TypeChip({ poi, lang }: { poi: OtiPoi; lang: 'fr' | 'en' }) {
-  const m = typeMeta(poi.typeCode, lang);
+function TypeChip({ poi, labels }: { poi: OtiPoi; labels: LabelOptions }) {
+  const m = listTypeMeta(poi.typeCode, labels);
   const Icon = m.Icon;
   return (
     <span className={`oti-chip hue-${m.hue}`}>
@@ -180,17 +191,15 @@ function Contacts({ poi, lang, solidMap }: { poi: OtiPoi; lang: 'fr' | 'en'; sol
   return <div className="oti-contacts">{items}</div>;
 }
 
-interface RenderCtx {
-  lang: 'fr' | 'en';
+interface RenderCtx extends LabelOptions {
   advisorFirst: string;
 }
 
-function Hero({ name, recipient, cover, pois, lang, logoUrl, brandName, headingLevel }: {
+function Hero({ name, recipient, cover, pois, lang, internalServiceLabels, logoUrl, brandName, headingLevel }: LabelOptions & {
   name: string;
   recipient: string | null;
   cover: string | null;
   pois: OtiPoi[];
-  lang: 'fr' | 'en';
   logoUrl: string | null;
   brandName: string;
   headingLevel: 1 | 2;
@@ -224,7 +233,7 @@ function Hero({ name, recipient, cover, pois, lang, logoUrl, brandName, headingL
           {typeSet.length > 0 && (
             <>
               <span className="mdot" />
-              <span className="mi">{typeSet.map((c) => typeMeta(c, lang).label).join(' · ')}</span>
+              <span className="mi">{typeSet.map((c) => listTypeMeta(c, { lang, internalServiceLabels }).label).join(' · ')}</span>
             </>
           )}
           <span className="mdot" />
@@ -315,10 +324,9 @@ function Footer({ lang, brandName }: { lang: 'fr' | 'en'; brandName: string }) {
  * listes et l'impression de la sélection Explorer (SelectionBar) — une seule source de
  * vérité pour le rendu carte.
  */
-export function OtiCarnetCard({ poi, index, lang, advisorFirst }: {
+export function OtiCarnetCard({ poi, index, lang, advisorFirst, internalServiceLabels }: LabelOptions & {
   poi: OtiPoi;
   index: number;
-  lang: 'fr' | 'en';
   advisorFirst: string;
 }) {
   return (
@@ -332,7 +340,7 @@ export function OtiCarnetCard({ poi, index, lang, advisorFirst }: {
         )}
       </div>
       <div className="oti-poi__body">
-        <Eyebrow poi={poi} lang={lang} />
+        <Eyebrow poi={poi} labels={{ lang, internalServiceLabels }} />
         <h3 className="oti-poi__title">{poi.name}</h3>
         {poi.subtitle && <div className="oti-poi__type">{poi.subtitle}</div>}
         <CoupDeCoeur poi={poi} lang={lang} advisorFirst={advisorFirst} />
@@ -348,7 +356,7 @@ function TplCarnet({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
       <SectHead lang={ctx.lang} count={pois.length} />
       <div className="oti-carnet">
         {pois.map((p, i) => (
-          <OtiCarnetCard key={p.id} poi={p} index={i} lang={ctx.lang} advisorFirst={ctx.advisorFirst} />
+          <OtiCarnetCard key={p.id} poi={p} index={i} {...ctx} />
         ))}
       </div>
     </div>
@@ -365,11 +373,11 @@ function TplGrille({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
             <div className="oti-card__media" style={{ backgroundImage: p.image ? `url("${p.image}")` : undefined }}>
               <span className="oti-card__num">{String(i + 1).padStart(2, '0')}</span>
               <span className="oti-card__chip">
-                <TypeChip poi={p} lang={ctx.lang} />
+                <TypeChip poi={p} labels={ctx} />
               </span>
             </div>
             <div className="oti-card__body">
-              <Eyebrow poi={p} lang={ctx.lang} withCity />
+              <Eyebrow poi={p} labels={ctx} withCity />
               <h3 className="oti-poi__title">{p.name}</h3>
               {p.subtitle && <div className="oti-card__type">{p.subtitle}</div>}
               <CoupDeCoeur poi={p} lang={ctx.lang} advisorFirst={ctx.advisorFirst} />
@@ -437,7 +445,7 @@ function TplItineraire({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
             <div className="oti-stop__card">
               <div className="oti-stop__media" style={{ backgroundImage: p.image ? `url("${p.image}")` : undefined }} />
               <div className="oti-stop__body">
-                <Eyebrow poi={p} lang={ctx.lang} withCity />
+                <Eyebrow poi={p} labels={ctx} withCity />
                 <h3 className="oti-poi__title">{p.name}</h3>
                 {p.subtitle && <div className="oti-stop__type">{p.subtitle}</div>}
                 <CoupDeCoeur poi={p} lang={ctx.lang} advisorFirst={ctx.advisorFirst} />
@@ -451,10 +459,9 @@ function TplItineraire({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
   );
 }
 
-export interface OtiTemplateProps {
+export interface OtiTemplateProps extends LabelOptions {
   headingLevel?: 1 | 2;
   template: ListTemplate;
-  lang: 'fr' | 'en';
   accent: ListAccent;
   name: string;
   recipient?: string | null;
@@ -501,6 +508,7 @@ export default function OtiTemplate({
   brandName = 'OTi du Sud',
   logoUrl = null,
   headingLevel = 1,
+  internalServiceLabels = false,
 }: OtiTemplateProps) {
   const acc = ACCENT[accent] ?? ACCENT.teal;
   const style = {
@@ -511,7 +519,7 @@ export default function OtiTemplate({
   // Prénom pour « Le coup de cœur de … » : uniquement si `advisorName` est un vrai nom
   // (au bootstrap sans nom enregistré, il retombe sur l'e-mail — à ne pas utiliser ici).
   const advisorFirst = advisorName && advisorName.trim() !== (advisorEmail ?? '').trim() ? advisorName.trim().split(' ')[0] : '';
-  const ctx: RenderCtx = { lang, advisorFirst };
+  const ctx: RenderCtx = { lang, advisorFirst, internalServiceLabels };
   const withMap = showMap === undefined ? template === 'itineraire' : showMap;
   const Body = template === 'grille' ? TplGrille : template === 'itineraire' ? TplItineraire : TplCarnet;
 
@@ -526,6 +534,7 @@ export default function OtiTemplate({
         logoUrl={logoUrl}
         brandName={brandName}
         headingLevel={headingLevel}
+        internalServiceLabels={internalServiceLabels}
       />
       <AgentWord intro={intro} lang={lang} advisorName={advisorName} advisorEmail={advisorEmail} advisorAvatarUrl={advisorAvatarUrl} advisorInitials={initials(advisorName, brandName)} />
       {withMap && items.length > 0 && (

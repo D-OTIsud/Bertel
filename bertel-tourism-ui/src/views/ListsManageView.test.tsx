@@ -135,6 +135,16 @@ describe("ListsManageView — création ouverte à tout membre (règle 1)", () =
 });
 
 describe("ListsManageView — onglets personnels et collectifs", () => {
+  it("distingue services, localité et nature dans la carte de liste", async () => {
+    const typeBreakdown = ["SPU", "PSV", "VIL", "PNA"].map(code => ({ code, n: 1 }));
+    jest.mocked(listMyLists).mockResolvedValue([card({ itemCount: 4, typeBreakdown })]);
+    renderView();
+    expect((await screen.findByText("Service public")).querySelector(".lucide-building-2")).toBeInTheDocument();
+    expect(screen.getByText("Service touristique")).toBeInTheDocument();
+    expect(screen.getByText("Ville ou village")).toBeInTheDocument();
+    expect(screen.getByText("Nature").querySelector(".lucide-tree-pine")).toBeInTheDocument();
+  });
+
   it("une liste du créateur déjà à la une reste dans « Mes listes » et apparaît dans la vue collective", async () => {
     const featured = card({
       id: "F1",

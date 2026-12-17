@@ -25,12 +25,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { CoverImage } from "@/features/lists/CoverImage";
-import { ICON_BY_TYPE } from "@/features/lists/OtiTemplate";
-import {
-  HUE_BY_TYPE,
-  LABEL_BY_TYPE,
-  OTI_ACCENTS,
-} from "@/features/lists/type-meta";
+import { listTypeMeta } from "@/features/lists/OtiTemplate";
+import { OTI_ACCENTS } from "@/features/lists/type-meta";
 import {
   createListFromSelection,
   duplicateList,
@@ -84,15 +80,15 @@ function timeAgo(iso: string | null): string | null {
 }
 
 function TypeChip({ code, n }: { code: string; n: number }) {
-  const hue = OTI_ACCENTS[HUE_BY_TYPE[code] ?? "teal"];
-  const Icon = ICON_BY_TYPE[code] ?? MapPin;
+  const { label, hue: hueKey, Icon } = listTypeMeta(code, { lang: "fr", internalServiceLabels: true });
+  const hue = OTI_ACCENTS[hueKey];
   return (
     <span
       className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-bold"
       style={{ backgroundColor: hue.soft, color: hue.deep }}
     >
       <Icon className="h-3 w-3" />
-      {LABEL_BY_TYPE[code]?.fr ?? code}
+      {label}
       {n > 1 ? ` ·${n}` : ""}
     </span>
   );

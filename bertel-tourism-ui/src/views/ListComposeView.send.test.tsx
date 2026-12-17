@@ -46,7 +46,9 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/features/lists/OtiTemplate', () => ({
   __esModule: true,
-  default: () => <div data-testid="oti-template" />,
+  default: ({ internalServiceLabels = false }: { internalServiceLabels?: boolean }) => (
+    <div data-testid="oti-template" data-internal={internalServiceLabels} />
+  ),
   itemsToOtiPois: () => [],
 }));
 jest.mock('@/features/lists/ChannelFrame', () => ({
@@ -121,6 +123,17 @@ describe('ListComposeView — envoi et sauvegarde confirmée (MET-02)', () => {
     useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 1, hydrated: true }, status: 'ready', userId: 'user-1', orgId: 'ORG1', role: 'tourism_agent', userName: 'Conseiller', email: 'conseiller@example.invalid', avatarUrl: null, demoMode: false });
     jest.spyOn(window, 'alert').mockImplementation(() => {});
     jest.mocked(useServiceAvailability).mockReturnValue({ translation: false, imageAnalysis: false, email: true });
+  });
+
+  it('réserve les libellés de service à l’aperçu PDF et au portail d’impression', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail());
+    const { container } = renderView();
+    await screen.findByLabelText('Nom de la liste');
+    for (const channel of ['Email', 'PDF', 'Lien', 'Email']) {
+      fireEvent.click(screen.getByRole('button', { name: channel }));
+      expect(container.querySelector('[data-testid="oti-template"]')).toHaveAttribute('data-internal', String(channel === 'PDF'));
+      expect(document.querySelector('.oti-print-portal [data-testid="oti-template"]')).toHaveAttribute('data-internal', 'true');
+    }
   });
 
   it('sans SMTP, le bouton Envoyer disparaît', async () => {

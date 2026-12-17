@@ -236,7 +236,7 @@ export function SelectionBar() {
               <div className="oti-body">
                 <div className="oti-carnet">
                   {printPois.map((poi, index) => (
-                    <OtiCarnetCard key={poi.id} poi={poi} index={index} lang="fr" advisorFirst="" />
+                    <OtiCarnetCard internalServiceLabels key={poi.id} poi={poi} index={index} lang="fr" advisorFirst="" />
                   ))}
                 </div>
               </div>

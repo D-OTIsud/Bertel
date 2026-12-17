@@ -32,6 +32,14 @@ export class ProviderError extends Error {
   }
 }
 
+// HTTP failures and oversized Content-Length can bypass the bounded stream reader.
+// Cleanup must neither delay the caller nor replace the original provider failure.
+function discardUnreadBody(response: Response) {
+  if (!response.bodyUsed && response.body && !response.body.locked) {
+    void response.body.cancel().catch(() => undefined);
+  }
+}
+
 /**
  * Call a vision model with the carte images + extraction prompt; return the raw text completion.
  * Validation/parsing of that text is the caller's job (parseExtraction).
@@ -87,6 +95,7 @@ export async function callVisionExtraction(
   }
 
   if (!resp.ok) {
+    discardUnreadBody(resp);
     throw new ProviderError('Le service IA est indisponible.', resp.status);
   }
 
@@ -94,6 +103,7 @@ export async function callVisionExtraction(
   try {
     data = await readBoundedJson(resp as unknown as Request, 512 * 1024) as typeof data;
   } catch {
+    discardUnreadBody(resp);
     throw new ProviderError('réponse du fournisseur illisible (JSON attendu)');
   }
 

@@ -14,6 +14,44 @@ function okResponse(content: string) {
   return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { headers: { 'Content-Type': 'application/json' } });
 }
 
+describe('discarding rejected menu responses', () => {
+  it.each([
+    { status: 503, size: 1, expected: 503 },
+    { status: 200, size: 512 * 1024 + 1, expected: undefined },
+  ])('releases the unread stream once, keeping the original failure ($status)', async ({ status, size, expected }) => {
+    const cancel = jest.fn(async () => { throw new Error('private provider detail'); });
+    const pull = jest.fn();
+    const response = new Response(new ReadableStream({ cancel, pull }, { highWaterMark: 0 }), {
+      status, headers: { 'Content-Length': String(size) },
+    });
+    const fetchImpl = jest.fn(async () => response);
+    const pending = callVisionExtraction(OAI, null, IMAGES, PROMPT, { fetchImpl });
+    await expect(pending).rejects.toMatchObject({ name: 'ProviderError', status: expected });
+    await expect(pending).rejects.not.toThrow(/private provider detail/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(pull).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not await cleanup of an HTTP error or consume the response', async () => {
+    const cancel = jest.fn(() => new Promise<void>(() => {}));
+    const response = new Response(new ReadableStream({ cancel }), { status: 429 });
+    await expect(callVisionExtraction(OAI, null, IMAGES, PROMPT, { fetchImpl: async () => response }))
+      .rejects.toMatchObject({ name: 'ProviderError', status: 429 });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a complete response exactly at the existing byte limit', async () => {
+    const text = 'Café';
+    const usage = { prompt_tokens: 4, completion_tokens: 2 };
+    const json = JSON.stringify({ choices: [{ message: { content: text } }], usage });
+    const raw = json + ' '.repeat(512 * 1024 - Buffer.byteLength(json));
+    const response = new Response(raw, { headers: { 'Content-Length': String(Buffer.byteLength(raw)) } });
+    await expect(callVisionExtraction(OAI, null, IMAGES, PROMPT, { fetchImpl: async () => response }))
+      .resolves.toEqual({ text, usage });
+  });
+});
+
 describe('callVisionExtraction — openai_compatible', () => {
   it('POSTs chat/completions with image_url parts and a bearer key, returns the content', async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];

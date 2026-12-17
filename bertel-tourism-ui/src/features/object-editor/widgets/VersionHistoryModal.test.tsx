@@ -47,6 +47,17 @@ function pendingReads() {
 }
 
 describe('VersionHistoryModal', () => {
+  it.each([false, true])('describes the dialog with its visible restore warning (loading %s)', (isLoading) => {
+    const { onRestore } = setup({ isLoading });
+    const dialog = screen.getByRole('dialog', { name: 'Versions / historique' });
+    const warning = within(dialog).getByText('champs principaux uniquement').closest('p');
+    expect(warning).toBeVisible();
+    expect(dialog).toHaveAccessibleDescription(/champs principaux uniquement.*crée une nouvelle version/);
+    expect(dialog).toHaveAttribute('aria-describedby', warning!.id);
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(mockSnapshot).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => mockSnapshot.mockReset());
 
   it('renders a timeline row per version with number, author, and change type', () => {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Description as DialogDescription } from '@radix-ui/react-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../../components/ui/dialog';
 import {
   computeVersionDiff,
@@ -105,11 +106,11 @@ export function VersionHistoryModal({
           <DialogTitle>Versions / historique</DialogTitle>
         </DialogHeader>
         <div className="version-history__body">
-          <p className="version-history__warn">
+          <DialogDescription className="version-history__warn">
             La restauration applique les <strong>champs principaux uniquement</strong> de la fiche
             (identité, type, fuseau, visibilité commerciale…) — pas les médias, tarifs, ouvertures, etc.
             Elle <strong>crée une nouvelle version</strong> ; l'historique n'est jamais réécrit.
-          </p>
+          </DialogDescription>
 
           {isLoading && <p className="version-history__empty">Chargement de l'historique…</p>}
           {!isLoading && versions.length === 0 && (

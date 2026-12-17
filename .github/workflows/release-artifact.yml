@@ -38,6 +38,8 @@ jobs:
       - name: Import and isolated smoke guards (synthetic Docker, real Node and Linux filesystem)
         run: sudo -n env NODE_BINARY="$(command -v node)" "$(command -v python)" -I -m unittest discover -s tools/release-artifact -p 'test_import_smoke.py' -v
       - run: node --test tools/release-artifact/candidate.test.mjs
+      - name: Check private capability rules with synthetic evidence only
+        run: node --test tools/release-artifact/capabilities.test.mjs
       - name: Manual email qualification guards (synthetic fixtures; no Docker or external network)
         run: node --test tools/release-artifact/manual-email.test.mjs
       - name: Prebuilt Compose contract (config only, synthetic parameters)

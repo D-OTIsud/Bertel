@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -18,6 +18,8 @@ import { canCreateLists } from '../../store/session-selectors';
 import { cn } from '@/lib/utils';
 import { strictErrorMessage } from '../../lib/strict-error-message';
 
+const selectionHint = 'Toutes les fiches géolocalisées de la recherche';
+
 /**
  * Floating selection bar over the map (and the liste/table views).
  *
@@ -29,6 +31,7 @@ import { strictErrorMessage } from '../../lib/strict-error-message';
  * bar on narrow panels (the CTA used to overflow past the bar's edge).
  */
 export function SelectionBar() {
+  const hintId = useId();
   const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
   const selectAllVisible = useExplorerStore((state) => state.selectAllVisible);
   const clearSelection = useExplorerStore((state) => state.clearSelection);
@@ -129,6 +132,8 @@ export function SelectionBar() {
 
       <button
         type="button"
+        aria-describedby={hintId}
+        title={selectionHint}
         onClick={() => {
           // D9 : « tout sélectionner » n'est plus silencieux — compte + Annuler
           // (risqué à 500+ fiches : la sélection précédente est restaurable).
@@ -151,6 +156,7 @@ export function SelectionBar() {
         <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
         Sélection
       </button>
+      <span className="sr-only" id={hintId}>{selectionHint}</span>
 
       {/* Les actions qui exigent une sélection n'existent que lorsqu'il y en a une :
           la barre reste minimale (compteur + Sélection) tant que rien n'est coché. */}

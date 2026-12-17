@@ -30,6 +30,42 @@ describe('SelectionBar — barre adaptative', () => {
     useSessionStore.setState({ canEditObjects: true, role: 'super_admin', orgId: 'org-1' });
   });
 
+  it('explique la portée géolocalisée sans renommer le bouton ni remplacer le panier au focus', async () => {
+    useExplorerStore.setState({ selectedObjectIds: ['loin'], visibleObjectIds: ['b2', 'b1'] });
+    const user = userEvent.setup();
+    const { rerender } = render(<SelectionBar />);
+    const button = screen.getByRole('button', { name: 'Sélection' });
+    const hint = 'Toutes les fiches géolocalisées de la recherche';
+    await user.tab();
+    expect(button).toHaveFocus();
+    expect(button).toHaveAccessibleDescription(hint);
+    expect(button).toHaveAttribute('title', hint);
+    const id = button.getAttribute('aria-describedby');
+    expect(document.getElementById(id!)).toHaveTextContent(hint);
+    rerender(<SelectionBar />);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-describedby', id);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['loin']);
+    await user.keyboard('{Enter}');
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['b2', 'b1']);
+    expect(createListFromSelection).not.toHaveBeenCalled();
+  });
+
+  it('associe chaque aide à sa propre barre, y compris avec un panier vide', () => {
+    render(<><SelectionBar /><SelectionBar /></>);
+    const controls = screen.getAllByRole('button', { name: 'Sélection' });
+    expect(controls).toHaveLength(2);
+    const ids = controls.map(control => control.getAttribute('aria-describedby'));
+    expect(new Set(ids).size).toBe(2);
+    for (const control of controls) {
+      expect(control).toHaveAccessibleDescription('Toutes les fiches géolocalisées de la recherche');
+      expect(control.closest('[role="toolbar"]')).toContainElement(
+        document.getElementById(control.getAttribute('aria-describedby')!),
+      );
+    }
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
+  });
+
   it('sans sélection : seuls le compteur et « Sélection » existent (pas de CTA qui déborde)', () => {
     render(<SelectionBar />);
 

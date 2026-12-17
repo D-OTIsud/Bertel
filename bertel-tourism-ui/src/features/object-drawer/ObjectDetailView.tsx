@@ -2141,10 +2141,10 @@ function RoomList({ rooms, sleepDetails }: { rooms: RoomTypeItem[]; sleepDetails
       <table className="detail-rooms-table">
         <thead>
           <tr>
-            <th>Type</th>
-            {hasAnyDetail ? <th>Couchages</th> : null}
-            {hasAnyQty ? <th className="detail-rooms-table__num">Unités</th> : null}
-            <th>Équipements</th>
+            <th scope="col">Type</th>
+            {hasAnyDetail ? <th scope="col">Couchages</th> : null}
+            {hasAnyQty ? <th scope="col" className="detail-rooms-table__num">Unités</th> : null}
+            <th scope="col">Équipements</th>
           </tr>
         </thead>
         <tbody>
@@ -2154,13 +2154,13 @@ function RoomList({ rooms, sleepDetails }: { rooms: RoomTypeItem[]; sleepDetails
                 <td>
                   <strong>{room.name}</strong>
                 </td>
-                {hasAnyDetail ? <td>{sleepDetails[index] || '—'}</td> : null}
+                {hasAnyDetail ? <td data-label="Couchages">{sleepDetails[index] || '—'}</td> : null}
                 {hasAnyQty ? (
-                  <td className="detail-rooms-table__num">
+                  <td data-label="Unités" className="detail-rooms-table__num">
                     {room.quantity && room.quantity !== 'n/a' ? room.quantity : '—'}
                   </td>
                 ) : null}
-                <td>
+                <td data-label="Équipements">
                   {room.amenities.length > 0 ? (
                     <div className="detail-chip-strip">
                       {room.amenities.slice(0, 4).map((amenity) => (

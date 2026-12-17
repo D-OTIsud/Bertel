@@ -139,6 +139,11 @@ describe('ObjectDetailView', () => {
       .getAllByRole('cell').map(cell => cell.textContent);
     expect(screen.getAllByRole('columnheader').map(cell => cell.textContent))
       .toEqual(['Type', 'Couchages', 'Unités', 'Équipements']);
+    const headers = screen.getAllByRole('columnheader');
+    const roomRow = screen.getByText('Double').closest('tr')!;
+    expect(headers.every(header => header.getAttribute('scope') === 'col')).toBe(true);
+    expect(within(roomRow).getAllByRole('cell').slice(1).map(cell => cell.dataset.label))
+      .toEqual(headers.slice(1).map(header => header.textContent));
     expect(cells('Double')).toEqual(['Double', '4 places', '3', '—']);
 
     rerender(view('h1', {

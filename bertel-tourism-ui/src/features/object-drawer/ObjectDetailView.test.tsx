@@ -16,6 +16,28 @@ const mockPrivateNoteAccess = {
 };
 const mockGetObjectItineraryGpx = getObjectItineraryGpx as jest.Mock;
 
+// Conserver la réponse du mode démo et contrôler sa remise à la carte, même dans les tests synchrones.
+const mockDocumentLoads: Array<() => void> = [];
+jest.mock('../../services/object-documents', () => {
+  const service = jest.requireActual<typeof import('../../services/object-documents')>('../../services/object-documents');
+  return {
+    ...service,
+    getActiveObjectDocuments: async (...args: Parameters<typeof service.getActiveObjectDocuments>) => {
+      const [result] = await Promise.all([
+        service.getActiveObjectDocuments(...args),
+        new Promise<void>((resolve) => mockDocumentLoads.push(resolve)),
+      ]);
+      return result;
+    },
+  };
+});
+
+async function settleDocumentLoads() {
+  await act(async () => {
+    for (const resolve of mockDocumentLoads.splice(0)) resolve();
+  });
+}
+
 jest.mock('../../services/rpc', () => ({
   ...jest.requireActual('../../services/rpc'),
   getObjectItineraryGpx: jest.fn(),
@@ -73,6 +95,8 @@ function renderDetail(data: ObjectDetail) {
 }
 
 describe('ObjectDetailView', () => {
+  afterEach(settleDocumentLoads);
+
   beforeEach(() => {
     (getPnaSiteAccess as jest.Mock).mockResolvedValue(null);
     // jsdom n'implémente pas scrollIntoView — le clic d'onglet (§8.5) l'appelle.
@@ -100,7 +124,7 @@ describe('ObjectDetailView', () => {
   const roomCases = ['HOT', 'HLO', 'CAMP', 'HPA', 'RVA'].flatMap(type =>
     ['room_types', 'object_room_types'].map(alias => ({ type, alias })));
 
-  it.each(roomCases)('affiche les couchages par unité pour $type ($alias)', ({ type, alias }) => {
+  it.each(roomCases)('affiche les couchages par unité pour $type ($alias)', async ({ type, alias }) => {
     mockPrivateNoteAccess.data = false;
     const client = new QueryClient();
     const view = (id: string, raw: ObjectDetail['raw']) => (
@@ -110,6 +134,7 @@ describe('ObjectDetailView', () => {
     );
     const total = { id: 'total', name: 'Double', capacity_total: 4, quantity: 3 };
     const { rerender } = render(view('h1', { [alias]: [total] }));
+    await settleDocumentLoads();
     const cells = (name: string) => within(screen.getByText(name).closest('tr')!)
       .getAllByRole('cell').map(cell => cell.textContent);
     expect(screen.getAllByRole('columnheader').map(cell => cell.textContent))
@@ -150,6 +175,7 @@ describe('ObjectDetailView', () => {
     expect(screen.queryByText('Mention confidentielle')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chambres|Reunions|Mentions légales/ })).not.toBeInTheDocument();
     rerender(view('h2', { [alias]: [], meeting_rooms: [], legal_records: [] }));
+    await settleDocumentLoads();
     expect(screen.queryByText(/Chambres|Couchages|places|Salle Basalte|Mentions légales|Mention publique/)).not.toBeInTheDocument();
     expect(mockMutateAsync).not.toHaveBeenCalled();
     expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
@@ -1816,6 +1842,8 @@ describe('ObjectDetailView', () => {
  * `getByText` global remonte plusieurs noeuds et ne prouve rien de precis.
  */
 describe('ObjectDetailView — logos de labels', () => {
+  afterEach(settleDocumentLoads);
+
   it('rend le logo dans la chip ET conserve le libelle', () => {
     const { container } = renderDetail({
       id: 'obj-logo',

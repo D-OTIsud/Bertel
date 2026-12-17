@@ -142,7 +142,7 @@ function deferred<T>() {
 describe('V2 — chargement indépendant des familles et des natures', () => {
   const dialog = (open = true) => <CreateObjectDialog open={open} onClose={() => {}} onCreated={() => {}} />;
   const currentSession = useSessionStore.getState();
-  afterEach(() => { act(() => useSessionStore.setState(currentSession)); });
+  afterEach(async () => { await act(async () => useSessionStore.setState(currentSession)); });
 
   it.each([
     ['HOT', 'hotellerie', 'Hôtellerie', 'Hôtel', 'hotel'],
@@ -436,7 +436,7 @@ it('surfaces a backend error and stays open (no onCreated)', async () => {
   expect(onCreated).not.toHaveBeenCalled();
 });
 
-it('warns about existing fiches with a close name and opens one on click', () => {
+it('warns about existing fiches with a close name and opens one on click', async () => {
   mockUseObjectSearch.mockReturnValue({
     results: [
       {
@@ -460,6 +460,7 @@ it('warns about existing fiches with a close name and opens one on click', () =>
 
   fireEvent.click(screen.getByRole('button', { name: /La Cité du Volcan/i }));
   expect(onOpenExisting).toHaveBeenCalledWith('LOIRUN0000000001');
+  await screen.findByRole('option', { name: 'Choisir la commune' });
 });
 
 describe("§201 — création guidée d'un hébergement", () => {
@@ -697,11 +698,12 @@ describe("§201 — création guidée d'un hébergement", () => {
     expect(screen.getAllByRole('radio')).toHaveLength(13);
   });
 
-  it('un parcours non hébergement ne montre aucun panneau de natures', () => {
+  it('un parcours non hébergement ne montre aucun panneau de natures', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
     fireEvent.click(screen.getByRole('radio', { name: /^Itinéraire$/i }));
 
     expect(screen.queryByRole('group', { name: /choix dans/i })).not.toBeInTheDocument();
+    await screen.findByRole('option', { name: 'Choisir la commune' });
   });
 
   it("choisir un type hors hébergement quitte le parcours guidé — jamais d'état mixte", async () => {
@@ -757,13 +759,14 @@ describe("§201 — création guidée d'un hébergement", () => {
 // existaient déjà, il manquait leur rendu.
 // ---------------------------------------------------------------------------------------
 describe('CreateObjectDialog — validation par champ (chantier 2026-08-28)', () => {
-  it('ne reproche RIEN sur un formulaire vierge', () => {
+  it('ne reproche RIEN sur un formulaire vierge', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
     expect(screen.queryByText('Le nom est obligatoire.')).not.toBeInTheDocument();
     expect(screen.queryByText('Choisissez un type de fiche.')).not.toBeInTheDocument();
+    await screen.findByRole('option', { name: 'Choisir la commune' });
   });
 
-  it('dit QUEL champ manque une fois le champ Nom quitté', () => {
+  it('dit QUEL champ manque une fois le champ Nom quitté', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
     const input = screen.getByLabelText(/nom de la fiche/i);
     fireEvent.blur(input);
@@ -771,13 +774,15 @@ describe('CreateObjectDialog — validation par champ (chantier 2026-08-28)', ()
     // Le contrôle lui-même est marqué invalide et relié à son message (contrat de Field).
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAttribute('aria-describedby', 'create-object-name-error');
+    await screen.findByRole('option', { name: 'Choisir la commune' });
   });
 
-  it('signale le type manquant seulement une fois le nom saisi (étape 2, pas avant)', () => {
+  it('signale le type manquant seulement une fois le nom saisi (étape 2, pas avant)', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
     expect(screen.queryByText('Choisissez un type de fiche.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Hôtel des Cimes' } });
     expect(screen.getByText('Choisissez un type de fiche.')).toBeInTheDocument();
+    await screen.findByRole('option', { name: 'Choisir la commune' });
   });
 
   it('les deux reproches disparaissent quand la saisie devient valide', async () => {

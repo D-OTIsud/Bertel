@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { ChipMultiSelect, Field, Fs, Input, ReferenceSelect, Toggle } from '../../primitives';
 import type { SectionProps } from '../section-types';
 import { ModuleUnavailableNotice, OwnedElsewhereNote } from './block-notes';
 import { EDITOR_SECTION_REFERENCES } from '../../section-config';
 
 export function BlockASC({ editor, folded }: SectionProps) {
+  const [editingDetailFor, setEditingDetailFor] = useState<string | null>(null);
   const activity = editor.draft.activity;
   const pricing = editor.draft.pricing;
   const relationships = editor.draft.relationships;
@@ -78,12 +80,16 @@ export function BlockASC({ editor, folded }: SectionProps) {
               }
             />
           </div>
-          {activity.equipmentProvided && (
+          {(activity.equipmentProvided || Boolean(activity.equipmentProvidedDetails?.trim()) || editingDetailFor === editor.objectId) && (
             <Field label="Détail de l'équipement fourni">
               <Input
                 value={activity.equipmentProvidedDetails}
                 placeholder="ex. casque, baudrier"
-                onChange={(equipmentProvidedDetails) => patch({ equipmentProvidedDetails })}
+                onChange={(equipmentProvidedDetails) => {
+                  if (!activity.equipmentProvided) setEditingDetailFor(editor.objectId);
+                  patch({ equipmentProvidedDetails });
+                }}
+                onBlur={() => setEditingDetailFor(null)}
               />
             </Field>
           )}

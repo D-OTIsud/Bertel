@@ -15,6 +15,7 @@ import type { ObjectWorkspaceResource, WorkspaceModuleId } from '../../services/
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
 import { getArchetypeMeta, type ArchetypeCode, type ArchetypeMeta, TYPE_LABEL } from './archetypes';
 import { useObjectEditorState } from './useObjectEditorState';
+import { LoiMeetingSummary } from './sections/blocks/LoiMeetingSummary';
 import { useUnsavedDraftGuard } from './useUnsavedDraftGuard';
 import { useEditorSave } from './useEditorSave';
 import { makeSections, type SectionItem } from './section-config';
@@ -877,6 +878,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
                 objectId={objectId}
                 typeCode={typeCode}
                 archetype={meta.archetype}
+                loiMeetingSummary={num === '06' && typeCode === 'LOI' && workspaceReadReady ? (
+                  <LoiMeetingSummary objectId={objectId} editor={editor} resource={resource} workspaceKey={workspaceQueryKey} />
+                ) : undefined}
                 essentialCompletionV4={essentialCompletionV4}
                 folded={mode === 'rapide' && !MODE_ESSENTIAL.has(num)}
               />

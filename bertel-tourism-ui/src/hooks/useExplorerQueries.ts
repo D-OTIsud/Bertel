@@ -62,8 +62,7 @@ import {
   deleteObjectExternalId,
 } from '../services/object-workspace';
 import { getObjectVersions, restoreObjectVersion } from '../services/object-versions';
-import type { TaxonomyReadObserver } from '../services/object-workspace';
-import { readWithCounterEvidence } from './counter-read';
+import { readWithCounterEvidence, type StartWorkspaceRead } from './counter-read';
 import { ensureReferenceCatalogs } from './useReferenceCatalogsQuery';
 import { generationQueryKey, useThesaurusGeneration } from './useThesaurusGeneration';
 import { assertVocabularyGeneration, fetchThesaurusGeneration } from '../services/thesaurus-generation';
@@ -491,7 +490,7 @@ export async function loadObjectWorkspace(
   queryClient: QueryClient,
   objectId: string,
   langPrefs: string[],
-  startTaxonomyRead?: () => TaxonomyReadObserver,
+  startRead?: StartWorkspaceRead,
 ): Promise<ObjectWorkspaceResource> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const generation = await fetchThesaurusGeneration();
@@ -503,7 +502,7 @@ export async function loadObjectWorkspace(
       }),
       ensureReferenceCatalogs(queryClient),
     ]);
-    const workspace = await getObjectWorkspaceResource(objectId, langPrefs, catalogs, detail, startTaxonomyRead?.());
+    const workspace = await getObjectWorkspaceResource(objectId, langPrefs, catalogs, detail, startRead?.(detail.type === 'LOI' ? catalogs : undefined));
     const after = await fetchThesaurusGeneration();
     if (after === generation && (catalogs.vocabularyRelease == null ? generation == null : String(catalogs.vocabularyRelease) === generation)) return workspace;
   }

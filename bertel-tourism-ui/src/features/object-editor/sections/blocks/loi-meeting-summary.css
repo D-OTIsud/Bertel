@@ -1,0 +1,35 @@
+.object-editor .loi-meeting-summary {
+  container-type: inline-size;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.object-editor .loi-meeting-summary__head { display: none; }
+.object-editor .loi-meeting-summary .rep-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.object-editor .loi-meeting-summary .rep-row > strong { grid-column: 1 / -1; }
+.object-editor .loi-meeting-summary__label { color: var(--ink-3); }
+
+@container (min-width: 580px) {
+  .object-editor .loi-meeting-summary__head,
+  .object-editor .loi-meeting-summary .rep-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(4, 70px);
+    gap: 10px;
+  }
+  .object-editor .loi-meeting-summary__head {
+    padding: 6px 13px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-4);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .object-editor .loi-meeting-summary .rep-row > strong { grid-column: auto; }
+  .object-editor .loi-meeting-summary__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

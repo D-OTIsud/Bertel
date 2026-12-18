@@ -16,7 +16,7 @@ const visitModeLabels = {
   audioguide: { label: 'Audioguide' },
 };
 
-export function BlockVIS({ editor, folded, permissions, typeCode }: SectionProps) {
+export function BlockVIS({ editor, folded, permissions, typeCode, loiMeetingSummary }: SectionProps) {
   const { characteristics, openings, pricing, visitorInformation } = editor.draft;
   const codes = visitAmenityCodes(characteristics);
   const scope = visitScope(editor.draft);
@@ -138,6 +138,8 @@ export function BlockVIS({ editor, folded, permissions, typeCode }: SectionProps
           />
         </>
       )}
+
+      {typeCode === 'LOI' && loiMeetingSummary}
 
       <OwnedElsewhereNote num="13" label="Tarifs & extras" summary={pricing.prices.length + ' ligne(s) tarifaire(s)'} />
       <OwnedElsewhereNote num="14" label="Périodes d'ouverture" summary={openings.periods.length + ' période(s)'} />

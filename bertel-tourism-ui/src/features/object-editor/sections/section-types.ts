@@ -12,4 +12,5 @@ export interface SectionProps {
   archetype?: ArchetypeCode;
   folded?: boolean;
   essentialCompletionV4?: boolean;
+  loiMeetingSummary?: React.ReactNode;
 }

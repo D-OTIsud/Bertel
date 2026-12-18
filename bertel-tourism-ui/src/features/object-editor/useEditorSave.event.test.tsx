@@ -108,3 +108,29 @@ it('submits the original event for review without any direct write', async () =>
   expect(from).not.toHaveBeenCalled();
   expect(submitPendingChange).toHaveBeenCalledWith(expect.objectContaining({ payload: draft.event }));
 });
+
+it.each([
+  ['startDate', 'event_start_date', '2026-10-10'],
+  ['endDate', 'event_end_date', '2026-10-11'],
+  ['startTime', 'event_start_time', '09:45'],
+  ['endTime', 'event_end_time', '17:00'],
+] as const)('saves a standalone %s edit without replacing any occurrences', async (field, column, value) => {
+  const { draft, from, upsert, save } = fixture();
+  draft.event.recurring = false;
+  draft.event[field] = value;
+  expect(await save()).toMatchObject({ saved: ['event'], failed: [] });
+  expect(from.mock.calls).toEqual([['object_fma']]);
+  expect(upsert).toHaveBeenCalledWith(
+    expect.objectContaining({ object_id: objectId, [column]: value, is_recurring: false }),
+    { onConflict: 'object_id' },
+  );
+});
+
+it('does not drop an occurrence edit when changing the event time', async () => {
+  const { draft, insert, save } = fixture();
+  draft.event.recurring = false;
+  draft.event.startTime = '09:45';
+  draft.event.occurrences[1].state = 'cancelled';
+  expect((await save()).saved).toEqual(['event']);
+  expect(insert.mock.calls[0][0][1]).toMatchObject({ object_id: objectId, state: 'cancelled' });
+});

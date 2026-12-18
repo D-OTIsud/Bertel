@@ -5523,22 +5523,22 @@ export async function saveObjectWorkspaceActivity(objectId: string, input: Objec
   }
 }
 
-// The legacy replacement drops persisted IDs and notes. A recurrence edit
-// requires no occurrence mutation when the read, baseline and draft agree.
-function onlyRecurrenceChanged(
+// A header-only edit must leave occurrence IDs, notes and dates untouched.
+// Require matching loaded data because a local baseline may include a proposal.
+function onlyEventHeaderChanged(
   input: ObjectWorkspaceEventModule,
   baseline?: ObjectWorkspaceEventModule,
   loaded?: ObjectWorkspaceEventModule,
 ): boolean {
   if (!baseline || !loaded || baseline === input || loaded === input
-    || baseline.unavailableReason || loaded.unavailableReason
-    || loaded.recurring !== baseline.recurring || loaded.recurrenceText !== baseline.recurrenceText
-    || (input.recurring === baseline.recurring && input.recurrenceText === baseline.recurrenceText)) return false;
+    || baseline.unavailableReason || loaded.unavailableReason) return false;
+
+  const fields = ['startDate', 'endDate', 'startTime', 'endTime', 'recurring', 'recurrenceText'] as const;
+  if (fields.some(field => loaded[field] !== baseline[field])
+    || !fields.some(field => input[field] !== baseline[field])) return false;
 
   if (![baseline, loaded].every(previous =>
-    input.startDate === previous.startDate && input.endDate === previous.endDate
-    && input.startTime === previous.startTime && input.endTime === previous.endTime
-    && Array.isArray(previous.occurrences) && input.occurrences.length === previous.occurrences.length,
+    Array.isArray(previous.occurrences) && input.occurrences.length === previous.occurrences.length,
   )) return false;
 
   const ids = new Set<string>();
@@ -5586,7 +5586,7 @@ export async function saveObjectWorkspaceEvent(
     throw new Error("La fin d'une occurrence doit être postérieure à son début.");
   }
 
-  const preserveOccurrences = onlyRecurrenceChanged(input, baseline, loadedEvent);
+  const preserveOccurrences = onlyEventHeaderChanged(input, baseline, loadedEvent);
   const { error } = await client.from('object_fma').upsert({
     object_id: objectId,
     event_start_date: toNullableText(input.startDate),

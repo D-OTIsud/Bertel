@@ -356,6 +356,11 @@ export function RoomEditModal({ open, room, module, onClose, onSave }: RoomEditM
         <Toggle label="Chambre accessible (PMR)" on={draft.accessible} onChange={(accessible) => set({ accessible })} />
         <Toggle label="Visible sur la fiche" on={draft.published} onChange={(published) => set({ published })} />
       </div>
+      {!isNew && draft.rawPublished === null && draft.published && (
+        <p className="muted">
+          Visibilité publique non confirmée. L’interrupteur activé ne garantit pas la publication de cette chambre.
+        </p>
+      )}
     </EditorModal>
   );
 }

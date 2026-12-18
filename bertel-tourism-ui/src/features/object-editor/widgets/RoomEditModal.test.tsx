@@ -36,6 +36,36 @@ const mod: Pick<ObjectWorkspaceRoomsModule, 'roomTypeOptions' | 'viewTypeOptions
 };
 
 describe('RoomEditModal', () => {
+  const visibilityHint = 'Visibilité publique non confirmée. L’interrupteur activé ne garantit pas la publication de cette chambre.';
+
+  it('explains an unconfirmed on state without changing the saved room', () => {
+    const item = { ...room, rawPublished: null };
+    const onSave = jest.fn();
+    render(<RoomEditModal open room={item} module={mod} onClose={jest.fn()} onSave={onSave} />);
+    const toggle = screen.getByRole('button', { name: 'Visible sur la fiche' });
+    expect(screen.getByText(visibilityHint)).toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.queryByText(visibilityHint)).toBeNull();
+    expect(screen.getByText('Non visible sur la fiche')).toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByText(visibilityHint)).toBeVisible();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    expect(onSave).toHaveBeenCalledWith(item);
+  });
+
+  it.each([
+    { rawPublished: true, published: true },
+    { rawPublished: false, published: false },
+    { rawPublished: false, published: true },
+    { rawPublished: null, published: false },
+    { rawPublished: null, published: true, recordId: null, isNew: true },
+    { rawPublished: undefined, published: true },
+  ])('omits the visibility hint for $rawPublished / $published / $recordId', (flags) => {
+    render(<RoomEditModal open room={{ ...room, ...flags }} module={mod} onClose={jest.fn()} onSave={jest.fn()} />);
+    expect(screen.queryByText(visibilityHint)).toBeNull();
+  });
+
   it('uses the managed thumbnail for the room preview and its linked media picker', () => {
     const dir = window.location.origin + '/api/media/photo/HOTRUN9999990711/photos/401fc2a1-549b-47fb-ae28-4d49b9cf333c/';
     const option = { ...mod.mediaOptions[0], url: dir + 'photo.jpg' };

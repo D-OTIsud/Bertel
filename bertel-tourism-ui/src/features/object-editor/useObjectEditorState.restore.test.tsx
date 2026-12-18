@@ -86,11 +86,11 @@ it('restoration invalidates detail before workspace, explicitly adopts B, and th
   act(() => view.result.current.editor.patchModule('generalInfo', { commercialVisibility: 'lapsed' }));
   const sent = view.result.current.editor.draft;
   await act(async () => {
-    const outcome = await view.result.current.saver.save(['publication'], allowAll, sent);
+    const outcome = await view.result.current.saver.save(['publication'], allowAll, sent, { baseline: view.result.current.editor.baseline });
     expect(outcome.saved).toEqual(['publication']);
     view.result.current.editor.commitModules(['generalInfo'], { sentModules: sent });
   });
-  expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(OBJECT_ID, expect.objectContaining({ name: 'B', commercialVisibility: 'lapsed' }));
+  expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(OBJECT_ID, expect.objectContaining({ name: 'B', commercialVisibility: 'lapsed' }), { commercialVisibility: 'active' });
   expect(view.server.generalInfo.name).toBe('B');
 });
 

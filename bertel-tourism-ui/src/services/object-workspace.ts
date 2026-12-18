@@ -4443,7 +4443,14 @@ export async function deleteObjectExternalId(id: string): Promise<void> {
   }
 }
 
-export async function saveObjectWorkspaceGeneralInfo(objectId: string, input: ObjectWorkspaceGeneralInfo): Promise<void> {
+export type GeneralInfoExpected = Partial<Pick<ObjectWorkspaceGeneralInfo, 'name' | 'commercialVisibility'>>;
+
+/** The keys in expected are the authorized edits, never a projection of the entire draft. */
+export async function saveObjectWorkspaceGeneralInfo(
+  objectId: string,
+  input: ObjectWorkspaceGeneralInfo,
+  expected: GeneralInfoExpected,
+): Promise<void> {
   const session = useSessionStore.getState();
   if (session.demoMode) {
     return;
@@ -4454,16 +4461,26 @@ export async function saveObjectWorkspaceGeneralInfo(objectId: string, input: Ob
     throw new Error('Connexion backend indisponible pour enregistrer les informations generales.');
   }
 
-  const { error } = await client
-    .from('object')
-    .update({
-      name: input.name,
-      commercial_visibility: toNullableText(input.commercialVisibility) ?? 'active',
-    })
-    .eq('id', objectId);
-
-  if (error) {
-    throw mapMutationError(error, "Impossible d'enregistrer les informations generales.");
+  const message = "Impossible d'enregistrer les informations generales.";
+  const name = expected.name !== undefined;
+  const visibility = expected.commercialVisibility !== undefined;
+  if ((!name && !visibility) || (name && expected.name === input.name)
+    || (visibility && expected.commercialVisibility === input.commercialVisibility)) {
+    throw new Error(message);
+  }
+  let update = client.from('object').update({
+    ...(name ? { name: input.name } : {}),
+    ...(visibility ? { commercial_visibility: input.commercialVisibility } : {}),
+  }).eq('id', objectId);
+  if (expected.name !== undefined) update = update.eq('name', expected.name);
+  if (expected.commercialVisibility !== undefined) {
+    update = update.eq('commercial_visibility', expected.commercialVisibility);
+  }
+  const { data, error } = await update.select('id,name,commercial_visibility').maybeSingle();
+  if (error) throw mapMutationError(error, message);
+  if (data?.id !== objectId || (name && data.name !== input.name)
+    || (visibility && data.commercial_visibility !== input.commercialVisibility)) {
+    throw new Error(message);
   }
 }
 

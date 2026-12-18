@@ -110,7 +110,7 @@ function edits() {
     restore: () => result.current.restore.mutateAsync(7),
     save: async () => {
       const { generalInfo } = parseObjectWorkspace({ id: X, name: 'X updated', raw: {} }, ['fr']);
-      await saveWorkspaceModule(X, { moduleId: 'general-info', value: generalInfo });
+      await saveWorkspaceModule(X, { moduleId: 'general-info', value: generalInfo, expected: { name: 'X' } });
       invalidateObjectWorkspaceCaches(client, X);
     },
   };

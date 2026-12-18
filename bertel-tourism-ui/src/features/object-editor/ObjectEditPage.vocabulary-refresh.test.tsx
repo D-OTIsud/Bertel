@@ -166,7 +166,7 @@ it.each([false, true])('retains unsaved C across vocabulary 1→2, reloads the s
   expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'C' })));
+  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'C' }), { name: expect.any(String) }));
   expect(view.server.generalInfo.name).toBe('C');
   expect(retainedDuringPending).toBe(true);
 });

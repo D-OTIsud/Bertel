@@ -138,7 +138,7 @@ it.each([null, '3'])('the real page restores B and a visibility save sends B wit
   expect(mockEditor.baseline.generalInfo.name).toBe('B');
   fireEvent.change(screen.getByLabelText('Synthetic visibility'), { target: { value: 'lapsed' } });
   fireEvent.click(saveButton());
-  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'B', commercialVisibility: 'lapsed' })));
+  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'B', commercialVisibility: 'lapsed' }), { commercialVisibility: 'active' }));
   await waitFor(() => expect(mockEditor.isDirty).toBe(false));
   expect(view.server.generalInfo.name).toBe('B');
 });
@@ -178,12 +178,12 @@ it.each(['Garder mes modifications', 'Utiliser les valeurs du serveur'])('C stay
   expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
   if (choice === 'Garder mes modifications') {
     fireEvent.click(saveButton());
-    await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'C' })));
+    await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'C' }), { name: 'B' }));
   } else {
     expect(mockEditor.isDirty).toBe(false);
     fireEvent.change(screen.getByLabelText('Synthetic visibility'), { target: { value: 'lapsed' } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'B', commercialVisibility: 'lapsed' })));
+    await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining({ name: 'B', commercialVisibility: 'lapsed' }), { commercialVisibility: 'active' }));
   }
 });
 
@@ -408,7 +408,7 @@ it.each(recoveryCases)('resolves $field only through $source and $choice across 
   if (choice === takeServer) {
     fireEvent.click(saveButton());
     await waitFor(() => expect(mockEditor.isDirty).toBe(false));
-    expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining(expected));
+    expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining(expected), field === 'name' ? { commercialVisibility: 'active' } : { name: 'A' });
     expect(publishObjectWorkspace).not.toHaveBeenCalled();
   }
 });

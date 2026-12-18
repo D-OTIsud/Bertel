@@ -625,16 +625,16 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     const changedDuringSave = changedSinceSave(sentModules, latestDraft.current, resource.nonApplicableModules);
     // Only canonical writes establish persisted room IDs. Proposal submission is not a save.
     editor.commitModules(
-      result.saved.flatMap((m) => m === 'publication' ? ['generalInfo'] : [MODULE_KEY_MAP[m]]),
-      { canonicalRooms: true, canonicalPlaces: true, canonicalModules: result.canonicalModules, sentModules },
+      result.saved.filter((m) => m !== 'publication').map((m) => MODULE_KEY_MAP[m]),
+      { canonicalRooms: true, canonicalPlaces: true, canonicalModules: result.canonicalModules, sentModules, nameOnly: true },
     );
     // Submitted proposals fold into the local baseline so the contributor isn't asked to
     // submit the same unchanged values again, but they do not become canonical room records.
     editor.commitModules(
       result.submitted.filter((m) => m !== 'publication').map((m) => MODULE_KEY_MAP[m]),
-      { sentModules },
+      { sentModules, nameOnly: true },
     );
-    if (result.submitted.includes('publication')) {
+    if (result.saved.includes('publication') || result.submitted.includes('publication')) {
       editor.commitModules(['generalInfo'], { sentModules, publicationSettingsOnly: true });
     }
 

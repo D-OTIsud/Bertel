@@ -98,6 +98,7 @@ function buildSaveArg(
   draft: ObjectWorkspaceModules,
   permissions: ObjectWorkspacePermissions,
   baseline: ObjectWorkspaceModules,
+  writable: readonly WorkspaceModuleId[],
   loadedEvent?: ObjectWorkspaceModules['event'],
 ): SaveWorkspaceModuleInput {
   switch (module) {
@@ -115,9 +116,14 @@ function buildSaveArg(
         canEditPlaceMedia: permissions.media.canEditPlaceMedia,
       };
     case 'general-info':
-      return { moduleId: 'general-info', value: draft.generalInfo };
     case 'publication':
-      return { moduleId: 'general-info', value: draft.generalInfo };
+      return {
+        moduleId: 'general-info', value: draft.generalInfo,
+        expected: {
+          ...(writable.includes('general-info') ? { name: baseline.generalInfo.name } : {}),
+          ...(writable.includes('publication') ? { commercialVisibility: baseline.generalInfo.commercialVisibility } : {}),
+        },
+      };
     case 'event':
       return {
         moduleId: 'event', value: draft.event,
@@ -191,8 +197,16 @@ export function useEditorSave(objectId: string) {
           : {};
         const blockedDependency = (completed: readonly WorkspaceModuleId[]) =>
           dependencies.some((module) => dirtyModules.includes(module) && !completed.includes(module));
-        const saveModule = (module: WorkspaceModuleId) =>
-          saveWorkspaceModule(objectId, buildSaveArg(module, draft, permissions, baseline, options.loadedEvent), compatibility);
+        // Both logical sections share one conditional update and one receipt.
+        let identityWrite: ReturnType<typeof saveWorkspaceModule> | undefined;
+        const saveModule = (module: WorkspaceModuleId) => {
+          const identity = module === 'general-info' || module === 'publication';
+          if (identity && identityWrite) return identityWrite;
+          const input = buildSaveArg(module, draft, permissions, baseline, plan.writable, options.loadedEvent);
+          const write = saveWorkspaceModule(objectId, input, compatibility);
+          if (identity) identityWrite = write;
+          return write;
+        };
         const independentWrites = plan.writable.filter((module) => module !== visitorModule);
         const writes = await Promise.allSettled(
           independentWrites.map(saveModule),

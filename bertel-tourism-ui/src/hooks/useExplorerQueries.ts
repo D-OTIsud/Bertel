@@ -42,6 +42,7 @@ import {
   saveObjectWorkspaceDescriptions,
   saveObjectWorkspaceEvent,
   saveObjectWorkspaceGeneralInfo,
+  type GeneralInfoExpected,
   saveObjectWorkspaceItinerary,
   saveObjectWorkspaceLocation,
   saveObjectWorkspaceLegal,
@@ -95,7 +96,8 @@ import type {
 } from '../services/object-workspace-parser';
 
 export type SaveWorkspaceModuleInput =
-  | { moduleId: 'general-info'; value?: ObjectWorkspaceGeneralInfo; taxonomyValue?: ObjectWorkspaceTaxonomyModule }
+  | { moduleId: 'general-info'; value: ObjectWorkspaceGeneralInfo; expected: GeneralInfoExpected; taxonomyValue?: ObjectWorkspaceTaxonomyModule }
+  | { moduleId: 'general-info'; value?: undefined; taxonomyValue: ObjectWorkspaceTaxonomyModule }
   | { moduleId: 'taxonomy'; value: ObjectWorkspaceTaxonomyModule }
   | { moduleId: 'distinctions'; value: ObjectWorkspaceDistinctionsModule }
   | { moduleId: 'location'; value: ObjectWorkspaceLocationModule }
@@ -604,7 +606,7 @@ export async function saveWorkspaceModule(objectId: string, input: SaveWorkspace
   }
   if (input.moduleId === 'general-info') {
     if (input.value) {
-      await saveObjectWorkspaceGeneralInfo(objectId, input.value);
+      await saveObjectWorkspaceGeneralInfo(objectId, input.value, input.expected);
     }
     if (input.taxonomyValue) {
       await saveObjectWorkspaceTaxonomy(objectId, input.taxonomyValue);

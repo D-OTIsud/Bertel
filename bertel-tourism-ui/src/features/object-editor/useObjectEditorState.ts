@@ -52,7 +52,8 @@ export interface EditorCommitOptions {
   canonicalModules?: WorkspaceSaveResult;
   /** Exact snapshot handed to an asynchronous writer or proposal submission. */
   sentModules?: ObjectWorkspaceModules;
-  /** The publication proposal carries only this setting, not the full identity module. */
+  /** A direct save or proposal acknowledges only the identity fields that succeeded. */
+  nameOnly?: boolean;
   publicationSettingsOnly?: boolean;
 }
 
@@ -334,7 +335,9 @@ export function useObjectEditorState(
         }
       }
       for (const key of keys) {
-        if (key === 'generalInfo' && options?.publicationSettingsOnly) {
+        if (key === 'generalInfo' && options?.nameOnly) {
+          baseline.generalInfo = { ...baseline.generalInfo, name: acknowledged.generalInfo.name };
+        } else if (key === 'generalInfo' && options?.publicationSettingsOnly) {
           baseline.generalInfo = { ...baseline.generalInfo, commercialVisibility: acknowledged.generalInfo.commercialVisibility };
         } else {
           copyModule(baseline, acknowledged, key);

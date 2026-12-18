@@ -387,7 +387,7 @@ it.each(['QuotaExceededError', 'SecurityError'])('keeps the durable local-draft 
   expect(mockEditor.isDirty).toBe(true);
   expect(window.localStorage.getItem('object-editor-draft:save-ack-user:HOT-ACK')).toBe(previousRecovery);
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith('HOT-ACK', expect.objectContaining({ name: 'C' })));
+  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith('HOT-ACK', expect.objectContaining({ name: 'C' }), { name: expect.any(String) }));
   expect(screen.getByRole('alert')).toBe(warning);
   expect(screen.getByLabelText('Synthetic name')).toHaveValue('C');
   await act(async () => { pending.resolve(); });
@@ -764,4 +764,47 @@ it('a preliminary save failure in the current scope still reports its error and 
   expect(mockPublish).not.toHaveBeenCalled();
   expect(mockEditor.draft.generalInfo.name).toBe('B');
   expect(mockEditor.isDirty).toBe(true);
+});
+
+it('keeps denied visibility pending when an authorized name succeeds', async () => {
+  mockResource.permissions = {
+    generalInfo: { canDirectWrite: true }, publication: { canDirectWrite: false, canPrepareProposal: false },
+  } as never;
+  mount();
+  fireEvent.change(screen.getByLabelText('Synthetic name'), { target: { value: 'B' } });
+  fireEvent.change(screen.getByLabelText('Synthetic visibility'), { target: { value: 'lapsed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(mockEditor.baseline.generalInfo.name).toBe('B'));
+  expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(saveObjectWorkspaceGeneralInfo).mock.calls[0][2]).toEqual({ name: 'A' });
+  expect(mockEditor.baseline.generalInfo.commercialVisibility).toBe('active');
+  expect(mockEditor.dirtySections).toMatchObject({ 'general-info': false, publication: true });
+});
+
+it('shares one writer for both authorized settings and keeps both pending on failure', async () => {
+  jest.mocked(saveObjectWorkspaceGeneralInfo).mockRejectedValueOnce(new Error('No matching row'));
+  mount();
+  fireEvent.change(screen.getByLabelText('Synthetic name'), { target: { value: 'B' } });
+  fireEvent.change(screen.getByLabelText('Synthetic visibility'), { target: { value: 'suspended' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  expect(jest.mocked(saveObjectWorkspaceGeneralInfo).mock.calls[0][2]).toEqual({ name: 'A', commercialVisibility: 'active' });
+  expect(mockEditor.baseline.generalInfo).toMatchObject({ name: 'A', commercialVisibility: 'active' });
+  expect(mockEditor.dirtySections).toMatchObject({ 'general-info': true, publication: true });
+});
+
+it('a submitted name does not acknowledge the failed visibility proposal', async () => {
+  mockResource.permissions = { generalInfo: { canDirectWrite: false }, publication: { canDirectWrite: false } } as never;
+  jest.mocked(submitPendingChange).mockImplementation((input) => input.metadata?.section === 'publication'
+    ? Promise.reject(new Error('Synthetic visibility failure')) : Promise.resolve('submitted'));
+  mount();
+  fireEvent.change(screen.getByLabelText('Synthetic name'), { target: { value: 'B' } });
+  fireEvent.change(screen.getByLabelText('Synthetic visibility'), { target: { value: 'lapsed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(mockEditor.baseline.generalInfo.name).toBe('B'));
+  expect(submitPendingChange).toHaveBeenCalledTimes(2);
+  expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
+  expect(mockEditor.baseline.generalInfo.commercialVisibility).toBe('active');
+  expect(mockEditor.dirtySections).toMatchObject({ 'general-info': false, publication: true });
 });

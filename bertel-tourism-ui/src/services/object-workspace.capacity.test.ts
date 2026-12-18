@@ -254,3 +254,24 @@ describe('degraded-load save guards', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 });
+
+it('retains existing capacity IDs and dates when a group policy is edited', async () => {
+  const rpc = apiClientCapturingRpc();
+  const id = '22000000-0000-4000-8000-000000000001';
+  const metricId = '11000000-0000-4000-8000-000000000001';
+  await saveObjectWorkspaceCapacityPolicies('o1', {
+    ...baseModule(),
+    groupPolicy: { minSize: '5', maxSize: '20', groupOnly: false, notes: 'Updated' },
+    capacityItems: [{
+      recordId: id, metricId, metricCode: 'bedrooms', metricLabel: 'Chambres', unit: '',
+      value: '9', effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31',
+    }],
+  });
+  expect(rpc.mock.calls[0][1].p_payload).toMatchObject({
+    capacities: [{
+      id, metric_id: metricId, metric_code: 'bedrooms', value_integer: 9,
+      effective_from: '2026-01-01', effective_to: '2026-12-31',
+    }],
+    group_policy: { min_size: 5, max_size: 20 },
+  });
+});

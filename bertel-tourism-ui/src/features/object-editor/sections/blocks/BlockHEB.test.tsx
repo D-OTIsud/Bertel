@@ -429,3 +429,42 @@ describe('BlockHEB room price display', () => {
     expect(price?.textContent).toBe(expected);
   });
 });
+
+describe('inventory changes are isolated by metric', () => {
+  it('does not reconcile an unavailable room inventory when adding a meeting room', () => {
+    const { result } = mountHEB((m) => {
+      m.rooms.items = [];
+      m.rooms.unavailableReason = 'Unavailable';
+      m.meetingRooms.items = [];
+      m.capacityPolicies.capacityItems = [{
+        recordId: 'existing', metricId: 'bed', metricCode: 'bedrooms', metricLabel: 'Chambres',
+        unit: '', value: '8', effectiveFrom: '', effectiveTo: '',
+      }];
+    });
+    const before = result.current.baseline.capacityPolicies.capacityItems[0];
+    fireEvent.click(screen.getByRole('button', { name: /Ajouter une salle/i }));
+    fireEvent.change(screen.getByLabelText('Nom de la salle'), { target: { value: 'Salle' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
+    expect(result.current.draft.capacityPolicies.capacityItems).toEqual([
+      before, expect.objectContaining({ metricCode: 'meeting_rooms', value: '1' }),
+    ]);
+  });
+
+  it('does not resave structural counts when only the room name changes', () => {
+    const { result } = mountHEB((m) => {
+      m.rooms.items = [{ ...m.rooms.items[0], name: 'Suite', quantity: '2' }];
+      m.meetingRooms.items = [];
+      m.meetingRooms.unavailableReason = 'Unavailable';
+      m.capacityPolicies.capacityItems = [{
+        recordId: 'existing', metricId: 'mtg', metricCode: 'meeting_rooms', metricLabel: 'Salles',
+        unit: '', value: '8', effectiveFrom: '2025-03-01', effectiveTo: '',
+      }];
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Modifier la chambre/i }));
+    fireEvent.change(screen.getByLabelText('Nom affiché sur la fiche'), { target: { value: 'Suite 2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    expect(result.current.draft.rooms.items[0].name).toBe('Suite 2');
+    expect(result.current.dirtySections['capacity-policies']).toBeFalsy();
+    expect(result.current.draft.capacityPolicies).toEqual(result.current.baseline.capacityPolicies);
+  });
+});

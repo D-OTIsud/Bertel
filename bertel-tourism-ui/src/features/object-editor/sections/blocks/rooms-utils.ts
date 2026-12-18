@@ -136,6 +136,16 @@ type CapacityModuleSlice = {
   }[];
 };
 
+// A metric has at most one row per object. Never replace or shadow a dated row.
+function automaticTarget(capacity: CapacityModuleSlice, code: string) {
+  const rows = capacity.capacityItems.filter((row) => row.metricCode === code);
+  const existing = rows[0];
+  if (rows.length > 1 || (existing && (existing.effectiveFrom !== '' || existing.effectiveTo !== ''))) {
+    return null;
+  }
+  return { existing };
+}
+
 /**
  * Derived-unless-overridden sync of the §07 `max_capacity` metric with the rooms
  * cumul: the metric follows the rooms while it is empty or still equal to the
@@ -158,7 +168,9 @@ export function syncCapacityWithRooms<M extends CapacityModuleSlice>(
     return null;
   }
 
-  const existing = capacity.capacityItems.find((item) => item.metricCode === 'max_capacity');
+  const target = automaticTarget(capacity, 'max_capacity');
+  if (!target) return null;
+  const { existing } = target;
   if (existing) {
     const tracking = existing.value.trim() === '' || existing.value.trim() === String(prevSum);
     if (!tracking) {
@@ -249,18 +261,18 @@ export function upsertMaxCapacity<M extends CapacityModuleSlice>(capacity: M, va
 
 /** Upsert (count>0) ou retrait (count<=0) d'une ligne dérivée lecture seule. Gardé par metricOptions. */
 function upsertDerivedRow<M extends CapacityModuleSlice>(capacity: M, code: string, count: number): M {
+  const target = automaticTarget(capacity, code);
+  if (!target) return capacity;
+  const { existing } = target;
   if (count <= 0) {
-    if (!capacity.capacityItems.some((item) => item.metricCode === code)) {
-      return capacity;
-    }
-    return { ...capacity, capacityItems: capacity.capacityItems.filter((item) => item.metricCode !== code) };
+    if (!existing) return capacity;
+    return { ...capacity, capacityItems: capacity.capacityItems.filter((item) => item !== existing) };
   }
   const metric = capacity.metricOptions.find((option) => option.code === code);
   if (!metric) {
     return capacity;
   }
   const value = String(count);
-  const existing = capacity.capacityItems.find((item) => item.metricCode === code);
   if (existing) {
     return {
       ...capacity,
@@ -276,6 +288,18 @@ function upsertDerivedRow<M extends CapacityModuleSlice>(capacity: M, code: stri
   };
 }
 
+export function syncDerivedUnitCount<M extends CapacityModuleSlice>(
+  capacity: M,
+  rooms: RoomUnitSlice[],
+  typeCode: string,
+): M {
+  return upsertDerivedRow(capacity, unitCountMetricCode(typeCode), computeUnitCount(rooms));
+}
+
+export function syncMeetingRoomCount<M extends CapacityModuleSlice>(capacity: M, count: number): M {
+  return upsertDerivedRow(capacity, 'meeting_rooms', count);
+}
+
 /**
  * Recalcule les métriques structurelles dérivées (bedrooms|pitches + meeting_rooms) depuis le §06.
  * Lecture seule (pas d'override). N'agit que sur les métriques applicables au type ; ne touche
@@ -287,9 +311,7 @@ export function syncDerivedStructural<M extends CapacityModuleSlice>(
   meetingRoomsCount: number,
   typeCode: string,
 ): M {
-  let next = upsertDerivedRow(capacity, unitCountMetricCode(typeCode), computeUnitCount(rooms));
-  next = upsertDerivedRow(next, 'meeting_rooms', meetingRoomsCount);
-  return next;
+  return syncMeetingRoomCount(syncDerivedUnitCount(capacity, rooms, typeCode), meetingRoomsCount);
 }
 
 /** Parse a room capacity string to a non-negative int (empty/invalid/negative → 0). */

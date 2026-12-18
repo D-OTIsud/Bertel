@@ -20,7 +20,8 @@ import {
   reindexRoomPositions,
   roomCouchages,
   syncCapacityWithRooms,
-  syncDerivedStructural,
+  syncDerivedUnitCount,
+  syncMeetingRoomCount,
   unitCountMetricCode,
   upsertMaxCapacity,
 } from './rooms-utils';
@@ -103,19 +104,21 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
   const [creatingRoom, setCreatingRoom] = useState<ObjectWorkspaceRoomTypeItem | null>(null);
   const [creatingMeeting, setCreatingMeeting] = useState<ObjectWorkspaceMeetingRoomItem | null>(null);
 
-  /**
-   * Write the rooms list + keep capacity in sync : max_capacity (derived-unless-overridden)
-   * ET les métriques structurelles dérivées (bedrooms/pitches/meeting_rooms) pour l'Explorer.
-   */
+  // Each inventory owns its count. A change to a name or price does not reconcile other metrics.
   function setRoomItems(nextItems: ObjectWorkspaceRoomTypeItem[]) {
     editor.replaceModule('rooms', { ...rooms, items: nextItems });
     const synced = syncCapacityWithRooms(capacity, rooms.items, nextItems) ?? capacity;
-    editor.replaceModule('capacityPolicies', syncDerivedStructural(synced, nextItems, meetingRooms.items.length, type));
+    const next = computeUnitCount(nextItems) === computeUnitCount(rooms.items)
+      ? synced
+      : syncDerivedUnitCount(synced, nextItems, type);
+    if (next !== capacity) editor.replaceModule('capacityPolicies', next);
   }
 
   function setMeetingItems(nextItems: ObjectWorkspaceMeetingRoomItem[]) {
     editor.replaceModule('meetingRooms', { ...meetingRooms, items: nextItems });
-    editor.replaceModule('capacityPolicies', syncDerivedStructural(capacity, rooms.items, nextItems.length, type));
+    if (nextItems.length === meetingRooms.items.length) return;
+    const next = syncMeetingRoomCount(capacity, nextItems.length);
+    if (next !== capacity) editor.replaceModule('capacityPolicies', next);
   }
 
   /** Capacité max éditable : crée la ligne si absente (objet vide), sinon mute en place. */

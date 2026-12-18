@@ -11,6 +11,7 @@ import {
   roomCouchages,
   setBedType,
   splitRoomAmenities,
+  syncCapacityWithRooms,
   syncDerivedStructural,
   unitCountMetricCode,
   updateBedQuantity,
@@ -233,3 +234,43 @@ describe('splitRoomAmenities', () => {
   });
 });
 
+describe('automatic capacity calculations respect dated rows', () => {
+  function row(code: string, from = '', to = ''): Item {
+    const metric = OPTIONS.find((option) => option.code === code)!;
+    return {
+      recordId: 'original-' + code, metricId: metric.id, metricCode: code,
+      metricLabel: metric.label, value: '2', unit: '', effectiveFrom: from, effectiveTo: to,
+    };
+  }
+
+  it.each([
+    ['HOT', 'bedrooms', '2025-01-01', '2025-12-31'],
+    ['HLO', 'bedrooms', '', '2027-12-31'],
+    ['RVA', 'bedrooms', '2026-01-01', ''],
+    ['CAMP', 'pitches', '2025-01-01', ''],
+    ['HPA', 'pitches', '', '2027-12-31'],
+  ])('does not replace or shadow dated %s rows on increases or removals', (type, metric, from, to) => {
+    const cap = mod([row(metric, from, to), row('meeting_rooms', from, to), row('max_capacity', from, to)]);
+    const before = JSON.parse(JSON.stringify(cap));
+    for (const count of [3, 0]) {
+      const next = count ? [{ quantity: String(count), capacityTotal: '1' }] : [];
+      expect(syncDerivedStructural(cap, next, count, type)).toEqual(before);
+      expect(syncCapacityWithRooms(cap, [{ quantity: '2', capacityTotal: '1' }], next)).toBeNull();
+    }
+    expect(cap).toEqual(before);
+  });
+
+  it('updates independent undated counts and preserves dated IDs on an explicit maximum edit', () => {
+    const maximum = row('max_capacity', '2026-01-01');
+    const bedrooms = row('bedrooms');
+    const meeting = row('meeting_rooms', '', '2027-01-01');
+    const cap = syncDerivedStructural(mod([maximum, bedrooms, meeting]), [{ quantity: '3' }], 0, 'HOT');
+    expect(cap.capacityItems).toEqual([maximum, { ...bedrooms, value: '3' }, meeting]);
+    expect(upsertMaxCapacity(cap, '20').capacityItems[0]).toEqual({ ...maximum, value: '20' });
+  });
+
+  it('leaves ambiguous counts untouched', () => {
+    const cap = mod([row('bedrooms'), { ...row('bedrooms'), recordId: 'second' }]);
+    expect(syncDerivedStructural(cap, [], 0, 'HOT')).toEqual(cap);
+  });
+});

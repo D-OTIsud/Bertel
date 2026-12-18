@@ -407,9 +407,11 @@ function weightedMeasures(
   draft: ObjectWorkspaceModules,
   archetype: ArchetypeCode,
   typeCode?: string,
+  omitCounter = false,
 ) {
   const weight = groupWeight / dimensions.length;
-  return applicableDimensions(dimensions, draft, archetype, typeCode).map((dimension) => ({
+  const applicable = applicableDimensions(dimensions, draft, archetype, typeCode);
+  return (omitCounter ? applicable.filter(dimension => dimension.id !== 'typeBlock') : applicable).map((dimension) => ({
     weight,
     value: clamp01(dimension.measure(draft, archetype, typeCode)),
   }));
@@ -420,8 +422,19 @@ export function computeOverallCompletion(
   archetype: ArchetypeCode,
   typeCode?: string,
 ): number {
+  return completionPercentage(draft, archetype, typeCode, false);
+}
+
+/** Legacy editor ring only, after the current SPU assignment was verified. */
+export function computeUnstaffedCounterDisplay(draft: ObjectWorkspaceModules): number {
+  return completionPercentage(draft, 'SRV', 'SPU', true);
+}
+
+function completionPercentage(
+  draft: ObjectWorkspaceModules, archetype: ArchetypeCode, typeCode: string | undefined, omitCounter: boolean,
+): number {
   const checks = [
-    ...weightedMeasures(ESSENTIAL_DIMENSIONS, 80, draft, archetype, typeCode),
+    ...weightedMeasures(ESSENTIAL_DIMENSIONS, 80, draft, archetype, typeCode, omitCounter),
     ...weightedMeasures(COMPLEMENTARY_DIMENSIONS, 15, draft, archetype, typeCode),
   ];
   if (!checks.length) return 0;

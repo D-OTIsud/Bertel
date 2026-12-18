@@ -1189,11 +1189,18 @@ function reconcileTaxonomyAssignment(params: {
   };
 }
 
+// Optional editor observer. Read the original rows before projection loses duplicate assignments.
+export type TaxonomyReadObserver = (
+  objectId: string, type: string, catalogs: ReferenceCatalogs,
+  links: readonly Readonly<Record<string, unknown>>[] | null, nodes: readonly Readonly<Record<string, unknown>>[],
+) => void;
+
 export async function getObjectWorkspaceTaxonomyModule(
   objectId: string,
   baseModule: ObjectWorkspaceTaxonomyModule,
   catalogs: ReferenceCatalogs,
   objectType: string,
+  observe?: TaxonomyReadObserver,
 ): Promise<ObjectWorkspaceTaxonomyModule> {
   const session = useSessionStore.getState();
   if (session.demoMode) {
@@ -1269,6 +1276,7 @@ export async function getObjectWorkspaceTaxonomyModule(
     nodesByDomain.set(node.domain, current);
   }
 
+  observe?.(objectId, objectType, catalogs, assignmentsResult.data, rawNodes);
   const assignmentRowsByDomain = new Map(
     ((assignmentsResult.data ?? []) as Record<string, unknown>[])
       .map((row) => [readString(row.domain), row] as const),
@@ -4172,6 +4180,7 @@ export async function getObjectWorkspaceResource(
   langPrefs: string[],
   catalogs: ReferenceCatalogs,
   detail: ObjectDetail,
+  observeTaxonomy?: TaxonomyReadObserver,
 ): Promise<ObjectWorkspaceResource> {
   const parsedModules = parseObjectWorkspace(detail, langPrefs);
 
@@ -4218,7 +4227,7 @@ export async function getObjectWorkspaceResource(
     membershipsModule,
     crmFollowUpModule,
   ] = await Promise.all([
-    getObjectWorkspaceTaxonomyModule(objectId, parsedModules.taxonomy, catalogs, detail.type ?? ''),
+    getObjectWorkspaceTaxonomyModule(objectId, parsedModules.taxonomy, catalogs, detail.type ?? '', observeTaxonomy),
     getObjectWorkspaceDistinctionsModule(objectId, parsedModules.distinctions, catalogs, detail.type ?? ''),
     getObjectWorkspacePublicationModule(objectId, detail, parsedModules.publication),
     getObjectWorkspaceSyncIdentifiersModule(objectId, parsedModules.syncIdentifiers),

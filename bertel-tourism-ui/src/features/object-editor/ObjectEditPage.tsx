@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useUiStore } from '../../store/ui-store';
+import { counterScope, excludesCounter } from '../../hooks/counter-read';
 import { useSessionStore } from '../../store/session-store';
 import { sessionQueryScopeKey } from '../../app/session-query-cache';
 import { useCreationAnnouncement, useCreationNotice } from './create/creation-notice';
@@ -21,6 +22,7 @@ import { getDirtySections, MODULE_KEY_MAP } from './editor-state';
 import {
   computeNavHint,
   computeOverallCompletion,
+  computeUnstaffedCounterDisplay,
   computeSectionCompletions,
   type SectionCompletion,
 } from './editor-completion';
@@ -563,9 +565,13 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     () => computeSectionCompletions(editor.draft, navItems, meta.archetype, typeCode),
     [editor.draft, navItems, meta.archetype, typeCode],
   );
+  const scope = useSessionStore(counterScope);
+  const omitCounter = !essentialCompletionV4 && workspaceReadReady && meta.archetype === 'SRV'
+    && excludesCounter(queryClient, workspaceQueryKey, resource, editor.draft.taxonomy, scope);
   const overallCompletion = useMemo(
-    () => computeOverallCompletion(editor.draft, meta.archetype, typeCode),
-    [editor.draft, meta.archetype, typeCode],
+    () => omitCounter ? computeUnstaffedCounterDisplay(editor.draft)
+      : computeOverallCompletion(editor.draft, meta.archetype, typeCode),
+    [editor.draft, meta.archetype, typeCode, omitCounter],
   );
   const validation = useMemo(
     () => validateForPublication(editor.draft, resource.permissions, meta.archetype, typeCode),

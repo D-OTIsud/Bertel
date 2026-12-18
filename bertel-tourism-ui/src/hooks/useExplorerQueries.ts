@@ -62,6 +62,8 @@ import {
   deleteObjectExternalId,
 } from '../services/object-workspace';
 import { getObjectVersions, restoreObjectVersion } from '../services/object-versions';
+import type { TaxonomyReadObserver } from '../services/object-workspace';
+import { readWithCounterEvidence } from './counter-read';
 import { ensureReferenceCatalogs } from './useReferenceCatalogsQuery';
 import { generationQueryKey, useThesaurusGeneration } from './useThesaurusGeneration';
 import { assertVocabularyGeneration, fetchThesaurusGeneration } from '../services/thesaurus-generation';
@@ -489,6 +491,7 @@ export async function loadObjectWorkspace(
   queryClient: QueryClient,
   objectId: string,
   langPrefs: string[],
+  startTaxonomyRead?: () => TaxonomyReadObserver,
 ): Promise<ObjectWorkspaceResource> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const generation = await fetchThesaurusGeneration();
@@ -500,7 +503,7 @@ export async function loadObjectWorkspace(
       }),
       ensureReferenceCatalogs(queryClient),
     ]);
-    const workspace = await getObjectWorkspaceResource(objectId, langPrefs, catalogs, detail);
+    const workspace = await getObjectWorkspaceResource(objectId, langPrefs, catalogs, detail, startTaxonomyRead?.());
     const after = await fetchThesaurusGeneration();
     if (after === generation && (catalogs.vocabularyRelease == null ? generation == null : String(catalogs.vocabularyRelease) === generation)) return workspace;
   }
@@ -530,7 +533,8 @@ export function usePrefetchObjectWorkspace(): (objectId: string) => void {
             const generation = await fetchThesaurusGeneration();
             return queryClient.fetchQuery({
               queryKey: generation == null ? ['object-workspace', objectId, langPrefs] : ['object-workspace', objectId, langPrefs, generation],
-              queryFn: () => loadObjectWorkspace(queryClient, objectId, langPrefs),
+              queryFn: ({ queryKey }) => readWithCounterEvidence(queryClient, queryKey,
+                start => loadObjectWorkspace(queryClient, objectId, langPrefs, start)),
               staleTime: OBJECT_WORKSPACE_STALE_TIME_MS,
             });
           },
@@ -550,12 +554,12 @@ export function useObjectWorkspaceQuery(objectId: string | null) {
 
   const query = useQuery({
     queryKey: workspaceQueryKey,
-    queryFn: async () => {
+    queryFn: () => readWithCounterEvidence(queryClient, workspaceQueryKey, async start => {
       if (generation.isError) throw generation.error;
-      const workspace = await loadObjectWorkspace(queryClient, objectId ?? '', langPrefs);
+      const workspace = await loadObjectWorkspace(queryClient, objectId ?? '', langPrefs, start);
       if (await fetchThesaurusGeneration() !== generation.data) throw new Error('Le vocabulaire a changé pendant le chargement. Rechargez l’éditeur.');
       return workspace;
-    },
+    }),
     enabled: Boolean(objectId) && !generation.isPending,
     staleTime: OBJECT_WORKSPACE_STALE_TIME_MS,
   });

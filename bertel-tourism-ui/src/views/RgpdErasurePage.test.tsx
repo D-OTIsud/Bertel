@@ -242,6 +242,54 @@ describe('RgpdErasurePage', () => {
       expect(calls('start')[0].mode).toBe('delete');
     });
 
+    it('conserve le dernier résultat si la nouvelle confirmation est annulée', async () => {
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      await confirmAnonymize();
+      expect(await screen.findByText('Sujet anonymisé')).toBeInTheDocument();
+      await screen.findByRole('button', { name: 'Anonymiser le sujet' });
+      setUuidSubject();
+      const dialog = await openAnonymizeDialog();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+      expect(screen.getByText('Sujet anonymisé')).toBeInTheDocument();
+      expect(calls('start')).toHaveLength(1);
+      expect(calls('resume')).toEqual([]);
+    });
+
+    it('retire le résultat précédent dès le démarrage effectif de la demande suivante', async () => {
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      await confirmAnonymize();
+      expect(await screen.findByText('Sujet anonymisé')).toBeInTheDocument();
+      await screen.findByRole('button', { name: 'Anonymiser le sujet' });
+      const pending = deferred<Reply>();
+      handlers.start = () => pending.promise;
+      setUuidSubject();
+      await confirmAnonymize();
+      await waitFor(() => expect(calls('start')).toHaveLength(2));
+      expect(screen.queryByText('Sujet anonymisé')).not.toBeInTheDocument();
+      pending.resolve(reply(partialFor(calls('start')[1].requestId as string), 207));
+      expect(await screen.findByRole('button', { name: RESUME_BUTTON })).toBeInTheDocument();
+    });
+
+    it('conserve le rapport partiel et sa référence si une nouvelle demande est refusée', async () => {
+      handlers.start = async body => reply(partialFor(body.requestId as string), 207);
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      await confirmAnonymize();
+      const title = 'Effacement partiel — nettoyage incomplet';
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      const ref = localStorage.getItem(KEY_A);
+      expect(ref).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: 'Anonymiser le sujet' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: RESUME_BUTTON })).toBeEnabled();
+      expect(localStorage.getItem(KEY_A)).toBe(ref);
+      expect(calls('start')).toHaveLength(1);
+      expect(calls('resume')).toEqual([]);
+    });
+
     it('un résultat partial affiche un warning, ne réinitialise pas le formulaire et propose la reprise', async () => {
       handlers.start = async (body) => reply(partialFor(body.requestId as string), 207);
       render(<RgpdErasurePage />);
@@ -744,6 +792,22 @@ describe('RgpdErasurePage', () => {
   });
 
   describe('référence affichée et concurrence interonglets', () => {
+    it('ne rattache jamais le rapport partiel à la demande d’un autre onglet', async () => {
+      handlers.start = async body => reply(partialFor(body.requestId as string), 207);
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      await confirmAnonymize();
+      const title = 'Effacement partiel — nettoyage incomplet';
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      const submit = await screen.findByRole('button', { name: 'Anonymiser le sujet' });
+      window.localStorage.setItem(KEY_A, REFERENCE_B);
+      fireEvent.click(submit);
+      expect(screen.queryByText(title)).toBeNull();
+      expect(screen.getByText(REQUEST_ID_B)).toBeInTheDocument();
+      expect(calls('start')).toHaveLength(1);
+      expect(calls('resume')).toEqual([]);
+    });
+
     it('ne reprend pas R2 à la place de R1 affichée, puis exige un nouveau clic sur R2', async () => {
       window.localStorage.setItem(KEY_A, REFERENCE_A);
       handlers.lookup = async () => reply({ requestId: REQUEST_ID_B, operationId: OPERATION_ID });

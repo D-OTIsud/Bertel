@@ -379,6 +379,49 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     expect(within(dialog).getByRole('button', { name: 'Créer' })).toBeEnabled();
   });
 
+  it.each(['open', 'retry', 'failed'])('création et récupération des contacts (%s)', async action => {
+    if (action === 'failed') crmMock.saveCrmActor.mockRejectedValueOnce(new Error('Création refusée'));
+    else crmMock.saveCrmActor.mockResolvedValueOnce('confirmed-actor');
+    crmMock.saveActorChannel.mockResolvedValueOnce('email-id').mockRejectedValueOnce(new Error('Échec téléphone'))
+      .mockResolvedValue('phone-id');
+    const open = renderAnnuaire();
+    await screen.findByText('Mme Marie Hoarau');
+    fireEvent.click(screen.getAllByRole('button', { name: /nouvel acteur/i })[0]);
+    const modal = within(await screen.findByRole('dialog', { name: 'Nouvel acteur' }));
+    fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupont' } });
+    fireEvent.change(modal.getByLabelText('Établissement de rattachement'), { target: { value: 'Hotel Basalte & Lagon' } });
+    fireEvent.change(modal.getByLabelText('Valeur du canal 1'), { target: { value: 'contact@example.test' } });
+    fireEvent.click(modal.getByRole('button', { name: /ajouter un contact/i }));
+    fireEvent.change(modal.getByLabelText('Type du canal 2'), { target: { value: 'phone' } });
+    fireEvent.change(modal.getByLabelText('Valeur du canal 2'), { target: { value: '0692 11 22 33' } });
+    const create = modal.getByRole('button', { name: 'Créer' });
+    fireEvent.click(create);
+    const label = 'Ouvrir la fiche créée';
+    const message = await modal.findByRole('alert');
+    expect(open).not.toHaveBeenCalled();
+    expect(crmMock.saveCrmActor).toHaveBeenCalledTimes(1);
+    if (action === 'failed') {
+      expect(message).toHaveTextContent('Création refusée');
+      expect(modal.queryByRole('button', { name: label })).toBeNull();
+      expect(crmMock.saveActorChannel).not.toHaveBeenCalled();
+      crmMock.saveActorChannel.mockReset();
+      return;
+    }
+    expect(message).toHaveTextContent('La fiche a été créée');
+    expect(message).toHaveTextContent('non enregistrées');
+    const recover = modal.getByRole('button', { name: label });
+    expect(recover).toHaveAttribute('type', 'button');
+    expect(recover).toHaveAccessibleDescription(/non enregistrées/);
+    expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(2);
+    fireEvent.click(action === 'retry' ? create : recover);
+    await waitFor(() => expect(open).toHaveBeenCalledWith('confirmed-actor'));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(crmMock.saveCrmActor).toHaveBeenCalledTimes(1);
+    expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(action === 'retry' ? 3 : 2);
+    expect(crmMock.saveActorChannel.mock.calls.filter(([row]) => row.kindCode === 'email')).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: 'Nouvel acteur' })).toBeNull();
+  });
+
   // PO point 3 : « + Ajouter un contact » ajoute une ligne canal (deux téléphones par ex.).
   it('Nouvel acteur : « + Ajouter un contact » ajoute une ligne et les deux canaux partent', async () => {
     crmMock.saveCrmActor.mockResolvedValue('new-actor');

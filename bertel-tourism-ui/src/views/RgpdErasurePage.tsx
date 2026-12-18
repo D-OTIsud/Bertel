@@ -206,13 +206,19 @@ function AccountErasurePage() {
       return;
     }
     const stored = readStartReference(owner.userId);
-    setDone(null);
     if (stored.kind !== 'absent') {
-      if (stored.kind === 'present') setRecovery({ ownerKey: owner.key, reference: stored.reference });
+      if (stored.kind === 'present') showBlockedReference(owner, stored.reference);
       toast.error("Échec de l'effacement.");
       return;
     }
     setConfirmation({ owner, snapshot: currentSnapshot });
+  }
+
+  function showBlockedReference(owner: Owner, reference: RgpdStartReference) {
+    // Un autre onglet peut avoir remplacé la demande depuis le dernier résultat.
+    if (recovery?.ownerKey !== owner.key || recovery.reference.requestId !== reference.requestId ||
+        recovery.reference.fingerprint !== reference.fingerprint) setDone(null);
+    setRecovery({ ownerKey: owner.key, reference });
   }
 
   async function runErasure() {
@@ -245,14 +251,17 @@ function AccountErasurePage() {
         : ({ kind: 'refused' } as const);
       if (admission.kind !== 'started') {
         if (ownerIsCurrent(owner)) {
-          if (admission.kind === 'blocked') setRecovery({ ownerKey: owner.key, reference: admission.reference });
+          if (admission.kind === 'blocked') showBlockedReference(owner, admission.reference);
           toast.error("Échec de l'effacement.");
         }
         return;
       }
 
       const { reference } = admission;
-      if (ownerIsCurrent(owner)) setRecovery({ ownerKey: owner.key, reference });
+      if (ownerIsCurrent(owner)) {
+        setDone(null);
+        setRecovery({ ownerKey: owner.key, reference });
+      }
       const res = await admission.sent;
       if (!ownerIsCurrent(owner)) return;
       if (!referenceIsCurrent(owner, reference)) {

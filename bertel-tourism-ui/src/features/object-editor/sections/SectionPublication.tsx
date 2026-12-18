@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, EyeOff, Globe, RotateCcw, Trash2, type LucideIcon } from 'lucide-react';
 import { Chip, ChipSet, ConfirmDialog, Field, Fs, Select } from '../primitives';
@@ -75,6 +75,10 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
   const [justification, setJustification] = useState('');
   const actionInFlight = useRef(false);
   const actions = computeStatusActions(status, publishedAt);
+  const publishHintId = useId();
+  const publishHint = editor.isDirty && actions.some(action => action.kind === 'publish')
+    ? 'Ce bouton publie la dernière version enregistrée. Enregistrez vos modifications avant de publier depuis cette rubrique.'
+    : null;
 
   // §108 — suppression définitive : action terminale du cycle de vie, à côté de « Restaurer ».
   // Superuser-only (permissions.delete) ET seulement sur une fiche archivée — la garde dure est le RPC.
@@ -171,6 +175,7 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
                     type="button"
                     className={constructive ? 'btn primary' : 'btn'}
                     disabled={setStatus.isPending}
+                    aria-describedby={a.kind === 'publish' && publishHint ? publishHintId : undefined}
                     onClick={() => {
                       setError(null);
                       setJustification('');
@@ -194,6 +199,7 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
                 </button>
               )}
             </div>
+            {publishHint && <p className="lifecycle-actions__hint" id={publishHintId}>{publishHint}</p>}
             <p className="lifecycle-actions__hint">Chaque changement de statut demande une confirmation avant d'être appliqué.</p>
           </>
         ) : (
@@ -237,7 +243,11 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
         <ConfirmDialog
           open
           title={confirm.title}
-          message={<>{confirm.message}{error && <span className="field__error" role="alert" style={{ display: 'block', marginTop: 8 }}>{error}</span>}</>}
+          message={<>
+            {confirm.message}
+            {pendingAction.kind === 'publish' && publishHint && <span className="block mt-2">{publishHint}</span>}
+            {error && <span className="field__error" role="alert" style={{ display: 'block', marginTop: 8 }}>{error}</span>}
+          </>}
           confirmLabel={confirm.confirmLabel}
           tone={confirm.tone}
           busy={setStatus.isPending}

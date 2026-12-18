@@ -24,7 +24,7 @@ import { crmQueryKeys } from '../../lib/crm-query-keys';
 //   En cas d'échec d'un canal après création de l'acteur, le retry ne recrée PAS
 //   l'acteur (réfs idempotentes).
 
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ImagePlus, MapPinCheck, Plus, Trash2, UserRound } from 'lucide-react';
 import {
@@ -720,6 +720,8 @@ export function CrmActorNewModal({
   // Idempotence du retry : si l'acteur est créé mais qu'un canal/la photo échoue, re-soumettre
   // ne recrée ni l'acteur, ni les canaux déjà posés, ni la photo déjà uploadée.
   const createdActorRef = useRef<string | null>(null);
+  const creationActionInFlight = useRef(false);
+  const recoveryNoticeId = useId();
   const sentChannelKeysRef = useRef<Set<string>>(new Set());
   const sentPhotoRef = useRef(false);
 
@@ -827,6 +829,7 @@ export function CrmActorNewModal({
     onSuccess: (actorId) => {
       onCreated(actorId);
     },
+    onError: () => { creationActionInFlight.current = false; },
   });
 
   // Acteur en projet : établissement facultatif. Une saisie établissement incomplète reste
@@ -851,7 +854,11 @@ export function CrmActorNewModal({
           <button type="button" className="crm-btn" onClick={onClose}>
             Annuler
           </button>
-          <button type="button" className="crm-btn primary" disabled={!canSubmit} onClick={() => createMutation.mutate()}>
+          <button type="button" className="crm-btn primary" disabled={!canSubmit} onClick={() => {
+            if (creationActionInFlight.current) return;
+            creationActionInFlight.current = true;
+            createMutation.mutate();
+          }}>
             Créer
           </button>
         </>
@@ -1041,11 +1048,29 @@ export function CrmActorNewModal({
           {photoError}
         </div>
       )}
-      {createMutation.isError && (
+      {createMutation.isError && (createdActorRef.current ? (
+        <div className="inline-alert">
+          <div>
+            <div role="alert" id={recoveryNoticeId}>
+              La fiche a été créée. L’enregistrement de certains contacts n’est pas confirmé.
+              Corrigez les informations déjà enregistrées depuis la fiche.
+              Ouvrir la fiche abandonne les saisies non enregistrées de ce formulaire.
+            </div>
+            <button type="button" className="crm-btn" aria-describedby={recoveryNoticeId} onClick={() => {
+              const actorId = createdActorRef.current;
+              if (!actorId || creationActionInFlight.current) return;
+              creationActionInFlight.current = true;
+              onCreated(actorId);
+            }}>
+              Ouvrir la fiche créée
+            </button>
+          </div>
+        </div>
+      ) : (
         <div className="inline-alert" role="alert">
           Échec de la création : {(createMutation.error as Error).message}
         </div>
-      )}
+      ))}
     </CrmModal>
   );
 }

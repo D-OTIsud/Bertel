@@ -65,6 +65,36 @@ function renderSection(ui: ReactElement) {
 }
 
 describe('SectionPublication (§21)', () => {
+  const unsaved = /publie la dernière version enregistrée/i;
+
+  it.each(['draft', 'hidden'])('explains unsaved changes without blocking publication from %s', async status => {
+    const initial = fullModulesFixture();
+    const { result } = renderHook(() => useObjectEditorState('o1', initial));
+    const editor = { ...result.current, isDirty: true, draft: {
+      ...result.current.draft, generalInfo: { ...result.current.draft.generalInfo, status },
+    } };
+    renderSection(<SectionPublication editor={editor} permissions={allowAll} objectId="o1" />);
+    const button = screen.getByRole('button', { name: 'Publier' });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(unsaved);
+    expect(screen.getByRole('button', { name: 'Archiver' })).not.toHaveAccessibleDescription(unsaved);
+    fireEvent.click(button);
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(unsaved)).toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Publier' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith('published'));
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['clean', 'read-only', 'published'])('omits the section risk explanation for %s', mode => {
+    const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
+    const editor = { ...result.current, isDirty: mode !== 'clean', draft: {
+      ...result.current.draft, generalInfo: { ...result.current.draft.generalInfo, status: mode === 'published' ? 'published' : 'draft' },
+    } };
+    renderSection(<SectionPublication editor={editor} permissions={mode === 'read-only' ? denyPublication : allowAll} objectId="o1" />);
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
+  });
   it('shows the status as a read-only chip — not an editable select', () => {
     const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
     renderSection(<SectionPublication editor={result.current} permissions={allowAll} objectId="o1" />);

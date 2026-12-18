@@ -115,16 +115,36 @@ describe('SectionPublication (§21)', () => {
     );
 
     const select = screen.getByRole('combobox') as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: 'private' } });
+    expect(Array.from(select.options, o => o.value)).toEqual(['active', 'lapsed', 'suspended']);
+    fireEvent.change(select, { target: { value: 'suspended' } });
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <SectionPublication editor={result.current} permissions={allowAll} objectId="o1" />
       </QueryClientProvider>,
     );
-    expect(result.current.draft.generalInfo.commercialVisibility).toBe('private');
+    expect(result.current.draft.generalInfo.commercialVisibility).toBe('suspended');
     // commercial_visibility persists via the publication module dirty path
     // (see editor-state.isPublicationSettingsDirty).
     expect(result.current.dirtySections.publication).toBe(true);
+  });
+
+  it.each(['active', 'lapsed', 'suspended'])('preserves a private draft until the user chooses %s', next => {
+    const initial = fullModulesFixture();
+    initial.generalInfo = { ...initial.generalInfo, commercialVisibility: 'private' };
+    const { result } = renderHook(() => useObjectEditorState('o1', initial));
+    const section = () => <SectionPublication editor={result.current} permissions={allowAll} objectId="o1" />;
+    const { rerender } = renderSection(section());
+    const select = screen.getByRole('combobox');
+    expect(select).toHaveValue('private');
+    expect(screen.getByRole('option', { name: /Privée — à requalifier/ })).toBeDisabled();
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.draft.generalInfo.commercialVisibility).toBe('private');
+    fireEvent.change(select, { target: { value: next } });
+    rerender(<QueryClientProvider client={new QueryClient()}>{section()}</QueryClientProvider>);
+    expect(result.current.draft.generalInfo.commercialVisibility).toBe(next);
+    expect(screen.getByRole('combobox')).toHaveValue(next);
+    expect(screen.queryByRole('option', { name: /Privée/ })).toBeNull();
+    expect(mutateAsync).not.toHaveBeenCalled();
   });
 
   it('shows archive author, local date and multiline reason even in read-only mode', () => {

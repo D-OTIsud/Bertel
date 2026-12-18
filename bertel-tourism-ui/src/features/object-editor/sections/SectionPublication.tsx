@@ -12,7 +12,6 @@ import { strictErrorMessage } from '../../../lib/strict-error-message';
 
 const VISIBILITY_OPTIONS = [
   { v: 'active', l: 'Complète' },
-  { v: 'private', l: 'Privée' },
   { v: 'lapsed', l: 'En pause' },
   { v: 'suspended', l: 'Masquée' },
 ];
@@ -155,7 +154,9 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
         <Field label={archetype === 'ITI' ? 'Visibilité de la fiche' : 'Visibilité commerciale'}>
           <Select
             value={generalInfo.commercialVisibility}
-            options={VISIBILITY_OPTIONS}
+            options={generalInfo.commercialVisibility === 'private'
+              ? [...VISIBILITY_OPTIONS, { v: 'private', l: 'Privée', disabled: true }]
+              : VISIBILITY_OPTIONS}
             onChange={(commercialVisibility) => editor.patchModule('generalInfo', { commercialVisibility })}
           />
         </Field>

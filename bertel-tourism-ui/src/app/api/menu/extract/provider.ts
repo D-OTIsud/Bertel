@@ -40,6 +40,35 @@ function discardUnreadBody(response: Response) {
   }
 }
 
+const MAX_MENU_RESPONSE_BYTES = 512 * 1024;
+
+// Keep the shared JSON reader and its byte ceiling. A provider can leave
+// cancellation pending indefinitely, including on a cloned response.
+async function readMenuEnvelope(response: Response, signal?: AbortSignal): Promise<unknown> {
+  const { headers, body } = response;
+  const length = Number(headers.get('content-length'));
+  if (!body || (Number.isFinite(length) && length > MAX_MENU_RESPONSE_BYTES)) {
+    return readBoundedJson(response as unknown as Request, MAX_MENU_RESPONSE_BYTES);
+  }
+  const reader = body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const chunk = await reader.read();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
+      },
+      cancel,
+    }, { highWaterMark: 0 });
+    return await readBoundedJson({ headers, body: stream } as Request, MAX_MENU_RESPONSE_BYTES);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    reader.releaseLock();
+  }
+}
+
 /**
  * Call a vision model with the carte images + extraction prompt; return the raw text completion.
  * Validation/parsing of that text is the caller's job (parseExtraction).
@@ -82,6 +111,7 @@ export async function callVisionExtraction(
 
   let resp: Response;
   try {
+    opts.signal?.throwIfAborted();
     resp = await fetchImpl(aiChatCompletionsUrl(config.baseUrl), {
       method: 'POST',
       redirect: 'error',
@@ -94,23 +124,31 @@ export async function callVisionExtraction(
     throw new ProviderError('Le service IA est indisponible.');
   }
 
-  if (!resp.ok) {
+  if (!resp.ok || opts.signal?.aborted) {
     discardUnreadBody(resp);
-    throw new ProviderError('Le service IA est indisponible.', resp.status);
+    throw new ProviderError('Le service IA est indisponible.', resp.ok ? undefined : resp.status);
   }
 
-  let data: { choices?: Array<{ message?: { content?: unknown } }>; usage?: unknown };
+  let data: unknown;
   try {
-    data = await readBoundedJson(resp as unknown as Request, 512 * 1024) as typeof data;
+    data = await readMenuEnvelope(resp, opts.signal);
+    opts.signal?.throwIfAborted();
   } catch {
     discardUnreadBody(resp);
     throw new ProviderError('réponse du fournisseur illisible (JSON attendu)');
   }
 
-  const content = data.choices?.[0]?.message?.content;
+  if (!data || typeof data !== 'object' || !('choices' in data) || !Array.isArray(data.choices)) {
+    throw new ProviderError('réponse du fournisseur illisible (JSON attendu)');
+  }
+  const choice = data.choices[0];
+  if (choice?.finish_reason === 'length' || choice?.finish_reason === 'content_filter') {
+    throw new ProviderError('réponse du fournisseur incomplète');
+  }
+  const content = choice?.message?.content;
   if (typeof content !== 'string' || content.trim() === '') {
     throw new ProviderError('le fournisseur n’a renvoyé aucun contenu');
   }
 
-  return { text: content, usage: data.usage };
+  return { text: content, usage: 'usage' in data ? data.usage : undefined };
 }

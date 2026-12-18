@@ -53,13 +53,15 @@ export async function orchestrateExtraction(
   });
 
   async function attempt(userPrompt: string) {
+    if (deps.signal?.aborted) throw new ProviderError('Le service IA est indisponible.');
     // Re-resolve before each physical call, including repair, so deactivation takes effect.
     const current = await deps.getActiveProvider();
-    if (!current) throw new ProviderError('Le service IA est indisponible.');
+    if (!current || deps.signal?.aborted) throw new ProviderError('Le service IA est indisponible.');
     const { text } = await callProvider(current.config, current.apiKey, input.images, {
       system: prompt.system,
       user: userPrompt,
     }, { signal: deps.signal, fetchImpl: deps.fetchImpl });
+    if (deps.signal?.aborted) throw new ProviderError('Le service IA est indisponible.');
     return parseExtraction(text);
   }
 
@@ -71,6 +73,7 @@ export async function orchestrateExtraction(
         `${prompt.user}\n\nTon précédent retour n'était pas un JSON valide (réponse non conforme). Réponds UNIQUEMENT avec le JSON conforme au schéma.`,
       );
     }
+    if (deps.signal?.aborted) throw new ProviderError('Le service IA est indisponible.');
     if (!parsed.ok) {
       return { ok: false, code: 'unparseable', detail: 'La réponse IA est illisible.' };
     }

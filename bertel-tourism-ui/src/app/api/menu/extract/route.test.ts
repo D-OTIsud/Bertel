@@ -19,6 +19,7 @@ jest.mock('@/lib/request-body.server', () => {
   const actual = jest.requireActual('@/lib/request-body.server');
   return {
     ...actual,
+    acquireLease: jest.fn(actual.acquireLease),
     readBoundedJson: jest.fn((req: { json: () => Promise<unknown> }) => req.json()),
   };
 });
@@ -316,6 +317,61 @@ describe('POST /api/menu/extract', () => {
     expect(await response.json()).toMatchObject({ error: 'extraction_failed' });
     expect((await POST(req({ authorization: 'Bearer t' }, makeBody()))).status).toBe(200);
   });
+
+  it.each(['length', 'content_filter', 'overflow', 'abort'])(
+    'rejects %s without a draft or repair and frees the extraction slot',
+    async failure => {
+      const provider = { data: [{ api_kind: 'openai_compatible', base_url: 'https://provider.example/v1', model: 'm', max_output_tokens: 256, extra: null, api_key: 'k' }], error: null };
+      const lookup = Object.assign(Promise.resolve(provider), { abortSignal: jest.fn().mockResolvedValue(provider) });
+      mockedServer.mockReturnValue({ ...(serverWithUser() as unknown as Record<string, unknown>), schema: () => ({ rpc: () => lookup }) } as never);
+      const rpc = jest.fn().mockResolvedValue({ data: true, error: null });
+      mockedCreate.mockReturnValue({ schema: () => ({ rpc }) } as never);
+      const controller = new AbortController();
+      const cancel = jest.fn(() => new Promise<void>(() => {}));
+      const fetchImpl = jest.fn(async () => {
+        if (failure === 'length' || failure === 'content_filter') {
+          const content = JSON.stringify({ title: 'Carte', dishes: [{ name: 'Cari' }] });
+          return Response.json({ choices: [{ finish_reason: failure, message: { content } }] });
+        }
+        return new Response(new ReadableStream({
+          pull(stream) {
+            if (failure === 'abort') controller.abort();
+            else stream.enqueue(new Uint8Array(512 * 1024 + 1));
+          },
+          cancel,
+        }, { highWaterMark: 0 }));
+      });
+      const actual = jest.requireActual<typeof import('./orchestrate')>('./orchestrate');
+      const { readBoundedJson } = jest.requireMock('@/lib/request-body.server') as { readBoundedJson: jest.Mock };
+      const body = jest.requireActual<typeof import('@/lib/request-body.server')>('@/lib/request-body.server');
+      const { acquireLease } = jest.requireMock('@/lib/request-body.server') as { acquireLease: jest.Mock };
+      const release = jest.fn();
+      acquireLease.mockImplementationOnce((group: Parameters<typeof body.acquireLease>[0]) => {
+        expect(group).toBe('ai');
+        const lease = body.acquireLease(group);
+        if (!lease) return null;
+        release.mockImplementation(lease.release);
+        return { release };
+      });
+      readBoundedJson.mockImplementationOnce(body.readBoundedJson).mockImplementationOnce(body.readBoundedJson);
+      mockedOrchestrate.mockImplementationOnce((input, deps) => actual.orchestrateExtraction(input, {
+        ...deps, fetchImpl,
+      }));
+      const response = await POST(new Request('https://example.invalid/api/menu/extract', {
+        method: 'POST', headers: { authorization: 'Bearer t', 'Content-Type': 'application/json' },
+        body: JSON.stringify(makeBody()), signal: controller.signal,
+      }) as Parameters<typeof POST>[0]);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({
+        error: 'provider_error', detail: 'Le service IA est indisponible ou sa réponse est illisible.',
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(cancel).toHaveBeenCalledTimes(['overflow', 'abort'].includes(failure) ? 1 : 0);
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(release.mock.invocationCallOrder[0]).toBeGreaterThan(fetchImpl.mock.invocationCallOrder[0]);
+      expect((await POST(req({ authorization: 'Bearer t' }, makeBody()))).status).toBe(200);
+    },
+  );
 
   it('propagates caller abort to an already-started provider and frees the lease after it settles', async () => {
     const providerResult = { data: [{ api_kind: 'openai_compatible', base_url: 'https://provider.example/v1', model: 'm', max_output_tokens: 256, extra: null, api_key: 'k' }], error: null };

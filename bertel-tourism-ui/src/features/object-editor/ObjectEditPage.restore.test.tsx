@@ -9,7 +9,7 @@ import { getObjectResource } from '../../services/rpc';
 import { fetchThesaurusGeneration } from '../../services/thesaurus-generation';
 import { ensureReferenceCatalogs } from '../../hooks/useReferenceCatalogsQuery';
 import { getObjectVersions, restoreObjectVersion } from '../../services/object-versions';
-import { getObjectWorkspaceResource, saveObjectWorkspaceGeneralInfo, type ObjectWorkspaceResource } from '../../services/object-workspace';
+import { getObjectWorkspaceResource, publishObjectWorkspace, saveObjectWorkspaceGeneralInfo, type ObjectWorkspaceResource } from '../../services/object-workspace';
 
 let mockEditor: ObjectEditorState;
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -22,7 +22,7 @@ jest.mock('../../services/object-versions', () => ({
   ...jest.requireActual('../../services/object-versions'), getObjectVersions: jest.fn(), restoreObjectVersion: jest.fn(),
 }));
 jest.mock('../../services/object-workspace', () => ({
-  ...jest.requireActual('../../services/object-workspace'), getObjectWorkspaceResource: jest.fn(), saveObjectWorkspaceGeneralInfo: jest.fn(),
+  ...jest.requireActual('../../services/object-workspace'), getObjectWorkspaceResource: jest.fn(), saveObjectWorkspaceGeneralInfo: jest.fn(), publishObjectWorkspace: jest.fn(),
 }));
 jest.mock('../../hooks/useReferenceCatalogsQuery', () => ({ ensureReferenceCatalogs: jest.fn(async () => ({})) }));
 jest.mock('../../services/notification-delivery', () => ({ pingNotifyDrain: jest.fn() }));
@@ -67,11 +67,13 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-function mount(vocabularyRelease: string | null = null) {
+function mount(vocabularyRelease: string | null = null, name = 'A', visibility = 'active', groupMin = '8') {
   jest.mocked(fetchThesaurusGeneration).mockResolvedValue(vocabularyRelease);
   jest.mocked(ensureReferenceCatalogs).mockResolvedValue({ vocabularyRelease } as never);
   const modules = fullModulesFixture();
-  modules.generalInfo.name = 'A';
+  modules.generalInfo.name = name;
+  modules.generalInfo.commercialVisibility = visibility;
+  modules.capacityPolicies.groupPolicy.minSize = groupMin;
   modules.generalInfo.status = 'draft';
   const server = cloneModules(modules);
   const resource = (id = ID): ObjectWorkspaceResource => ({
@@ -348,4 +350,88 @@ it.each(['RPC', 'reread'])('an account A→B→A transition without an intermedi
   expect(mockEditor.recoveryConflicts).toEqual([]);
   expect(saveButton()).toBeEnabled();
   expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
+});
+
+const takeServer = 'Utiliser les valeurs du serveur';
+const conflictCases = [
+  { field: 'name', name: 'B', visibility: 'active', dirty: 'publication' },
+  { field: 'commercialVisibility', name: 'A', visibility: 'lapsed', dirty: 'general-info' },
+];
+const recoveryCases = conflictCases.flatMap((row) =>
+  ['restore', 'startup'].flatMap((source) =>
+    [takeServer, 'Garder mes modifications'].map((choice) => ({ ...row, source, choice }))));
+
+it.each(recoveryCases)('resolves $field only through $source and $choice across reloads', async ({
+  field, name, visibility, dirty, source, choice,
+}) => {
+  const view = mount();
+  const read = deferred<ObjectWorkspaceResource>();
+  if (source === 'restore') {
+    jest.mocked(getObjectWorkspaceResource).mockReturnValueOnce(read.promise);
+    await startRestore();
+    closeHistory();
+    await waitFor(() => expect(getObjectWorkspaceResource).toHaveBeenCalledTimes(1));
+  } else {
+    await screen.findByLabelText('Synthetic name');
+  }
+  act(() => mockEditor.patchModule('generalInfo', { name: 'C', commercialVisibility: 'private' }));
+  const path = 'generalInfo.' + field;
+  if (source === 'restore') {
+    Object.assign(view.server.generalInfo, { name, commercialVisibility: visibility });
+    await act(async () => { read.resolve(view.resource()); });
+    await screen.findByRole('button', { name: choice });
+    expect(mockEditor.recoveryConflicts).toEqual([path]);
+  }
+  view.unmount();
+  const recovered = mount(null, name, visibility);
+  const decision = await screen.findByRole('button', { name: choice });
+  expect(mockEditor.recoveryConflicts).toEqual([path]);
+  fireEvent.click(decision);
+  const expected = {
+    name: choice === takeServer && field === 'name' ? name : 'C',
+    commercialVisibility: choice === takeServer && field === 'commercialVisibility' ? visibility : 'private',
+  };
+  function verify() {
+    expect(mockEditor.recoveryConflicts).toEqual([]);
+    expect(mockEditor.baseline.generalInfo).toMatchObject({ name, commercialVisibility: visibility });
+    expect(mockEditor.draft.generalInfo).toMatchObject(expected);
+    const pending = Object.entries(mockEditor.dirtySections).filter(([, changed]) => changed).map(([key]) => key);
+    expect(pending.sort()).toEqual(choice === takeServer ? [dirty] : ['general-info', 'publication']);
+    expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
+    expect(publishObjectWorkspace).not.toHaveBeenCalled();
+  }
+  verify();
+  recovered.unmount();
+  mount(null, name, visibility);
+  await screen.findByLabelText('Synthetic name');
+  await waitFor(verify);
+  if (choice === takeServer) {
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mockEditor.isDirty).toBe(false));
+    expect(saveObjectWorkspaceGeneralInfo).toHaveBeenCalledWith(ID, expect.objectContaining(expected));
+    expect(publishObjectWorkspace).not.toHaveBeenCalled();
+  }
+});
+
+it('keeps independent visibility when another module also needs its ordinary server reset', async () => {
+  const first = mount();
+  await screen.findByLabelText('Synthetic name');
+  act(() => {
+    mockEditor.patchModule('generalInfo', { name: 'C', commercialVisibility: 'private' });
+    mockEditor.patchModule('capacityPolicies', {
+      groupPolicy: { ...mockEditor.draft.capacityPolicies.groupPolicy, minSize: '9' },
+    });
+    mockEditor.patchModule('visitorInformation', { visitNoOffer: true });
+  });
+  first.unmount();
+  mount(null, 'B', 'active', '10');
+  const decision = await screen.findByRole('button', { name: takeServer });
+  expect(mockEditor.recoveryConflicts.sort()).toEqual(['capacityPolicies.groupPolicy.minSize', 'generalInfo.name']);
+  fireEvent.click(decision);
+  expect(mockEditor.recoveryConflicts).toEqual([]);
+  expect(mockEditor.draft.generalInfo).toMatchObject({ name: 'B', commercialVisibility: 'private' });
+  expect(mockEditor.draft.capacityPolicies).toEqual(mockEditor.baseline.capacityPolicies);
+  expect(mockEditor.draft.visitorInformation.visitNoOffer).toBe(true);
+  expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
+  expect(publishObjectWorkspace).not.toHaveBeenCalled();
 });

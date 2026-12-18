@@ -234,3 +234,47 @@ it('an adoption or local-conflict decision captured by the old account cannot re
   act(() => { old.adoptRestoredModules(restored); old.keepRecoveredDraft(); });
   expect(view.result.current.editor.draft.generalInfo.name).toBe('A');
 });
+
+it('takes both conflicting fields while leaving ordinary reset semantics intact', () => {
+  const view = harness();
+  const after = cloneModules(view.initial);
+  Object.assign(after.generalInfo, { name: 'B', commercialVisibility: 'lapsed' });
+  act(() => {
+    view.result.current.editor.patchModule('generalInfo', { name: 'C', commercialVisibility: 'private' });
+    view.result.current.editor.adoptRestoredModules(after);
+  });
+  const editor = view.result.current.editor;
+  expect(editor.recoveryConflicts.sort()).toEqual(['generalInfo.commercialVisibility', 'generalInfo.name']);
+  act(() => editor.resetModule('generalInfo', { conflictsOnly: true }));
+  expect(view.result.current.editor.recoveryConflicts).toEqual([]);
+  expect(view.result.current.editor.draft.generalInfo).toEqual(after.generalInfo);
+  act(() => view.result.current.editor.patchModule('generalInfo', { name: 'D' }));
+  act(() => view.result.current.editor.resetModule('generalInfo'));
+  expect(view.result.current.editor.draft.generalInfo).toEqual(after.generalInfo);
+});
+
+it('ignores stale server choices and retains newer independent typing', () => {
+  const view = harness();
+  const after = cloneModules(view.initial);
+  after.generalInfo.name = 'B';
+  act(() => {
+    view.result.current.editor.patchModule('generalInfo', { name: 'C' });
+    view.result.current.editor.adoptRestoredModules(after);
+  });
+  const old = view.result.current.editor;
+  after.generalInfo.name = 'D';
+  act(() => old.adoptRestoredModules(after));
+  act(() => old.resetModule('generalInfo', { conflictsOnly: true }));
+  const current = view.result.current.editor;
+  expect(current.draft.generalInfo.name).toBe('C');
+  expect(current.recoveryConflicts).toEqual(['generalInfo.name']);
+  act(() => {
+    current.patchModule('generalInfo', { commercialVisibility: 'private' });
+    current.resetModule('generalInfo', { conflictsOnly: true });
+  });
+  expect(view.result.current.editor.draft.generalInfo).toMatchObject({ name: 'D', commercialVisibility: 'private' });
+  view.rerender({ userId: 'other' });
+  const fresh = view.result.current.editor.draft;
+  act(() => old.resetModule('generalInfo', { conflictsOnly: true }));
+  expect(view.result.current.editor.draft).toBe(fresh);
+});

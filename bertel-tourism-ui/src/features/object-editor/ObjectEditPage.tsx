@@ -845,7 +845,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
             onClick={() => {
               const keys = new Set(editor.recoveryConflicts.map((path) => path.split('.')[0].split('[')[0] as keyof ObjectWorkspaceModules));
               for (const key of keys) {
-                if (Object.prototype.hasOwnProperty.call(editor.draft, key)) editor.resetModule(key);
+                if (!Object.prototype.hasOwnProperty.call(editor.draft, key)) continue;
+                if (key === 'generalInfo') editor.resetModule(key, { conflictsOnly: true });
+                else editor.resetModule(key);
               }
             }}
           >

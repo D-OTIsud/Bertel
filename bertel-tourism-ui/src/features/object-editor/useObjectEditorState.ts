@@ -68,7 +68,7 @@ export interface ObjectEditorState {
   localDraftUnavailable: boolean;
   patchModule: <K extends keyof ObjectWorkspaceModules>(key: K, patch: Partial<ObjectWorkspaceModules[K]>) => void;
   replaceModule: <K extends keyof ObjectWorkspaceModules>(key: K, value: ObjectWorkspaceModules[K]) => void;
-  resetModule: (key: keyof ObjectWorkspaceModules) => void;
+  resetModule: (key: keyof ObjectWorkspaceModules, options?: { conflictsOnly: boolean }) => void;
   mergeSavedModule: <K extends keyof ObjectWorkspaceModules>(key: K, update: (current: ObjectWorkspaceModules[K]) => ObjectWorkspaceModules[K]) => void;
   commitModules: (keys: (keyof ObjectWorkspaceModules)[], options?: EditorCommitOptions) => void;
   /** Explicit post-restore read; ordinary background refetches never call this. */
@@ -260,8 +260,31 @@ export function useObjectEditorState(
     });
   }, [freshSnapshot, identityKey]);
 
-  const resetModule = useCallback((key: keyof ObjectWorkspaceModules) => {
+  const resetModule = useCallback((key: keyof ObjectWorkspaceModules, options?: { conflictsOnly: boolean }) => {
     setEditorState((prev) => {
+      if (key === 'generalInfo' && options?.conflictsOnly) {
+        // A delayed decision must not resolve a newer restore or another account's draft.
+        if (prev.identityKey !== identityKey || prev.snapshot.baseline !== snapshot.baseline) return prev;
+        const belongsToInfo = (path: string) =>
+          path === key || path.startsWith('generalInfo.') || path.startsWith('generalInfo[');
+        const paths = prev.recoveryConflicts.filter(belongsToInfo);
+        if (!paths.length) return prev;
+        // Only these two independently editable scalars have field-level resolution.
+        // Keep the existing whole-module reset for other shapes and explicit resets.
+        if (paths.every((path) => path === 'generalInfo.name' || path === 'generalInfo.commercialVisibility')) {
+          const { baseline, draft } = prev.snapshot;
+          const generalInfo = { ...draft.generalInfo };
+          if (paths.includes('generalInfo.name')) generalInfo.name = baseline.generalInfo.name;
+          if (paths.includes('generalInfo.commercialVisibility')) {
+            generalInfo.commercialVisibility = baseline.generalInfo.commercialVisibility;
+          }
+          return {
+            ...prev,
+            snapshot: { ...prev.snapshot, draft: { ...draft, generalInfo } },
+            recoveryConflicts: prev.recoveryConflicts.filter((path) => !belongsToInfo(path)),
+          };
+        }
+      }
       const current = prev.identityKey === identityKey ? prev.snapshot : freshSnapshot;
       const conflicts = prev.identityKey === identityKey ? prev.recoveryConflicts : [];
       return {
@@ -270,7 +293,7 @@ export function useObjectEditorState(
         recoveryConflicts: conflicts.filter((path) => path !== key && !path.startsWith(`${key}.`) && !path.startsWith(`${key}[`)),
       };
     });
-  }, [freshSnapshot, identityKey]);
+  }, [freshSnapshot, identityKey, snapshot.baseline]);
 
   const commitModules = useCallback((keys: (keyof ObjectWorkspaceModules)[], options?: EditorCommitOptions) => {
     setEditorState((prev) => {

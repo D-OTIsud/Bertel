@@ -612,6 +612,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     const result = await save(dirty, resource.permissions, sentModules, {
       canWriteCanonicalDirect,
       baseline: editor.baseline,
+      ...(canWriteCanonicalDirect && dirty.includes('event') && workspaceReadReady
+        && resource.id === objectId && editor.objectId === objectId && resource.type === 'FMA'
+        ? { loadedEvent: resource.modules.event } : {}),
       nonApplicableModules: resource.nonApplicableModules,
     });
     // The request may settle after its editor/account has changed. Ignore the

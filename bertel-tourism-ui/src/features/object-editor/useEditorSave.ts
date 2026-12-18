@@ -88,6 +88,8 @@ export interface EditorSaveOptions {
   canWriteCanonicalDirect?: boolean;
   /** Saved snapshot used to build the before/after diff stored on each proposal. Defaults to draft. */
   baseline?: ObjectWorkspaceModules;
+  /** A local editor baseline alone may include a submitted proposal. */
+  loadedEvent?: ObjectWorkspaceModules['event'];
 }
 
 /** Builds the discriminated save-mutation argument for one module. */
@@ -96,6 +98,7 @@ function buildSaveArg(
   draft: ObjectWorkspaceModules,
   permissions: ObjectWorkspacePermissions,
   baseline: ObjectWorkspaceModules,
+  loadedEvent?: ObjectWorkspaceModules['event'],
 ): SaveWorkspaceModuleInput {
   switch (module) {
     case 'descriptions':
@@ -115,6 +118,11 @@ function buildSaveArg(
       return { moduleId: 'general-info', value: draft.generalInfo };
     case 'publication':
       return { moduleId: 'general-info', value: draft.generalInfo };
+    case 'event':
+      return {
+        moduleId: 'event', value: draft.event,
+        ...(loadedEvent && baseline !== draft ? { baseline: baseline.event, loadedEvent } : {}),
+      };
     case 'visitor-information':
       return { moduleId: module, value: draft.visitorInformation, baseline: baseline.visitorInformation };
     default:
@@ -184,7 +192,7 @@ export function useEditorSave(objectId: string) {
         const blockedDependency = (completed: readonly WorkspaceModuleId[]) =>
           dependencies.some((module) => dirtyModules.includes(module) && !completed.includes(module));
         const saveModule = (module: WorkspaceModuleId) =>
-          saveWorkspaceModule(objectId, buildSaveArg(module, draft, permissions, baseline), compatibility);
+          saveWorkspaceModule(objectId, buildSaveArg(module, draft, permissions, baseline, options.loadedEvent), compatibility);
         const independentWrites = plan.writable.filter((module) => module !== visitorModule);
         const writes = await Promise.allSettled(
           independentWrites.map(saveModule),

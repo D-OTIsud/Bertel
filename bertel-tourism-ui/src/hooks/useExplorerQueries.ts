@@ -111,7 +111,12 @@ export type SaveWorkspaceModuleInput =
   | { moduleId: 'menus'; value: ObjectWorkspaceMenusModule }
   | { moduleId: 'cuisine'; value: ObjectWorkspaceCuisineModule }
   | { moduleId: 'activity'; value: ObjectWorkspaceActivityModule }
-  | { moduleId: 'event'; value: ObjectWorkspaceEventModule }
+  | {
+      moduleId: 'event';
+      value: ObjectWorkspaceEventModule;
+      baseline?: ObjectWorkspaceEventModule;
+      loadedEvent?: ObjectWorkspaceEventModule;
+    }
   | { moduleId: 'itinerary'; value: ObjectWorkspaceItineraryModule }
   | { moduleId: 'openings'; value: ObjectWorkspaceOpeningsModule }
   | { moduleId: 'memberships'; value: ObjectWorkspaceMembershipModule }
@@ -666,7 +671,7 @@ export async function saveWorkspaceModule(objectId: string, input: SaveWorkspace
   }
 
   if (input.moduleId === 'event') {
-    return saveObjectWorkspaceEvent(objectId, input.value);
+    return saveObjectWorkspaceEvent(objectId, input.value, input.baseline, input.loadedEvent);
   }
 
   if (input.moduleId === 'itinerary') {

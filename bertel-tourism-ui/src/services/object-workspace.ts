@@ -5523,7 +5523,41 @@ export async function saveObjectWorkspaceActivity(objectId: string, input: Objec
   }
 }
 
-export async function saveObjectWorkspaceEvent(objectId: string, input: ObjectWorkspaceEventModule): Promise<void> {
+// The legacy replacement drops persisted IDs and notes. A recurrence edit
+// requires no occurrence mutation when the read, baseline and draft agree.
+function onlyRecurrenceChanged(
+  input: ObjectWorkspaceEventModule,
+  baseline?: ObjectWorkspaceEventModule,
+  loaded?: ObjectWorkspaceEventModule,
+): boolean {
+  if (!baseline || !loaded || baseline === input || loaded === input
+    || baseline.unavailableReason || loaded.unavailableReason
+    || loaded.recurring !== baseline.recurring || loaded.recurrenceText !== baseline.recurrenceText
+    || (input.recurring === baseline.recurring && input.recurrenceText === baseline.recurrenceText)) return false;
+
+  if (![baseline, loaded].every(previous =>
+    input.startDate === previous.startDate && input.endDate === previous.endDate
+    && input.startTime === previous.startTime && input.endTime === previous.endTime
+    && Array.isArray(previous.occurrences) && input.occurrences.length === previous.occurrences.length,
+  )) return false;
+
+  const ids = new Set<string>();
+  return input.occurrences.every((row, index) => {
+    const id = row.recordId;
+    if (typeof id !== 'string' || !id || id.trim() !== id || ids.has(id)) return false;
+    ids.add(id);
+    return [baseline.occurrences[index], loaded.occurrences[index]].every(previous =>
+      previous?.recordId === id && previous.startAt === row.startAt
+      && previous.endAt === row.endAt && previous.state === row.state);
+  });
+}
+
+export async function saveObjectWorkspaceEvent(
+  objectId: string,
+  input: ObjectWorkspaceEventModule,
+  baseline?: ObjectWorkspaceEventModule,
+  loadedEvent?: ObjectWorkspaceEventModule,
+): Promise<void> {
   const session = useSessionStore.getState();
   if (session.demoMode) {
     return;
@@ -5552,6 +5586,7 @@ export async function saveObjectWorkspaceEvent(objectId: string, input: ObjectWo
     throw new Error("La fin d'une occurrence doit être postérieure à son début.");
   }
 
+  const preserveOccurrences = onlyRecurrenceChanged(input, baseline, loadedEvent);
   const { error } = await client.from('object_fma').upsert({
     object_id: objectId,
     event_start_date: toNullableText(input.startDate),
@@ -5565,6 +5600,8 @@ export async function saveObjectWorkspaceEvent(objectId: string, input: ObjectWo
   if (error) {
     throw mapMutationError(error, 'Impossible de sauvegarder la programmation.');
   }
+
+  if (preserveOccurrences) return;
 
   const { error: deleteOccurrencesError } = await client.from('object_fma_occurrence').delete().eq('object_id', objectId);
   if (deleteOccurrencesError) {

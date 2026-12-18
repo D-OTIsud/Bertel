@@ -1,5 +1,17 @@
 import { useExplorerStore, useDashboardExplorerStore } from './explorer-store';
 
+it('retire les identifiants normalisés sans vider ni réordonner le reste', () => {
+  const { replaceSelection, removeSelectedObjects } = useExplorerStore.getState();
+  replaceSelection(['z', 'a', 'y', 'b']);
+  removeSelectedObjects([' b ', 'b', 'a', '', 'unknown']);
+  const after = useExplorerStore.getState();
+  expect(after.selectedObjectIds).toEqual(['z', 'y']);
+  removeSelectedObjects([]);
+  removeSelectedObjects(['a', 'b']);
+  expect(useExplorerStore.getState()).toBe(after);
+  replaceSelection([]);
+});
+
 /**
  * Tag click-to-filter store contract (mirror of toggleLabel/clearLabels).
  * `tagsAny` carries {slug,name,color} so the sidebar Tags rail can show the name

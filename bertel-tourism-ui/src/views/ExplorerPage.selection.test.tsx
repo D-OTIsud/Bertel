@@ -1,0 +1,185 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import ExplorerPage from './ExplorerPage';
+import { useExplorerViewStore } from '../store/explorer-view-store';
+import { useExplorerStore } from '../store/explorer-store';
+import { useSessionStore } from '../store/session-store';
+import { fetchExplorerCardsPage, listObjectMarkers } from '../services/rpc';
+import { createListFromSelection } from '../services/lists';
+import type { ObjectCard } from '../types/domain';
+
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('../services/rpc', () => ({
+  ...jest.requireActual('../services/rpc'), fetchExplorerCardsPage: jest.fn(), listObjectMarkers: jest.fn(),
+}));
+jest.mock('../services/lists', () => ({ ...jest.requireActual('../services/lists'), createListFromSelection: jest.fn() }));
+jest.mock('../services/explorer-reference', () => ({ listExplorerReferences: async () => ({}) }));
+jest.mock('../hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
+jest.mock('../components/explorer/FiltersPanel', () => ({ FiltersPanel: () => null }));
+jest.mock('../components/explorer/ExplorerActiveFilters', () => ({ ExplorerActiveFilters: () => null }));
+jest.mock('../components/explorer/ResultsList', () => ({ ResultsList: () => null }));
+jest.mock('../components/explorer/NameMatchBand', () => ({ NameMatchBand: () => null }));
+jest.mock('@/features/explorer/export/ExportExcelModal', () => ({ ExportExcelModal: () => null }));
+
+function cards(...ids: string[]): ObjectCard[] {
+  return ids.map(id => ({ id, name: id, type: 'HOT', status: 'published', location: {}, labels: [] } as ObjectCard));
+}
+
+function page(...ids: string[]) {
+  return { cards: cards(...ids), cursors: {}, labelRankCounts: { labelled: 0, equivalent: 0 }, totalCount: ids.length };
+}
+
+const select = () => screen.getByRole('button', { name: 'Sélection' });
+const basket = () => useExplorerStore.getState().selectedObjectIds;
+const ready = () => waitFor(() => expect(select()).toHaveAttribute('aria-disabled', 'false'));
+
+async function openExplorer(viewMode: 'table' | 'liste') {
+  useExplorerViewStore.setState({ viewMode });
+  useExplorerStore.getState().setSearch('');
+  useExplorerStore.setState({ selectedObjectIds: ['far'] });
+  useSessionStore.setState({ canEditObjects: true, role: 'super_admin', orgId: 'org-1' });
+  jest.mocked(fetchExplorerCardsPage).mockResolvedValue(page('a1', 'a2'));
+  jest.mocked(listObjectMarkers).mockResolvedValue(cards('a1', 'a2'));
+  jest.mocked(createListFromSelection).mockResolvedValue('new-list');
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><ExplorerPage /></QueryClientProvider>);
+  await ready();
+  return client;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+it.each(['table', 'liste'] as const)('sélection en %s limitée aux seuls marqueurs du bon résultat', async mode => {
+  const info = jest.spyOn(toast, 'info');
+  await openExplorer(mode);
+  let resolve!: (items: ObjectCard[]) => void;
+  jest.mocked(listObjectMarkers).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  jest.mocked(fetchExplorerCardsPage).mockResolvedValueOnce(page('b1', 'b2', 'b3'));
+  act(() => useExplorerStore.getState().setSearch('B'));
+  fireEvent.click(select());
+  act(() => jest.advanceTimersByTime(250));
+  await waitFor(() => expect(fetchExplorerCardsPage).toHaveBeenCalledTimes(2));
+  fireEvent.click(select());
+  expect(basket()).toEqual(['far']);
+  expect(info).not.toHaveBeenCalled();
+  expect(createListFromSelection).not.toHaveBeenCalled();
+  act(() => resolve(cards('b1', 'b2')));
+  await ready();
+  fireEvent.click(select());
+  expect(basket()).toEqual(['b1', 'b2']);
+  if (mode === 'liste') {
+    fireEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+    await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith(expect.any(String), ['b1', 'b2']));
+  } else {
+    const action = info.mock.calls[0][1]?.action;
+    if (!action || typeof action !== 'object' || !('onClick' in action)) throw new Error('Annuler absent');
+    act(() => action.onClick({} as React.MouseEvent<HTMLButtonElement>));
+    expect(basket()).toEqual(['far']);
+  }
+});
+
+it('crée la liste mixte PSV/VIL/SPU/PNA uniquement après réception de ses marqueurs', async () => {
+  await openExplorer('liste');
+  // Same handoff as the reconciliation scenario in ListComposeView.send.test.tsx.
+  const names = ['Navette du Sud', 'Village du Piton', 'Bureau du Port', 'Forêt du Sud'];
+  const mixed = (['PSV', 'VIL', 'SPU', 'PNA'] as const).map((type, i) => ({
+    ...cards(type + 'TST0000000001')[0], type, name: names[i],
+  }));
+  const ids = ['PSVTST0000000001', 'VILTST0000000001', 'SPUTST0000000001', 'PNATST0000000001'];
+  let release!: (items: ObjectCard[]) => void;
+  jest.mocked(listObjectMarkers).mockImplementationOnce(() => new Promise(done => { release = done; }));
+  jest.mocked(fetchExplorerCardsPage).mockResolvedValueOnce({ ...page(...ids), cards: mixed });
+  act(() => useExplorerStore.getState().setSearch('mixte'));
+  act(() => jest.advanceTimersByTime(250));
+  await waitFor(() => expect(listObjectMarkers).toHaveBeenCalledTimes(2));
+  expect(select()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(select());
+  expect(basket()).toEqual(['far']);
+  expect(createListFromSelection).not.toHaveBeenCalled();
+  act(() => release(mixed));
+  await ready();
+  fireEvent.click(select());
+  expect(basket()).toEqual(ids);
+  fireEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+  await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith(expect.any(String), ids));
+  expect(createListFromSelection).toHaveBeenCalledTimes(1);
+});
+
+it('bloque le CSV périmé puis exporte les seules lignes B avant leurs marqueurs', async () => {
+  const create = jest.fn((_blob: Blob) => 'blob:loaded');
+  const revoke = jest.fn();
+  const priorCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const priorRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    await openExplorer('table');
+    let resolve!: (items: ObjectCard[]) => void;
+    jest.mocked(listObjectMarkers).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    jest.mocked(fetchExplorerCardsPage).mockResolvedValueOnce(page('b1', 'b2', 'b3'));
+    act(() => useExplorerStore.getState().setSearch('B'));
+    const button = screen.getByRole('button', { name: 'CSV · mise à jour…' });
+    fireEvent.click(button);
+    expect(create).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(250));
+    await waitFor(() => expect(button).toHaveAccessibleName('CSV · 3 fiches chargées sur 3'));
+    expect(select()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledWith('blob:loaded');
+    act(() => resolve(cards('b1', 'b2')));
+    await ready();
+    const text = await new Promise<string>((done, fail) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result));
+      reader.onerror = fail;
+      reader.readAsText(create.mock.calls[0][0]);
+    });
+    expect(text.split('\n').slice(1).map(row => row.split(';')[0].replaceAll('"', ''))).toEqual(['b1', 'b2', 'b3']);
+  } finally {
+    if (priorCreate) Object.defineProperty(URL, 'createObjectURL', priorCreate);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (priorRevoke) Object.defineProperty(URL, 'revokeObjectURL', priorRevoke);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  }
+});
+
+it('garde le panier lors d’un échec en cache puis d’un succès vide', async () => {
+  const client = await openExplorer('liste');
+  jest.mocked(listObjectMarkers).mockRejectedValueOnce(new Error('offline'));
+  const refresh = () => client.invalidateQueries({ queryKey: ['explorer-markers'] });
+  await act(async () => { await refresh(); });
+  await waitFor(() => expect(select()).toHaveAccessibleDescription(/indisponible/));
+  fireEvent.click(select());
+  jest.mocked(listObjectMarkers).mockResolvedValueOnce([]);
+  await act(async () => { await refresh(); });
+  await waitFor(() => expect(select()).toHaveAccessibleDescription(/Aucune fiche/));
+  fireEvent.click(select());
+  expect(basket()).toEqual(['far']);
+});
+
+it.each(['search', 'markers', 'cards'] as const)('refuse une activation avant le prochain rendu après changement de %s', async which => {
+  const client = await openExplorer('liste');
+  const button = select();
+  const info = jest.spyOn(toast, 'info');
+  act(() => {
+    if (which === 'search') useExplorerStore.getState().setSearch('nouveau');
+    else void client.invalidateQueries({ queryKey: [which === 'markers' ? 'explorer-markers' : 'explorer-cards'] });
+    button.click();
+  });
+  expect(basket()).toEqual(['far']);
+  expect(info).not.toHaveBeenCalled();
+  expect(createListFromSelection).not.toHaveBeenCalled();
+  client.clear();
+});

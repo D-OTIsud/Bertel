@@ -14,11 +14,13 @@
  * La garde est NON VACANTE : retirer `useDebouncedValue` de `useExplorerQueryFilters` fait
  * tomber le premier test, retirer le passage du `signal` fait tomber le second.
  */
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useExplorerCardsQuery, useExplorerMarkersQuery } from './useExplorerQueries';
 import { useExplorerStore } from '../store/explorer-store';
+import { useSessionStore } from '../store/session-store';
+import type { ObjectCard } from '../types/domain';
 import * as rpc from '../services/rpc';
 
 jest.mock('../services/rpc', () => ({
@@ -31,6 +33,8 @@ const fetchExplorerCardsPage = rpc.fetchExplorerCardsPage as jest.MockedFunction
   typeof rpc.fetchExplorerCardsPage
 >;
 const listObjectMarkers = rpc.listObjectMarkers as jest.MockedFunction<typeof rpc.listObjectMarkers>;
+const initialExplorer = useExplorerStore.getState();
+const { role, canEditObjects } = useSessionStore.getState();
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -46,6 +50,43 @@ function typeSearch(term: string) {
       useExplorerStore.getState().setSearch(term.slice(0, i));
     });
   }
+}
+
+function cards(...ids: string[]): ObjectCard[] {
+  return ids.map(id => ({ id, name: id, type: 'HOT' }));
+}
+
+function page(...ids: string[]): rpc.ExplorerCardsPage {
+  return { cards: cards(...ids), cursors: {}, labelRankCounts: { labelled: 0, equivalent: 0 }, totalCount: ids.length };
+}
+
+function deferNextSearch() {
+  let resolveCards!: (page: rpc.ExplorerCardsPage) => void;
+  let resolveMarkers!: (markers: ObjectCard[]) => void;
+  fetchExplorerCardsPage.mockImplementationOnce(() => new Promise(resolve => { resolveCards = resolve; }));
+  listObjectMarkers.mockImplementationOnce(() => new Promise(resolve => { resolveMarkers = resolve; }));
+  return {
+    cards: (...ids: string[]) => act(() => resolveCards(page(...ids))),
+    markers: (...ids: string[]) => act(() => resolveMarkers(cards(...ids))),
+  };
+}
+
+async function openSearchA() {
+  act(() => {
+    useExplorerStore.getState().setSearch('A');
+    useSessionStore.setState({ role: 'super_admin', canEditObjects: true });
+  });
+  fetchExplorerCardsPage.mockResolvedValueOnce(page('a1', 'a2'));
+  listObjectMarkers.mockResolvedValueOnce(cards('a1', 'a2'));
+  const { result } = renderHook(() => ({ cards: useExplorerCardsQuery(), markers: useExplorerMarkersQuery() }),
+    { wrapper: makeWrapper() });
+  await waitFor(() => {
+    expect(result.current.cards.readyScope).toBeTruthy();
+    expect(result.current.markers.readyScope).toBe(result.current.cards.readyScope);
+  });
+  expect(result.current.cards.data.map(card => card.id)).toEqual(['a1', 'a2']);
+  expect(result.current.markers.data?.map(card => card.id)).toEqual(['a1', 'a2']);
+  return result;
 }
 
 describe('recherche Exploreur — temporisation et annulation', () => {
@@ -65,7 +106,122 @@ describe('recherche Exploreur — temporisation et annulation', () => {
   });
 
   afterEach(() => {
+    cleanup();
+    useExplorerStore.setState(initialExplorer);
+    useSessionStore.setState({ role, canEditObjects });
     jest.useRealTimers();
+  });
+
+  it('attend les fiches B quand les marqueurs B arrivent avant elles', async () => {
+    const result = await openSearchA();
+    const initial = result.current.cards.readyScope;
+    const b = deferNextSearch();
+    typeSearch('B');
+    act(() => jest.advanceTimersByTime(249));
+    expect(fetchExplorerCardsPage).toHaveBeenCalledTimes(1);
+    expect(listObjectMarkers).toHaveBeenCalledTimes(1);
+    expect(result.current.cards.readyScope).toBeNull();
+    expect(result.current.markers.readyScope).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    expect(fetchExplorerCardsPage).toHaveBeenCalledTimes(2);
+    expect(listObjectMarkers).toHaveBeenCalledTimes(2);
+    b.markers('b1', 'b2');
+    await waitFor(() => expect(result.current.markers.readyScope).toBeTruthy());
+    expect(result.current.markers.readyScope).not.toBe(initial);
+    expect(result.current.markers.data?.map(card => card.id)).toEqual(['b1', 'b2']);
+    expect(result.current.cards.isPlaceholderData).toBe(true);
+    expect(result.current.cards.data.map(card => card.id)).toEqual(['a1', 'a2']);
+    expect(result.current.cards.readyScope).toBeNull();
+    b.cards('b1', 'b2', 'b3');
+    await waitFor(() => expect(result.current.cards.readyScope).toBe(result.current.markers.readyScope));
+    expect(result.current.cards.data.map(card => card.id)).toEqual(['b1', 'b2', 'b3']);
+    expect(result.current.markers.data?.map(card => card.id)).toEqual(['b1', 'b2']);
+  });
+
+  it('annule B au passage à C et ignore les deux réponses tardives de B', async () => {
+    const result = await openSearchA();
+    const initial = result.current.cards.readyScope;
+    const b = deferNextSearch();
+    typeSearch('B');
+    act(() => jest.advanceTimersByTime(250));
+    const oldCards = fetchExplorerCardsPage.mock.calls[1][3];
+    const oldMarkers = listObjectMarkers.mock.calls[1][1];
+    expect(oldCards?.aborted).toBe(false);
+    expect(oldMarkers?.aborted).toBe(false);
+    const c = deferNextSearch();
+    typeSearch('C');
+    act(() => jest.advanceTimersByTime(250));
+    expect(oldCards?.aborted).toBe(true);
+    expect(oldMarkers?.aborted).toBe(true);
+    expect(fetchExplorerCardsPage.mock.calls.map(([filters]) => filters.common.search)).toEqual(['A', 'B', 'C']);
+    expect(listObjectMarkers.mock.calls.map(([filters]) => filters.common.search)).toEqual(['A', 'B', 'C']);
+    c.cards('c1', 'c2', 'c3');
+    await waitFor(() => expect(result.current.cards.readyScope).toBeTruthy());
+    const current = result.current.cards.readyScope;
+    expect(current).not.toBe(initial);
+    b.markers('b1', 'b2');
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    expect(result.current.markers.readyScope).toBeNull();
+    expect(result.current.markers.data?.map(card => card.id)).toEqual(['a1', 'a2']);
+    c.markers('c1', 'c2');
+    await waitFor(() => expect(result.current.markers.readyScope).toBe(current));
+    b.cards('b1', 'b2', 'b3');
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    expect(result.current.cards.readyScope).toBe(current);
+    expect(result.current.markers.readyScope).toBe(current);
+    expect(result.current.cards.data.map(card => card.id)).toEqual(['c1', 'c2', 'c3']);
+    expect(result.current.markers.data?.map(card => card.id)).toEqual(['c1', 'c2']);
+  });
+
+  it.each(['statut', 'rôle'])('bloque immédiatement les résultats antérieurs au changement de %s', async change => {
+    const result = await openSearchA();
+    const initial = result.current.cards.readyScope;
+    const next = deferNextSearch();
+    act(() => {
+      if (change === 'statut') useExplorerStore.getState().setStatuses(['hidden']);
+      else useSessionStore.setState({ role: 'tourism_agent', canEditObjects: false });
+    });
+    // Aucun délai de saisie pour les autres critères.
+    const statuses = change === 'statut' ? ['hidden'] : ['published'];
+    expect(fetchExplorerCardsPage).toHaveBeenCalledTimes(2);
+    expect(listObjectMarkers).toHaveBeenCalledTimes(2);
+    for (const filters of [fetchExplorerCardsPage.mock.calls[1][0], listObjectMarkers.mock.calls[1][0]]) {
+      expect(filters.common.search).toBe('A');
+      expect(filters.common.statuses).toEqual(statuses);
+    }
+    expect(result.current.cards.readyScope).toBeNull();
+    expect(result.current.markers.readyScope).toBeNull();
+    next.cards('new1', 'new2');
+    await waitFor(() => expect(result.current.cards.readyScope).toBeTruthy());
+    expect(result.current.cards.readyScope).not.toBe(initial);
+    expect(result.current.cards.data.map(card => card.id)).toEqual(['new1', 'new2']);
+    expect(result.current.markers.readyScope).toBeNull();
+    expect(result.current.markers.data?.map(card => card.id)).toEqual(['a1', 'a2']);
+    next.markers('new1');
+    await waitFor(() => expect(result.current.markers.readyScope).toBe(result.current.cards.readyScope));
+    expect(result.current.markers.data?.map(card => card.id)).toEqual(['new1']);
+  });
+
+  it('refuse la sélection pendant la frappe et jusqu’au retour des marqueurs courants', async () => {
+    const { result } = renderHook(() => ({ cards: useExplorerCardsQuery(), markers: useExplorerMarkersQuery() }),
+      { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.markers.isSuccess).toBe(true));
+    const initial = result.current.markers.readyScope;
+    expect(initial).toBeTruthy();
+    expect(result.current.cards.readyScope).toBe(initial);
+    let finish!: (value: []) => void;
+    listObjectMarkers.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    typeSearch('cilaos');
+    act(() => jest.advanceTimersByTime(249));
+    expect(result.current.cards.readyScope).toBeNull();
+    expect(result.current.markers.readyScope).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    await waitFor(() => expect(result.current.cards.readyScope).toBeTruthy());
+    expect(result.current.markers.readyScope).toBeNull();
+    expect(result.current.markers.isPlaceholderData).toBe(true);
+    act(() => finish([]));
+    await waitFor(() => expect(result.current.markers.readyScope).toBe(result.current.cards.readyScope));
+    expect(result.current.markers.readyScope).not.toBe(initial);
   });
 
   it('n interroge le serveur qu une fois pour dix frappes, avec le terme final', async () => {

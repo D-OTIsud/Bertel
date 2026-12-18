@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { parseSearchParams } from '../lib/explorer-search-params';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
 import { ResultsList } from '../components/explorer/ResultsList';
 import { NameMatchBand } from '../components/explorer/NameMatchBand';
@@ -49,6 +50,37 @@ const panelLabels: Record<ExplorerPanelKey, string> = {
   map: 'Carte',
 };
 
+// The location changes before Next mirrors it. Revoke stale handlers at popstate,
+// including a gesture that spans a Back/Forward pair coalesced by React.
+function useSelectionTraversal() {
+  const serial = useRef(0);
+  const [ready, setReady] = useState<number | null>(0);
+  useEffect(() => {
+    let pending: string | null = null;
+    const settled = () => {
+      if (pending === null || pending !== useExplorerStore.getState().common.search) return;
+      pending = null;
+      setReady(serial.current);
+    };
+    const traverse = () => {
+      const term = parseSearchParams(new URLSearchParams(window.location.search)).common?.search ?? '';
+      if (pending === null && term === useExplorerStore.getState().common.search) return;
+      pending = term;
+      serial.current++;
+      setReady(null);
+      settled();
+    };
+    const unsubscribe = useExplorerStore.subscribe(settled);
+    window.addEventListener('popstate', traverse);
+    return () => {
+      window.removeEventListener('popstate', traverse);
+      unsubscribe();
+    };
+  }, []);
+  const canSelectNow = useCallback(() => ready === serial.current, [ready]);
+  return { ready, canSelectNow };
+}
+
 export default function ExplorerPage() {
   const isCompactExplorer = useMediaQuery(COMPACT_EXPLORER_BREAKPOINT);
   const filtersTabRef = useRef<HTMLButtonElement>(null);
@@ -79,6 +111,16 @@ export default function ExplorerPage() {
   // §125 — the map is fed by its own lightweight markers query (the full matching
   // geolocated set), decoupled from the lazily-paginated card list.
   const markers = useMemo(() => markersQuery.data ?? [], [markersQuery.data]);
+  const { ready, canSelectNow } = useSelectionTraversal();
+  const selectionScope = ready !== null && cardsQuery.readyScope && cardsQuery.readyScope === markersQuery.readyScope
+    ? `${ready}:${cardsQuery.readyScope}` : null;
+  const selectionError = cardsQuery.isError || markersQuery.isError;
+  const markerIds = useMemo(() => selectionScope ? markers.map(({ id }) => id) : undefined, [markers, selectionScope]);
+  const selection = {
+    markerIds,
+    selectionError,
+    canSelectNow: () => canSelectNow() && cardsQuery.cardsStillCurrent() && markersQuery.markersStillCurrent(),
+  };
   const isInitialLoading = (cardsQuery.isLoading || referencesQuery.isLoading) && cards.length === 0;
   const isRefreshing = cardsQuery.isRefreshing;
   const labelRankCounts = cardsQuery.labelRankCounts;
@@ -163,7 +205,7 @@ export default function ExplorerPage() {
     }
     return (
       <Suspense fallback={<MapFallback />}>
-        <MapPanel objects={markers} variant="column" onCompactMarkerSelect={selectCompactMarker} />
+        <MapPanel objects={markers} selectionScope={selectionScope} {...selection} variant="column" onCompactMarkerSelect={selectCompactMarker} />
       </Suspense>
     );
   };
@@ -307,6 +349,8 @@ export default function ExplorerPage() {
             <Suspense fallback={<MapFallback headerActions={viewMode === 'carte' ? <ExplorerViewSwitch /> : undefined} />}>
               <MapPanel
                 objects={markers}
+                selectionScope={selectionScope}
+                {...selection}
                 variant="column"
                 onCollapse={viewMode === 'split' ? () => setViewMode('liste') : undefined}
                 headerActions={viewMode === 'carte' ? <ExplorerViewSwitch /> : undefined}
@@ -315,7 +359,7 @@ export default function ExplorerPage() {
           ) : null}
           {/* Sans carte, la barre de sélection (portée par MapPanel) doit rester : les
               actions de masse suivent la sélection dans TOUTES les vues. */}
-          {viewMode === 'liste' || viewMode === 'table' ? <SelectionBar /> : null}
+          {viewMode === 'liste' || viewMode === 'table' ? <SelectionBar {...selection} /> : null}
         </div>
       )}
     </section>

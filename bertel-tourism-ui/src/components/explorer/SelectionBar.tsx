@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -30,10 +30,21 @@ const selectionHint = 'Toutes les fiches géolocalisées de la recherche';
  * one fiche is selected. `flex-wrap` keeps every button inside the rounded
  * bar on narrow panels (the CTA used to overflow past the bar's edge).
  */
-export function SelectionBar() {
+export interface SelectionBarProps {
+  markerIds?: string[];
+  selectionError?: boolean;
+  canSelectNow?: () => boolean;
+}
+
+export function SelectionBar({ markerIds, selectionError, canSelectNow }: SelectionBarProps) {
   const hintId = useId();
+  const ids = useMemo(() => [...new Set(markerIds?.map((id) => id.trim()).filter(Boolean))], [markerIds]);
+  const available = !selectionError && ids.length > 0;
+  const hint = selectionError ? 'Sélection indisponible. Réessayer.'
+    : !markerIds ? 'Recherche en cours…'
+      : !ids.length ? 'Aucune fiche géolocalisée à sélectionner.'
+        : selectionHint;
   const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
-  const selectAllVisible = useExplorerStore((state) => state.selectAllVisible);
   const clearSelection = useExplorerStore((state) => state.clearSelection);
   const langPrefs = useSessionStore((state) => state.langPrefs);
   const canEditObjects = useSessionStore((state) => state.canEditObjects);
@@ -133,17 +144,15 @@ export function SelectionBar() {
       <button
         type="button"
         aria-describedby={hintId}
-        title={selectionHint}
+        title={hint}
+        aria-disabled={!available}
         onClick={() => {
           // D9 : « tout sélectionner » n'est plus silencieux — compte + Annuler
           // (risqué à 500+ fiches : la sélection précédente est restaurable).
-          const previous = selectedObjectIds;
-          selectAllVisible();
-          const next = useExplorerStore.getState().selectedObjectIds.length;
-          if (next === 0) {
-            toast.warning('Aucune fiche visible à sélectionner.');
-            return;
-          }
+          if (!available || canSelectNow?.() === false) return;
+          const { selectedObjectIds: previous, replaceSelection } = useExplorerStore.getState();
+          replaceSelection(ids);
+          const next = ids.length;
           toast.info(`${next} fiche${next > 1 ? 's' : ''} sélectionnée${next > 1 ? 's' : ''}`, {
             action: {
               label: 'Annuler',
@@ -151,12 +160,12 @@ export function SelectionBar() {
             },
           });
         }}
-        className={enabledAction}
+        className={available ? enabledAction : disabledAction}
       >
         <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
         Sélection
       </button>
-      <span className="sr-only" id={hintId}>{selectionHint}</span>
+      <span className="sr-only" id={hintId}>{hint}</span>
 
       {/* Les actions qui exigent une sélection n'existent que lorsqu'il y en a une :
           la barre reste minimale (compteur + Sélection) tant que rien n'est coché. */}

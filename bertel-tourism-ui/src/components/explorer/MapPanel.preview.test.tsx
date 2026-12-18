@@ -18,6 +18,7 @@ jest.mock('react-map-gl/maplibre', () => {
       React.useImperativeHandle(ref, () => ({
         getMap: () => ({ easeTo: mockEaseTo, fitBounds: mockFitBounds, getCanvas: () => surfaceRef.current }),
         easeTo: mockEaseTo,
+        unproject: ([x, y]: number[]) => ({ lng: 55.35 + x / 1000, lat: -21.15 - y / 1000 }),
       }));
       return <div ref={surfaceRef} tabIndex={-1} data-testid="map-surface">{children}</div>;
     }),
@@ -56,7 +57,9 @@ jest.mock('use-supercluster', () => ({
 jest.mock('../../hooks/useItiTracks', () => ({ useItiTracks: () => ({ tracks: [], isLoading: false }) }));
 jest.mock('../../hooks/useMediaQuery', () => ({ useMediaQuery: () => mockReducedMotion }));
 jest.mock('./MapLegend', () => ({ MapLegend: () => null }));
-jest.mock('./SelectionBar', () => ({ SelectionBar: () => null }));
+jest.mock('./SelectionBar', () => ({
+  SelectionBar: ({ markerIds }: { markerIds?: string[] }) => <span data-testid="marker-ids">{markerIds?.join(',')}</span>,
+}));
 
 function makeCard(id: string, overrides: Partial<ObjectCard> = {}): ObjectCard {
   return {
@@ -84,6 +87,40 @@ function popupFor(card: ObjectCard) {
 }
 
 describe('MapPanel — prévisualisation depuis les résultats', () => {
+  it('ajoute seulement le marqueur du périmètre courant à l’intérieur du lasso', () => {
+    useExplorerStore.setState({ selectedObjectIds: ['far'] });
+    const view = render(<MapPanel objects={[alpha, beta]} markerIds={[alpha.id, beta.id]} selectionScope="A" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Selection par lasso' }));
+    const overlay = view.container.querySelector('.map-panel__lasso-overlay') as HTMLDivElement;
+    overlay.setPointerCapture = jest.fn();
+    overlay.hasPointerCapture = () => false;
+    function trace(type: string, clientX: number, clientY: number) {
+      fireEvent(overlay, new MouseEvent(type, { bubbles: true, clientX, clientY }));
+    }
+    trace('pointerdown', 0, 0);
+    trace('pointermove', 100, 0);
+    trace('pointermove', 100, 100);
+    trace('pointerup', 0, 100);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far', 'alpha']);
+  });
+
+  it('annule le lasso ouvert sur A au passage à B et bloque les gestes sans périmètre', () => {
+    useExplorerStore.setState({ selectedObjectIds: ['far'] });
+    const view = render(<MapPanel objects={[alpha]} markerIds={[alpha.id]} selectionScope="A" />);
+    expect(screen.getByTestId('marker-ids')).toHaveTextContent(alpha.id);
+    fireEvent.click(screen.getByRole('button', { name: 'Selection par lasso' }));
+    const overlay = view.container.querySelector('.map-panel__lasso-overlay') as HTMLDivElement;
+    overlay.setPointerCapture = jest.fn();
+    fireEvent.pointerDown(overlay);
+    view.rerender(<MapPanel objects={[beta]} markerIds={[beta.id]} selectionScope="B" />);
+    expect(view.container.querySelector('.map-panel__lasso-overlay')).toBeNull();
+    fireEvent.pointerUp(overlay);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
+    view.rerender(<MapPanel objects={[beta]} />);
+    expect(screen.getByTestId('marker-ids')).toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Selection par lasso' })).toBeDisabled();
+  });
+
   beforeEach(() => {
     jest.useFakeTimers();
     mockClustered = false;

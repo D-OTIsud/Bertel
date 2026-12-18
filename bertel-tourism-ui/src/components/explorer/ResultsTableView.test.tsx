@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ResultsTableView } from './ResultsTableView';
 import { useExplorerStore } from '../../store/explorer-store';
 import { DEFAULT_TABLE_COLUMNS, useExplorerViewStore } from '../../store/explorer-view-store';
@@ -96,6 +97,106 @@ describe('ResultsTableView (D17 — table dense Explorer)', () => {
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['obj-1', 'obj-2']);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Désélectionner les fiches chargées' }));
     expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
+  });
+
+  it.each([
+    { before: ['far'], after: ['far'] },
+    { before: ['z', 'obj-2', 'y'], after: ['z', 'y'] },
+  ])('retire les lignes chargées et conserve les fiches hors page $before', ({ before, after }) => {
+    useExplorerStore.setState({ selectedObjectIds: before });
+    renderTable();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner les fiches chargées' }));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual([...new Set([...before, 'obj-1', 'obj-2'])]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Désélectionner les fiches chargées' }));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(after);
+  });
+
+  it('Espace conserve le focus et retire uniquement les fiches chargées après un tri', async () => {
+    const user = userEvent.setup();
+    useExplorerStore.setState({ selectedObjectIds: ['z', 'obj-2', 'y'] });
+    renderTable();
+    const header = screen.getByRole('checkbox', { name: 'Sélectionner les fiches chargées' });
+    header.focus();
+    await user.keyboard('[Space]');
+    expect(header).toHaveFocus();
+    expect(header).toBeChecked();
+    expect(header).toHaveAccessibleName('Désélectionner les fiches chargées');
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['z', 'obj-2', 'y', 'obj-1']);
+
+    await user.dblClick(screen.getByRole('button', { name: 'Nom' }));
+    expect(within(screen.getAllByRole('row')[1]).getByText('Zot Table')).toBeInTheDocument();
+    expect(header).toBeChecked();
+    header.focus();
+    await user.keyboard('[Space]');
+    expect(header).toHaveFocus();
+    expect(header).not.toBeChecked();
+    expect(header).toHaveAccessibleName('Sélectionner les fiches chargées');
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['z', 'y']);
+  });
+
+  it('recalcule la case quand une page supplémentaire arrive sans toucher au panier', async () => {
+    const user = userEvent.setup();
+    const before = ['far', 'obj-1', 'obj-2'];
+    useExplorerStore.setState({ selectedObjectIds: before });
+    const view = renderTable({ totalCount: 3 });
+    const header = screen.getByRole('checkbox', { name: 'Désélectionner les fiches chargées' });
+    expect(header).toBeChecked();
+    const expanded = [...CARDS, { ...CARDS[0], id: 'obj-3', name: 'Gîte du Piton' }];
+    view.rerender(<ResultsTableView cards={expanded} loading={false} totalCount={3} />);
+    expect(header).not.toBeChecked();
+    expect(header).toHaveAccessibleName('Sélectionner les fiches chargées');
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(before);
+    await user.click(header);
+    expect(header).toBeChecked();
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far', 'obj-1', 'obj-2', 'obj-3']);
+    await user.click(header);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
+  });
+
+  it('retire aussi les fiches chargées dans une section repliée', async () => {
+    const user = userEvent.setup();
+    useExplorerStore.setState({ selectedObjectIds: ['far', 'obj-1', 'obj-2'] });
+    renderTable({
+      cards: CARDS.map((card, i) => ({ ...card, badges: [{ code: 'meuble_stars:' + (i + 1) }] })),
+      gradeSection: {
+        schemeCode: 'meuble_stars',
+        values: [{ code: '1', name: '1 étoile' }, { code: '2', name: '2 étoiles' }],
+      },
+    });
+    await user.click(screen.getByRole('button', { name: /2 étoiles/ }));
+    expect(screen.queryByText('Zot Table')).not.toBeInTheDocument();
+    expect(screen.getByText('Auberge du Volcan')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Désélectionner les fiches chargées' }));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
+  });
+
+  it('désactive la case d’en-tête sans résultat et conserve le panier', async () => {
+    const user = userEvent.setup();
+    useExplorerStore.setState({ selectedObjectIds: ['far'] });
+    renderTable({ cards: [] });
+    const header = screen.getByRole('checkbox', { name: 'Sélectionner les fiches chargées' });
+    expect(header).toBeDisabled();
+    expect(header).not.toBeChecked();
+    await user.click(header);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
+  });
+
+  it('conserve le contrôle CSV au clic après un retrait de la sélection', async () => {
+    const user = userEvent.setup();
+    const canExportNow = jest.fn(() => false);
+    const download = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      useExplorerStore.setState({ selectedObjectIds: ['far', 'obj-1', 'obj-2'] });
+      renderTable({ canExportNow, totalCount: 120 });
+      await user.click(screen.getByRole('checkbox', { name: 'Désélectionner les fiches chargées' }));
+      expect(canExportNow).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'CSV · 2 fiches chargées sur 120' }));
+      expect(canExportNow).toHaveBeenCalledTimes(1);
+      expect(download).not.toHaveBeenCalled();
+      expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
+    } finally {
+      download.mockRestore();
+    }
   });
 
   it('le nom (bouton clavier) ouvre la fiche dans le drawer', () => {

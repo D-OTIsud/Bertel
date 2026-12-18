@@ -165,7 +165,7 @@ export function ResultsTableView({
   const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
   const toggleSelectedObject = useExplorerStore((state) => state.toggleSelectedObject);
   const addSelectedObjects = useExplorerStore((state) => state.addSelectedObjects);
-  const clearSelection = useExplorerStore((state) => state.clearSelection);
+  const removeSelectedObjects = useExplorerStore((state) => state.removeSelectedObjects);
   const resetAllFilters = useExplorerStore((state) => state.resetAll);
   const emptyState = useExplorerEmptyState();
   const tableColumns = useExplorerViewStore((state) => state.tableColumns);
@@ -330,9 +330,10 @@ export function ResultsTableView({
                     allLoadedSelected ? 'Désélectionner les fiches chargées' : 'Sélectionner les fiches chargées'
                   }
                   checked={allLoadedSelected}
+                  disabled={cards.length === 0}
                   onChange={() => {
                     if (allLoadedSelected) {
-                      clearSelection();
+                      removeSelectedObjects(cards.map((card) => card.id));
                     } else {
                       addSelectedObjects(cards.map((card) => card.id));
                     }

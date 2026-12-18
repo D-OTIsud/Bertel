@@ -74,12 +74,12 @@ export interface ExplorerState extends ExplorerFilters {
   setMissingEssentialsAny: (codes: MissingEssentialCode[], model?: ExplorerCompletionModel) => void;
   toggleSelectedObject: (objectId: string) => void;
   addSelectedObjects: (objectIds: string[]) => void;
+  removeSelectedObjects: (objectIds: string[]) => void;
   /** D9 : restauration de la sélection précédente (« Annuler » du toast). */
   replaceSelection: (objectIds: string[]) => void;
   clearSelection: () => void;
   setHoveredCard: (id: string | null) => void;
   setVisibleObjectIds: (objectIds: string[]) => void;
-  selectAllVisible: () => void;
   selectCard: (id: string) => void;
   clearSelectedCard: () => void;
 
@@ -398,6 +398,13 @@ export const createExplorerStore = () => create<ExplorerState>((set) => ({
       const selectedObjectIds = mergeSelectedObjectIds(state.selectedObjectIds, objectIds);
       return selectedObjectIds.length === state.selectedObjectIds.length ? state : { ...state, selectedObjectIds };
     }),
+  removeSelectedObjects: (objectIds) =>
+    set((state) => {
+      const removed = new Set(objectIds.map((id) => id.trim()).filter(Boolean));
+      if (!removed.size) return state;
+      const selectedObjectIds = state.selectedObjectIds.filter((id) => !removed.has(id));
+      return selectedObjectIds.length === state.selectedObjectIds.length ? state : { ...state, selectedObjectIds };
+    }),
   replaceSelection: (objectIds) =>
     set((state) => ({
       ...state,
@@ -409,11 +416,6 @@ export const createExplorerStore = () => create<ExplorerState>((set) => ({
     set((state) => ({
       ...state,
       visibleObjectIds: [...new Set(objectIds.map((id) => String(id).trim()).filter(Boolean))],
-    })),
-  selectAllVisible: () =>
-    set((state) => ({
-      ...state,
-      selectedObjectIds: state.visibleObjectIds.length > 0 ? [...state.visibleObjectIds] : [],
     })),
   selectCard: (id) => set({ selectedCardId: id }),
   clearSelectedCard: () => set({ selectedCardId: null }),

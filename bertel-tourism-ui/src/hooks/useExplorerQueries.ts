@@ -4,7 +4,7 @@ import {
   saveObjectWorkspaceVisitorInformation,
   type ObjectWorkspaceVisitorInformation,
 } from '../services/object-visitor-information';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { assertWorkspaceSaveAvailable } from '../services/object-workspace-safety';
 import { assertWriteCompatible, readWriteCompatibility, type WriteCompatibility } from '../services/write-compatibility';
@@ -174,7 +174,7 @@ function useExplorerQueryFilters(isV4: boolean) {
   // contourner la garde. Les autres filtres (clic sur une puce) restent instantanés.
   const debouncedSearch = useDebouncedValue(filters.common.search, SEARCH_DEBOUNCE_MS);
 
-  return useMemo(() => {
+  const queryFilters = useMemo(() => {
     const effectiveStatuses = resolveExplorerStatuses(filters.common.statuses, canEditObjects);
     return {
       ...filters,
@@ -195,6 +195,19 @@ function useExplorerQueryFilters(isV4: boolean) {
       },
     };
   }, [canEditObjects, debouncedSearch, filters, isV4]);
+  return { queryFilters, waitingForSearch: filters.common.search !== debouncedSearch };
+}
+
+// Keep the debounce flag out of the cache key. Both observers must resolve the same scope.
+function readyExplorerScope(
+  query: { isSuccess: boolean; isPlaceholderData: boolean; fetchStatus: string },
+  waitingForSearch: boolean,
+  filters: unknown,
+  languages: unknown,
+) {
+  return !waitingForSearch && query.isSuccess && !query.isPlaceholderData && query.fetchStatus === 'idle'
+    ? hashKey([filters, languages])
+    : null;
 }
 
 function csvSessionKey(session: ReturnType<typeof useSessionStore.getState>) {
@@ -209,7 +222,7 @@ function csvSessionKey(session: ReturnType<typeof useSessionStore.getState>) {
 // All filters run server-side except the polygon refinement (no server equivalent).
 export function useExplorerCardsQuery() {
   const { isV4 } = useVisitorCompletionModel();
-  const queryFilters = useExplorerQueryFilters(isV4);
+  const { queryFilters, waitingForSearch } = useExplorerQueryFilters(isV4);
   const model = queryFilters.common.missingEssentialsModel;
   const langPrefs = useSessionStore((state) => state.langPrefs);
 
@@ -256,8 +269,8 @@ export function useExplorerCardsQuery() {
 
   // Filters and the cache can change before React commits the next button state.
   // Read the same query synchronously. Do not fetch or change the selection.
-  function canExportNow() {
-    if (!csvReady || csvSessionKey(useSessionStore.getState()) !== scope) return false;
+  function cardsStillCurrent() {
+    if (csvSessionKey(useSessionStore.getState()) !== scope) return false;
     const live = useExplorerStore.getState();
     if (live.common !== common || live.selectedBuckets !== queryFilters.selectedBuckets
       || live.hot !== queryFilters.hot || live.res !== queryFilters.res || live.iti !== queryFilters.iti
@@ -272,9 +285,15 @@ export function useExplorerCardsQuery() {
     return latest?.status === 'success' && latest.fetchStatus === 'idle' && latest.data === query.data;
   }
 
+  function canExportNow() {
+    return csvReady && cardsStillCurrent();
+  }
+
   return {
     ...query,
     data,
+    readyScope: readyExplorerScope(query, waitingForSearch, queryFilters, langPrefs),
+    cardsStillCurrent,
     csvReady,
     canExportNow,
     hasLocalPolygon: Boolean(common.polygon),
@@ -288,17 +307,24 @@ export function useExplorerCardsQuery() {
 // §125 — the MAP's data source: ALL matching geolocated markers in one cheap call
 // per bucket (api.list_object_markers), decoupled from the card pagination above.
 export function useExplorerMarkersQuery() {
+  const client = useQueryClient();
   const { isV4 } = useVisitorCompletionModel();
-  const queryFilters = useExplorerQueryFilters(isV4);
+  const { queryFilters, waitingForSearch } = useExplorerQueryFilters(isV4);
   const model = queryFilters.common.missingEssentialsModel;
   const langPrefs = useSessionStore((state) => state.langPrefs);
 
-  return useQuery({
-    // langPrefs kept in the key for cache correctness even though markers are lang-agnostic today.
-    queryKey: ['explorer-markers', queryFilters, langPrefs, model],
+  // langPrefs kept in the key for cache correctness even though markers are lang-agnostic today.
+  const queryKey = ['explorer-markers', queryFilters, langPrefs, model] as const;
+  const query = useQuery({
+    queryKey,
     queryFn: ({ signal }) => listObjectMarkers(queryFilters, signal),
     placeholderData: (data, previous) => previous?.queryKey[3] === model ? data : undefined,
   });
+  function markersStillCurrent() {
+    const latest = client.getQueryState(queryKey);
+    return latest?.status === 'success' && latest.fetchStatus === 'idle' && latest.data === query.data;
+  }
+  return { ...query, readyScope: readyExplorerScope(query, waitingForSearch, queryFilters, langPrefs), markersStillCurrent };
 }
 
 /**
@@ -317,7 +343,7 @@ export function useExplorerMarkersQuery() {
 export function useExplorerSelectionCardsQuery(ids: string[]) {
   const langPrefs = useSessionStore((state) => state.langPrefs);
   const { isV4 } = useVisitorCompletionModel();
-  const queryFilters = useExplorerQueryFilters(isV4);
+  const { queryFilters } = useExplorerQueryFilters(isV4);
   const model = queryFilters.common.missingEssentialsModel;
   const cacheKeyIds = useMemo(() => [...ids].sort(), [ids]);
 

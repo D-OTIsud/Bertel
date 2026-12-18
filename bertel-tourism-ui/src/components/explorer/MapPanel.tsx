@@ -26,7 +26,7 @@ import type { BackendObjectTypeCode, ExplorerBucketKey } from '../../types/domai
 import { getObjectIdsInsidePolygon, type LngLatPoint } from '../../utils/explorer-selection';
 import { cn } from '@/lib/utils';
 import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
-import { SelectionBar } from './SelectionBar';
+import { SelectionBar, type SelectionBarProps } from './SelectionBar';
 import { MapLegend } from './MapLegend';
 import { useItiTracks } from '../../hooks/useItiTracks';
 import { usePresence } from '../../hooks/usePresence';
@@ -161,7 +161,8 @@ function getCategoryLabel(type: string): string {
   return code;
 }
 
-interface MapPanelProps {
+interface MapPanelProps extends SelectionBarProps {
+  selectionScope?: string | null;
   objects: ObjectCard[];
   variant?: 'panel' | 'column';
   /** D16 : rend un bouton « Replier » dans l'en-tête (mode split → vue liste). */
@@ -171,7 +172,7 @@ interface MapPanelProps {
   onCompactMarkerSelect?: (cardId: string, restoreMarkerFocus: () => boolean) => void;
 }
 
-export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions, onCompactMarkerSelect }: MapPanelProps) {
+export function MapPanel({ objects, selectionScope, markerIds, selectionError, canSelectNow, variant = 'panel', onCollapse, headerActions, onCompactMarkerSelect }: MapPanelProps) {
   const markerStyles = useUiStore((state) => state.markerStyles);
   const openDrawer = useUiStore((state) => state.openDrawer);
 
@@ -194,7 +195,9 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
   const popupMotionPhase = hoverPopupState ? popupPhase : renderedPopup ? 'exiting' : 'closed';
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const popupTitleId = useId();
-  const [lassoArmed, setLassoArmed] = useState(false);
+  const [lassoScope, setLassoScope] = useState<string | null>(null);
+  const canDraw = Boolean(selectionScope && objects.length && !selectionError);
+  const lassoArmed = canDraw && lassoScope === selectionScope;
   const [lassoDrawing, setLassoDrawing] = useState(false);
   const [lassoPoints, setLassoPoints] = useState<ScreenPoint[]>([]);
   const [lassoFeedback, setLassoFeedback] = useState<string | null>(null);
@@ -281,9 +284,13 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
   }, []);
 
   const disableLasso = useCallback(() => {
-    setLassoArmed(false);
+    setLassoScope(null);
     resetLassoPath();
   }, [resetLassoPath]);
+
+  useEffect(() => {
+    if (lassoScope && !lassoArmed) disableLasso();
+  }, [disableLasso, lassoArmed, lassoScope]);
 
   const clearOpenTimer = useCallback(() => {
     if (openTimerRef.current != null) {
@@ -655,6 +662,10 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
   }, []);
 
   const finishLassoSelection = useCallback(() => {
+    if (!lassoArmed || canSelectNow?.() === false) {
+      disableLasso();
+      return;
+    }
     const drawnPoints = lassoPointsRef.current;
 
     if (drawnPoints.length < 3) {
@@ -695,7 +706,7 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
         : 'Ces marqueurs sont deja dans la selection.',
     );
     disableLasso();
-  }, [addSelectedObjects, disableLasso, objects, selectedObjectIds]);
+  }, [addSelectedObjects, canSelectNow, disableLasso, lassoArmed, objects, selectedObjectIds]);
 
   const handleToggleLasso = useCallback(() => {
     dismissHoverPopup();
@@ -707,8 +718,8 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
     }
 
     resetLassoPath();
-    setLassoArmed(true);
-  }, [disableLasso, dismissHoverPopup, lassoArmed, resetLassoPath]);
+    if (canDraw && selectionScope && canSelectNow?.() !== false) setLassoScope(selectionScope);
+  }, [canDraw, canSelectNow, disableLasso, dismissHoverPopup, lassoArmed, resetLassoPath, selectionScope]);
 
   const handleLassoPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -803,6 +814,7 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
     <button
       type="button"
       className={cn('map-panel__tool-button', lassoArmed && 'map-panel__tool-button--active')}
+      disabled={!canDraw}
       onClick={handleToggleLasso}
       title={lassoTooltip}
       aria-label={lassoTooltip}
@@ -1255,7 +1267,7 @@ export function MapPanel({ objects, variant = 'panel', onCollapse, headerActions
               : lassoFeedback}
           </div>
         ) : null}
-        <SelectionBar />
+        <SelectionBar canSelectNow={canSelectNow} markerIds={selectionScope ? markerIds : undefined} selectionError={selectionError} />
       </div>
     </section>
   );

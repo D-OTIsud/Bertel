@@ -31,9 +31,9 @@ describe('SelectionBar — barre adaptative', () => {
   });
 
   it('explique la portée géolocalisée sans renommer le bouton ni remplacer le panier au focus', async () => {
-    useExplorerStore.setState({ selectedObjectIds: ['loin'], visibleObjectIds: ['b2', 'b1'] });
+    useExplorerStore.setState({ selectedObjectIds: ['loin'], visibleObjectIds: ['old'] });
     const user = userEvent.setup();
-    const { rerender } = render(<SelectionBar />);
+    const { rerender } = render(<SelectionBar markerIds={['b2', 'b1']} />);
     const button = screen.getByRole('button', { name: 'Sélection' });
     const hint = 'Toutes les fiches géolocalisées de la recherche';
     await user.tab();
@@ -42,7 +42,7 @@ describe('SelectionBar — barre adaptative', () => {
     expect(button).toHaveAttribute('title', hint);
     const id = button.getAttribute('aria-describedby');
     expect(document.getElementById(id!)).toHaveTextContent(hint);
-    rerender(<SelectionBar />);
+    rerender(<SelectionBar markerIds={['b2', 'b1']} />);
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute('aria-describedby', id);
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['loin']);
@@ -52,7 +52,7 @@ describe('SelectionBar — barre adaptative', () => {
   });
 
   it('associe chaque aide à sa propre barre, y compris avec un panier vide', () => {
-    render(<><SelectionBar /><SelectionBar /></>);
+    render(<><SelectionBar markerIds={['b2', 'b1']} /><SelectionBar markerIds={['b2', 'b1']} /></>);
     const controls = screen.getAllByRole('button', { name: 'Sélection' });
     expect(controls).toHaveLength(2);
     const ids = controls.map(control => control.getAttribute('aria-describedby'));
@@ -64,6 +64,21 @@ describe('SelectionBar — barre adaptative', () => {
       );
     }
     expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
+  });
+
+  it('ne reprend jamais les anciens marqueurs et garde le panier sur une recherche vide', async () => {
+    useExplorerStore.setState({ selectedObjectIds: ['far'], visibleObjectIds: ['old'] });
+    const view = render(<SelectionBar />);
+    const button = screen.getByRole('button', { name: /Sélection/ });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button);
+    view.rerender(<SelectionBar markerIds={[]} />);
+    await userEvent.click(button);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
+    expect(createListFromSelection).not.toHaveBeenCalled();
+    view.rerender(<SelectionBar markerIds={[' b ', '', 'c', 'b']} />);
+    await userEvent.click(button);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['b', 'c']);
   });
 
   it('sans sélection : seuls le compteur et « Sélection » existent (pas de CTA qui déborde)', () => {
@@ -86,6 +101,18 @@ describe('SelectionBar — barre adaptative', () => {
     expect(screen.getByRole('button', { name: /Excel/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Vider/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Créer une liste/ })).toBeInTheDocument();
+  });
+
+  it('« Vider » retire aussi les fiches hors page sans créer de liste', async () => {
+    const user = userEvent.setup();
+    useExplorerStore.setState({ selectedObjectIds: ['far', 'obj-1'], visibleObjectIds: ['obj-1'] });
+    render(<SelectionBar />);
+    await user.click(screen.getByRole('button', { name: 'Vider' }));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
+    expect(useExplorerStore.getState().visibleObjectIds).toEqual(['obj-1']);
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(createListFromSelection).not.toHaveBeenCalled();
+    expect(getObjectResource).not.toHaveBeenCalled();
   });
 
   it('« Excel » ouvre la modale de sélection de colonnes', async () => {

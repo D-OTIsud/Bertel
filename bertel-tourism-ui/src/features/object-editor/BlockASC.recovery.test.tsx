@@ -57,18 +57,28 @@ describe.each(['ASC', 'ACT'] as const)('détail récupéré de %s', (type) => {
   it('permet de copier puis vider le champ sans toucher au bouton ou lancer une écriture', async () => {
     const { state, objectId } = mount(storedText);
     const before = state().draft;
-    const field = screen.getByRole('textbox', { name: label }) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: label }) as HTMLTextAreaElement;
+    expect(field).toHaveAttribute('readonly');
+    expect(field).toHaveAccessibleDescription(/ne peut pas être enregistré/);
     expect(field).toHaveValue(storedText);
     act(() => { field.focus(); field.select(); });
     expect(field.selectionStart).toBe(0);
     expect(field.selectionEnd).toBe(storedText.length);
-    fireEvent.change(field, { target: { value: '' } });
-    expect(field).toHaveFocus();
-    expect(field).toHaveValue('');
+    const clear = screen.getByRole('button', { name: 'Effacer le texte du brouillon' });
+    expect(clear).toHaveAttribute('type', 'button');
+    fireEvent.click(clear);
+    expect(state().draft).toEqual(before);
+    const cancel = screen.getByRole('button', { name: 'Annuler' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    expect(clear).toHaveFocus();
+    expect(state().draft).toEqual(before);
+    fireEvent.click(clear);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’effacement' }));
+    expect(screen.getByRole('button', { name: 'Équipement fourni' })).toHaveFocus();
     expect(state().draft).toEqual({ ...before, activity: { ...before.activity, equipmentProvidedDetails: '' } });
     expect(state().dirtySections['general-info']).toBe(true);
     expect(state().dirtySections.activity).toBe(true);
-    act(() => { field.blur(); });
     expect(screen.queryByLabelText(label)).toBeNull();
     expect(getSupabaseClient).not.toHaveBeenCalled();
 
@@ -84,8 +94,24 @@ describe.each(['ASC', 'ACT'] as const)('détail récupéré de %s', (type) => {
     }, { onConflict: 'object_id' }]]);
   });
 
+  it('conserve les lignes et les espaces du brouillon dans les deux sens du bouton', () => {
+    const text = '  Casque\nbaudrier  ';
+    const { state } = mount(text);
+    const toggle = screen.getByRole('button', { name: 'Équipement fourni' });
+    for (const active of [true, false]) {
+      fireEvent.click(toggle);
+      const field = screen.getByRole('textbox', { name: label });
+      expect(field.tagName).toBe('TEXTAREA');
+      expect(field).toHaveValue(text);
+      expect(state().draft.activity).toMatchObject({ equipmentProvided: active, equipmentProvidedDetails: text });
+    }
+    expect(getSupabaseClient).not.toHaveBeenCalled();
+  });
+
   it.each(['', '   '])('masque encore le détail vide %j', (text) => {
     const { state } = mount(text);
+    expect(screen.queryByLabelText(label)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Équipement fourni' }));
     expect(screen.queryByLabelText(label)).toBeNull();
     expect(state().draft.activity.equipmentProvidedDetails).toBe(text);
   });

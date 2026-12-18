@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ChipMultiSelect, Field, Fs, Input, ReferenceSelect, Toggle } from '../../primitives';
 import type { SectionProps } from '../section-types';
 import { ModuleUnavailableNotice, OwnedElsewhereNote } from './block-notes';
 import { EDITOR_SECTION_REFERENCES } from '../../section-config';
 
 export function BlockASC({ editor, folded }: SectionProps) {
-  const [editingDetailFor, setEditingDetailFor] = useState<string | null>(null);
+  const equipmentToggle = useRef<HTMLButtonElement>(null);
   const activity = editor.draft.activity;
   const pricing = editor.draft.pricing;
   const relationships = editor.draft.relationships;
@@ -69,29 +69,22 @@ export function BlockASC({ editor, folded }: SectionProps) {
               />
             </Field>
             <Toggle
+              buttonRef={equipmentToggle}
               label="Équipement fourni"
               sub="Matériel mis à disposition"
               on={activity.equipmentProvided}
-              onChange={(equipmentProvided) =>
-                patch({
-                  equipmentProvided,
-                  equipmentProvidedDetails: equipmentProvided ? activity.equipmentProvidedDetails : '',
-                })
-              }
+              onChange={(equipmentProvided) => patch({ equipmentProvided })}
             />
           </div>
-          {(activity.equipmentProvided || Boolean(activity.equipmentProvidedDetails?.trim()) || editingDetailFor === editor.objectId) && (
-            <Field label="Détail de l'équipement fourni">
-              <Input
-                value={activity.equipmentProvidedDetails}
-                placeholder="ex. casque, baudrier"
-                onChange={(equipmentProvidedDetails) => {
-                  if (!activity.equipmentProvided) setEditingDetailFor(editor.objectId);
-                  patch({ equipmentProvidedDetails });
-                }}
-                onBlur={() => setEditingDetailFor(null)}
-              />
-            </Field>
+          {activity.equipmentProvidedDetails?.trim() && (
+            <RecoveredEquipmentText
+              key={editor.objectId}
+              text={activity.equipmentProvidedDetails}
+              clear={() => {
+                equipmentToggle.current?.focus();
+                patch({ equipmentProvidedDetails: '' });
+              }}
+            />
           )}
         </>
       )}
@@ -137,5 +130,35 @@ export function BlockASC({ editor, folded }: SectionProps) {
 
       <OwnedElsewhereNote num="13" label="Tarifs & extras" summary={`${formulaCount} formule(s)`} />
     </Fs>
+  );
+}
+
+function RecoveredEquipmentText({ text, clear }: { text: string; clear: () => void }) {
+  const fieldId = useId();
+  const helpId = useId();
+  const questionId = useId();
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const [pendingText, setPendingText] = useState<string | null>(null);
+  const confirming = pendingText === text;
+  return (
+    <div className="field">
+      <label htmlFor={fieldId} className="field__label">Détail de l'équipement fourni</label>
+      <textarea id={fieldId} aria-describedby={helpId} className="textarea" rows={3} readOnly value={text} />
+      <p className="muted" id={helpId}>Copiez ce texte avant de l’effacer. Il ne peut pas être enregistré.</p>
+      <div className="flex flex-wrap gap-2">
+        <button ref={clearButton} type="button" className="btn" aria-expanded={confirming}
+          onClick={() => setPendingText(text)}>Effacer le texte du brouillon</button>
+        {confirming && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby={questionId}>
+            <span id={questionId}>Effacer ce texte du brouillon ?</span>
+            <button type="button" autoFocus className="btn" onClick={() => {
+              setPendingText(null);
+              clearButton.current?.focus();
+            }}>Annuler</button>
+            <button type="button" className="btn" onClick={clear}>Confirmer l’effacement</button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

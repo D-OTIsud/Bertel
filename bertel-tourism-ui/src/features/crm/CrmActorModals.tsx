@@ -722,7 +722,8 @@ export function CrmActorNewModal({
   const createdActorRef = useRef<string | null>(null);
   const creationActionInFlight = useRef(false);
   const recoveryNoticeId = useId();
-  const sentChannelKeysRef = useRef<Set<string>>(new Set());
+  const savedIdentity = useRef<string | null>(null);
+  const savedChannels = useRef(new Map<string, string>());
   const sentPhotoRef = useRef(false);
 
   const kindsQuery = useQuery({ queryKey: crmQueryKeys.contactKinds, queryFn: listContactKinds });
@@ -786,32 +787,39 @@ export function CrmActorNewModal({
     setPhotoPreview((previous) => makePhotoPreview(file, previous));
   }
 
+  const identity = {
+    displayName,
+    ...(gender ? { gender } : {}),
+    ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
+    ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
+    roleCode,
+    ...(resolvedObject ? { objectId: resolvedObject.objectId } : {}),
+  };
+  function channelValues(row: ChannelRow) {
+    return { kindCode: row.kindCode, value: row.value.trim(), isPrimary: row.isPrimary };
+  }
+  // Compare only the values acknowledged by the server, including removed rows.
+  const confirmedValuesChanged = savedIdentity.current !== null && (
+    savedIdentity.current !== JSON.stringify(identity) ||
+    Array.from(savedChannels.current).some(([key, snapshot]) => {
+      const current = liveRows.find(row => row.key === key);
+      return !current || JSON.stringify(channelValues(current)) !== snapshot;
+    })
+  );
+
   const createMutation = useMutation({
     mutationFn: async () => {
-      const actorId =
-        createdActorRef.current ??
-        (await saveCrmActor({
-          // §66 — display_name COMPOSÉ (civilité + prénom + nom) ; gender envoyé s'il est choisi.
-          displayName,
-          ...(gender ? { gender } : {}),
-          ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
-          ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
-          roleCode,
-          ...(resolvedObject ? { objectId: resolvedObject.objectId } : {}),
-        }));
+      const actorId = createdActorRef.current ?? (await saveCrmActor(identity));
       createdActorRef.current = actorId;
+      savedIdentity.current ??= JSON.stringify(identity);
 
-      // Canaux : chaque ligne non vide → un INSERT (idempotent via sentChannelKeysRef).
+      // Only retry rows for which no write was acknowledged.
       for (const row of rows) {
         if (row.deleted || row.value.trim() === '') continue;
-        if (sentChannelKeysRef.current.has(row.key)) continue;
-        await saveActorChannel({
-          actorId,
-          kindCode: row.kindCode,
-          value: row.value.trim(),
-          isPrimary: row.isPrimary,
-        });
-        sentChannelKeysRef.current.add(row.key);
+        if (savedChannels.current.has(row.key)) continue;
+        const values = channelValues(row);
+        await saveActorChannel({ actorId, ...values });
+        savedChannels.current.set(row.key, JSON.stringify(values));
       }
 
       // Photo (ref-guarded) : un échec d'upload ne perd pas l'acteur/les canaux déjà créés —
@@ -835,7 +843,9 @@ export function CrmActorNewModal({
   // Acteur en projet : établissement facultatif. Une saisie établissement incomplète reste
   // toutefois invalide (il faut choisir un résultat ou vider le champ).
   const establishmentIsValid = objectName.trim() === '' || Boolean(resolvedObject);
-  const canSubmit = displayName.length > 0 && Boolean(roleCode) && establishmentIsValid && hasEmail && !createMutation.isPending;
+  const retryBlocked = createMutation.isError && confirmedValuesChanged;
+  const canSubmit = displayName.length > 0 && Boolean(roleCode) && establishmentIsValid &&
+    hasEmail && !createMutation.isPending && !retryBlocked;
 
   function kindOptionsFor(row: ChannelRow) {
     if (row.kindCode && !kinds.some((kind) => kind.code === row.kindCode)) {
@@ -854,8 +864,9 @@ export function CrmActorNewModal({
           <button type="button" className="crm-btn" onClick={onClose}>
             Annuler
           </button>
-          <button type="button" className="crm-btn primary" disabled={!canSubmit} onClick={() => {
-            if (creationActionInFlight.current) return;
+          <button type="button" className="crm-btn primary" disabled={!canSubmit}
+            aria-describedby={retryBlocked ? recoveryNoticeId : undefined} onClick={() => {
+            if (!canSubmit || creationActionInFlight.current) return;
             creationActionInFlight.current = true;
             createMutation.mutate();
           }}>
@@ -1053,7 +1064,9 @@ export function CrmActorNewModal({
           <div>
             <div role="alert" id={recoveryNoticeId}>
               La fiche a été créée. L’enregistrement de certains contacts n’est pas confirmé.
-              Corrigez les informations déjà enregistrées depuis la fiche.
+              {retryBlocked
+                ? ' Des informations déjà enregistrées ont été modifiées. Annulez ces modifications pour réessayer ou corrigez-les depuis la fiche. '
+                : ' Corrigez les informations déjà enregistrées depuis la fiche. '}
               Ouvrir la fiche abandonne les saisies non enregistrées de ce formulaire.
             </div>
             <button type="button" className="crm-btn" aria-describedby={recoveryNoticeId} onClick={() => {

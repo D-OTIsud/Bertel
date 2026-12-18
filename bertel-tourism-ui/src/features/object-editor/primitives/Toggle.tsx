@@ -1,4 +1,5 @@
 interface ToggleProps {
+  buttonRef?: React.Ref<HTMLButtonElement>;
   label: string;
   sub?: string;
   on: boolean;
@@ -6,9 +7,9 @@ interface ToggleProps {
   disabled?: boolean;
 }
 
-export function Toggle({ label, sub, on, onChange, disabled }: ToggleProps) {
+export function Toggle({ label, sub, on, onChange, disabled, buttonRef }: ToggleProps) {
   return (
-    <button type="button" aria-label={label} disabled={disabled && !on} className={`tog${on ? ' is-on' : ''}`} onClick={() => onChange(!on)}>
+    <button ref={buttonRef} type="button" aria-label={label} disabled={disabled && !on} className={`tog${on ? ' is-on' : ''}`} onClick={() => onChange(!on)}>
       <div>
         {label}
         {sub && <small>{sub}</small>}

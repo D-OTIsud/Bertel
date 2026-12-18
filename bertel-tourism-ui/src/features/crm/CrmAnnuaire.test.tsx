@@ -379,7 +379,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     expect(within(dialog).getByRole('button', { name: 'Créer' })).toBeEnabled();
   });
 
-  it.each(['open', 'retry', 'failed'])('création et récupération des contacts (%s)', async action => {
+  it.each(['open', 'retry', 'failed', 'name', 'channel', 'primary', 'kind', 'removal', 'unsaved'])('création et récupération des contacts (%s)', async action => {
     if (action === 'failed') crmMock.saveCrmActor.mockRejectedValueOnce(new Error('Création refusée'));
     else crmMock.saveCrmActor.mockResolvedValueOnce('confirmed-actor');
     crmMock.saveActorChannel.mockResolvedValueOnce('email-id').mockRejectedValueOnce(new Error('Échec téléphone'))
@@ -413,11 +413,39 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     expect(recover).toHaveAttribute('type', 'button');
     expect(recover).toHaveAccessibleDescription(/non enregistrées/);
     expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(2);
-    fireEvent.click(action === 'retry' ? create : recover);
+    if (['name', 'channel', 'primary', 'kind', 'removal'].includes(action)) {
+      if (action === 'name') fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupuis' } });
+      if (action === 'channel') fireEvent.change(modal.getByLabelText('Valeur du canal 1'), { target: { value: 'autre@example.test' } });
+      if (action === 'primary') fireEvent.click(modal.getByLabelText('Canal 1 principal'));
+      if (action === 'kind' || action === 'removal') {
+        fireEvent.change(modal.getByLabelText('Type du canal 2'), { target: { value: 'email' } });
+        fireEvent.change(modal.getByLabelText('Valeur du canal 2'), { target: { value: 'second@example.test' } });
+        if (action === 'kind') fireEvent.change(modal.getByLabelText('Type du canal 1'), { target: { value: 'phone' } });
+        else fireEvent.click(modal.getByLabelText('Supprimer le canal 1'));
+      }
+      expect(create).toBeDisabled();
+      expect(create).toHaveAccessibleDescription(/déjà enregistrées ont été modifiées/);
+      fireEvent.click(create);
+      expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(2);
+      expect(open).not.toHaveBeenCalled();
+      if (action === 'name') {
+        fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupont' } });
+        expect(create).toBeEnabled();
+      }
+    }
+    if (action === 'unsaved') {
+      fireEvent.change(modal.getByLabelText('Valeur du canal 2'), { target: { value: '0692 99 99 99' } });
+      expect(create).toBeEnabled();
+    }
+    const retry = action === 'retry' || action === 'unsaved';
+    fireEvent.click(retry ? create : recover);
     await waitFor(() => expect(open).toHaveBeenCalledWith('confirmed-actor'));
     expect(open).toHaveBeenCalledTimes(1);
     expect(crmMock.saveCrmActor).toHaveBeenCalledTimes(1);
-    expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(action === 'retry' ? 3 : 2);
+    expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(retry ? 3 : 2);
+    if (action === 'unsaved') expect(crmMock.saveActorChannel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actorId: 'confirmed-actor', value: '0692 99 99 99' }),
+    );
     expect(crmMock.saveActorChannel.mock.calls.filter(([row]) => row.kindCode === 'email')).toHaveLength(1);
     expect(screen.queryByRole('dialog', { name: 'Nouvel acteur' })).toBeNull();
   });

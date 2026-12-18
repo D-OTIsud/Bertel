@@ -74,15 +74,18 @@ describe('BlockASC — un seul contrôle par champ (6.2, fin du clobber)', () =>
     expect(screen.getAllByText('Équipement fourni')).toHaveLength(1);
   });
 
-  it('rend un toggle équipement et un détail conditionnel', () => {
-    const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
+  it('conserve le bouton équipement sans proposer de saisie impossible à enregistrer', () => {
+    const initial = fullModulesFixture();
+    initial.activity.equipmentProvidedDetails = '';
+    const { result } = renderHook(() => useObjectEditorState('o1', initial));
     const view = render(<BlockASC editor={result.current} permissions={allowAll} />);
     expect(screen.getByLabelText('Équipement fourni')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/casque/i)).toBeInTheDocument();
-    act(() => { fireEvent.change(screen.getByPlaceholderText(/casque/i), { target: { value: 'casque fourni' } }); });
+    expect(screen.queryByPlaceholderText(/casque/i)).toBeNull();
+    act(() => { fireEvent.click(screen.getByLabelText('Équipement fourni')); });
     view.rerender(<BlockASC editor={result.current} permissions={allowAll} />);
     expect(result.current.dirtySections.activity).toBe(true);
-    expect(result.current.draft.activity.equipmentProvidedDetails).toBe('casque fourni');
+    expect(result.current.draft.activity.equipmentProvidedDetails).toBe('');
+    expect(screen.queryByLabelText("Détail de l'équipement fourni")).toBeNull();
   });
 });
 

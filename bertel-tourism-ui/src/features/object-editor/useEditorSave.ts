@@ -31,8 +31,8 @@ export interface SaveBatchPlan {
  * missing or degraded is blocked before either write path, including moderation.
  * When `canWriteCanonicalDirect` is false, every remaining dirty module is routed to a proposal
  * (the backend `user_can_write_object_canonical` gate is the real security on apply). When
- * the caller IS a canonical writer, the historical per-module split applies (direct write when the
- * module is directly writable or proposal-preparable, otherwise blocked).
+ * the caller IS a canonical writer, identity edits require explicit direct access. Otherwise the
+ * historical split permits either direct write or proposal preparation.
  */
 export function planSaveBatch(
   dirtyModules: WorkspaceModuleId[],
@@ -63,7 +63,8 @@ export function planSaveBatch(
       continue;
     }
     const access = permissions[MODULE_KEY_MAP[module]];
-    if (access?.canDirectWrite || access?.canPrepareProposal) {
+    const identity = module === 'general-info' || module === 'publication';
+    if (access?.canDirectWrite || (!identity && access?.canPrepareProposal)) {
       writable.push(module);
     } else {
       blocked.push({ module, reason: access?.disabledReason ?? 'Lecture seule' });

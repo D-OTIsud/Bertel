@@ -472,3 +472,15 @@ describe('production notification delivery stays asynchronous', () => {
     expect(mockPing).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['general-info', 'publication'] as const)('proposal preparation alone cannot authorize a %s update', (module) => {
+  const permissions = {
+    generalInfo: perm(module !== 'general-info', true),
+    publication: perm(module !== 'publication', true),
+  } as unknown as ObjectWorkspacePermissions;
+  const dirty: WorkspaceModuleId[] = ['general-info', 'publication'];
+  const direct = planSaveBatch(dirty, permissions, true, makeModules());
+  expect(direct.writable).toEqual(dirty.filter((item) => item !== module));
+  expect(direct.blocked.map((item) => item.module)).toEqual([module]);
+  expect(planSaveBatch(dirty, permissions, false, makeModules()).proposals).toEqual(dirty);
+});

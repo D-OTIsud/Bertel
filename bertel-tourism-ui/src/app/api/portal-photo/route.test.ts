@@ -198,3 +198,63 @@ test('un chemin historique renvoyé par le backend est refusé avant Storage', a
   expect(upload).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();
 });
+
+describe('cleanup evidence on failed approval', () => {
+  const marker = 'synthetic-private-value';
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    rpc.mockImplementation(async (name, args) => {
+      if (name === 'prepare_portal_photo_approval') {
+        claim = args.p_claim_id;
+        return context();
+      }
+      return { data: null, error: { message: marker } };
+    });
+    serviceRpc.mockImplementation(async () => ({ data: [approvalPath(claim)], error: null }));
+  });
+  afterEach(() => warn.mockRestore());
+
+  it.each(['rpc error', 'rpc throw', 'storage error', 'storage throw', 'partial', 'complete', 'no authorization'])(
+    'retains sanitized evidence for %s without another removal', async outcome => {
+      const failure = { data: null, error: { message: marker } };
+      if (outcome === 'rpc error') serviceRpc.mockResolvedValue(failure);
+      if (outcome === 'rpc throw') serviceRpc.mockRejectedValue(new Error(marker));
+      if (outcome === 'no authorization') serviceRpc.mockResolvedValue({ data: [], error: null });
+      if (outcome === 'storage error') remove.mockResolvedValue(failure);
+      if (outcome === 'storage throw') remove.mockRejectedValue(new Error(marker));
+      if (outcome === 'partial') remove.mockResolvedValue({ data: [{ name: 'another-attempt' }], error: null });
+      if (outcome === 'complete') remove.mockImplementation(async (paths: string[]) => ({
+        data: paths.map(name => ({ name })), error: null,
+      }));
+
+      const response = await approvePhotos(req({ id: PC, batch: false, manual: false }));
+      expect(response.status).toBe(500);
+      const body = await response.json();
+      expect(body.error).toBe('photo_approval_failed');
+      expect(serviceRpc).toHaveBeenCalledTimes(1);
+      const noDelete = outcome.startsWith('rpc') || outcome === 'no authorization';
+      expect(remove).toHaveBeenCalledTimes(noDelete ? 0 : 1);
+      if (!noDelete) expect(remove).toHaveBeenCalledWith([approvalPath(claim), ...approvalVariants(claim)]);
+      const fingerprint = createHash('sha256').update(claim).digest('hex');
+      expect(warn.mock.invocationCallOrder[0]).toBeLessThan(serviceRpc.mock.invocationCallOrder[0]);
+      const phase = outcome.startsWith('rpc') ? 'decision_unconfirmed'
+        : outcome === 'no authorization' ? 'no_target'
+        : outcome === 'complete' ? 'removal_acknowledged' : 'removal_unconfirmed';
+      expect(warn.mock.calls).toEqual([
+        ['[portal-photo] cleanup', { fingerprint, phase: 'approval_unconfirmed', count: 1 }],
+        ['[portal-photo] cleanup', { fingerprint, phase, count: noDelete ? 0 : 4 }],
+      ]);
+      for (const raw of [claim, marker, ACTOR, DOC, PC, 'caller-token', 'portal-approved/', 'portal-photos/']) {
+        expect(JSON.stringify([warn.mock.calls, body])).not.toContain(raw);
+      }
+    },
+  );
+
+  it('a broken log sink does not alter compensation or response', async () => {
+    warn.mockImplementation(() => { throw new Error(marker); });
+    expect((await approvePhotos(req({ id: PC, batch: true, manual: false }))).status).toBe(500);
+    expect(serviceRpc).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+});

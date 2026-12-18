@@ -26,18 +26,39 @@ function approvalPath(documentId: string, claimId: string) {
   return `portal-approved/${documentId}/${claimId}.jpg`;
 }
 
-/** On uncertain SQL delivery, the database decides which public copies can be removed. */
-async function compensate(server: ServerClient, claimId: string) {
-  const result = await server
-    .schema("api")
-    .rpc("portal_photo_failed_approval", { p_claim_id: claimId });
-  if (result.error || !Array.isArray(result.data)) return;
-  const paths = [...new Set(result.data.flatMap((path) => {
-    const family = typeof path === 'string' ? managedPhotoFamily(path) : null;
-    if (family?.kind !== 'portal' || family.claimId !== claimId) return [];
-    return photoCleanupKeys(PHOTO_BUCKET, family.canonicalKey);
-  }))];
-  if (paths.length) await server.storage.from(MANAGED_PHOTO_BUCKET).remove(paths);
+/** The SQL decision releases this claim. Retain a correlatable server trace before
+ * that step, even if its response or the subsequent Storage receipt is lost.
+ * No document, path, raw claim or upstream error belongs in this log. */
+async function compensate(server: ServerClient, claimId: string, copyAttempts: number) {
+  function trace(phase: string, count: number) {
+    try {
+      const fingerprint = createHash('sha256').update(claimId).digest('hex');
+      console.warn('[portal-photo] cleanup', { fingerprint, phase, count });
+    } catch {
+      // Logging must not block cleanup or change the approval response.
+    }
+  }
+
+  trace('approval_unconfirmed', copyAttempts);
+  let requested = 0;
+  try {
+    const result = await server.schema('api').rpc('portal_photo_failed_approval', { p_claim_id: claimId });
+    if (result.error || !Array.isArray(result.data)) return trace('decision_unconfirmed', 0);
+    const paths = [...new Set(result.data.flatMap((path) => {
+      const family = typeof path === 'string' ? managedPhotoFamily(path) : null;
+      if (family?.kind !== 'portal' || family.claimId !== claimId) return [];
+      return photoCleanupKeys(PHOTO_BUCKET, family.canonicalKey);
+    }))];
+    if (!paths.length) return trace(result.data.length ? 'decision_unconfirmed' : 'no_target', 0);
+
+    requested = paths.length;
+    const { data, error } = await server.storage.from(MANAGED_PHOTO_BUCKET).remove(paths);
+    const names = new Set(data?.map(file => file?.name));
+    const acknowledged = error === null && paths.every(path => names.has(path));
+    trace(acknowledged ? 'removal_acknowledged' : 'removal_unconfirmed', requested);
+  } catch {
+    trace(requested ? 'removal_unconfirmed' : 'decision_unconfirmed', requested);
+  }
 }
 
 async function writePortalVariants(server: ServerClient, canonicalKey: string, buffer: Buffer, docId: string, claimId: string) {
@@ -131,6 +152,7 @@ async function approve(req: NextRequest) {
       { status: context.error?.code === "PT409" ? 409 : 403 },
     );
   if(!batch&&data.alreadyApplied===true&&data.documents.length===0)return NextResponse.json({success:true,id,status:'applied',alreadyApplied:true},{headers:{'Cache-Control':'private, no-store'}});
+  let copyAttempts = 0;
   try {
     const origin = getCanonicalAppOrigin();
     if (data.documents.length) {
@@ -171,6 +193,7 @@ async function approve(req: NextRequest) {
       if (extra.upload_sha256 !== createHash('sha256').update(source).digest('hex'))
         throw Error('source_changed');
       const bucket = auth.server.storage.from(MANAGED_PHOTO_BUCKET);
+      copyAttempts += 1;
       const copied = await bucket.upload(
         doc.publicPath, source, { contentType: "image/jpeg", cacheControl: "0", upsert: false },
       );
@@ -212,7 +235,7 @@ async function approve(req: NextRequest) {
   } catch {
     // If SQL succeeded but its response was lost, compensation returns no canonical
     // media paths; a retry reads the already applied change instead of deleting it.
-    await compensate(auth.server, claimId).catch(() => undefined);
+    await compensate(auth.server, claimId, copyAttempts);
     return NextResponse.json(
       {
         error: "photo_approval_failed",

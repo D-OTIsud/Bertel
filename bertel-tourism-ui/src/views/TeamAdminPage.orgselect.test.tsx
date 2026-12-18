@@ -1,10 +1,10 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import TeamAdminPage from './TeamAdminPage';
 import { useSessionStore } from '@/store/session-store';
-import { listOrgs } from '@/services/orgs';
+import { listTeamOrgs } from '@/services/orgs';
 import { listOrgMembers } from '@/services/rbac';
 
-jest.mock('@/services/orgs', () => ({ listOrgs: jest.fn() }));
+jest.mock('@/services/orgs', () => ({ listTeamOrgs: jest.fn() }));
 jest.mock('@/services/rbac', () => ({
   listOrgMembers: jest.fn().mockResolvedValue([]),
   listBusinessRoles: jest.fn().mockResolvedValue([]),
@@ -20,11 +20,14 @@ const ORGS = [
 ];
 
 function setSession(over: Record<string, unknown>) {
-  useSessionStore.setState({ role: 'super_admin', adminRank: null, orgId: null, userId: 'u1', ...over } as never);
+  useSessionStore.setState({
+    status: 'ready', authAuthority: { userId: 'u1', epoch: 1, hydrated: true },
+    role: 'super_admin', adminRank: null, orgId: null, userId: 'u1', ...over,
+  } as never);
 }
 
 beforeEach(() => {
-  (listOrgs as jest.Mock).mockResolvedValue(ORGS);
+  (listTeamOrgs as jest.Mock).mockResolvedValue(ORGS);
   (listOrgMembers as jest.Mock).mockClear();
   window.history.replaceState(null, '', '/settings?section=team');
 });

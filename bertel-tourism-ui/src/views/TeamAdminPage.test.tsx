@@ -16,7 +16,10 @@ const member: rbac.OrgMember = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useSessionStore.setState({ role: 'tourism_agent', adminRank: 20, orgId: 'ORG-TEST', userId: 'caller' });
+  useSessionStore.setState({
+    status: 'ready', authAuthority: { userId: 'caller', epoch: 1, hydrated: true },
+    role: 'tourism_agent', adminRank: 20, orgId: 'ORG-TEST', userId: 'caller',
+  });
   jest.mocked(rbac.listBusinessRoles).mockResolvedValue([
     { code: 'editor', name: 'Éditeur', rank: null, position: 1 },
     { code: 'viewer', name: 'Lecteur', rank: null, position: 2 },

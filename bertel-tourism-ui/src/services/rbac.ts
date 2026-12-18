@@ -44,6 +44,10 @@ export interface InviteResult {
   neverSignedIn?: boolean;
 }
 
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function requireClient() {
   const c = getApiClient();
   if (!c) throw new Error('Supabase non configuré.');
@@ -54,7 +58,10 @@ function requireClient() {
 export async function listOrgMembers(orgObjectId: string): Promise<OrgMember[]> {
   const { data, error } = await requireClient().schema('api').rpc('rpc_list_org_members', { p_org_object_id: orgObjectId });
   if (error) throw error;
-  return (data ?? []).map((r: Record<string, unknown>) => ({
+  if (!Array.isArray(data) || data.some(row => !hasText(row?.membership_id) || !hasText(row?.user_id))) {
+    throw new Error('Liste de membres invalide.');
+  }
+  return data.map((r: Record<string, unknown>) => ({
     membershipId: String(r.membership_id),
     userId: String(r.user_id),
     email: (r.email as string) ?? null,
@@ -99,8 +106,10 @@ export async function listRolePermissions(orgObjectId: string): Promise<RoleMatr
   const { data, error } = await requireClient().schema('api')
     .rpc('rpc_list_role_permissions', { p_org_object_id: orgObjectId });
   if (error) throw error;
+  if (data != null && !Array.isArray(data)) throw new Error('Incomplete team response');
   const matrix: RoleMatrix = {};
   for (const row of (data ?? []) as Array<{ role_code: string; permission_code: string }>) {
+    if (!hasText(row?.role_code) || !hasText(row.permission_code)) throw new Error('Incomplete team response');
     (matrix[row.role_code] ??= []).push(row.permission_code);
   }
   return matrix;
@@ -164,9 +173,14 @@ export async function inviteUser(input: { email: string; orgObjectId: string; bu
 
 /** Suppression DÉFINITIVE du compte (auth + cascade profil/membership/permissions).
  *  Pour un retrait d'accès réversible, utiliser deactivateMembership. */
-export async function deleteUserAccount(userId: string): Promise<void> {
+export async function deleteUserAccount(userId: string, scope?: { actorId: string; current: () => boolean }): Promise<void> {
   const client = getSupabaseClient();
-  const token = (await client?.auth.getSession())?.data.session?.access_token;
+  const reply = await client?.auth.getSession();
+  const session = reply?.data.session;
+  if (scope && (reply?.error || !scope.current() || !session?.access_token || session.user?.id !== scope.actorId)) {
+    throw new Error('FORBIDDEN');
+  }
+  const token = session?.access_token;
   const res = await fetch('/api/admin/delete-user', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: token ? `Bearer ${token}` : '' },

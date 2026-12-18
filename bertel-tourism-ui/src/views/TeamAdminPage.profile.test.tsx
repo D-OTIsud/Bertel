@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import TeamAdminPage from './TeamAdminPage';
 import { useSessionStore } from '@/store/session-store';
-import { listOrgs } from '@/services/orgs';
+import { listTeamOrgs } from '@/services/orgs';
 import { listOrgMembers, listBusinessRoles, type OrgMember, type RefRole } from '@/services/rbac';
 import { getMemberProfile } from '@/services/team-profile';
 
@@ -19,7 +19,7 @@ import { getMemberProfile } from '@/services/team-profile';
 
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() } }));
 
-jest.mock('@/services/orgs', () => ({ listOrgs: jest.fn() }));
+jest.mock('@/services/orgs', () => ({ listTeamOrgs: jest.fn() }));
 
 jest.mock('@/services/rbac', () => ({
   listOrgMembers: jest.fn(),
@@ -61,11 +61,14 @@ const ALICE: OrgMember = {
 /** L'appelant (admin1) n'est jamais le membre édité (Alice) — "Modifier" ne s'affiche jamais
  *  sur sa propre ligne, et un `orgId` de session fixe évite tout sélecteur d'ORG superflu. */
 function setSession(role: 'owner' | 'super_admin') {
-  useSessionStore.setState({ role, adminRank: null, orgId: 'ORGA', userId: 'admin1' } as never);
+  useSessionStore.setState({
+    status: 'ready', authAuthority: { userId: 'admin1', epoch: 1, hydrated: true },
+    role, adminRank: null, orgId: 'ORGA', userId: 'admin1',
+  } as never);
 }
 
 beforeEach(() => {
-  (listOrgs as jest.Mock).mockReset().mockResolvedValue([]);
+  (listTeamOrgs as jest.Mock).mockReset().mockResolvedValue([{ id: 'ORGA', name: 'Alpha' }]);
   (listOrgMembers as jest.Mock).mockReset();
   (listBusinessRoles as jest.Mock).mockReset().mockResolvedValue([]);
   (getMemberProfile as jest.Mock).mockReset().mockImplementation(() => new Promise(() => {})); // jamais résolue : sans effet sur ces assertions

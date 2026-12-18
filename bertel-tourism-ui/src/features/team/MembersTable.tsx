@@ -10,7 +10,7 @@ export interface RoleCells { business: React.ReactNode; admin: React.ReactNode; 
 export function MembersTable({ members, currentUserId, onManagePermissions, onEditProfile, onDeactivate, onDelete, callerIsOwner, children }: {
   members: OrgMember[];
   currentUserId: string | null;
-  onManagePermissions: (m: OrgMember) => void;
+  onManagePermissions?: (m: OrgMember) => void;
   /** Called when the admin clicks "Modifier" (identity modal) on a non-self row. */
   onEditProfile?: (m: OrgMember) => void;
   /** Called when the admin clicks "Désactiver" on a non-self row. */
@@ -82,8 +82,9 @@ export function MembersTable({ members, currentUserId, onManagePermissions, onEd
                   className={count > 0 ? 'ghost-button members-perm-btn' : 'ghost-button members-perm-btn is-muted'}
                   onClick={() => {
                     if (isSelf) return;
-                    onManagePermissions(m);
+                    onManagePermissions?.(m);
                   }}
+                  disabled={!isSelf && !onManagePermissions}
                   aria-disabled={isSelf || undefined}
                   aria-describedby={isSelf ? `perm-reason-${m.membershipId}` : undefined}
                   title={isSelf ? 'Vous ne pouvez pas modifier vos propres permissions' : undefined}

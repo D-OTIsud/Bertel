@@ -24,9 +24,21 @@ function requireClient() {
   return c;
 }
 
-export async function listOrgs(): Promise<OrgSummary[]> {
+export function listOrgs(): Promise<OrgSummary[]> {
+  return readOrgs(false);
+}
+
+/** Les identifiants servent de cibles aux actions de gestion d’équipe. */
+export function listTeamOrgs(): Promise<OrgSummary[]> {
+  return readOrgs(true);
+}
+
+async function readOrgs(forTeam: boolean): Promise<OrgSummary[]> {
   const { data, error } = await requireClient().schema('api').rpc('rpc_list_orgs');
   if (error) throw error;
+  if (forTeam && (!Array.isArray(data) || data.some(row => typeof row?.id !== 'string' || !row.id.trim()))) {
+    throw new Error('Incomplete team response');
+  }
   return (Array.isArray(data) ? data : []).map((r: Record<string, unknown>) => ({
     id: String(r.id),
     name: String(r.name),

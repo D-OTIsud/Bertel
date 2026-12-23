@@ -49,6 +49,10 @@
 \ir tests/test_essential_completion_v4_explorer.sql
 \ir tests/test_essential_completion_v4_dashboard.sql
 
+\echo '== Guarded list saves and duplication against concurrent edits =='
+\ir ../supabase/migrations/20261223170000_checked_list_items.sql
+\ir ../bertel-tourism-ui/tests/sql/checked-list-items.sql
+
 DO $guard_final_state$
 BEGIN
   IF (SELECT count(*) FROM pg_catalog.pg_event_trigger

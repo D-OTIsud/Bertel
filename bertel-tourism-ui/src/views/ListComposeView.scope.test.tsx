@@ -148,3 +148,77 @@ it('ordinary B→C edits in the same view remain editable and both save in their
   expect(name).toHaveValue('Draft C');
   expect(view.client.getQueryData(listsQueryKeys.detail(A, 'user-A', 'ORG1'))).toMatchObject({ name: 'Draft C' });
 });
+
+it.each([
+  ['Nom de la liste', 'name', 'name', 'Name list-A'],
+  ["Mot d'introduction", 'intro_fr', 'introFr', ''],
+  ['Destinataire', 'recipient_label', 'recipientLabel', ''],
+] as const)('keeps the restored %s while an earlier save returns, then saves the restored value', async (label, field, prop, initial) => {
+  const ack = deferred<ObjectListDetail>();
+  jest.mocked(updateList).mockReturnValueOnce(ack.promise);
+  const view = page();
+  const input = await screen.findByLabelText(label);
+  fireEvent.change(input, { target: { value: 'Sent B' } });
+  fireEvent.blur(input);
+  await waitFor(() => expect(updateList).toHaveBeenCalledTimes(1));
+  fireEvent.change(input, { target: { value: initial } });
+  // An unrelated external update should still be adopted by untouched fields.
+  await act(async () => ack.resolve(detail(A, { [prop]: 'Sent B', template: 'grille' })));
+  await screen.findByRole('button', { name: /Grille/, pressed: true });
+  expect(input).toHaveValue(initial);
+  fireEvent.blur(input);
+  await waitFor(() => expect(updateList).toHaveBeenCalledTimes(2));
+  expect(jest.mocked(updateList).mock.calls[1][1]).toEqual({ [field]: initial });
+  expect(view.client.getQueryData(listsQueryKeys.detail(A, 'user-A', 'ORG1'))).toMatchObject({ [prop]: detail(A)[prop] });
+});
+
+it('queues the restored intro even when the second blur occurs before the first acknowledgement', async () => {
+  const ack = deferred<ObjectListDetail>();
+  jest.mocked(updateList).mockReturnValueOnce(ack.promise);
+  page();
+  const input = await screen.findByLabelText("Mot d'introduction");
+  fireEvent.change(input, { target: { value: 'Sent B' } });
+  fireEvent.blur(input);
+  await waitFor(() => expect(updateList).toHaveBeenCalledTimes(1));
+  fireEvent.change(input, { target: { value: '' } });
+  fireEvent.blur(input);
+  await act(async () => ack.resolve(detail(A, { introFr: 'Sent B' })));
+  await waitFor(() => expect(updateList).toHaveBeenCalledTimes(2));
+  expect(jest.mocked(updateList).mock.calls.map(([, p]) => p.intro_fr)).toEqual(['Sent B', '']);
+  expect(input).toHaveValue('');
+});
+
+it('queues the restored template and preserves it when the first reply arrives', async () => {
+  const ack = deferred<ObjectListDetail>();
+  const second = deferred<ObjectListDetail>();
+  jest.mocked(updateList).mockReturnValueOnce(ack.promise).mockReturnValueOnce(second.promise);
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: 'Grille' }));
+  await waitFor(() => expect(updateList).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Carnet' }));
+  await act(async () => ack.resolve(detail(A, { template: 'grille' })));
+  await waitFor(() => expect(updateList).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('button', { name: 'Carnet' })).toHaveAttribute('aria-pressed', 'true');
+  expect(jest.mocked(updateList).mock.calls.map(([, p]) => p.template)).toEqual(['grille', 'carnet']);
+  await act(async () => second.resolve(detail(A, { template: 'carnet' })));
+});
+
+it('preserves a reverted note and uses the acknowledged note as the next save precondition', async () => {
+  const ack = deferred<ObjectListDetail>();
+  const saved = detail(A);
+  saved.items[0].noteFr = 'Sent B';
+  jest.mocked(setListItems).mockReturnValueOnce(ack.promise);
+  page();
+  const note = await screen.findByLabelText(`Note pour Place ${A}`);
+  fireEvent.change(note, { target: { value: 'Sent B' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(setListItems).toHaveBeenCalledTimes(1));
+  fireEvent.change(note, { target: { value: `Note ${A}` } });
+  await act(async () => ack.resolve(saved));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled());
+  expect(note).toHaveValue(`Note ${A}`);
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(setListItems).toHaveBeenCalledTimes(2));
+  expect(jest.mocked(setListItems).mock.calls[1][2].expectedItems).toEqual(saved.items);
+  expect(jest.mocked(setListItems).mock.calls[1][1][0].note_fr).toBe(`Note ${A}`);
+});

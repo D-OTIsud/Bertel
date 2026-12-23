@@ -29,6 +29,15 @@ for (const width of MOBILE_WIDTHS) {
     await expect(title).toBeVisible();
     const titleBox = await title.boundingBox();
     expect(titleBox?.height).toBeGreaterThanOrEqual(17);
+    const pick = page.getByRole('checkbox', { name: 'Sélectionner Hotel Basalte & Lagon', exact: true });
+    const actions = page.getByRole('toolbar', { name: 'Actions de sélection' });
+    await expect(actions).toHaveCount(0);
+    await pick.check();
+    const clear = actions.getByRole('button', { name: 'Vider', exact: true });
+    await expect(clear).toBeInViewport({ ratio: 1 });
+    await clear.click();
+    await expect(pick).not.toBeChecked();
+    await expect(actions).toHaveCount(0);
   });
 }
 

@@ -76,6 +76,7 @@ import {
   shareList,
   updateList,
   type ListAccent,
+  type ListPatch,
   type ListTemplate,
   type ObjectListDetail,
   type ObjectListItem,
@@ -197,6 +198,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // architecte, §listes 2026-09-07).
   const hydratedIdentityKey = useRef<string | null>(null);
   const draftBase = useRef<ObjectListDetail | null>(null);
+  // The last queued value can differ from both the server cache and the input.
+  const pendingFields = useRef(new Map<keyof ListPatch, ListPatch>());
   const incompleteSave = useRef<string | null>(null);
   const lastSaveError = useRef<unknown>(null);
   const currentIdentityKey = `${listId}:${userId ?? ''}:${orgId ?? ''}`;
@@ -323,15 +326,23 @@ export default function ListComposeView({ listId }: { listId: string }) {
     if (previous && hydratedIdentityKey.current === currentIdentityKey) {
       const cleanItems = !itemsDiffer(itemsRef.current, previous.items);
       if (cleanItems) setItems(detail.items);
-      setName(local => local === currentListName(previous) ? currentListName(detail) : local);
-      setRecipient(local => local === (previous.recipientLabel ?? '') ? detail.recipientLabel ?? '' : local);
-      setIntro(local => local === currentListIntro(previous) ? currentListIntro(detail) : local);
-      setTemplate(local => local === previous.template ? detail.template : local);
+      const pending = pendingFields.current;
+      if (!pending.has(previous.lang === 'en' ? 'name_en' : 'name')) {
+        setName(local => local === currentListName(previous) ? currentListName(detail) : local);
+      }
+      if (!pending.has('recipient_label')) {
+        setRecipient(local => local === (previous.recipientLabel ?? '') ? detail.recipientLabel ?? '' : local);
+      }
+      if (!pending.has(previous.lang === 'en' ? 'intro_en' : 'intro_fr')) {
+        setIntro(local => local === currentListIntro(previous) ? currentListIntro(detail) : local);
+      }
+      if (!pending.has('template')) setTemplate(local => local === previous.template ? detail.template : local);
       draftBase.current = cleanItems ? detail : { ...detail, items: previous.items };
       return;
     }
     hydratedIdentityKey.current = currentIdentityKey;
     draftBase.current = detail;
+    pendingFields.current.clear();
     incompleteSave.current = null;
     setName(currentListName(detail));
     setRecipient(detail.recipientLabel ?? '');
@@ -378,11 +389,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
     );
     return started;
   }
-  function queueBackgroundSave<T>(run: (scope: ListOperationScope) => Promise<T>): void {
+  function queueBackgroundSave<T>(run: (scope: ListOperationScope) => Promise<T>) {
     // Capture before joining the queue. Capturing inside its thunk would re-arm
     // an old gesture after an account A→B→A transition while it was waiting.
     const scope = operations.capture();
-    enqueueSave(() => {
+    return enqueueSave(() => {
       const base = queryClient.getQueryData<ObjectListDetail>(listsQueryKeys.detail(scope.listId, scope.userId, scope.orgId)) ?? detail;
       if (!base?.canEdit || base.id !== scope.listId) return Promise.resolve(undefined as T);
       return run(scope);
@@ -414,9 +425,34 @@ export default function ListComposeView({ listId }: { listId: string }) {
       return fresh;
     },
     copy: (patch) => ({ ...patch }),
-    onSuccess: (fresh, _patch, scope) => { applyFresh(fresh, scope); },
+    onSuccess: (fresh, patch, scope) => {
+      // Advance only our own acknowledged fields before merging the response.
+      // A newer A after a slow A → B save must stay dirty against B. External
+      // changes to unrelated fields still compare against their old baselines.
+      const previous = draftBase.current;
+      if (previous && operations.isViewCurrent(scope)) {
+        draftBase.current = {
+          ...previous,
+          ...('name' in patch && { name: fresh.name }),
+          ...('name_en' in patch && { nameEn: fresh.nameEn }),
+          ...('intro_fr' in patch && { introFr: fresh.introFr }),
+          ...('intro_en' in patch && { introEn: fresh.introEn }),
+          ...('recipient_label' in patch && { recipientLabel: fresh.recipientLabel }),
+          ...('template' in patch && { template: fresh.template }),
+        };
+      }
+      applyFresh(fresh, scope);
+    },
     onError: (e) => setErrorMessage(strictErrorMessage(e, "Échec de l'enregistrement. Vos modifications sont conservées ici ; réessayez.")),
   });
+  function queueFieldSave(field: keyof ListPatch, stored: string, patch: ListPatch) {
+    const pending = pendingFields.current;
+    if ((pending.get(field)?.[field] ?? stored) === patch[field]) return;
+    pending.set(field, patch);
+    void queueBackgroundSave(scope => updateMeta.mutateAsync(patch, scope)).finally(() => {
+      if (pending.get(field) === patch) pending.delete(field);
+    });
+  }
   const saveItems = useScopedListMutation(operations, {
     mutationFn: (scope, { sent, expected }: { sent: ObjectListItem[]; expected: ObjectListItem[] }) => setListItems(scope.listId,
       sent.map((it, i) => ({ object_id: it.objectId, position: i, note_fr: it.noteFr, note_en: it.noteEn })),
@@ -736,11 +772,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
   }
   function chooseTemplate(k: ListTemplate) {
     setTemplate(k);
-    if (!detail || k === detail.template) return;
+    if (!detail) return;
     // comme le mock : passer en Itinéraire active la carte récap si elle ne l'était pas
     const patch: Parameters<typeof updateList>[1] =
       k === 'itineraire' && !detail.showMap ? { template: k, show_map: true } : { template: k };
-    queueBackgroundSave((scope) => updateMeta.mutateAsync(patch, scope));
+    queueFieldSave('template', detail.template, patch);
   }
   /**
    * Sauvegarde toute frappe en attente dans la MÊME file que l'autosave, en revalidant `can_edit`
@@ -949,8 +985,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               onBlur={() => {
-                if (name === currentListName(detail)) return;
-                queueBackgroundSave((scope) => updateMeta.mutateAsync(detail.lang === 'en' ? { name_en: name } : { name }, scope));
+                const field = detail.lang === 'en' ? 'name_en' : 'name';
+                queueFieldSave(field, currentListName(detail), { [field]: name });
               }}
               disabled={locked || readOnly}
               className="w-full truncate rounded-md bg-transparent text-[16px] font-extrabold text-ink focus:bg-ink/5 disabled:opacity-60"
@@ -1222,8 +1258,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 value={recipient}
                 onChange={(e) => setRecipient(e.target.value)}
                 onBlur={() => {
-                  if (recipient === (detail.recipientLabel ?? '')) return;
-                  queueBackgroundSave((scope) => updateMeta.mutateAsync({ recipient_label: recipient }, scope));
+                  queueFieldSave('recipient_label', detail.recipientLabel ?? '', { recipient_label: recipient });
                 }}
                 disabled={locked || readOnly}
                 placeholder="ex. Camille & Yann"
@@ -1235,11 +1270,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 value={intro}
                 onChange={(e) => setIntro(e.target.value)}
                 onBlur={() => {
-                  const cur = currentListIntro(detail);
-                  if (intro === cur) return;
-                  queueBackgroundSave((scope) =>
-                    updateMeta.mutateAsync(detail.lang === 'en' ? { intro_en: intro } : { intro_fr: intro }, scope),
-                  );
+                  const field = detail.lang === 'en' ? 'intro_en' : 'intro_fr';
+                  queueFieldSave(field, currentListIntro(detail), { [field]: intro });
                 }}
                 disabled={locked || readOnly}
                 rows={3}

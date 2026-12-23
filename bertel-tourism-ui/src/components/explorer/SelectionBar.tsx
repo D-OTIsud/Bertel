@@ -149,15 +149,15 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
     return () => window.removeEventListener('afterprint', unmountPortal);
   }, [printPois]);
 
-  // In full list mode the header already owns the bulk action. Reserve vertical
-  // space for the other controls only while needed, keeping the last row usable.
+  // Keep the last row usable on phones and in full list mode. The bulk action
+  // remains in the desktop header and on the mobile map.
   if (docked && empty && !printing && !printPois.length && !exportOpen && !emailsOpen) return null;
 
   return (
     <div
       className={cn(
         'pointer-events-auto flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-1 rounded-[14px] bg-ink p-1.5 text-ink-foreground shadow-l',
-        docked ? 'mb-3 mt-1 flex-none self-center' : 'absolute bottom-4 left-1/2 z-30 -translate-x-1/2',
+        docked ? 'mb-3 mt-1 flex-none self-center max-md:max-w-full max-md:[&>button]:min-h-[44px]' : 'absolute bottom-4 left-1/2 z-30 -translate-x-1/2',
       )}
       role="toolbar"
       aria-label="Actions de sélection"

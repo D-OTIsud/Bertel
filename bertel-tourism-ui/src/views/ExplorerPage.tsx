@@ -200,6 +200,7 @@ export default function ExplorerPage() {
           totalCount={totalCount}
           gradeSection={gradeSection}
           banner={<NameMatchBand />}
+          selectionBar={<SelectionBar docked />}
         />
       );
     }

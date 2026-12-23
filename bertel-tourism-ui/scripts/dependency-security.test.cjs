@@ -10,6 +10,30 @@ const fromProject = createRequire(path.join(root, 'package.json'));
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
 const fixed = { 'cross-spawn': '7.1.1', ws: '8.23.1' };
 
+test('Storybook can render errors and format HTML with the installed selector and DOM utilities', () => {
+  // The legacy selector expects a different DOM adapter. Check the real
+  // rendering path because importing both libraries alone misses the mismatch.
+  const fromPlugin = createRequire(fromProject.resolve('html-webpack-plugin'));
+  const PrettyError = fromPlugin('pretty-error');
+  assert.match(new PrettyError().render(new Error('Bertel fixture')), /Bertel fixture/);
+  const fromSerializer = createRequire(fromProject.resolve('jest-serializer-html'));
+  const format = fromSerializer('diffable-html');
+  assert.match(format('<main><b>Bertel</b></main>'), /<b>\s*Bertel\s*<\/b>/);
+});
+
+test('both the project and Jest parse HTML with their own jsdom installation', () => {
+  const fromEnvironment = createRequire(fromProject.resolve('jest-environment-jsdom'));
+  for (const resolve of [fromProject, fromEnvironment]) {
+    const { JSDOM } = resolve('jsdom');
+    const dom = new JSDOM('<main>Réunion &amp; Sud</main>');
+    try {
+      assert.equal(dom.window.document.querySelector('main').textContent, 'Réunion & Sud');
+    } finally {
+      dom.window.close();
+    }
+  }
+});
+
 test('every locked copy and actual parent resolves the reviewed security versions', () => {
   for (const [name, version] of Object.entries(fixed)) {
     const copies = Object.entries(lock.packages).filter(([key]) => key.endsWith(`/node_modules/${name}`) || key === `node_modules/${name}`);

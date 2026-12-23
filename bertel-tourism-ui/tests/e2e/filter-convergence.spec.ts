@@ -11,7 +11,7 @@ test('Dashboard status, period and both reset entries agree', async ({ page }) =
   const published = page.getByRole('button', { name: 'Publié', exact: true });
   const draft = page.getByRole('button', { name: 'Brouillon', exact: true });
   const bar = page.getByRole('region', { name: 'Filtres actifs' });
-  const caption = bar.getByText('Statut appliqué : Publié, Brouillon', { exact: true });
+  const caption = bar.getByText('Périmètre par défaut : Publié, Brouillon', { exact: true });
   const expectImplicitStatuses = async () => {
     await expect(published).toHaveAttribute('aria-pressed', 'false');
     await expect(draft).toHaveAttribute('aria-pressed', 'false');

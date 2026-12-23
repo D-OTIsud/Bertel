@@ -666,7 +666,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   function setNote(objectId: string, value: string) {
     setItems((prev) =>
       prev.map((it) =>
-        it.objectId === objectId ? { ...it, ...(detail?.lang === 'en' ? { noteEn: value } : { noteFr: value }) } : it,
+        it.objectId === objectId ? { ...it, ...(detail?.lang === 'en' ? { noteEn: value || null } : { noteFr: value || null }) } : it,
       ),
     );
   }

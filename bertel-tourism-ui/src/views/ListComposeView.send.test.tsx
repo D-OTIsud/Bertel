@@ -227,6 +227,22 @@ describe('ListComposeView — envoi et sauvegarde confirmée (MET-02)', () => {
     expect(intro).toHaveValue('Nouvelle intro');
   });
 
+  it('confirme une note effacée lorsque la base renvoie null avant l’envoi', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [item('obj-a', 'Alpha', 'Avant')] }));
+    jest.mocked(setListItems).mockResolvedValue(baseDetail({ items: [item('obj-a', 'Alpha')] }));
+    jest.mocked(sendListByEmail).mockResolvedValue({ trackingUpdated: true });
+    jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
+
+    renderView();
+    const note = await screen.findByLabelText('Note pour Alpha');
+    expect(note).toHaveValue('Avant');
+    fireEvent.change(note, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /envoyer/i }));
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledTimes(1));
+    expect(setListItems).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(setListItems).mock.calls[0][1][0].note_fr).toBeNull();
+  });
+
   it('persiste nom, ordre et note courants avant l’envoi', async () => {
     jest.mocked(getList).mockResolvedValue(
       baseDetail({ items: [item('obj-a', 'Alpha'), item('obj-b', 'Beta')] }),

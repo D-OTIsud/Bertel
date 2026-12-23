@@ -280,9 +280,11 @@ test('returns keyboard focus to the map when a temporary cluster marker exits', 
   await expect(result).toBeVisible();
   // Zoom through the real map controls until the result has no individual pin.
   // The ensuing result hover must promote a temporary marker from its cluster.
+  // Wait for the initial fit before testing the zoomed-out cluster state.
+  await expect(panel.locator('.map-marker-pin').first()).toBeVisible();
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    if (await panel.locator('.map-marker-pin').count() === 0
-      && await panel.locator('.map-cluster-pin').count() > 0) break;
+    if (await panel.evaluate(el =>
+      !el.querySelector('.map-marker-pin') && !!el.querySelector('.map-cluster-pin'))) break;
     await panel.locator('.maplibregl-ctrl-zoom-out').click();
     await page.waitForTimeout(350);
   }

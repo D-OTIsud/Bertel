@@ -46,6 +46,12 @@ interface ExplorerActiveFiltersProps {
   onClearPeriod?: () => void;
   onReset?: () => void;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  dashboardDisclosure?: {
+    expanded: boolean;
+    panelId: string;
+    toggle: () => void;
+    buttonRef: RefObject<HTMLButtonElement | null>;
+  };
 }
 
 export function ExplorerActiveFilters({
@@ -56,6 +62,7 @@ export function ExplorerActiveFilters({
   onClearPeriod,
   onReset,
   returnFocusRef,
+  dashboardDisclosure,
 }: ExplorerActiveFiltersProps = {}) {
   const common = useStore((s) => s.common);
   const selectedBuckets = useStore((s) => s.selectedBuckets);
@@ -356,17 +363,34 @@ export function ExplorerActiveFilters({
     </>
   );
 
-  return (
+  const count = context.applied.length + Number(periodActive);
+  const statuses = context.effectiveStatuses.map((code) => EXPLORER_STATUS_OPTIONS.find((option) => option.code === code)?.label ?? code).join(', ');
+  const defaultScope = contextPage === 'dashboard' && count === 0;
+  const disclosure = dashboardDisclosure && (
+    <div className="dashboard-scope">
+      <div>
+        <strong>{defaultScope ? 'Périmètre par défaut' : 'Périmètre filtré'}</strong>
+        {statuses}
+      </div>
+      <button type="button" ref={dashboardDisclosure.buttonRef}
+        aria-expanded={dashboardDisclosure.expanded} aria-controls={dashboardDisclosure.panelId}
+        onClick={dashboardDisclosure.toggle}>
+        {dashboardDisclosure.expanded ? 'Masquer' : 'Filtres'}{count > 0 && ` (${count})`}
+      </button>
+    </div>
+  );
+  if (dashboardDisclosure && !dashboardDisclosure.expanded) return disclosure;
+  const strip = (
     <div ref={stripRef} tabIndex={-1} className="active-filter-strip explorer-active-filters" role="region" aria-label="Filtres actifs">
       <div className="explorer-active-filters__scroll" role="group" aria-label="Résumé des critères" tabIndex={0}>
         <div className="explorer-active-filters__applied">
-          <span className="explorer-active-filters__label">
-            Critères<span className="sr-only"> appliqués</span> · {context.applied.length + (periodActive ? 1 : 0)}
-          </span>
+          {!defaultScope && <span className="explorer-active-filters__label">
+            Critères<span className="sr-only"> appliqués</span> · {count}
+          </span>}
           {context.applied.map(renderChip)}
           {contextPage === 'dashboard' && !context.applied.some((chip) => chip.group === 'status') && (
             <span className="active-filter-strip__empty">
-              Statut appliqué : {context.effectiveStatuses.map((code) => EXPLORER_STATUS_OPTIONS.find((option) => option.code === code)?.label ?? code).join(', ')}
+              {defaultScope ? 'Périmètre par défaut' : 'Statut appliqué'} : {statuses}
             </span>
           )}
           {periodActive && <button type="button" className="active-filter-chip" onClick={() => { pendingFocus.current = 0; onClearPeriod?.(); }} aria-label="Retirer le filtre : Fiches mises à jour">
@@ -386,4 +410,5 @@ export function ExplorerActiveFilters({
       </div>
     </div>
   );
+  return <>{disclosure}{strip}</>;
 }

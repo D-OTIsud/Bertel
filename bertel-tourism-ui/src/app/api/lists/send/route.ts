@@ -125,6 +125,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (listErr) return NextResponse.json({ error: 'forbidden', detail: listErr.message }, { status: 403 });
   const list = asRec(listData);
   if (!list) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+  // The composer confirms the complete ordered static selection, even though
+  // only four cards are embedded. Validate both phases before enabling a link.
+  const expected = body.expectedObjectIds;
+  if (expected !== undefined) {
+    if (!Array.isArray(expected) || expected.some((id) => typeof id !== 'string' || !id.trim())
+      || new Set(expected).size !== expected.length) {
+      return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+    }
+    const saved = list.items;
+    if (list.kind !== 'static' || !Array.isArray(saved) || expected.length !== saved.length
+      || expected.some((id, index) => id !== asRec(saved[index])?.object_id)) {
+      return NextResponse.json({ error: 'list_items_changed', operationId, outcome: 'not_sent' }, { status: 409 });
+    }
+  }
   const origin = getCanonicalAppOrigin();
   if (!origin) return NextResponse.json({ error: 'app_origin_unavailable' }, { status: 503 });
 

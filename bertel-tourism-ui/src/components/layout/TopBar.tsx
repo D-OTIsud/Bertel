@@ -210,7 +210,7 @@ export function TopBar() {
       ) : null}
 
       <header className="relative z-40 grid min-h-14 flex-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line bg-surface px-3 py-2 md:h-14 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4 md:px-5 md:py-0">
-        <div className="flex min-w-0 items-center gap-2.5 font-display text-[15px] font-bold tracking-tight">
+        <div className="flex min-w-0 items-center gap-1 font-display text-sm font-bold tracking-tight sm:gap-2.5 sm:text-[15px]">
           {/* D12 : ouvre le tiroir de navigation mobile (le rail est masqué < 768px). */}
           <button
             type="button"
@@ -220,7 +220,7 @@ export function TopBar() {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <PageTitle className="truncate text-ink">{pageLabel}</PageTitle>
+          <PageTitle className="min-w-0 break-words text-ink">{pageLabel}</PageTitle>
         </div>
 
         <div className="relative order-3 col-span-2 flex h-10 w-full min-w-0 max-w-[860px] items-center gap-2 justify-self-center rounded-shellMd border border-[var(--field-border)] bg-bgTint px-3.5 md:order-none md:col-span-1">
@@ -246,7 +246,7 @@ export function TopBar() {
                   ? `${SUGGESTIONS_LISTBOX_ID}-${activeIndex}`
                   : undefined
               }
-              className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-auto text-ellipsis border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
             />
           </label>
           {isDashboard ? (

@@ -19,7 +19,7 @@ export function RelationPicker({ currentObjectId, onPick }: RelationPickerProps)
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ExplorerBucketKey | 'ALL'>('ALL');
   const buckets = useMemo(() => (filter === 'ALL' ? undefined : [filter]), [filter]);
-  const { results, loading } = useObjectSearch(query, { currentObjectId, buckets });
+  const { results, loading, error, retry } = useObjectSearch(query, { currentObjectId, buckets });
 
   return (
     <div className="rpick">
@@ -47,10 +47,15 @@ export function RelationPicker({ currentObjectId, onPick }: RelationPickerProps)
         ))}
       </div>
       <div className="rpick__list">
-        {loading && <div className="rpick__empty">Recherche…</div>}
+        {loading && <div className="rpick__empty" role="status">Recherche…</div>}
+        {!loading && error && (
+          <div className="rpick__empty" role="status">
+            Recherche indisponible. <button type="button" className="chip size-sm" onClick={retry}>Réessayer</button>
+          </div>
+        )}
         {!loading && query.trim().length < 2 && <div className="rpick__empty">Tapez au moins 2 caractères.</div>}
-        {!loading && query.trim().length >= 2 && results.length === 0 && (
-          <div className="rpick__empty">Aucune fiche trouvée.</div>
+        {!loading && !error && query.trim().length >= 2 && results.length === 0 && (
+          <div className="rpick__empty" role="status">Aucune fiche trouvée.</div>
         )}
         {!loading && results.map((result, index) => (
           <button

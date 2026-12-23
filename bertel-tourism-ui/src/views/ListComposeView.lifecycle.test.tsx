@@ -273,7 +273,9 @@ describe('ListComposeView — perte de canEdit avec un brouillon local (revue R2
 
     fireEvent.click(screen.getByRole('button', { name: /Envoyer/ }));
 
-    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledWith('list-1', 'voyageur@example.com', expect.objectContaining({ operationId: expect.any(String) })));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/droits d’édition/);
+    expect(sendListByEmail).not.toHaveBeenCalled();
+    expect(nameInput).toHaveValue('Brouillon jamais enregistré');
     expect(updateList).not.toHaveBeenCalled();
     expect(setListItems).not.toHaveBeenCalled();
   });

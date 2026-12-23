@@ -23,6 +23,7 @@ import {
   ListEmailUnknownError,
   LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE,
   setListFeatured,
+  setListItems,
 } from './lists';
 
 jest.mock('../lib/supabase', () => ({ getApiClient: jest.fn() }));
@@ -71,6 +72,32 @@ const rawDetail = {
     },
   ],
 };
+
+describe('checked static list writes', () => {
+  const expectedItems = parseListDetail(rawDetail).items;
+  const expected = [['O1', 'Ma table préférée', null]];
+  it('uses the acknowledged ordered notes as the write and copy precondition', async () => {
+    const rpc = jest.fn().mockResolvedValueOnce({ data: { ...rawDetail, items: [] }, error: null })
+      .mockResolvedValueOnce({ data: 'L2', error: null });
+    mockApiClient(rpc);
+    await setListItems('L1', [], { expectedItems });
+    await duplicateList('L1', { expectedItems });
+    expect(rpc.mock.calls).toEqual([
+      ['set_list_items_checked', { p_list_id: 'L1', p_items: [], p_expected_items: expected }],
+      ['duplicate_list_checked', { p_list_id: 'L1', p_expected_items: expected }],
+    ]);
+  });
+  it.each([
+    ['PGRST202', 'missing', /indisponible/],
+    ['P0001', 'LIST_ITEMS_CONFLICT', /changé ailleurs/],
+    ['P0001', 'LIST_ITEMS_INCOMPLETE', /ne sont plus disponibles/],
+  ] as const)('never retries an unchecked write for %s / %s', async (code, message, label) => {
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: { code, message } });
+    mockApiClient(rpc);
+    await expect(setListItems('L1', [], { expectedItems })).rejects.toThrow(label);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('parseListDetail', () => {
   it('maps metadata, resolved_from and nested card/note', () => {

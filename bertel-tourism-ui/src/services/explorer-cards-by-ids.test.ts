@@ -64,6 +64,7 @@ describe('listExplorerCardsByIds (§125 bis — cartes sélectionnées réclamé
 
     expect(rpc).toHaveBeenCalledWith('object_missing_essentials', { p_object_ids: ['a', 'b'] });
     expect(cards.find((c) => c.id === 'a')?.missing_essentials).toEqual(['contact', 'photos']);
+    expect(cards.find((c) => c.id === 'a')?.missingEssentialsModel).toBe('v3');
     // Aucune ligne pour « b » ⇒ champ ABSENT, jamais un tableau vide : un tableau vide
     // signifierait « fiche complète », ce que le serveur n'a pas dit.
     expect(cards.find((c) => c.id === 'b')).not.toHaveProperty('missing_essentials');
@@ -90,6 +91,7 @@ describe('listExplorerCardsByIds (§125 bis — cartes sélectionnées réclamé
     expect(rpc).toHaveBeenCalledWith('object_missing_essentials_v4', { p_object_ids: ['a'] });
     expect(rpc).not.toHaveBeenCalledWith('object_missing_essentials', expect.anything());
     expect(cards[0].missing_essentials).toEqual(['public_media']);
+    expect(cards[0].missingEssentialsModel).toBe('v4');
   });
 
   it('propage une erreur du volet cartes', async () => {

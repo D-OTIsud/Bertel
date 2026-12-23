@@ -9,7 +9,7 @@ import { useObjectSearch } from '../object-editor/useObjectSearch';
 
 jest.mock('../../services/crm');
 jest.mock('../object-editor/useObjectSearch', () => ({
-  useObjectSearch: jest.fn(() => ({ results: [], loading: false, error: null })),
+  useObjectSearch: jest.fn(() => ({ results: [], loading: false, error: null, retry: jest.fn() })),
 }));
 
 const crmMock = crm as jest.Mocked<typeof crm>;
@@ -51,7 +51,7 @@ beforeEach(() => {
   // Suggestions de contacts (PO point 2) — vide par défaut (les tests dédiés surchargent).
   crmMock.listObjectContactSuggestions.mockResolvedValue([]);
   crmMock.uploadActorPhoto.mockResolvedValue('https://cdn/actors/new-actor/x.jpg');
-  objectSearchMock.mockReturnValue({ results: [], loading: false, error: null });
+  objectSearchMock.mockReturnValue({ results: [], loading: false, error: null, retry: jest.fn() });
 });
 
 describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
@@ -222,8 +222,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     expect(await screen.findByText(/refus RLS/)).toBeInTheDocument();
   });
 
-  // Rectif PO point 5 : création d'un acteur depuis l'annuaire (modal), avec établissement
-  // de rattachement REQUIS (il met l'acteur dans le périmètre) + canaux optionnels.
+  // Un établissement choisi explicitement doit transmettre le bon identifiant.
   it('Nouvel acteur : saveCrmActor (nom composé + object_id résolu) + canal email (repeater) puis ouverture de la fiche', async () => {
     crmMock.saveCrmActor.mockResolvedValue('new-actor');
     crmMock.saveActorChannel.mockResolvedValue('new-channel');
@@ -241,6 +240,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
       target: { value: 'Hotel Basalte & Lagon' },
     });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hotel Basalte & Lagon/ }));
     // Repeater (PO point 3) : la 1re ligne par défaut est un e-mail (PO point 1 : requis).
     fireEvent.change(within(dialog).getByLabelText('Valeur du canal 1'), { target: { value: 'test@nouveau.re' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Créer' }));
@@ -332,6 +332,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
         : [],
       loading: false,
       error: null,
+      retry: jest.fn(),
     }));
 
     renderAnnuaire();
@@ -343,11 +344,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
       target: { value: 'orphelin' },
     });
-    expect(dialog.querySelector('option[value="Gîte Orphelin"]')).not.toBeNull();
-
-    fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
-      target: { value: 'Gîte Orphelin' },
-    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Gîte Orphelin.*Saint-Paul/ }));
     fireEvent.change(within(dialog).getByLabelText('Valeur du canal 1'), {
       target: { value: 'durand@example.re' },
     });
@@ -371,6 +368,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
       target: { value: 'Hotel Basalte & Lagon' },
     });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hotel Basalte & Lagon/ }));
     // E-mail (ligne 1) encore vide → bloqué + raison.
     expect(within(dialog).getByRole('button', { name: 'Créer' })).toBeDisabled();
     expect(within(dialog).getByText(/un e-mail est obligatoire/i)).toBeInTheDocument();
@@ -390,6 +388,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     const modal = within(await screen.findByRole('dialog', { name: 'Nouvel acteur' }));
     fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupont' } });
     fireEvent.change(modal.getByLabelText('Établissement de rattachement'), { target: { value: 'Hotel Basalte & Lagon' } });
+    fireEvent.click(modal.getByRole('button', { name: /Hotel Basalte & Lagon/ }));
     fireEvent.change(modal.getByLabelText('Valeur du canal 1'), { target: { value: 'contact@example.test' } });
     fireEvent.click(modal.getByRole('button', { name: /ajouter un contact/i }));
     fireEvent.change(modal.getByLabelText('Type du canal 2'), { target: { value: 'phone' } });
@@ -398,6 +397,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.click(create);
     const label = 'Ouvrir la fiche créée';
     const message = await modal.findByRole('alert');
+    expect(message).toHaveFocus();
     expect(open).not.toHaveBeenCalled();
     expect(crmMock.saveCrmActor).toHaveBeenCalledTimes(1);
     if (action === 'failed') {
@@ -416,7 +416,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     if (['name', 'channel', 'primary', 'kind', 'removal'].includes(action)) {
       if (action === 'name') fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupuis' } });
       if (action === 'channel') fireEvent.change(modal.getByLabelText('Valeur du canal 1'), { target: { value: 'autre@example.test' } });
-      if (action === 'primary') fireEvent.click(modal.getByLabelText('Canal 1 principal'));
+      if (action === 'primary') fireEvent.click(modal.getByLabelText('Contact principal du canal 1'));
       if (action === 'kind' || action === 'removal') {
         fireEvent.change(modal.getByLabelText('Type du canal 2'), { target: { value: 'email' } });
         fireEvent.change(modal.getByLabelText('Valeur du canal 2'), { target: { value: 'second@example.test' } });
@@ -462,6 +462,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
       target: { value: 'Hotel Basalte & Lagon' },
     });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hotel Basalte & Lagon/ }));
     fireEvent.change(within(dialog).getByLabelText('Valeur du canal 1'), { target: { value: 'deux@tels.re' } });
     // Ajoute une 2e ligne, kind = phone, valeur = un numéro.
     fireEvent.click(within(dialog).getByRole('button', { name: /ajouter un contact/i }));
@@ -489,6 +490,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
       target: { value: 'Hotel Basalte & Lagon' },
     });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hotel Basalte & Lagon/ }));
     fireEvent.change(within(dialog).getByLabelText('Valeur du canal 1'), { target: { value: 'sugg@ere.re' } });
     // Le bloc « Contacts de l'établissement » apparaît avec la suggestion cliquable.
     const suggBtn = await within(dialog).findByRole('button', { name: /0262 99 88 77/i });
@@ -514,6 +516,7 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     fireEvent.change(within(dialog).getByLabelText('Établissement de rattachement'), {
       target: { value: 'Hotel Basalte & Lagon' },
     });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hotel Basalte & Lagon/ }));
     fireEvent.change(within(dialog).getByLabelText('Valeur du canal 1'), { target: { value: 'photo@acteur.re' } });
     const file = new File([new Uint8Array([1, 2, 3])], 'portrait.jpg', { type: 'image/jpeg' });
     fireEvent.change(within(dialog).getByLabelText(/portrait/i), { target: { files: [file] } });
@@ -530,15 +533,135 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
     expect(button).toHaveAttribute('title', expect.stringMatching(/lecture seule/i));
   });
 
-  // Rectif PO : bouton flottant « Nouvel acteur » proéminent — présent avec permission (ouvre le
-  // modal), absent en lecture seule (le bouton toolbar reste, désactivé-avec-raison).
-  it('bouton flottant « Nouvel acteur » : présent + ouvre le modal avec permission', async () => {
+  it('homonymes : seul le choix explicite fournit un identifiant, toute modification le révoque', async () => {
+    crmMock.saveCrmActor.mockResolvedValue('new-actor');
+    crmMock.saveActorChannel.mockResolvedValue('new-channel');
+    const name = 'Hôtel du Sud';
+    objectSearchMock.mockReturnValue({
+      results: ['Saint-Pierre', 'Saint-Joseph'].map((city, i) => ({
+        id: `obj-${i}`, name, city, code: `obj-${i}`, status: 'published', type: 'HOT',
+        card: { id: `obj-${i}`, name, type: 'HOT' },
+      })),
+      loading: false, error: null, retry: jest.fn(),
+    });
     renderAnnuaire();
-    await screen.findByText('Mme Marie Hoarau');
-    const fab = document.querySelector('.crm-fab') as HTMLElement;
-    expect(fab).not.toBeNull();
-    fireEvent.click(fab);
-    expect(await screen.findByRole('dialog', { name: 'Nouvel acteur' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nouvel acteur' }));
+    const modal = within(await screen.findByRole('dialog', { name: 'Nouvel acteur' }));
+    fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupont' } });
+    fireEvent.change(modal.getByLabelText('Valeur du canal 1'), { target: { value: 'test@example.org' } });
+    const field = modal.getByLabelText('Établissement de rattachement');
+    const create = modal.getByRole('button', { name: 'Créer' });
+    fireEvent.change(field, { target: { value: name } });
+    expect(create).toBeDisabled();
+    expect(crmMock.listObjectContactSuggestions).not.toHaveBeenCalled();
+    fireEvent.click(modal.getByRole('button', { name: /Hôtel du Sud.*Saint-Pierre.*obj-0/ }));
+    expect(create).toBeEnabled();
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: 'Hôtel' } });
+    expect(create).toBeDisabled();
+    fireEvent.change(field, { target: { value: name } });
+    expect(create).toBeDisabled();
+    fireEvent.click(modal.getByRole('button', { name: /Hôtel du Sud.*Saint-Joseph.*obj-1/ }));
+    await waitFor(() => expect(crmMock.listObjectContactSuggestions).toHaveBeenLastCalledWith('obj-1'));
+    fireEvent.click(create);
+    await waitFor(() => expect(crmMock.saveCrmActor).toHaveBeenCalledWith(expect.objectContaining({ objectId: 'obj-1' })));
+  });
+
+  it('recherche indisponible : propose de réessayer et ne rattache aucun résultat par défaut', async () => {
+    const retry = jest.fn();
+    objectSearchMock.mockReturnValue({ results: [], loading: false, error: new Error('test'), retry });
+    renderAnnuaire();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nouvel acteur' }));
+    const modal = within(await screen.findByRole('dialog', { name: 'Nouvel acteur' }));
+    fireEvent.change(modal.getByLabelText('Nom'), { target: { value: 'Dupont' } });
+    fireEvent.change(modal.getByLabelText('Valeur du canal 1'), { target: { value: 'test@example.org' } });
+    fireEvent.change(modal.getByLabelText('Établissement de rattachement'), { target: { value: 'Hotel Basalte & Lagon' } });
+    expect(modal.getByRole('button', { name: 'Créer' })).toBeDisabled();
+    expect(modal.getByText(/Recherche indisponible/)).toBeInTheDocument();
+    fireEvent.click(modal.getByRole('button', { name: 'Réessayer la recherche' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    fireEvent.click(modal.getByRole('button', { name: 'Effacer l’établissement' }));
+    expect(modal.getByRole('button', { name: 'Créer' })).toBeEnabled();
+    expect(crmMock.listObjectContactSuggestions).not.toHaveBeenCalled();
+  });
+
+  it('ordre des champs et focus après suppression du second contact', async () => {
+    renderAnnuaire();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nouvel acteur' }));
+    const modal = within(await screen.findByRole('dialog', { name: 'Nouvel acteur' }));
+    const field = modal.getByLabelText('Valeur du canal 1');
+    expect(field).toHaveAttribute('type', 'email');
+    expect(field).toHaveAccessibleDescription('Adresse e-mail');
+    const controls = [
+      modal.getByLabelText('Type du canal 1'), modal.getByLabelText('Supprimer le canal 1'), field,
+      modal.getByLabelText('Contact principal du canal 1'), modal.getByLabelText('Établissement de rattachement'),
+      modal.getByLabelText(/portrait/i),
+    ];
+    controls.slice(1).forEach((item, index) => {
+      expect(controls[index].compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    fireEvent.click(modal.getByRole('button', { name: /ajouter un contact/i }));
+    fireEvent.click(modal.getByLabelText('Supprimer le canal 2'));
+    expect(modal.getByLabelText('Type du canal 1')).toHaveFocus();
+    expect(modal.queryByLabelText('Valeur du canal 2')).toBeNull();
+  });
+
+  it('mobile : affiche les acteurs, conserve les filtres choisis et rend le focus à la fermeture', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = query => ({ ...original(query), matches: query === '(max-width: 640px)' });
+    try {
+      const open = renderAnnuaire();
+      const list = await screen.findByRole('list', { name: 'Annuaire des acteurs' });
+      const marie = within(list).getByRole('button', { name: 'Mme Marie Hoarau' });
+      expect(marie).toHaveAccessibleDescription(/Hotel Basalte.*9 interactions au total/);
+      expect(screen.queryByRole('table')).toBeNull();
+      const trigger = screen.getByRole('button', { name: 'Filtres' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(trigger);
+      const active = screen.getByRole('button', { name: 'Actives' });
+      fireEvent.click(active);
+      fireEvent.keyDown(active, { key: 'Escape' });
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAccessibleName('Filtres (1)');
+      expect(screen.getByText('Actives', { selector: 'span' })).toBeVisible();
+      fireEvent.click(trigger);
+      expect(screen.getByRole('button', { name: 'Actives' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByRole('button', { name: 'Voir les résultats' }));
+      expect(trigger).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+      expect(trigger).toHaveAccessibleName('Filtres');
+      fireEvent.click(marie);
+      expect(open).toHaveBeenCalledWith('actor-1');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('un seul bouton Nouvel acteur, même nœud et même focus après défilement', async () => {
+    const original = window.IntersectionObserver;
+    let notify!: (isIntersecting: boolean) => void;
+    const disconnect = jest.fn();
+    window.IntersectionObserver = jest.fn((callback) => {
+      notify = (isIntersecting: boolean) => callback([{ isIntersecting }]);
+      return { observe: jest.fn(), disconnect };
+    }) as unknown as typeof IntersectionObserver;
+    try {
+      renderAnnuaire();
+      const button = await screen.findByRole('button', { name: 'Nouvel acteur' });
+      expect(button).not.toHaveClass('crm-fab');
+      button.focus();
+      act(() => notify(false));
+      expect(button).toHaveClass('crm-fab');
+      expect(button).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Nouvel acteur' })).toBe(button);
+      act(() => notify(true));
+      expect(button).not.toHaveClass('crm-fab');
+      expect(button).toHaveFocus();
+      fireEvent.click(button);
+      expect(await screen.findByRole('dialog', { name: 'Nouvel acteur' })).toBeInTheDocument();
+    } finally {
+      window.IntersectionObserver = original;
+    }
   });
 
   it('bouton flottant absent en lecture seule', async () => {

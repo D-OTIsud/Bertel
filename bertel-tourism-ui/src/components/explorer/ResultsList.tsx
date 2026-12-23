@@ -19,6 +19,8 @@ interface ResultsListProps {
   loading: boolean;
   isRefreshing?: boolean;
   headerActions?: ReactNode;
+  selectionAction?: ReactNode;
+  selectionBar?: ReactNode;
   /**
    * Bandeau rendu SOUS l'en-tête, au-dessus de la liste (spec 2026-08-26 : les
    * concordances directes). C'est un slot et non une insertion dans ExplorerPage
@@ -60,9 +62,9 @@ function ResultsListSkeleton() {
       {Array.from({ length: 5 }).map((_, index) => (
         <div
           key={`results-skeleton-${index}`}
-          className="grid h-[116px] shrink-0 grid-cols-[96px_minmax(0,1fr)_28px] gap-3 rounded-shellMd border border-line bg-surface p-2.5"
+          className="grid shrink-0 grid-cols-[56px_minmax(0,1fr)_44px] gap-2 rounded-shellMd border border-line bg-surface p-2"
         >
-          <div className="h-24 w-24 rounded-[10px] bg-surface2 drawer-skeleton" />
+          <div className="h-14 w-14 rounded-[10px] bg-surface2 drawer-skeleton" />
           <div className="flex min-w-0 flex-col gap-2 py-0.5">
             <div className="h-4 w-[70%] rounded bg-surface2 drawer-skeleton" />
             <div className="h-3 w-[55%] rounded bg-surface2 drawer-skeleton" />
@@ -71,8 +73,8 @@ function ResultsListSkeleton() {
               <div className="h-5 w-14 rounded-[5px] bg-surface2 drawer-skeleton" />
             </div>
           </div>
-          <div className="flex w-7 flex-col items-start justify-start py-0.5">
-            <div className="h-6 w-6 rounded-[8px] bg-surface2 drawer-skeleton" />
+          <div className="grid h-11 place-items-center">
+            <div className="h-[18px] w-[18px] rounded bg-surface2 drawer-skeleton" />
           </div>
         </div>
       ))}
@@ -85,6 +87,8 @@ export function ResultsList({
   loading,
   isRefreshing = false,
   headerActions,
+  selectionAction,
+  selectionBar,
   banner,
   variant = 'column',
   hasMore = false,
@@ -307,9 +311,7 @@ export function ResultsList({
         onFocusChange={(focused) => mapPreview.onFocusChange(card, focused)}
         onToggleTag={toggleTag}
         onToggleSelect={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (!inSelection) {
+          if (event.currentTarget.checked) {
             flyStarToSelection(event.currentTarget);
             mapPreview.showSelectionPreview(card);
           }
@@ -338,10 +340,11 @@ export function ResultsList({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
-      <div className="flex h-14 flex-none items-center justify-between gap-2 border-b border-line bg-surface px-4">
-        <div className="flex min-w-0 items-baseline gap-2 font-display text-[13px] font-bold tracking-tight text-ink">
+      <div className="flex min-h-14 flex-none items-center justify-between gap-2 border-b border-line bg-surface px-4">
+        <div className="flex min-w-0 items-center gap-2 font-display text-[13px] font-bold tracking-tight text-ink">
           <h2 className="m-0 truncate">Résultats</h2>
           <span className="truncate font-sans text-xs font-medium text-ink-3">{resultCount} fiches</span>
+          {selectionAction}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {headerActions}
@@ -402,6 +405,7 @@ export function ResultsList({
           </button>
         ) : null}
       </div>
+      {selectionBar}
     </div>
   );
 }

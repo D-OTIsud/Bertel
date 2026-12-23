@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ResultsList } from './ResultsList';
 import { useExplorerStore } from '../../store/explorer-store';
 import { useExplorerMapPreviewStore } from '../../store/explorer-map-preview-store';
@@ -165,24 +166,26 @@ describe('ResultsList — map preview intent', () => {
     const title = within(root).getByRole('heading').querySelector('button')!;
     fireEvent.focus(title);
     advance(300);
-    const star = within(root).getByRole('button', { name: 'Ajouter à la sélection' });
-    fireEvent.blur(title, { relatedTarget: star });
-    fireEvent.focus(star, { relatedTarget: title });
+    const checkbox = within(root).getByRole('checkbox', { name: 'Sélectionner Fiche a' });
+    fireEvent.blur(title, { relatedTarget: checkbox });
+    fireEvent.focus(checkbox, { relatedTarget: title });
     advance(699);
     expect(preview()).toBeNull();
     advance(1);
     expect(preview()?.card.id).toBe('a');
-    fireEvent.blur(star, { relatedTarget: document.body });
+    fireEvent.blur(checkbox, { relatedTarget: document.body });
     expect(preview()).toBeNull();
   });
 
-  it('previews an addition immediately while keeping selection separate from opening the drawer', () => {
+  it('previews an addition immediately while keeping selection separate from opening the drawer', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<ResultsList cards={[card('a')]} loading={false} />);
     const root = result('a');
-    const star = within(root).getByRole('button', { name: 'Ajouter à la sélection' });
-    fireEvent.keyDown(star, { key: 'Enter' });
-    expect(useUiStore.getState().drawerObjectId).toBeNull();
-    fireEvent.click(star);
+    const checkbox = within(root).getByRole('checkbox', { name: 'Sélectionner Fiche a' });
+    checkbox.focus();
+    await user.keyboard(' ');
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveFocus();
     expect(preview()).toMatchObject({ card: { id: 'a' }, source: 'selection' });
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['a']);
     expect(useExplorerStore.getState().selectedCardId).toBeNull();
@@ -190,6 +193,10 @@ describe('ResultsList — map preview intent', () => {
     fireEvent.mouseLeave(root);
     advance(1000);
     expect(preview()?.source).toBe('selection');
+    await user.keyboard('{Enter}');
+    expect(checkbox).not.toBeChecked();
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
+    expect(useUiStore.getState().drawerObjectId).toBeNull();
   });
 
   it('cancels a pending preview when the list unmounts', () => {

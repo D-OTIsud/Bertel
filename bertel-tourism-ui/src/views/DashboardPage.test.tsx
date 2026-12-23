@@ -504,7 +504,7 @@ describe('DashboardPage — onglets', () => {
 
     async function expectImplicitStatuses() {
       expect(useDashboardExplorerStore.getState().common.statuses).toEqual([]);
-      expect(screen.getByText('Statut appliqué : Publié, Brouillon')).toBeInTheDocument();
+      expect(screen.getByText('Périmètre par défaut : Publié, Brouillon')).toBeInTheDocument();
       for (const label of ['Publié', 'Brouillon']) {
         expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
       }
@@ -529,7 +529,7 @@ describe('DashboardPage — onglets', () => {
       expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: other })).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByRole('button', { name: `Retirer le filtre : Statut · ${label}` })).toBeInTheDocument();
-      expect(screen.queryByText(/^Statut appliqué/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^(Statut appliqué|Périmètre par défaut)/)).not.toBeInTheDocument();
       await waitFor(() => expect(scorecards).toHaveBeenLastCalledWith(
         expect.objectContaining({ p_status: [status] }),
       ));
@@ -570,6 +570,34 @@ describe('DashboardPage — onglets', () => {
       expect(screen.queryByRole('button', { name: 'Retirer le filtre : Fiches mises à jour' })).not.toBeInTheDocument();
       await expectImplicitStatuses();
     });
+  });
+
+  it('replie les filtres sur mobile sans perdre le périmètre ni le focus', async () => {
+    const media = window.matchMedia;
+    window.matchMedia = query => ({ ...media(query), matches: query === '(max-width: 900px)' });
+    try {
+      renderPage();
+      const filters = await screen.findByRole('button', { name: 'Filtres' });
+      expect(filters).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', {name:'7 j'})).not.toBeInTheDocument();
+      fireEvent.click(filters);
+      fireEvent.click(screen.getByRole('button', { name: '7 j' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Publié' }));
+      const start = useDashboardFilterStore.getState().updatedAtFrom;
+      expect(start).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Voir les indicateurs' }));
+      expect(filters).toHaveFocus();
+      expect(filters).toHaveTextContent('Filtres (2)');
+      fireEvent.click(filters);
+      const published = screen.getByRole('button', { name: 'Publié' });
+      expect(published).toHaveAttribute('aria-pressed', 'true');
+      expect(useDashboardFilterStore.getState().updatedAtFrom).toBe(start);
+      fireEvent.keyDown(published, { key: 'Escape' });
+      expect(filters).toHaveFocus();
+      expect(filters).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      window.matchMedia = media;
+    }
   });
 
   it('le retrait de période garde les critères d’objets', async () => {

@@ -2,7 +2,7 @@
 
 import type { ComponentType } from 'react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Accessibility, Award, BadgeCheck, Leaf, MapPin, Star } from 'lucide-react';
+import { Accessibility, Award, BadgeCheck, Leaf, MapPin } from 'lucide-react';
 import type { ExplorerTagFilter, ObjectCard } from '../../types/domain';
 import { tagChipStyle } from '../../utils/explorer-card';
 import { cardClassementRating, cardLabelLogos, cardTypeDisplay } from '../../utils/explorer-card-display';
@@ -13,6 +13,7 @@ import { normalizeExplorerObjectType } from '../../utils/facets';
 import { remplissageDetail, remplissageTone } from '../../utils/remplissage';
 import { cn } from '@/lib/utils';
 import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
+import './result-card.css';
 
 /** Pictos lucide des pastilles-logo de label (impl. 3.1, primitives Phase 1). */
 const LABEL_LOGO_ICON: Record<string, ComponentType<{ 'aria-hidden'?: boolean }>> = {
@@ -39,7 +40,8 @@ const RATING_UNIT_LABEL: Record<ClassementUnit, readonly [string, string]> = {
  * tableau VIDE. On ne rend donc rien dans les deux cas, mais surtout jamais un
  * signal positif sur une absence.
  */
-function RemplissagePastille({ missing }: { missing?: string[] }) {
+function RemplissagePastille({ card }: { card: ObjectCard }) {
+  const missing = card.missing_essentials;
   if (!missing) return null;
   const tone = remplissageTone(missing.length);
   if (!tone) return null;
@@ -51,7 +53,7 @@ function RemplissagePastille({ missing }: { missing?: string[] }) {
         'badge--warn': tone === 'warning',
         'badge--danger': tone === 'danger',
       })}
-      title={remplissageDetail(missing)}
+      title={remplissageDetail(missing, card.missingEssentialsModel)}
     >
       {missing.length} manquant{missing.length > 1 ? 's' : ''}
     </span>
@@ -75,15 +77,14 @@ function RatingCockade({ count, unit, typeLabel }: { count: number; unit: Classe
 }
 
 /**
- * Pure presentational Explorer result card (128px tall, grows on demand). Single source of truth
+ * Pure presentational Explorer result card. Single source of truth
  * shared by the Explorer results list AND the §09 "Tags & étiquettes" editor preview (interactive=
  * false) so the preview shows EXACTLY what the live card renders. Owns no store/selection/drawer
  * state — the container passes data (an already-normalizeExplorerCard'd card) + interaction handlers.
  *
  * Chip row: classements/labels (neutral) FIRST, then the colored §09 tags. Each pill shows its FULL
  * label (no truncation); the row greedily fits as many whole pills as the width allows and rolls the
- * rest into a "+N" badge. Hovering "+N" expands the card height to reveal the remaining pills on a
- * 2nd/3rd line.
+ * rest into a "+N" button. Activating it reveals the remaining pills.
  */
 
 type DisplayChip = { key: string; label: string; color?: string; tagSlug?: string };
@@ -180,7 +181,7 @@ function CardChipRow({
   const measuring = fit === null || sig !== measuredSig;
 
   useLayoutEffect(() => {
-    if (expanded) return;
+    if (!measuring) return;
     const row = rowRef.current;
     if (!row) return;
     const items = Array.from(row.querySelectorAll<HTMLElement>('[data-chip="1"]'));
@@ -205,7 +206,21 @@ function CardChipRow({
     }
     setFit(count);
     setMeasuredSig(sig);
-  }, [sig, expanded]);
+  }, [sig, measuring]);
+
+  // The same mounted row can switch between wide list and narrow split view.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || !chips.length || typeof ResizeObserver === 'undefined') return;
+    let width = row.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === row.clientWidth) return;
+      width = row.clientWidth;
+      setFit(null);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [chips.length]);
 
   const showAll = expanded || measuring;
   const visible = showAll ? chips : chips.slice(0, fit ?? chips.length);
@@ -214,7 +229,7 @@ function CardChipRow({
   return (
     <div
       ref={rowRef}
-      className={cn('flex min-w-0 items-center gap-1', expanded ? 'flex-wrap' : 'flex-nowrap overflow-hidden')}
+      className={cn('explorer-result-card__chips flex min-w-0 items-center gap-1', expanded ? 'flex-wrap' : 'flex-nowrap overflow-hidden')}
     >
       {visible.map((chip) => (
         <ChipPill key={chip.key} chip={chip} interactive={interactive} onToggleTag={onToggleTag} />
@@ -239,7 +254,7 @@ interface ResultCardViewProps {
   card: ObjectCard;
   domId?: string;
   imageLoading?: 'eager' | 'lazy';
-  /** When false (the §09 preview), the card is inert: no navigation, label filtering or star. */
+  /** When false (the §09 preview), the card is inert: no navigation, label filtering or selection. */
   interactive?: boolean;
   isSelected?: boolean;
   /** D20 : surbrillance croisée liste↔carte (survol du marqueur correspondant). */
@@ -251,7 +266,7 @@ interface ResultCardViewProps {
   onFocusChange?: (focused: boolean) => void;
   /** Click-to-filter for a colored §09 tag chip (cards + map). Inert when omitted or interactive=false. */
   onToggleTag?: (tag: ExplorerTagFilter) => void;
-  onToggleSelect?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onToggleSelect?: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
 export function ResultCardView({
@@ -270,6 +285,7 @@ export function ResultCardView({
 }: ResultCardViewProps) {
   const [expanded, setExpanded] = useState(false);
   const titleId = useId();
+  const selectionId = useId();
   const titleButtonRef = useRef<HTMLButtonElement>(null);
 
   const display = cardTypeDisplay(card);
@@ -309,7 +325,7 @@ export function ResultCardView({
       onClick={containerInteractive ? (event) => {
         // Keep the pointer shortcut on the card's free area without putting
         // its actions inside another interactive control or covering its text.
-        if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('button, a'))) return;
+        if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('button, a, label, input'))) return;
         const selection = window.getSelection();
         if (selection?.anchorNode && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
         titleButtonRef.current?.focus({ preventScroll: true });
@@ -319,14 +335,7 @@ export function ResultCardView({
         // shrink-0: the card is a flex child of the overflowing results scroll list. Without it,
         // flexbox shrinks an expanded card below its wrapped-chip content (min-h overrides the flex
         // default min-height:auto), so the extra chip rows spill onto the next card. See ResultCardView.test.tsx.
-        // `explorer-result-card` : classe stable pour l'anneau :focus-visible (D8).
-        // PAS `result-card` — cette classe legacy existe dans styles.css (grille 2
-        // colonnes, padding, radius 28px) et cassait la mise en page (étoile éjectée
-        // en 2e rangée clippée, révélée au survol via l'expansion).
-        'explorer-result-card grid shrink-0 grid-cols-[96px_minmax(0,1fr)_28px] items-stretch gap-3 rounded-shellMd border border-line bg-surface p-2.5 text-left shadow-s',
-        // A minimum lets a narrow card grow for its title, badges and metadata.
-        // A fixed height makes flexbox shrink the title to zero on rich cards.
-        'min-h-[128px]',
+        'explorer-result-card shrink-0 rounded-shellMd border border-line bg-surface text-left shadow-s',
         containerInteractive && 'cursor-pointer transition hover:-translate-y-px hover:border-lineStrong hover:shadow-m',
         isSelected && 'border-teal shadow-[0_0_0_3px_rgba(23,107,106,0.14),var(--shadow-s)]',
         isHovered && !isSelected && 'border-lineStrong shadow-m',
@@ -334,156 +343,127 @@ export function ResultCardView({
     >
       {/* Miniature + signet « à cheval » (impl. 3.1) : cocarde de classement (HEB) en
           haut-gauche, pastilles-logo de label en bas-droite. Le wrapper autorise le débordement. */}
-      <div className="thumb relative h-24 w-24 flex-none">
-        <div className="h-full w-full overflow-hidden rounded-[10px] bg-surface2">
-          {card.image && (
-            <PhotoVariantImage
-              src={card.image}
-              size="small"
-              width={96}
-              height={96}
-              alt=""
-              className="h-full w-full object-cover"
-              loading={imageLoading}
-              decoding="async"
-            />
-          )}
-        </div>
-        {rating != null ? (
-          <RatingCockade count={rating.count} unit={rating.unit} typeLabel={display.typeLabel} />
-        ) : null}
-        {labelLogos.length > 0 ? (
-          <span className="thumb__labels">
-            {labelLogos.slice(0, 3).map((logo) => {
-              const Icon = LABEL_LOGO_ICON[logo.logoClass] ?? BadgeCheck;
-              return (
-                <span key={logo.key} className={`label-logo ${logo.logoClass}`} title={logo.title}>
-                  <Icon aria-hidden />
-                </span>
-              );
-            })}
-          </span>
-        ) : null}
-      </div>
-
-      <div
-        className={cn(
-          'flex min-w-0 flex-col gap-2 py-0.5',
-          expanded ? 'justify-start' : 'justify-center',
-        )}
-      >
-        {/* DES-01 — le nom vivait sur la même ligne qu'un statut `shrink-0` et un
-            96px d'image : il partait en ellipse à quelques lettres. Le titre a
-            maintenant sa propre ligne (2 lignes garanties) ; les pastilles vivent
-            en dessous, sur une ligne qui s'enroule (pas de dépendance à un seul
-            breakpoint : ça reste robuste aux cartes étroites de la vue Split). */}
-        <h3
-          id={titleId}
-          title={card.name}
-          className="m-0 break-words font-display text-[14px] font-semibold leading-tight tracking-tight text-ink"
-        >
-          {containerInteractive ? (
-            <button
-              ref={titleButtonRef}
-              type="button"
-              className="explorer-result-card__open line-clamp-2 w-full bg-transparent text-left"
-              onClick={onOpen}
-            >
-              {card.name}
-            </button>
-          ) : <span className="line-clamp-2">{card.name}</span>}
-        </h3>
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {/* Pastille « ouvert/fermé » — TRI-ÉTAT (§133) piloté par la DONNÉE, pour TOUS les types :
-              open_now null/undefined = aucune donnée d'ouverture → AUCUNE pastille ;
-              true = Ouvert (dont « ouvert sans horaire », §93) ; false = Fermé. */}
-          {card.open_now == null ? null : card.open_now ? (
-            <span className="badge badge--ok shrink-0" title="Ouvert">
-              <span className="dot dot--ok" />
-              Ouvert
-            </span>
-          ) : (
-            <span className="badge badge--muted shrink-0" title="Fermé">
-              <span className="dot dot--off" />
-              Fermé
-            </span>
-          )}
-          <RemplissagePastille missing={card.missing_essentials} />
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-3">
-          <span className="inline-flex shrink-0 items-center gap-1" title={display.typeLabel}>
-            {/*
-              Picto de type : glyphe + couleur du marqueur (cf. MapLegend / map-markers), affiché
-              comme un simple picto en ligne — même traitement que la commune, plus de pastille. Le
-              glyphe vient d'une constante interne de confiance (markerIconCatalog), jamais d'une
-              entrée utilisateur.
-            */}
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3 w-3 shrink-0"
-              fill="none"
-              stroke={markerStyle.color}
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-              dangerouslySetInnerHTML={{ __html: typeGlyph }}
-            />
-            {display.typeLabel}
-          </span>
-          <span className="text-ink-4" aria-hidden>
-            ·
-          </span>
-          <span className="inline-flex min-w-0 items-center gap-1 truncate">
-            <MapPin className="h-3 w-3 shrink-0 text-ink-4" aria-hidden />
-            {city}
-          </span>
-          {/* D19 : les fiches sans coordonnées sont silencieusement absentes de la carte —
-              on le dit sur la carte-résultat au lieu de laisser chercher l'épingle. */}
-          {interactive && (card.location?.lat == null || card.location?.lon == null) ? (
-            <span className="badge badge--muted shrink-0" title="Sans coordonnées — n'apparaît pas sur la carte">
-              non localisé
-            </span>
-          ) : null}
-          {taxonomyLabel ? (
-            <>
-              <span className="text-ink-4">·</span>
-              <span className="max-w-[12rem] shrink-0 truncate" title={taxonomyLabel}>
-                {taxonomyLabel}
-              </span>
-            </>
-          ) : null}
-          {capacityLine ? (
-            <>
-              <span className="text-ink-4">·</span>
-              <span className="shrink-0">{capacityLine}</span>
-            </>
-          ) : null}
-        </div>
-        <CardChipRow
-          chips={chips}
-          expanded={expanded}
-          onToggleExpanded={() => setExpanded((value) => !value)}
-          interactive={containerInteractive}
-          onToggleTag={onToggleTag}
-        />
-      </div>
-
-      <div className="flex flex-col items-end self-start py-0.5">
-        {containerInteractive ? (
-          <button
-            type="button"
-            className={cn(
-              'grid h-7 w-7 place-items-center rounded-[8px] transition',
-              inSelection ? 'bg-orange-soft text-ink' : 'text-ink-3 hover:bg-orange-soft hover:text-ink',
+      <div className="explorer-result-card__layout">
+        <div className="thumb relative h-14 w-14">
+          <div className="h-full w-full overflow-hidden rounded-[10px] bg-surface2">
+            {card.image && (
+              <PhotoVariantImage
+                src={card.image}
+                size="small"
+                width={56}
+                height={56}
+                alt=""
+                className="h-full w-full object-cover"
+                loading={imageLoading}
+                decoding="async"
+              />
             )}
-            aria-label={inSelection ? 'Retirer de la sélection' : 'Ajouter à la sélection'}
-            aria-pressed={inSelection}
-            title={inSelection ? 'Retirer de la sélection' : 'Ajouter à la sélection'}
-            onClick={onToggleSelect}
+          </div>
+          {rating != null ? (
+            <RatingCockade count={rating.count} unit={rating.unit} typeLabel={display.typeLabel} />
+          ) : null}
+          {labelLogos.length > 0 ? (
+            <span className="thumb__labels">
+              {labelLogos.slice(0, 3).map((logo) => {
+                const Icon = LABEL_LOGO_ICON[logo.logoClass] ?? BadgeCheck;
+                return (
+                  <span key={logo.key} className={`label-logo ${logo.logoClass}`} title={logo.title}>
+                    <Icon aria-hidden />
+                  </span>
+                );
+              })}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="explorer-result-card__body">
+          <h3
+            id={titleId}
+            title={card.name}
+            className="m-0 break-words font-display text-[14px] font-semibold leading-tight tracking-tight text-ink"
           >
-            <Star className={cn('h-4 w-4', inSelection && 'fill-current')} />
-          </button>
+            {containerInteractive ? (
+              <button
+                ref={titleButtonRef}
+                type="button"
+                className="explorer-result-card__open block min-h-6 w-full bg-transparent text-left"
+                onClick={onOpen}
+              >
+                {card.name}
+              </button>
+            ) : <span>{card.name}</span>}
+          </h3>
+          <div className="explorer-result-card__details text-xs text-ink-3">
+            <span className="inline-flex items-center gap-1" title={display.typeLabel}>
+              {/*
+                Picto de type : glyphe + couleur du marqueur (cf. MapLegend / map-markers), affiché
+                comme un simple picto en ligne — même traitement que la commune, plus de pastille. Le
+                glyphe vient d'une constante interne de confiance (markerIconCatalog), jamais d'une
+                entrée utilisateur.
+              */}
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3 w-3 shrink-0"
+                fill="none"
+                stroke={markerStyle.color}
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+                dangerouslySetInnerHTML={{ __html: typeGlyph }}
+              />
+              {display.typeLabel}
+            </span>
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <MapPin className="h-3 w-3 shrink-0 text-ink-4" aria-hidden />
+              {city}
+            </span>
+            {/* D19 : les fiches sans coordonnées sont silencieusement absentes de la carte —
+                on le dit sur la carte-résultat au lieu de laisser chercher l'épingle. */}
+            {interactive && (card.location?.lat == null || card.location?.lon == null) ? (
+              <span className="badge badge--muted shrink-0" title="Sans coordonnées — n'apparaît pas sur la carte">
+                non localisé
+              </span>
+            ) : null}
+            {taxonomyLabel ? <span>{taxonomyLabel}</span> : null}
+            {capacityLine ? <span>{capacityLine}</span> : null}
+            <RemplissagePastille card={card} />
+          </div>
+          <CardChipRow
+            chips={chips}
+            expanded={expanded}
+            onToggleExpanded={() => setExpanded((value) => !value)}
+            interactive={containerInteractive}
+            onToggleTag={onToggleTag}
+          />
+        </div>
+
+        {card.open_now != null ? (
+          <span
+            title={card.open_now ? 'Ouvert' : 'Fermé'}
+            className={cn('explorer-result-card__status badge', card.open_now ? 'badge--ok' : 'badge--muted')}
+          >
+            <span className={cn('dot', card.open_now ? 'dot--ok' : 'dot--off')} />
+            {card.open_now ? 'Ouvert' : 'Fermé'}
+          </span>
+        ) : null}
+
+        {containerInteractive && onToggleSelect ? (
+          <label className="explorer-result-card__pick" htmlFor={selectionId}>
+            <input
+              id={selectionId}
+              type="checkbox"
+              aria-label={`Sélectionner ${card.name}`}
+              checked={inSelection}
+              title={inSelection ? 'Retirer de la sélection' : 'Ajouter à la sélection'}
+              onChange={onToggleSelect}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.repeat) return;
+                event.preventDefault();
+                event.currentTarget.click();
+              }}
+            />
+          </label>
         ) : null}
       </div>
     </article>

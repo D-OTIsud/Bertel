@@ -55,11 +55,16 @@ for (const width of [320, 375]) {
     for (const name of [/Acteurs/, /Tâches & relances/, /Timeline/]) {
       await expect(navigation.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
     }
-    const directory = page.getByRole('region', { name: 'Annuaire des acteurs' });
-    await expect(directory.getByRole('table')).toBeVisible();
-    await directory.focus();
-    await expect(directory).toBeFocused();
-    expect(await directory.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    const directory = page.getByRole('list', { name: 'Annuaire des acteurs' });
+    await expect(directory.getByRole('button').first()).toBeVisible();
+    expect(await directory.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Nouvel acteur', exact: true })).toHaveCount(1);
+    const filters = page.getByRole('button', { name: 'Filtres', exact: true });
+    await filters.click();
+    await page.getByLabel('Sujet', { exact: true }).focus();
+    await page.keyboard.press('Escape');
+    await expect(filters).toBeFocused();
+    await expect(filters).toHaveAttribute('aria-expanded', 'false');
   });
 }
 

@@ -205,10 +205,11 @@ async function listExplorerPageForTypes(
   // never what we want here — the resolver already encodes the safe baseline.
   const statuses = input.filters.common.statuses;
   const pStatus = statuses.length > 0 ? statuses : null;
+  const model = rpcFilters.completion_model === 'v4' ? 'v4' : 'v3';
 
   const { data, error } = await withAbort(
     client.schema('api').rpc(
-      rpcFilters.completion_model === 'v4' ? 'list_object_resources_filtered_page_v4' : 'list_object_resources_filtered_page',
+      model === 'v4' ? 'list_object_resources_filtered_page_v4' : 'list_object_resources_filtered_page',
       {
         p_cursor: input.cursor ?? null,
         p_lang_prefs: input.langPrefs,
@@ -237,7 +238,7 @@ async function listExplorerPageForTypes(
 
   return {
     meta: payload.meta,
-    data: Array.isArray(payload.data) ? normalizeExplorerCards(payload.data as ObjectCard[]) : [],
+    data: Array.isArray(payload.data) ? normalizeExplorerCards(payload.data as ObjectCard[], model) : [],
   };
 }
 
@@ -516,6 +517,7 @@ export async function listExplorerCardsByIds(
       const missing = missingByObject.get(String(card?.id ?? ''));
       return missing ? { ...card, missing_essentials: missing } : card;
     }),
+    completionModel,
   );
 }
 

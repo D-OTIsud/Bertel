@@ -113,7 +113,7 @@ function renderView() {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useServiceAvailability).mockReturnValue({ translation: false, imageAnalysis: false, email: true });
-  jest.mocked(useObjectSearch).mockReturnValue({ results: [], loading: false, error: null });
+  jest.mocked(useObjectSearch).mockReturnValue({ results: [], loading: false, error: null, retry: jest.fn() });
 });
 
 it('affiche la petite photo du lieu sans charger la photo originale', async () => {
@@ -132,12 +132,25 @@ it('affiche la petite photo du lieu sans charger la photo originale', async () =
 });
 
 describe('ListComposeView — palette « Ajouter un lieu » restreinte aux publiés', () => {
+  it('distinguishes a search failure from empty results and retries the same search', async () => {
+    const retry = jest.fn();
+    jest.mocked(getList).mockResolvedValue(detailWith([]));
+    jest.mocked(useObjectSearch).mockReturnValue({ results: [], loading: false, error: new Error('offline'), retry });
+    renderView();
+    const field = await screen.findByLabelText('Ajouter un lieu par nom ou commune');
+    fireEvent.change(field, { target: { value: 'Rivière' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Recherche indisponible');
+    expect(screen.queryByText('Aucun résultat.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Réessayer/ }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(field).toHaveValue('Rivière');
+  });
   it('un brouillon renvoyé par la recherche globale n’apparaît PAS comme candidat', async () => {
     jest.mocked(getList).mockResolvedValue(detailWith([]));
     jest.mocked(useObjectSearch).mockReturnValue({
       results: [candidateCard('D1', 'Brouillon caché', 'draft'), candidateCard('P1', 'Fiche publiée', 'published')],
       loading: false,
-      error: null,
+      error: null, retry: jest.fn(),
     });
 
     renderView();
@@ -155,7 +168,7 @@ describe('ListComposeView — réconciliation post-enregistrement (rejet vs ajou
     jest.mocked(useObjectSearch).mockReturnValue({
       results: [candidateCard('A', 'Alpha', 'published')],
       loading: false,
-      error: null,
+      error: null, retry: jest.fn(),
     });
 
     let resolveFirstSave: ((v: ObjectListDetail) => void) | undefined;
@@ -178,7 +191,7 @@ describe('ListComposeView — réconciliation post-enregistrement (rejet vs ajou
     jest.mocked(useObjectSearch).mockReturnValue({
       results: [candidateCard('B', 'Beta', 'published')],
       loading: false,
-      error: null,
+      error: null, retry: jest.fn(),
     });
     fireEvent.change(input, { target: { value: 'be' } });
     fireEvent.click(await screen.findByText('Beta'));

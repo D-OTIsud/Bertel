@@ -58,6 +58,7 @@ async function send(request: NextRequest) {
 
 const LIST_ROW = {
   id: 'list-1',
+  kind: 'static',
   lang: 'fr',
   name: 'Ma liste',
   intro_fr: null,
@@ -115,6 +116,24 @@ describe('POST /api/lists/send — marquage après envoi SMTP accepté', () => {
     mockedSmtp.mockResolvedValue({ host: 'smtp', port: 587, secure: false, user: null, pass: null, fromName: 'Bertel', fromEmail: 'no-reply@x' });
   });
 
+  it.each(['prepare', 'dispatch'])('checks saved membership before any side effects at %s', async phase => {
+    const { rpc, serverRpc } = setup({});
+    const response = await POST(req({ phase, dispatchToken: 'd2000000-0000-4000-8000-000000000099',
+      listId: 'list-1', toEmail: 'a@example.com', expectedObjectIds: ['X'] }));
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: 'list_items_changed', operationId: 'd2000000-0000-4000-8000-000000000001', outcome: 'not_sent',
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(mockedSend).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
+  });
+  it('accepts a matching ordered empty selection', async () => {
+    setup({});
+    const response = await send(req({ listId: 'list-1', toEmail: 'a@example.com', expectedObjectIds: [] }));
+    expect(response.status).toBe(200);
+    expect(mockedSend).toHaveBeenCalledTimes(1);
+  });
   it('refuse une configuration absente avant création de lien ou SMTP, sans repli Host', async () => {
     delete process.env.NEXT_PUBLIC_APP_URL;
     const { rpc, serverRpc } = setup({});

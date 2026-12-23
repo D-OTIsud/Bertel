@@ -62,6 +62,19 @@ beforeEach(() => {
 });
 
 describe('B2 — cartes', () => {
+  it.each(['v3', 'v4'] as const)('conserve le modèle %s du RPC pour les libellés de la page', async model => {
+    const response = cardsPage(['A']);
+    Object.assign(response.data.data[0], { missing_essentials: ['description', 'location'] });
+    rpcMock.mockResolvedValue(response);
+    const page = await fetchExplorerCardsPage({
+      ...DEFAULT_EXPLORER_FILTERS,
+      common: { ...DEFAULT_EXPLORER_FILTERS.common, missingEssentialsModel: model },
+    }, ['fr'], {});
+    expect(rpcMock.mock.calls[0][0]).toBe(model === 'v4'
+      ? 'list_object_resources_filtered_page_v4' : 'list_object_resources_filtered_page');
+    expect(page.cards[0].missingEssentialsModel).toBe(model);
+  });
+
   it('par défaut : UN SEUL appel, avec l’union des types de tous les buckets', async () => {
     rpcMock.mockResolvedValue(cardsPage(['A', 'B']));
 

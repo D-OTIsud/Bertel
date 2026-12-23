@@ -499,12 +499,31 @@ export async function updateList(listId: string, patch: ListPatch, options?: Lis
   return row ? parseListDetail(row) : null;
 }
 
-export async function setListItems(listId: string, items: ListItemInput[], options?: ListWriteOptions): Promise<ObjectListDetail | null> {
+export const LIST_CHANGED_MESSAGE = 'La sélection a changé ailleurs. Conservez vos modifications et rechargez la liste pour les comparer.';
+
+function expectedRows(items: ObjectListItem[]) {
+  return items.map(({ objectId, noteFr, noteEn }) => [objectId, noteFr || null, noteEn || null]);
+}
+
+function checkedListError(error: { message: string; code?: string }, fallback: string) {
+  if (error.message === 'LIST_ITEMS_CONFLICT') return new Error(LIST_CHANGED_MESSAGE);
+  if (error.message === 'LIST_ITEMS_INCOMPLETE') {
+    return new Error('Un ou plusieurs lieux ne sont plus disponibles. Vérifiez la sélection avant de réessayer.');
+  }
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    return new Error('La vérification de la liste est indisponible. Gardez cette page ouverte et réessayez plus tard.');
+  }
+  return mapDatabaseError(error, fallback);
+}
+
+export async function setListItems(listId: string, items: ListItemInput[], options: ListWriteOptions & { expectedItems: ObjectListItem[] }): Promise<ObjectListDetail | null> {
   const client = requireApiClient();
-  const { data, error } = await withListWriteSignal(client.schema('api').rpc('set_list_items', { p_list_id: listId, p_items: items }), options);
-  if (error) throw mapDatabaseError(error, 'Enregistrement des lieux impossible.');
+  const { data, error } = await withListWriteSignal(client.schema('api').rpc('set_list_items_checked', {
+    p_list_id: listId, p_items: items, p_expected_items: expectedRows(options.expectedItems),
+  }), options);
+  if (error) throw checkedListError(error, 'Enregistrement des lieux impossible.');
   const row = asRecord(data);
-  return row ? parseListDetail(row) : null;
+  return row && Array.isArray(row.items) ? parseListDetail(row) : null;
 }
 
 // ---------- cycle de vie / mise à la une ----------
@@ -561,10 +580,14 @@ export async function restoreList(listId: string, options?: ListWriteOptions): P
  * nouveau propriétaire, jamais à la une/proposée, sans token ni destinataire hérités. Renvoie le
  * nouvel id (même contrat que `create_list`).
  */
-export async function duplicateList(listId: string, options?: ListWriteOptions): Promise<string> {
+export async function duplicateList(listId: string, options?: ListWriteOptions & { expectedItems?: ObjectListItem[] }): Promise<string> {
   const client = requireApiClient();
-  const { data, error } = await withListWriteSignal(client.schema('api').rpc('duplicate_list', { p_list_id: listId }), options);
-  if (error) throw mapDatabaseError(error, 'Duplication impossible.');
+  const api = client.schema('api');
+  const request = options?.expectedItems
+    ? api.rpc('duplicate_list_checked', { p_list_id: listId, p_expected_items: expectedRows(options.expectedItems) })
+    : api.rpc('duplicate_list', { p_list_id: listId });
+  const { data, error } = await withListWriteSignal(request, options);
+  if (error) throw checkedListError(error, 'Duplication impossible.');
   if (typeof data !== 'string') throw new Error('Réponse RPC sans id.');
   return data;
 }
@@ -649,6 +672,7 @@ export interface ListEmailGenerationContext {
 }
 export interface SendListEmailIntent {
   operationId: string;
+  expectedObjectIds?: string[];
   /** Snapshot loaded with the view and copied synchronously at the gesture. */
   context: ListEmailGenerationContext;
   confirmResend?: boolean;
@@ -704,6 +728,9 @@ function mailRefusal(response: Response, body: GenericRecord | null, operationId
   }
   if (response.status === 503 && j.error === 'email_protection_unavailable') return new Error(LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE);
   if (response.status === 409 && j.error === 'email_context_stale') return new Error(LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE);
+  if (response.status === 409 && j.error === 'list_items_changed' && j.operationId === operationId && j.outcome === 'not_sent') {
+    return new Error(LIST_CHANGED_MESSAGE);
+  }
   if (response.status === 503 && ['smtp_not_configured', 'smtp_unavailable', 'app_origin_unavailable'].includes(String(j.error))) {
     return new Error("L'envoi d'e-mail n'est pas encore configuré (SMTP).");
   }
@@ -738,6 +765,7 @@ export async function getListEmailContext(listId: string, scope?: MailScope): Pr
  * permit, dispatch can only consume it, ACK proves receipt of an accepted result. */
 export async function sendListByEmail(listId: string, toEmail: string, intent?: SendListEmailIntent): Promise<SendListEmailResult> {
   const context = generationSnapshot(intent?.context); // clone BEFORE the first await
+  const expectedObjectIds = intent?.expectedObjectIds?.slice();
   const recipient = listEmailMailbox(toEmail);
   if (!recipient) throw new Error(API_ERROR_LABELS.invalid_email);
   const operationId = intent?.operationId ?? crypto.randomUUID();
@@ -759,7 +787,7 @@ export async function sendListByEmail(listId: string, toEmail: string, intent?: 
     headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}`, 'Idempotency-Key': operationId },
     body: JSON.stringify({ listId, ...body }), signal: intent?.signal });
   let prepare: Response;
-  try { prepare = await post({ phase: 'prepare', toEmail: recipient, expectedGeneration, confirmResend, confirmedPreviousOperationIds: parents }); }
+  try { prepare = await post({ phase: 'prepare', toEmail: recipient, expectedObjectIds, expectedGeneration, confirmResend, confirmedPreviousOperationIds: parents }); }
   catch { assertMailScope(intent); throw new Error(LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE); }
   let result = await mailJson(prepare); assertMailScope(intent);
   if (!prepare.ok) throw mailRefusal(prepare, result, operationId, false);
@@ -771,7 +799,7 @@ export async function sendListByEmail(listId: string, toEmail: string, intent?: 
     }
     let dispatch: Response;
     assertMailScope(intent);
-    try { dispatch = await post({ phase: 'dispatch', toEmail: recipient, dispatchToken: result.dispatchToken }); }
+    try { dispatch = await post({ phase: 'dispatch', toEmail: recipient, expectedObjectIds, dispatchToken: result.dispatchToken }); }
     catch { assertMailScope(intent); throw new ListEmailUnknownError(operationId); }
     result = await mailJson(dispatch); assertMailScope(intent);
     if (!dispatch.ok) throw mailQuotaRefusal(dispatch, result, operationId) ?? mailRefusal(dispatch, result, operationId, true);

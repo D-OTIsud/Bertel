@@ -90,6 +90,16 @@ describe('list email client — captured generation, prepare/dispatch/result/ack
     else Reflect.deleteProperty(globalThis, 'crypto');
   });
 
+  it('freezes the full selection across both steps and identifies a certain refusal', async () => {
+    const expectedObjectIds = ['X', 'Y'];
+    const net = network(({ body }) => body.phase === 'prepare' ? prepared()
+      : json({ error: 'list_items_changed', operationId: OP, outcome: 'not_sent' }, 409));
+    const pending = lists.sendListByEmail(LIST, EMAIL, { ...intent(), expectedObjectIds });
+    expectedObjectIds.pop();
+    await expect(pending).rejects.toThrow(/changé ailleurs/);
+    expect(net.phases()).toEqual(['prepare', 'dispatch']);
+    expect(net.requests.map(r => r.body.expectedObjectIds)).toEqual([['X','Y'],['X','Y']]);
+  });
   it('reads context without an intent, recipient address, SMTP availability check or dispatch', async () => {
     const net = network(() => json({ ok: true, phase: 'context', listId: LIST, userId: USER,
       generations: { [DESTINATION]: '7' } }));

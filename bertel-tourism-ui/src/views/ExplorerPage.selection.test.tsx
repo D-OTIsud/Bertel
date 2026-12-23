@@ -18,7 +18,6 @@ jest.mock('../services/explorer-reference', () => ({ listExplorerReferences: asy
 jest.mock('../hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 jest.mock('../components/explorer/FiltersPanel', () => ({ FiltersPanel: () => null }));
 jest.mock('../components/explorer/ExplorerActiveFilters', () => ({ ExplorerActiveFilters: () => null }));
-jest.mock('../components/explorer/ResultsList', () => ({ ResultsList: () => null }));
 jest.mock('../components/explorer/NameMatchBand', () => ({ NameMatchBand: () => null }));
 jest.mock('@/features/explorer/export/ExportExcelModal', () => ({ ExportExcelModal: () => null }));
 
@@ -30,7 +29,7 @@ function page(...ids: string[]) {
   return { cards: cards(...ids), cursors: {}, labelRankCounts: { labelled: 0, equivalent: 0 }, totalCount: ids.length };
 }
 
-const select = () => screen.getByRole('button', { name: 'Sélection' });
+const select = () => screen.getByRole('button', { name: /^Sélection(ner les fiches géolocalisées)?$/ });
 const basket = () => useExplorerStore.getState().selectedObjectIds;
 const ready = () => waitFor(() => expect(select()).toHaveAttribute('aria-disabled', 'false'));
 
@@ -56,6 +55,26 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+it('garde la commande géolocalisée dans l’en-tête et libère la barre après Annuler', async () => {
+  const info = jest.spyOn(toast, 'info');
+  await openExplorer('liste');
+  act(() => useExplorerStore.getState().clearSelection());
+  const header = screen.getByRole('heading', { name: 'Résultats' }).parentElement;
+  expect(header).toContainElement(select());
+  expect(select()).toHaveAccessibleName('Sélectionner les fiches géolocalisées');
+  expect(screen.queryByRole('toolbar', { name: 'Actions de sélection' })).toBeNull();
+  fireEvent.click(select());
+  expect(basket()).toEqual(['a1', 'a2']);
+  expect(screen.getByRole('checkbox', { name: 'Sélectionner a1' })).toBeChecked();
+  expect(screen.getByRole('toolbar', { name: 'Actions de sélection' })).toBeVisible();
+  const action = info.mock.calls[0][1]?.action;
+  if (!action || typeof action !== 'object' || !('onClick' in action)) throw new Error('Annuler absent');
+  act(() => action.onClick({} as React.MouseEvent<HTMLButtonElement>));
+  expect(basket()).toEqual([]);
+  expect(screen.getByRole('checkbox', { name: 'Sélectionner a1' })).not.toBeChecked();
+  expect(screen.queryByRole('toolbar', { name: 'Actions de sélection' })).toBeNull();
 });
 
 it.each(['table', 'liste'] as const)('sélection en %s limitée aux seuls marqueurs du bon résultat', async mode => {

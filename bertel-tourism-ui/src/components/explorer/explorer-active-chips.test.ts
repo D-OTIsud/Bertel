@@ -219,6 +219,14 @@ describe('buildExplorerActiveChips — sous-types et MICE', () => {
 });
 
 describe('§204 — puces du remplissage', () => {
+  it('conserve les libellés historiques des anciens liens et ceux des filtres v4', () => {
+    const labels = (missingEssentialsModel?: 'v3' | 'v4') =>
+      buildExplorerActiveChips(filters({ missingEssentialsModel, missingEssentialsAny: ['description', 'location'] }))
+        .filter((c) => c.group === 'missingEssentialsAny').map((c) => c.label);
+    expect(labels()).toEqual(['Il manque · Descriptif', 'Il manque · Lieu']);
+    expect(labels('v4')).toEqual(['Il manque · Accroche et descriptif', 'Il manque · Localisation']);
+  });
+
   it('un palier actif produit une puce au libellé lisible, jamais le code brut', () => {
     const chips = buildExplorerActiveChips(filters({ missingEssentialsBuckets: ['many'] }));
     const chip = chips.find((c) => c.group === 'missingEssentialsBuckets');

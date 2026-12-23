@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { listExplorerCards } from '../../services/rpc';
 import { useSessionStore } from '../../store/session-store';
@@ -84,28 +84,34 @@ export function useObjectSearch(query: string, options: UseObjectSearchOptions =
     limit = 8,
   } = options;
   const langPrefs = useSessionStore((state) => state.langPrefs);
-  const debouncedQuery = useDebouncedValue(query, debounceMs);
-  const normalizedQuery = debouncedQuery.trim();
+  const liveQuery = query.trim();
+  const normalizedQuery = useDebouncedValue(liveQuery, debounceMs);
+  const active = enabled && liveQuery.length >= 2;
+  const waiting = active && liveQuery !== normalizedQuery;
 
   const filters = useMemo(
     () => buildObjectSearchFilters(normalizedQuery, buckets),
     [buckets, normalizedQuery],
   );
 
+  // Share the server response, never another picker's exclusions or display limit.
+  // A new key also keeps previously persisted, pre-filtered results out of this cache.
+  const select = useCallback(
+    (cards: ObjectCard[]) => normalizeObjectSearchResults(cards, currentObjectId, limit),
+    [currentObjectId, limit],
+  );
   const queryResult = useQuery({
-    queryKey: ['object-search', normalizedQuery, buckets ?? 'all', langPrefs],
-    queryFn: async () => normalizeObjectSearchResults(
-      await listExplorerCards(filters, langPrefs),
-      currentObjectId,
-      limit,
-    ),
-    enabled: enabled && normalizedQuery.length >= 2,
+    queryKey: ['object-search', 'cards-v2', normalizedQuery, buckets ?? 'all', langPrefs],
+    queryFn: () => listExplorerCards(filters, langPrefs),
+    select,
+    enabled: active && !waiting,
     staleTime: 30 * 1000,
   });
 
   return {
-    results: queryResult.data ?? [],
-    loading: queryResult.isFetching,
-    error: queryResult.error,
+    results: active && !waiting && !queryResult.isError ? queryResult.data ?? [] : [],
+    loading: active && (waiting || queryResult.isFetching),
+    error: active && !waiting ? queryResult.error : null,
+    retry: () => { if (active && !waiting) void queryResult.refetch(); },
   };
 }

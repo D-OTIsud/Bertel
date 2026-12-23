@@ -171,7 +171,7 @@ export function buildExplorerActiveChips(filters: ExplorerFilters): ActiveChip[]
       key: `manque:${code}`,
       group: 'missingEssentialsAny',
       value: code,
-      label: `Il manque · ${essentialLabel(code)}`,
+      label: `Il manque · ${essentialLabel(code, c.missingEssentialsModel)}`,
     });
   }
 

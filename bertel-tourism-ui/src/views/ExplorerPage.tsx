@@ -7,7 +7,7 @@ import { ResultsList } from '../components/explorer/ResultsList';
 import { NameMatchBand } from '../components/explorer/NameMatchBand';
 import { ResultsTableView } from '../components/explorer/ResultsTableView';
 import { ExplorerViewSwitch } from '../components/explorer/ExplorerViewSwitch';
-import { SelectionBar } from '../components/explorer/SelectionBar';
+import { SelectGeolocated, SelectionBar } from '../components/explorer/SelectionBar';
 import { useExplorerCardsQuery, useExplorerMarkersQuery, useExplorerReferencesQuery } from '../hooks/useExplorerQueries';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useExplorerStore } from '../store/explorer-store';
@@ -324,6 +324,8 @@ export default function ExplorerPage() {
               gradeSection={gradeSection}
               banner={<NameMatchBand />}
               headerActions={<ExplorerViewSwitch />}
+              selectionAction={viewMode === 'liste' ? <SelectGeolocated {...selection} inHeader /> : null}
+              selectionBar={viewMode === 'liste' ? <SelectionBar docked /> : null}
             />
           ) : null}
           {viewMode === 'table' ? (
@@ -357,9 +359,8 @@ export default function ExplorerPage() {
               />
             </Suspense>
           ) : null}
-          {/* Sans carte, la barre de sélection (portée par MapPanel) doit rester : les
-              actions de masse suivent la sélection dans TOUTES les vues. */}
-          {viewMode === 'liste' || viewMode === 'table' ? <SelectionBar {...selection} /> : null}
+          {/* Les modes carte et split ont leur barre dans MapPanel, la liste dans ResultsList. */}
+          {viewMode === 'table' ? <SelectionBar {...selection} /> : null}
         </div>
       )}
     </section>

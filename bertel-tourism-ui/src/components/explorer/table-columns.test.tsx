@@ -1,3 +1,4 @@
+import { render, screen } from '@testing-library/react';
 import type { ObjectCard } from '../../types/domain';
 import { TABLE_COLUMNS, buildTableCsv, sortCards } from './table-columns';
 import { ALL_TABLE_COLUMN_IDS, DEFAULT_TABLE_COLUMNS } from '../../store/explorer-view-store';
@@ -66,6 +67,16 @@ describe('buildTableCsv (D17 — colonnes visibles, cellules gardées SEC-2)', (
 });
 
 describe('§204 — colonne Remplissage', () => {
+  it('emploie le modèle de chaque ligne dans la table et le CSV', () => {
+    const older = card({ id: 'a', name: 'A', missing_essentials: ['description', 'location'] });
+    const newer = { ...older, id: 'b', missingEssentialsModel: 'v4' as const };
+    render(<>{TABLE_COLUMNS.remplissage.render(newer)}</>);
+    expect(screen.getByTitle('Manque : Accroche et descriptif, Localisation')).toHaveTextContent('2');
+    expect(buildTableCsv([older, newer], ['remplissage']).split('\n').slice(1)).toEqual([
+      '"a";"Descriptif, Lieu"', '"b";"Accroche et descriptif, Localisation"',
+    ]);
+  });
+
   it('existe, est optionnelle (masquée par défaut) et déclarée dans le registre canonique', () => {
     expect(TABLE_COLUMNS.remplissage).toBeDefined();
     expect(TABLE_COLUMNS.remplissage.label).toBe('Remplissage');

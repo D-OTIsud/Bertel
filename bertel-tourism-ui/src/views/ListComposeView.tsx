@@ -59,6 +59,7 @@ import {
   ensureListShareLink,
   getList,
   getListEmailContext,
+  LIST_CHANGED_MESSAGE,
   LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE,
   listItemFromObjectCard,
   listsQueryKeys,
@@ -99,6 +100,8 @@ const ACCENTS: Array<{ k: ListAccent; label: string }> = [
 /** MET-04/UX-04 — wording matches this view: no "publish" step exists here, only save/send. */
 const LIST_UNSAVED_LEAVE_MESSAGE =
   'Cette liste contient des modifications non enregistrées (nom, destinataire, mot d’introduction, notes ou ordre des lieux). Elles seront perdues si vous quittez maintenant. Continuer ?';
+const SAVE_UNCONFIRMED = 'Enregistrement non confirmé. Vérifiez la liste et réessayez.';
+const LOST_EDIT = 'Vos droits d’édition ont changé. Vos modifications restent ici. Vérifiez la version enregistrée avant de la partager.';
 
 /**
  * `get_list` autorise un admin à LIRE une proposition en attente pour l'examiner — cette lecture
@@ -160,6 +163,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const [items, setItems] = useState<ObjectListItem[]>([]);
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [template, setTemplate] = useState<ListTemplate>('carnet');
   const [channel, setChannel] = useState<Channel>('email');
   const [previewLang, setPreviewLang] = useState<'fr' | 'en'>('fr');
@@ -192,6 +196,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // locaux (nom, notes, destinataire…) de l'identité PRÉCÉDENTE resteraient affichés (revue
   // architecte, §listes 2026-09-07).
   const hydratedIdentityKey = useRef<string | null>(null);
+  const draftBase = useRef<ObjectListDetail | null>(null);
+  const incompleteSave = useRef<string | null>(null);
+  const lastSaveError = useRef<unknown>(null);
   const currentIdentityKey = `${listId}:${userId ?? ''}:${orgId ?? ''}`;
   // Never show names from a previous list while the new view is being hydrated.
   const errorMessage = typeof error === 'string' ? error : error?.identity === currentIdentityKey ? error.message : null;
@@ -207,6 +214,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // Verrou synchrone (pas un state) : bloque la ré-entrance même dans le même tick, avant que
   // React n'ait eu la chance de committer `sending`/`langSwitching`.
   const operations = useListOperationScope(listId, userId, orgId, () => {
+    setSharing(false); setShareOpen(false);
     setLangSwitching(false); setDuplicating(false); setDeleting(false); setCopied(false);
     setDeleteTarget(null); setDeleteError(null);
   });
@@ -267,6 +275,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
     }
     setErrorMessage(null);
     setSendNotice(null);
+    setSharing(false); setShareOpen(false);
     setLangSwitching(false); setDuplicating(false); setDeleting(false); setCopied(false);
     setDeleteTarget(null);
     setDeleteError(null);
@@ -305,18 +314,32 @@ export default function ListComposeView({ listId }: { listId: string }) {
     if (!serviceAvailability.email) setSending(false);
   }, [serviceAvailability.email]);
 
-  // Hydrate l'état d'édition à l'arrivée de la liste (ou au changement de liste) UNIQUEMENT :
-  // re-hydrater à chaque refetch clobberait les notes/l'ordre non enregistrés (write-trap).
+  // A metadata save or refetch can also deliver changes made in another tab.
+  // Adopt untouched values. Keep the acknowledged item baseline for dirty drafts
+  // so a later write can detect an overlapping edit while holding the SQL lock.
   useEffect(() => {
-    if (!detail || hydratedIdentityKey.current === currentIdentityKey) return;
+    if (!detail || detail.id !== listId) return;
+    const previous = draftBase.current;
+    if (previous && hydratedIdentityKey.current === currentIdentityKey) {
+      const cleanItems = !itemsDiffer(itemsRef.current, previous.items);
+      if (cleanItems) setItems(detail.items);
+      setName(local => local === currentListName(previous) ? currentListName(detail) : local);
+      setRecipient(local => local === (previous.recipientLabel ?? '') ? detail.recipientLabel ?? '' : local);
+      setIntro(local => local === currentListIntro(previous) ? currentListIntro(detail) : local);
+      setTemplate(local => local === previous.template ? detail.template : local);
+      draftBase.current = cleanItems ? detail : { ...detail, items: previous.items };
+      return;
+    }
     hydratedIdentityKey.current = currentIdentityKey;
+    draftBase.current = detail;
+    incompleteSave.current = null;
     setName(currentListName(detail));
     setRecipient(detail.recipientLabel ?? '');
     setIntro(currentListIntro(detail));
     setItems(detail.items);
     setTemplate(detail.template);
     setPreviewLang(detail.lang);
-  }, [detail, currentIdentityKey]);
+  }, [detail, currentIdentityKey, listId]);
 
   // A11Y-01 — après un déplacement clavier/clic, le focus doit rester sur le lieu déplacé ;
   // s'il atteint une borne, le bouton pressé devient désactivé, donc on bascule sur l'autre
@@ -346,8 +369,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
     });
     saveQueueRef.current = started.then(
       () => undefined,
-      () => {
-        if (operations.isSessionCurrent(scope)) saveFailuresRef.current.set(scope.identity, (saveFailuresRef.current.get(scope.identity) ?? 0) + 1);
+      (error) => {
+        if (operations.isSessionCurrent(scope)) {
+          saveFailuresRef.current.set(scope.identity, (saveFailuresRef.current.get(scope.identity) ?? 0) + 1);
+          if (operations.isViewCurrent(scope)) lastSaveError.current = error;
+        }
       },
     );
     return started;
@@ -360,7 +386,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
       const base = queryClient.getQueryData<ObjectListDetail>(listsQueryKeys.detail(scope.listId, scope.userId, scope.orgId)) ?? detail;
       if (!base?.canEdit || base.id !== scope.listId) return Promise.resolve(undefined as T);
       return run(scope);
-    }, scope).catch(() => {});
+    }, scope).catch((error) => {
+      if (operations.isViewCurrent(scope)) setErrorMessage(strictErrorMessage(error, SAVE_UNCONFIRMED));
+    });
   }
 
   const invalidateGrids = (scope = operations.capture()) => {
@@ -380,17 +408,22 @@ export default function ListComposeView({ listId }: { listId: string }) {
     return fresh?.id === scope.listId;
   };
   const updateMeta = useScopedListMutation(operations, {
-    mutationFn: (scope, patch: Parameters<typeof updateList>[1]) => updateList(scope.listId, patch, { signal: scope.signal }),
+    mutationFn: async (scope, patch: Parameters<typeof updateList>[1]) => {
+      const fresh = await updateList(scope.listId, patch, { signal: scope.signal });
+      if (fresh?.id !== scope.listId) throw new Error(SAVE_UNCONFIRMED);
+      return fresh;
+    },
     copy: (patch) => ({ ...patch }),
     onSuccess: (fresh, _patch, scope) => { applyFresh(fresh, scope); },
     onError: (e) => setErrorMessage(strictErrorMessage(e, "Échec de l'enregistrement. Vos modifications sont conservées ici ; réessayez.")),
   });
   const saveItems = useScopedListMutation(operations, {
-    mutationFn: (scope, sent: ObjectListItem[]) => setListItems(scope.listId,
-      sent.map((it, i) => ({ object_id: it.objectId, position: i, note_fr: it.noteFr, note_en: it.noteEn })), { signal: scope.signal }),
-    copy: (sent) => sent.map((item) => ({ ...item })),
-    onSuccess: (fresh, sent, scope) => {
+    mutationFn: (scope, { sent, expected }: { sent: ObjectListItem[]; expected: ObjectListItem[] }) => setListItems(scope.listId,
+      sent.map((it, i) => ({ object_id: it.objectId, position: i, note_fr: it.noteFr, note_en: it.noteEn })),
+      { signal: scope.signal, expectedItems: expected }),
+    onSuccess: (fresh, { sent }, scope) => {
       if (!applyFresh(fresh, scope) || !fresh || !operations.isViewCurrent(scope)) return;
+      if (draftBase.current) draftBase.current = { ...draftBase.current, items: fresh.items };
       const { items: merged, rejectedIds } = mergeEnrichedListItems(itemsRef.current, fresh.items, sent);
       setItems(merged);
       if (rejectedIds.length > 0) {
@@ -399,11 +432,26 @@ export default function ListComposeView({ listId }: { listId: string }) {
         const reason = rejectedIds.length === 1
           ? "Un lieu n'a pas pu être enregistré et a été retiré de la liste."
           : `${rejectedIds.length} lieux n'ont pas pu être enregistrés et ont été retirés de la liste.`;
-        setErrorMessage({ identity: currentIdentityKey, message: `${reason} ${removed}` });
+        incompleteSave.current = `${reason} ${removed} Vérifiez les lieux et fermez ce message pour continuer.`;
+        setErrorMessage({ identity: scope.identity, message: incompleteSave.current });
       }
     },
     onError: (e) => setErrorMessage(strictErrorMessage(e, 'Enregistrement des lieux impossible. Réessayez.')),
   });
+  async function persistItems(itemsToSave: ObjectListItem[], scope: ListOperationScope) {
+    const base = draftBase.current;
+    if (!base || base.id !== scope.listId || !operations.isViewCurrent(scope)) throw obsoleteListOperation();
+    const current = queryClient.getQueryData<ObjectListDetail>(listsQueryKeys.detail(scope.listId, scope.userId, scope.orgId));
+    if (!current?.canEdit || current.id !== scope.listId) throw new Error(LOST_EDIT);
+    if (itemsDiffer(current.items, base.items)) throw new Error(LIST_CHANGED_MESSAGE);
+    const sent = itemsToSave.map(item => ({ ...item }));
+    const fresh = await saveItems.mutateAsync({ sent, expected: base.items }, scope);
+    if (!operations.isViewCurrent(scope)) throw obsoleteListOperation();
+    if (fresh?.id !== scope.listId || itemsDiffer(sent, fresh.items)) {
+      throw new Error(incompleteSave.current ?? SAVE_UNCONFIRMED);
+    }
+    return fresh;
+  }
   const applyShare = (info: Awaited<ReturnType<typeof shareList>>, scope: ListOperationScope) => {
     queryClient.setQueryData<ObjectListDetail>(listsQueryKeys.detail(scope.listId, scope.userId, scope.orgId), (old) => old
       ? { ...old, shareToken: info.shareToken, shareEnabled: info.shareEnabled, shareExpiresAt: info.shareExpiresAt } : old);
@@ -444,7 +492,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
     onError: (e) => setErrorMessage(strictErrorMessage(e, 'Restauration impossible.')),
   });
   const duplicate = useScopedListMutation(operations, {
-    mutationFn: (scope, _input: void) => duplicateList(scope.listId, { signal: scope.signal }),
+    mutationFn: (scope, expectedItems: ObjectListItem[] | undefined) => duplicateList(scope.listId, { signal: scope.signal, expectedItems }),
     onSuccess: (newId, _input, scope) => {
       void queryClient.invalidateQueries({ queryKey: listsQueryKeys.myLists(scope.orgId, scope.userId) });
       if (operations.isViewCurrent(scope)) router.push(`/listes/${newId}`);
@@ -574,32 +622,42 @@ export default function ListComposeView({ listId }: { listId: string }) {
       ? `${window.location.origin}/l/${detail.shareToken}`
       : null;
 
-  /**
-   * Le lien affiché (`shareUrl`) vient du CACHE : il peut avoir été révoqué ou expirer pendant
-   * que le modal reste ouvert. « Copier » revérifie donc via `ensureListShareLink` (jamais
-   * `shareList` — aucune réactivation automatique, éditeur compris) et ne copie QUE l'URL
-   * fraîchement renvoyée, jamais l'ancienne fermeture. Un rejet d'`ensureShare` pose déjà son
-   * message via son `onError` (affiché dans le modal) ; « Copié » ne s'affiche jamais après échec.
-   */
-  async function copyLink() {
-    if (ensureShare.isPending) return;
+  // Both entry points wait for the queue. Copy always asks for the current
+  // token and never reactivates a disabled link, even for an editor.
+  async function shareLink(action: 'open' | 'copy') {
+    if (!canUse || locked || ensureShare.isPending || share.isPending) return;
     const scope = operations.capture();
-    let info: Awaited<ReturnType<typeof ensureListShareLink>>;
+    const lease = operations.acquireAction(scope);
+    if (!lease) return;
+    setSharing(true);
+    setCopied(false);
+    setErrorMessage(null);
     try {
-      info = await ensureShare.mutateAsync(undefined, scope);
-    } catch {
-      return;
-    }
-    if (!operations.isViewCurrent(scope)) return;
-    const freshUrl = info.shareToken && typeof window !== 'undefined' ? `${window.location.origin}/l/${info.shareToken}` : null;
-    if (!freshUrl) return;
-    try {
-      await navigator.clipboard.writeText(freshUrl);
+      const { saved, abandonedLocalEdits } = await flushPendingEdits(scope);
+      if (!operations.isViewCurrent(scope)) return;
+      if (abandonedLocalEdits) throw new Error(LOST_EDIT);
+      if (action === 'open') {
+        const expired = saved.shareExpiresAt != null && new Date(saved.shareExpiresAt).getTime() <= Date.now();
+        if (!saved.shareEnabled || expired || !saved.shareToken) {
+          if (saved.canManageSharing) share.mutate(true, scope);
+          else ensureShare.mutate(undefined, scope);
+        }
+        setShareOpen(true);
+        return;
+      }
+      const info = await ensureShare.mutateAsync(undefined, scope);
+      if (!operations.isViewCurrent(scope) || !info.shareToken) return;
+      await navigator.clipboard.writeText(`${window.location.origin}/l/${info.shareToken}`);
       if (!operations.isViewCurrent(scope)) return;
       setCopied(true);
       setTimeout(() => { if (operations.isViewCurrent(scope)) setCopied(false); }, 2000);
-    } catch {
-      if (operations.isViewCurrent(scope)) setErrorMessage('La copie du lien a échoué. Réessayez.');
+    } catch (error) {
+      if (operations.isViewCurrent(scope)) {
+        setErrorMessage(strictErrorMessage(error, 'La copie du lien a échoué. Réessayez.'));
+      }
+    } finally {
+      if (operations.isViewCurrent(scope)) setSharing(false);
+      operations.releaseAction(lease);
     }
   }
   function removeItem(objectId: string) {
@@ -620,7 +678,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
     // Explorer » ; le round-trip rapporte les contacts publics (phone/web, serveur-only).
     const next = [...items, listItemFromObjectCard(r.card, items.length)];
     setItems(next);
-    queueBackgroundSave((scope) => saveItems.mutateAsync(next, scope));
+    queueBackgroundSave((scope) => persistItems(next, scope));
   }
   function dropItem(to: number) {
     const from = drag.from;
@@ -661,7 +719,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
       // Un seul thunk en file : il n'agit qu'une fois TOUTE écriture précédente (blur, ajout…)
       // réglée, et lit alors l'état serveur à jour pour composer un patch cohérent.
       const fresh = await enqueueSave(async (captured) => {
-        if (!isDynamic && outgoingDirtyItems) await saveItems.mutateAsync(snapshotItems, captured);
+        if (!isDynamic && outgoingDirtyItems) await persistItems(snapshotItems, captured);
         const patch = buildLanguageSwitchPatch(outgoing, l, snapshotName, snapshotIntro, snapshotRecipient);
         return updateMeta.mutateAsync(patch, captured);
       }, scope);
@@ -691,32 +749,56 @@ export default function ListComposeView({ listId }: { listId: string }) {
    * route. Dans ce cas on n'écrit JAMAIS (la base refuserait) — on renvoie juste si un écart local
    * existe, pour prévenir plutôt que d'échouer l'envoi/la duplication entière.
    */
-  function flushPendingEdits(scope = operations.capture()): Promise<boolean> {
+  function flushPendingEdits(scope: ListOperationScope) {
     const snapshotName = name;
     const snapshotRecipient = recipient;
     const snapshotIntro = intro;
     const snapshotItems = items;
     const snapshotTemplate = template;
-    const fallbackDetail = detail as ObjectListDetail;
+    const original = draftBase.current;
+    const failuresBefore = saveFailuresRef.current.get(scope.identity) ?? 0;
     return enqueueSave(async (captured) => {
+      if (!operations.isViewCurrent(captured)) throw obsoleteListOperation();
+      if (incompleteSave.current) throw new Error(incompleteSave.current);
+      if ((saveFailuresRef.current.get(captured.identity) ?? 0) !== failuresBefore) {
+        throw new Error(strictErrorMessage(lastSaveError.current, SAVE_UNCONFIRMED));
+      }
       const targetKey = listsQueryKeys.detail(captured.listId, captured.userId, captured.orgId);
-      const base = queryClient.getQueryData<ObjectListDetail>(targetKey) ?? fallbackDetail;
+      const base = queryClient.getQueryData<ObjectListDetail>(targetKey);
+      if (!original || !base || base.id !== captured.listId || original.id !== captured.listId
+        || !(base.canEdit || base.isFeatured || base.createdBy === captured.userId)) throw new Error(LOST_EDIT);
       const baseName = currentListName(base);
       const baseIntro = currentListIntro(base);
       if (!base.canEdit) {
-        return (
+        const abandonedLocalEdits = (
           snapshotName !== baseName ||
           snapshotRecipient !== (base.recipientLabel ?? '') ||
           snapshotIntro !== baseIntro ||
           snapshotTemplate !== base.template ||
           (!isDynamic && itemsDiffer(snapshotItems, base.items))
         );
+        return { saved: base, abandonedLocalEdits };
+      }
+      // The gesture captured the draft before queued saves finished. A refetch
+      // that changed an untouched field must never turn it into a local patch.
+      if (original.lang !== base.lang
+        || (snapshotName !== baseName && currentListName(original) !== baseName)
+        || (snapshotIntro !== baseIntro && currentListIntro(original) !== baseIntro)
+        || (snapshotRecipient !== (base.recipientLabel ?? '') && original.recipientLabel !== base.recipientLabel)
+        || (snapshotTemplate !== base.template && original.template !== base.template)) {
+        throw new Error(LIST_CHANGED_MESSAGE);
       }
       const metaPatch = buildDraftMetaPatch(base, baseName, baseIntro, snapshotName, snapshotRecipient, snapshotIntro, snapshotTemplate);
-      if (Object.keys(metaPatch).length > 0) await updateMeta.mutateAsync(metaPatch, captured);
-      const afterMeta = queryClient.getQueryData<ObjectListDetail>(targetKey) ?? base;
-      if (!isDynamic && itemsDiffer(snapshotItems, afterMeta.items)) await saveItems.mutateAsync(snapshotItems, captured);
-      return false;
+      const afterMeta = Object.keys(metaPatch).length > 0 ? await updateMeta.mutateAsync(metaPatch, captured) : base;
+      if (!operations.isViewCurrent(captured)) throw obsoleteListOperation();
+      if (!afterMeta.canEdit) throw new Error(LOST_EDIT);
+      if (!isDynamic && itemsDiffer(snapshotItems, afterMeta.items)) {
+        if (!itemsDiffer(snapshotItems, original.items)) throw new Error(LIST_CHANGED_MESSAGE);
+        const saved = await persistItems(snapshotItems, captured);
+        if (!saved.canEdit) throw new Error(LOST_EDIT);
+        return { saved, abandonedLocalEdits: false };
+      }
+      return { saved: afterMeta, abandonedLocalEdits: false };
     }, scope);
   }
 
@@ -753,26 +835,20 @@ export default function ListComposeView({ listId }: { listId: string }) {
     setErrorMessage(null);
     setSendNotice(null);
     try {
-      const abandonedLocalEdits = await flushPendingEdits(operationScope);
+      const { abandonedLocalEdits, saved } = await flushPendingEdits(operationScope);
       if (!isCurrent()) return;
-      const result = await sendListByEmail(listId, recipient, { operationId, context, confirmResend, confirmedPreviousOperationId, confirmedPreviousOperationIds, isCurrent, expectedUserId: userId, signal: controller.signal });
+      if (abandonedLocalEdits) throw new Error(LOST_EDIT);
+      const expectedObjectIds = saved.kind === 'static' ? saved.items.map(item => item.objectId) : undefined;
+      const result = await sendListByEmail(listId, recipient, { operationId, context, expectedObjectIds, confirmResend, confirmedPreviousOperationId, confirmedPreviousOperationIds, isCurrent, expectedUserId: userId, signal: controller.signal });
       if (!isCurrent()) return;
       uncertainSendRef.current.delete(recipient);
       invalidate();
       const sentTo = `E-mail envoyé à ${email}.`;
       // L'e-mail est parti dès que sendListByEmail résout (le relais SMTP l'a accepté) : on ne
       // propose JAMAIS de renvoi automatique ici. `trackingUpdated: false` demande juste une
-      // vérification ; `abandonedLocalEdits` prévient que c'est la version SERVEUR qui est partie.
+      // vérification.
       setSendNotice(
-        abandonedLocalEdits
-          ? {
-              // Ne JAMAIS promettre qu'une duplication récupère ces changements : elle reprend
-              // elle aussi la version ENREGISTRÉE (point 3, revue finale) — l'ancienne formule
-              // était une fausse promesse.
-              tone: 'warning',
-              message: `${sentTo} Vos modifications locales n'ont pas pu être enregistrées (droits d'édition perdus) — la version envoyée est celle du serveur.`,
-            }
-          : result.trackingUpdated
+        result.trackingUpdated
             ? { tone: 'success', message: sentTo }
             : {
                 tone: 'warning',
@@ -817,7 +893,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
     setDuplicating(true);
     setErrorMessage(null);
     try {
-      const abandonedLocalEdits = await flushPendingEdits(scope);
+      const { abandonedLocalEdits, saved } = await flushPendingEdits(scope);
       if (abandonedLocalEdits) {
         if (!operations.isViewCurrent(scope)) return;
         // Choix produit (point 3) : jamais de sauvegarde inventée sur l'original dont les droits
@@ -829,9 +905,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
         );
         if (!confirmed) return;
       }
-      await duplicate.mutateAsync(undefined, scope);
-    } catch {
-      // Message déjà posé par l'onError de la mutation en cause (updateMeta/saveItems/duplicate).
+      if (operations.isViewCurrent(scope)) await duplicate.mutateAsync(saved.kind === 'static' ? saved.items : undefined, scope);
+    } catch (error) {
+      if (operations.isViewCurrent(scope)) setErrorMessage(strictErrorMessage(error, 'Duplication impossible.'));
     } finally {
       if (operations.isViewCurrent(scope)) setDuplicating(false);
       operations.releaseAction(lease);
@@ -848,7 +924,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // leur snapshot : aucune frappe ne doit pouvoir arriver après la lecture figée par
   // `flushPendingEdits` (MET-02/A11Y-07 §changeListLang ; `duplicating` couvre le flush ET
   // `duplicateList`, point 2 revue finale — drag/drop et palette d'ajout en dépendent aussi).
-  const locked = sending || langSwitching || duplicating || deleting;
+  const locked = sending || langSwitching || duplicating || deleting || sharing;
   // can_edit obligatoire pour TOUTE écriture (nom, destinataire, intro, notes, ordre,
   // ajout/retrait, modèle, langue persistée, carte, couverture, suppression, réglages du lien) —
   // §listes 2026-09-07 « Interface attendue ». Les canaux d'aperçu/impression/envoi/copie de
@@ -965,18 +1041,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
           <button
             type="button"
             disabled={locked || !canUse || share.isPending || ensureShare.isPending || remove.isPending}
-            onClick={() => {
-              // Ouvre toujours le modal de partage ; l'activation/réactivation se fait au premier
-              // clic, la désactivation est un choix explicite DANS le modal. `shareEnabled` seul
-              // ne suffit pas : un lien EXPIRÉ doit repasser par ensure/share, jamais s'afficher
-              // tel quel. Un lecteur (canManageSharing faux) réutilise le lien SANS pouvoir en
-              // forcer la réactivation — ensure_list_share_link, jamais share_list (éditeur).
-              if (!detail.shareEnabled || shareExpired) {
-                if (canManageSharing) share.mutate(true);
-                else ensureShare.mutate();
-              }
-              setShareOpen(true);
-            }}
+            onClick={() => void shareLink('open')}
             title={!canUse ? PROPOSAL_REVIEW_ONLY_TITLE : shareUrl ? 'Voir et copier le lien public' : 'Activer et copier le lien public'}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold transition disabled:opacity-40',
@@ -1094,7 +1159,10 @@ export default function ListComposeView({ listId }: { listId: string }) {
             {errorMessage && (
               <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-3 text-[12.5px] text-danger-ink">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{errorMessage}</span>
-                <button type="button" onClick={() => setErrorMessage(null)} className="shrink-0 font-semibold hover:underline">
+                <button type="button" onClick={() => {
+                  if (errorMessage === incompleteSave.current) incompleteSave.current = null;
+                  setErrorMessage(null);
+                }} className="shrink-0 font-semibold hover:underline">
                   Fermer
                 </button>
               </div>
@@ -1128,7 +1196,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 revue finale). Jamais de réhydratation automatique ici : le brouillon reste visible. */}
             {readOnly && isDirty && (
               <div role="status" className="rounded-xl border border-warn-border bg-warn-bg p-3 text-[12.5px] text-warn-ink">
-                Vos modifications locales ne peuvent plus être enregistrées (droits d'édition perdus) — elles ne seront pas incluses si vous envoyez ou dupliquez cette liste.
+                Vos modifications locales ne peuvent plus être enregistrées (droits d'édition perdus). Seule la version enregistrée peut être dupliquée.
               </div>
             )}
             {shareUrl && (
@@ -1137,8 +1205,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 <code className="flex-1 truncate text-[12px] text-primary-ink">{shareUrl}</code>
                 <button
                   type="button"
-                  disabled={ensureShare.isPending}
-                  onClick={() => void copyLink()}
+                  disabled={locked || ensureShare.isPending || share.isPending}
+                  onClick={() => void shareLink('copy')}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-[12px] font-semibold text-primary-foreground hover:shadow-sm disabled:opacity-60"
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -1189,7 +1257,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   <button
                     type="button"
                     disabled={saveItems.isPending || locked || readOnly}
-                    onClick={() => queueBackgroundSave((scope) => saveItems.mutateAsync(items, scope))}
+                    onClick={() => queueBackgroundSave((scope) => persistItems(items, scope))}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
                   >
                     {saveItems.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
@@ -1324,6 +1392,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                     <Search className="h-4 w-4 shrink-0 text-ink-3" />
                     <input
                       value={addQuery}
+                      aria-label="Ajouter un lieu par nom ou commune"
                       onChange={(e) => setAddQuery(e.target.value)}
                       disabled={locked}
                       placeholder="Ajouter un lieu (nom, commune…)"
@@ -1334,6 +1403,17 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   {addQuery.trim().length >= 2 && (
                     <ul className="overflow-hidden rounded-xl border bg-surface">
                       {(() => {
+                        if (objectSearch.error && !objectSearch.loading) {
+                          return (
+                            <li className="flex items-center justify-between gap-2 px-3 text-[12.5px]">
+                              <span role="alert">Recherche indisponible.</span>
+                              <button type="button" disabled={locked} onClick={() => objectSearch.retry()}
+                                className="min-h-11 font-semibold text-primary-ink hover:underline">
+                                Réessayer
+                              </button>
+                            </li>
+                          );
+                        }
                         // Le picker global cherche published+draft (édition/relations en ont besoin),
                         // mais une liste ne peut retenir que des fiches PUBLIÉES : la base rejette
                         // désormais un brouillon ajouté (cf. mergeEnrichedListItems côté saveItems).
@@ -1570,8 +1650,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
               <code className="flex-1 truncate text-[12.5px] text-ink" title={shareUrl}>{shareUrl}</code>
               <button
                 type="button"
-                disabled={ensureShare.isPending}
-                onClick={() => void copyLink()}
+                disabled={locked || ensureShare.isPending || share.isPending}
+                onClick={() => void shareLink('copy')}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-[12px] font-semibold text-primary-foreground hover:shadow-sm disabled:opacity-60"
               >
                 {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -1581,9 +1661,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
             {/* Le lien affiché vient du cache et reste visible même révoqué/expiré ailleurs — le
                 dernier échec de « Copier » (revérifié via ensureShare) doit rester lisible ICI,
                 pas seulement dans la bannière globale (point 1, revue finale). */}
-            {ensureShare.isError && (
-              <p className="text-[12.5px] text-danger-ink">
-                {ensureShare.error instanceof Error ? ensureShare.error.message : 'La copie du lien a échoué. Réessayez.'}
+            {errorMessage && (
+              <p className="text-[12.5px] text-danger-ink" role="alert">
+                {errorMessage}
               </p>
             )}
             <div className="flex items-center justify-between gap-3 pt-1">

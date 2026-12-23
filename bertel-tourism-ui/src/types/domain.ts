@@ -344,6 +344,8 @@ export interface ObjectCard {
    * positif sur une absence.
    */
   missing_essentials?: string[];
+  /** Model used to fetch these codes, independent of filters changed since the request. */
+  missingEssentialsModel?: ExplorerCompletionModel;
   updated_at?: string | null;
   location?: LocationSummary;
   render?: {

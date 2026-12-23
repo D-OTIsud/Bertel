@@ -2,13 +2,16 @@
 // (nom, destinataire, intro, notes, ordre) avant sendListByEmail, ne jamais faire la course
 // avec un autosave en vol, et le réordonnancement doit être accessible au clavier/clic.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import ListComposeView from './ListComposeView';
 import { useSessionStore } from '@/store/session-store';
 import { useServiceAvailability } from '@/hooks/useServiceAvailability';
 import {
   getList,
+  shareList,
+  ensureListShareLink,
+  duplicateList,
   ListEmailUnknownError,
   LIST_EMAIL_UNKNOWN_MESSAGE,
   LIST_EMAIL_RESEND_CONFIRMATION,
@@ -32,6 +35,8 @@ jest.mock('@/services/lists', () => ({
   setListItems: jest.fn(),
   deleteList: jest.fn(),
   shareList: jest.fn(),
+  ensureListShareLink: jest.fn(),
+  duplicateList: jest.fn(),
   sendListByEmail: jest.fn(),
 }));
 
@@ -226,8 +231,12 @@ describe('ListComposeView — envoi et sauvegarde confirmée (MET-02)', () => {
     jest.mocked(getList).mockResolvedValue(
       baseDetail({ items: [item('obj-a', 'Alpha'), item('obj-b', 'Beta')] }),
     );
-    jest.mocked(updateList).mockResolvedValue(baseDetail({ name: 'Nouveau nom' }));
-    jest.mocked(setListItems).mockResolvedValue(baseDetail());
+    jest.mocked(updateList).mockResolvedValue(baseDetail({
+      name: 'Nouveau nom', items: [item('obj-a', 'Alpha'), item('obj-b', 'Beta')],
+    }));
+    jest.mocked(setListItems).mockResolvedValue(baseDetail({
+      name: 'Nouveau nom', items: [item('obj-b', 'Beta'), item('obj-a', 'Alpha', 'Coup de cœur !')],
+    }));
     jest.mocked(sendListByEmail).mockResolvedValue({ trackingUpdated: true });
     jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
 
@@ -307,6 +316,118 @@ describe('ListComposeView — envoi et sauvegarde confirmée (MET-02)', () => {
     await waitFor(() => expect(sendButton).toBeDisabled());
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(sendListByEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ListComposeView — confirmed static list contents', () => {
+  const x = item('X', 'Lieu X');
+  const y = { ...item('Y', 'Lieu Y'), position: 1 };
+  const shared = { shareEnabled: true, shareExpiresAt: null, shareToken: 'test-list-link-001', shareUrlPath: '/l/test-list-link-001' };
+  const writeText = jest.fn(async (_url: string) => {});
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 1, hydrated: true }, status: 'ready',
+      userId: 'user-1', orgId: 'ORG1', role: 'tourism_agent', demoMode: false });
+    jest.mocked(useServiceAvailability).mockReturnValue({ translation: false, imageAnalysis: false, email: true });
+    jest.spyOn(window, 'prompt').mockReturnValue('example@example.invalid');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    jest.mocked(shareList).mockResolvedValue(shared);
+    jest.mocked(ensureListShareLink).mockResolvedValue(shared);
+    jest.mocked(sendListByEmail).mockResolvedValue({ trackingUpdated: true });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+  it('adopts a second tab’s addition after a title-only edit, without replacing membership', async () => {
+    let saved = baseDetail({ items: [x] });
+    jest.mocked(getList).mockImplementation(async () => saved);
+    jest.mocked(updateList).mockImplementation(async (_id, patch) => {
+      saved = { ...saved, name: patch.name ?? saved.name };
+      return saved;
+    });
+    renderView();
+    const title = await screen.findByLabelText('Nom de la liste');
+    saved = { ...saved, items: [x, y] };
+    fireEvent.change(title, { target: { value: 'Titre modifié' } });
+    fireEvent.blur(title);
+    await screen.findByLabelText('Retirer Lieu Y');
+    fireEvent.click(screen.getByRole('button', { name: /^Envoyer$/i }));
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledWith(
+      'list-1', 'example@example.invalid', expect.objectContaining({ expectedObjectIds: ['X', 'Y'] })));
+    expect(setListItems).not.toHaveBeenCalled();
+  });
+  it('keeps unsaved notes and stops a concurrent edit without a replacement write', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [x] }));
+    jest.mocked(updateList).mockResolvedValue(baseDetail({ name: 'Titre modifié', items: [x, y] }));
+    renderView();
+    const note = await screen.findByLabelText('Note pour Lieu X');
+    fireEvent.change(note, { target: { value: 'À garder' } });
+    fireEvent.change(screen.getByLabelText('Nom de la liste'), { target: { value: 'Titre modifié' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Envoyer$/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/changé ailleurs/);
+    expect(note).toHaveValue('À garder');
+    expect(setListItems).not.toHaveBeenCalled();
+    expect(sendListByEmail).not.toHaveBeenCalled();
+  });
+  it.each([false, true])('persists removal before opening and copying a link (existing link %s)', async (active) => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [x, y], ...(active ? shared : {}) }));
+    let finish!: (value: ObjectListDetail) => void;
+    jest.mocked(setListItems).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    renderView();
+    fireEvent.click(await screen.findByLabelText('Retirer Lieu Y'));
+    fireEvent.click(screen.getByRole('button', { name: active ? /lien actif/i : /partager par lien/i }));
+    await waitFor(() => expect(setListItems).toHaveBeenCalledWith('list-1', [expect.objectContaining({ object_id: 'X' })],
+      expect.objectContaining({ expectedItems: [x, y] })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(shareList).not.toHaveBeenCalled();
+    await act(async () => finish(baseDetail({ items: [x], ...(active ? shared : {}) })));
+    const modal = await screen.findByRole('dialog', { name: /partager par lien/i });
+    fireEvent.click(await within(modal).findByRole('button', { name: /copier/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('http://localhost/l/test-list-link-001'));
+    expect(shareList).toHaveBeenCalledTimes(active ? 0 : 1);
+    expect(ensureListShareLink).toHaveBeenCalledTimes(1);
+    expect(setListItems).toHaveBeenCalledTimes(1);
+  });
+  it('waits for the introduction blur save before copying a direct link', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [x], introFr: 'Ancien', ...shared }));
+    let finish!: (value: ObjectListDetail) => void;
+    jest.mocked(updateList).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    renderView();
+    const intro = await screen.findByLabelText("Mot d'introduction");
+    fireEvent.change(intro, { target: { value: 'Nouveau' } });
+    fireEvent.blur(intro);
+    await waitFor(() => expect(updateList).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /^Copier$/i }));
+    await act(async () => { await Promise.resolve(); });
+    expect(ensureListShareLink).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    await act(async () => finish(baseDetail({ items: [x], introFr: 'Nouveau', ...shared })));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  });
+  it.each(['Envoyer', 'Dupliquer', 'Partager par lien', 'Copier'])('blocks %s after a partial save', async action => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [x, y], ...(action === 'Copier' ? shared : {}) }));
+    jest.mocked(setListItems).mockResolvedValue(baseDetail({ items: [x] }));
+    renderView();
+    fireEvent.change(await screen.findByLabelText('Note pour Lieu Y'), { target: { value: 'À garder' } });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + action, 'i') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Lieu Y/);
+    expect(sendListByEmail).not.toHaveBeenCalled();
+    expect(duplicateList).not.toHaveBeenCalled();
+    expect(shareList).not.toHaveBeenCalled();
+    expect(ensureListShareLink).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+  it('keeps the draft and blocks sharing if saving the selection fails', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [x, y] }));
+    jest.mocked(setListItems).mockRejectedValueOnce(new Error('Connexion interrompue'));
+    renderView();
+    fireEvent.click(await screen.findByLabelText('Retirer Lieu Y'));
+    fireEvent.click(screen.getByRole('button', { name: /partager par lien/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connexion interrompue');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(shareList).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /^Enregistrer$/ })).toBeEnabled();
   });
 });
 

@@ -60,4 +60,25 @@ describe('useObjectSearch', () => {
     await waitFor(() => expect(result.current.results).toHaveLength(1));
     expect(result.current.results[0].name).toBe('Grand Air');
   });
+
+  it('shares server data without retaining another field’s limit or exclusion', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const rpc = jest.mocked(listExplorerCards);
+    rpc.mockClear();
+    const { result, rerender, unmount } = renderHook(
+      (options) => useObjectSearch('grand', options),
+      { initialProps: { currentObjectId: 'self', limit: 1, enabled: true },
+        wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> },
+    );
+    await waitFor(() => expect(result.current.results.map(item => item.id)).toEqual(['o1']));
+    rerender({ currentObjectId: 'o1', limit: 1, enabled: true });
+    expect(result.current.results.map(item => item.id)).toEqual(['self']);
+    rerender({ currentObjectId: 'other', limit: 2, enabled: true });
+    expect(result.current.results.map(item => item.id)).toEqual(['o1', 'self']);
+    rerender({ currentObjectId: 'other', limit: 2, enabled: false });
+    expect(result.current.results).toEqual([]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    unmount();
+    client.clear();
+  });
 });

@@ -28,6 +28,13 @@ describe('§204 — vocabulaire partagé du remplissage', () => {
     expect(essentialLabel('inconnu')).toBe('inconnu');
   });
 
+  test('les codes communs conservent le sens du modèle demandé', () => {
+    const codes = ['description', 'location', 'contact', 'inconnu'];
+    expect(remplissageDetail(codes)).toBe('Manque : Descriptif, Lieu, Contact public, inconnu');
+    expect(remplissageDetail(codes, 'v3')).toBe(remplissageDetail(codes));
+    expect(remplissageDetail(codes, 'v4')).toBe('Manque : Accroche et descriptif, Localisation, Contact public, inconnu');
+  });
+
   test('le ton suit les seuils : rien à 0, neutre 1-2, alerte à 3, danger à 4+', () => {
     expect(remplissageTone(0)).toBeNull();
     expect(remplissageTone(1)).toBe('neutral');

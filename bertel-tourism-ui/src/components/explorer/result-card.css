@@ -1,0 +1,100 @@
+/* A card can occupy the full list, the narrower split pane or the editor preview. */
+.explorer-result-card {
+  container: explorer-card / inline-size;
+  padding: 8px 4px 8px 8px;
+}
+
+.explorer-result-card__layout {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 44px;
+  grid-template-rows: 56px minmax(24px, auto);
+  grid-template-areas:
+    "photo body pick"
+    "state body pick";
+  align-items: start;
+  gap: 6px 8px;
+}
+
+.explorer-result-card .thumb { grid-area: photo; }
+.explorer-result-card .thumb__labels { right: -3px; bottom: 0; }
+.explorer-result-card .thumb__rating svg { width: 11px; height: 11px; }
+.explorer-result-card__status.badge {
+  grid-area: state;
+  justify-self: center;
+  padding-inline: 5px;
+  font-size: 11px;
+}
+
+.explorer-result-card__body {
+  grid-area: body;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: 4px;
+  padding-block: 2px;
+}
+
+.explorer-result-card h3,
+.explorer-result-card__open,
+.explorer-result-card__details {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+
+.explorer-result-card__details {
+  display: grid;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  line-height: 1.35;
+}
+
+.explorer-result-card__details > span { max-inline-size: 100%; }
+.explorer-result-card__chips:empty { display: none; }
+.explorer-result-card__chips.flex-wrap [data-chip] {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  block-size: auto;
+  min-block-size: 24px;
+}
+
+.explorer-result-card__pick {
+  grid-area: pick;
+  display: grid;
+  place-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.explorer-result-card__pick input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+
+@container explorer-card (min-width: 720px) {
+  .explorer-result-card__layout {
+    grid-template-columns: 56px minmax(0, 1.3fr) 80px minmax(0, 1fr) minmax(0, .55fr) 44px;
+    grid-template-rows: auto;
+    grid-template-areas: "photo title state details chips pick";
+    align-items: center;
+    column-gap: 12px;
+  }
+
+  .explorer-result-card__body { display: contents; }
+  .explorer-result-card h3 { grid-area: title; }
+  .explorer-result-card__details { grid-area: details; }
+  .explorer-result-card__chips { grid-area: chips; }
+  .explorer-result-card .thumb__labels { bottom: -6px; }
+  .explorer-result-card__status.badge {
+    justify-self: start;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+}

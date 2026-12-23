@@ -21,14 +21,7 @@ import { strictErrorMessage } from '../../lib/strict-error-message';
 const selectionHint = 'Toutes les fiches géolocalisées de la recherche';
 
 /**
- * Floating selection bar over the map (and the liste/table views).
- *
- * Positioned absolutely at the bottom of the parent (MapPanel's `.map-canvas`).
- * The bar adapts to the selection: with nothing selected it only shows the
- * count chip and « Sélection » (select all visible); the actions that need a
- * selection (Imprimer / Excel / Vider / Créer une liste) appear once at least
- * one fiche is selected. `flex-wrap` keeps every button inside the rounded
- * bar on narrow panels (the CTA used to overflow past the bar's edge).
+ * Shared scope guard for the list header and the floating map/table controls.
  */
 export interface SelectionBarProps {
   markerIds?: string[];
@@ -36,7 +29,12 @@ export interface SelectionBarProps {
   canSelectNow?: () => boolean;
 }
 
-export function SelectionBar({ markerIds, selectionError, canSelectNow }: SelectionBarProps) {
+const idleAction =
+  'inline-flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground';
+const enabledAction = `${idleAction} text-ink-foreground hover:bg-ink-foreground/10`;
+const disabledAction = `${idleAction} cursor-not-allowed text-ink-foreground/50 hover:bg-transparent`;
+
+export function SelectGeolocated({ markerIds, selectionError, canSelectNow, inHeader = false }: SelectionBarProps & { inHeader?: boolean }) {
   const hintId = useId();
   const ids = useMemo(() => [...new Set(markerIds?.map((id) => id.trim()).filter(Boolean))], [markerIds]);
   const available = !selectionError && ids.length > 0;
@@ -44,6 +42,42 @@ export function SelectionBar({ markerIds, selectionError, canSelectNow }: Select
     : !markerIds ? 'Recherche en cours…'
       : !ids.length ? 'Aucune fiche géolocalisée à sélectionner.'
         : selectionHint;
+
+  function selectAll() {
+    if (!available || canSelectNow?.() === false) return;
+    const { selectedObjectIds: previous, replaceSelection } = useExplorerStore.getState();
+    replaceSelection(ids);
+    toast.info(`${ids.length} fiche${ids.length > 1 ? 's' : ''} sélectionnée${ids.length > 1 ? 's' : ''}`, {
+      action: {
+        label: 'Annuler',
+        onClick: () => useExplorerStore.getState().replaceSelection(previous),
+      },
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-describedby={hintId}
+        title={hint}
+        aria-disabled={!available}
+        onClick={selectAll}
+        className={inHeader ? cn(
+          'min-h-8 rounded-[9px] px-3 text-left font-sans text-xs font-semibold',
+          available ? 'text-teal hover:bg-surface2' : 'cursor-not-allowed text-ink-3',
+        ) : available ? enabledAction : disabledAction}
+      >
+        {inHeader ? 'Sélectionner les fiches géolocalisées' : (
+          <><ShoppingBag className="h-3.5 w-3.5 shrink-0" />Sélection</>
+        )}
+      </button>
+      <span className="sr-only" id={hintId}>{hint}</span>
+    </>
+  );
+}
+
+export function SelectionBar({ docked = false, ...selection }: SelectionBarProps & { docked?: boolean }) {
   const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
   const clearSelection = useExplorerStore((state) => state.clearSelection);
   const langPrefs = useSessionStore((state) => state.langPrefs);
@@ -85,7 +119,7 @@ export function SelectionBar({ markerIds, selectionError, canSelectNow }: Select
 
   // Imprimer = les cartes « carnet » du module Listes (accroche, photo, contacts publics),
   // sans hero ni pied de liste : on monte un portail .oti-print-portal (révélé par le
-  // @media print d'oti-template.css, pagination insécable + pied « OTI du Sud · n/N »),
+  // @media print d'oti-template.css, pagination insécable + pied « OTi du Sud · n/N »),
   // puis window.print(). Données : la ressource complète de chaque fiche sélectionnée.
   async function handlePrintSelection() {
     if (empty || printing || overPrintCap) return;
@@ -115,16 +149,18 @@ export function SelectionBar({ markerIds, selectionError, canSelectNow }: Select
     return () => window.removeEventListener('afterprint', unmountPortal);
   }, [printPois]);
 
-  const idleAction =
-    'inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground';
-  const enabledAction = `${idleAction} text-ink-foreground hover:bg-ink-foreground/10`;
-  const disabledAction = `${idleAction} cursor-not-allowed text-ink-foreground/50 hover:bg-transparent`;
+  // In full list mode the header already owns the bulk action. Reserve vertical
+  // space for the other controls only while needed, keeping the last row usable.
+  if (docked && empty && !printing && !printPois.length && !exportOpen && !emailsOpen) return null;
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-4 left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[14px] bg-ink p-1.5 text-ink-foreground shadow-l"
+      className={cn(
+        'pointer-events-auto flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-1 rounded-[14px] bg-ink p-1.5 text-ink-foreground shadow-l',
+        docked ? 'mb-3 mt-1 flex-none self-center' : 'absolute bottom-4 left-1/2 z-30 -translate-x-1/2',
+      )}
       role="toolbar"
-      aria-label="Actions de selection"
+      aria-label="Actions de sélection"
     >
       <span className="inline-flex shrink-0 items-center gap-2 pl-2 pr-3 text-[12.5px] font-semibold tabular-nums">
         <span
@@ -141,31 +177,7 @@ export function SelectionBar({ markerIds, selectionError, canSelectNow }: Select
 
       <span className="h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
 
-      <button
-        type="button"
-        aria-describedby={hintId}
-        title={hint}
-        aria-disabled={!available}
-        onClick={() => {
-          // D9 : « tout sélectionner » n'est plus silencieux — compte + Annuler
-          // (risqué à 500+ fiches : la sélection précédente est restaurable).
-          if (!available || canSelectNow?.() === false) return;
-          const { selectedObjectIds: previous, replaceSelection } = useExplorerStore.getState();
-          replaceSelection(ids);
-          const next = ids.length;
-          toast.info(`${next} fiche${next > 1 ? 's' : ''} sélectionnée${next > 1 ? 's' : ''}`, {
-            action: {
-              label: 'Annuler',
-              onClick: () => useExplorerStore.getState().replaceSelection(previous),
-            },
-          });
-        }}
-        className={available ? enabledAction : disabledAction}
-      >
-        <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-        Sélection
-      </button>
-      <span className="sr-only" id={hintId}>{hint}</span>
+      {!docked && <SelectGeolocated {...selection} />}
 
       {/* Les actions qui exigent une sélection n'existent que lorsqu'il y en a une :
           la barre reste minimale (compteur + Sélection) tant que rien n'est coché. */}

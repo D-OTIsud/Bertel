@@ -1,4 +1,4 @@
-import type { LocationSummary, ObjectCard, ObjectCardTagChip } from '../types/domain';
+import type { ExplorerCompletionModel, LocationSummary, ObjectCard, ObjectCardTagChip } from '../types/domain';
 
 function cleanText(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
@@ -349,6 +349,10 @@ export function normalizeExplorerCard(card: ObjectCard): ObjectCard {
   };
 }
 
-export function normalizeExplorerCards(cards: ObjectCard[]): ObjectCard[] {
-  return cards.map(normalizeExplorerCard);
+export function normalizeExplorerCards(cards: ObjectCard[], model: ExplorerCompletionModel = 'v3'): ObjectCard[] {
+  return cards.map((card) => {
+    const normalized = normalizeExplorerCard(card);
+    if (normalized.missing_essentials) normalized.missingEssentialsModel = model;
+    return normalized;
+  });
 }

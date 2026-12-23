@@ -249,6 +249,8 @@
    (pas de Sheet shadcn) → un seul design system. */
 .crm-app .crm-modal-overlay--drawer {
   place-items: stretch end;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   padding: 0;
 }
 .crm-app .crm-modal--drawer {
@@ -256,6 +258,7 @@
   max-width: 440px;
   height: 100%;
   max-height: 100vh;
+  max-height: 100dvh;
   border: 0;
   border-left: 1px solid var(--line-soft);
   border-radius: 0;
@@ -263,11 +266,41 @@
 }
 .crm-app .crm-modal--drawer .crm-modal__body {
   flex: 1;
-  gap: 18px;
+  min-height: 0;
+  gap: 15px;
+  scroll-padding-block: 12px;
+  overflow-wrap: anywhere;
 }
+.crm-app .crm-modal--drawer .crm-modal__body > * { flex-shrink: 0; min-width: 0; }
+.crm-app .crm-modal--drawer .crm-modal__head { padding-block: max(7px, env(safe-area-inset-top, 0px)) 7px; }
+.crm-app .crm-modal--drawer .crm-modal__close { min-width: 44px; min-height: 44px; }
+.crm-app .crm-modal--drawer .crm-field { min-width: 0; font-size: 12px; }
+.crm-app .crm-modal--drawer .crm-field :is(input:not([type='checkbox'], [type='file']), select) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+}
+.crm-app .crm-modal--drawer .crm-field input:not([type='checkbox'], [type='file']) { font-size: max(1rem, 16px); }
+.crm-app .crm-modal--drawer .crm-field__note { font-size: 12px; }
+.crm-app .crm-modal--drawer .crm-btn,
+.crm-app .crm-modal--drawer .crm-suggestion-chip {
+  height: auto;
+  min-height: 44px;
+  font-size: 13px;
+  justify-content: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.crm-app .crm-modal--drawer .crm-suggestion-chip { max-width: 100%; }
+.crm-app .crm-modal--drawer .crm-photo-pick { flex-wrap: wrap; }
+.crm-app .crm-photo-pick__btn:focus-within,
+.crm-app .crm-modal--drawer [role="alert"]:focus { outline: 2px solid var(--ring); outline-offset: 2px; }
+.crm-app .crm-modal--drawer .crm-modal__foot .crm-btn { padding-inline: 20px; }
 .crm-app .crm-modal--drawer .crm-modal__foot {
   position: sticky;
   bottom: 0;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  flex-wrap: wrap;
   background: var(--surface-2);
 }
 @media (max-width: 760px) {
@@ -346,30 +379,42 @@
 .crm-app .crm-display-name-preview strong { font-size: 13px; color: var(--ink-2); }
 .crm-app .crm-display-name-preview em { font-style: italic; color: var(--ink-4); font-weight: 500; }
 .crm-app .crm-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-/* Ligne d'édition d'un canal : kind + valeur + principal + supprimer */
+/* Tiroirs de création et de modification : la coordonnée a toujours sa propre ligne. */
+.crm-app .crm-modal--drawer .crm-contacts { border-block: 1px solid var(--line); padding-block: 14px; gap: 8px; }
+.crm-app .crm-contacts > span { font-size: 14px; color: var(--ink); }
+.crm-app .crm-contacts > span small { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.crm-app .crm-contacts .crm-add-contact { color: var(--teal); }
 .crm-app .chan-row {
   display: grid;
-  grid-template-columns: 130px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 48px;
   gap: 8px;
   align-items: center;
 }
+.crm-app .chan-row + .chan-row { border-top: 1px solid var(--line); padding-block-start: 12px; }
+.crm-app .chan-row > input { grid-column: 1 / -1; width: 100%; }
 .crm-app .chan-row__primary {
+  grid-column: 1 / -1;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink-3);
-  white-space: nowrap;
+  cursor: pointer;
 }
+.crm-app .crm-establishment__matches { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; margin: 0; list-style: none; }
+.crm-app .crm-establishment__matches .crm-btn { flex-direction: column; align-items: flex-start; text-align: left; width: 100%; gap: 3px; padding-block: 8px; }
+.crm-app .crm-establishment__matches .crm-btn span { font-size: 12px; color: var(--ink-3); max-width: 100%; }
+.crm-app .crm-establishment__matches .crm-btn strong { max-width: 100%; }
 
 .crm-app .actor-address-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) 92px minmax(120px, 0.7fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
   gap: 8px;
   align-items: end;
 }
-.crm-app .actor-address-row__street { min-width: 0; }
+.crm-app .actor-address-row__street { min-width: 0; grid-column: 1 / -1; }
 .crm-app .actor-address-row__action { height: 34px; align-self: end; }
 .crm-app .actor-address-row__message {
   grid-column: 1 / -1;
@@ -518,11 +563,6 @@
 @media (max-width: 1040px) {
   .crm-app .crm-rail { grid-template-columns: 1fr; }
   .crm-app .crm-row2 { grid-template-columns: 1fr; }
-  .crm-app .actor-address-row {
-    grid-template-columns: minmax(0, 1fr) 92px;
-    align-items: end;
-  }
-  .crm-app .actor-address-row__street { grid-column: 1 / -1; }
 }
 /* ---------- Responsive fiche acteur (rectif PO v5 point 7) ----------
    Symptôme : sur petit écran les actions du hero (« Nouvelle tâche » / « Nouvelle interaction »)

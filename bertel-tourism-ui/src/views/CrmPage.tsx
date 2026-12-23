@@ -178,9 +178,9 @@ export default function CrmPage() {
   return (
     <section className="crm-app">
       <div className="crm-sub">
-        <div className="crm-sub__title">
+        <h2 className="crm-sub__title">
           Relation acteurs
-        </div>
+        </h2>
         <nav className="crm-tabs" aria-label="Vues CRM">
           {tabs.map((tab) => (
             <button
@@ -190,7 +190,7 @@ export default function CrmPage() {
               aria-current={nav.view === tab.key && !nav.actorId && !nav.objectId ? 'true' : undefined}
               onClick={() => goTab(tab.key)}
             >
-              {tab.label}
+              {tab.key === 'taches' ? <span>Tâches<span className="crm-tabs__suffix"> &amp; relances</span></span> : tab.label}
               {tab.count !== null && <span className="n">{tab.count}</span>}
             </button>
           ))}

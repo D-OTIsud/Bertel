@@ -41,6 +41,10 @@ export function useResultMapPreview(
         useExplorerStore.getState().setHoveredCard(card?.id ?? null);
       }
       if (!card) return;
+      // Leaving a checkbox with the pointer can schedule a new preview while
+      // keyboard focus remains. Keep an explicit selection on that same card.
+      const current = useExplorerMapPreviewStore.getState().preview;
+      if (current?.source === 'selection' && current.card.id === card.id) return;
       const rendered = Array.from(root.querySelectorAll<HTMLElement>('[data-result-card-id]'))
         .some((element) => element.dataset.resultCardId === card.id);
       if (rendered) useExplorerMapPreviewStore.getState().showPreview(card, 'hover');

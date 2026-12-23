@@ -685,8 +685,8 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     fireEvent.click(cardEditButton());
     const dialog = await screen.findByRole('dialog', { name: "Modifier l'acteur" });
     // Swap : le canal 1 (plus HAUT dans la liste) gagne le principal, le canal 2 le perd.
-    fireEvent.click(within(dialog).getByLabelText('Canal 1 principal'));
-    fireEvent.click(within(dialog).getByLabelText('Canal 2 principal'));
+    fireEvent.click(within(dialog).getByLabelText('Contact principal du canal 1'));
+    fireEvent.click(within(dialog).getByLabelText('Contact principal du canal 2'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => expect(crmMock.saveActorChannel).toHaveBeenCalledTimes(2));
     expect(crmMock.saveCrmActor).not.toHaveBeenCalled(); // identité inchangée

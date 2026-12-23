@@ -20,12 +20,13 @@ import { crmQueryKeys } from '../../lib/crm-query-keys';
 //                            recherche restreint les ACTEURS, elle ne filtre pas leurs
 //                            INTERACTIONS : elle ne doit donc pas allumer ces libellés.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, CircleHelp, UserPlus } from 'lucide-react';
 import { listCrmDirectory, listDemandTopics, type CrmDirectoryFilters } from '../../services/crm';
 import { effectiveCrmSearch, useCrmSearchStore } from '../../store/crm-search-store';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { Kpi, Pav } from './crm-primitives';
 import {
   CrmFilterBar,
@@ -44,6 +45,34 @@ import { CRM_READ_ONLY_REASON, formatRelative, interactionTypeLabelOf, topicTint
 /** Pause avant d'interroger le serveur — la frappe reste fluide, le réseau ne suit pas lettre à lettre. */
 const SEARCH_DEBOUNCE_MS = 250;
 
+/** Une seule cible conserve le focus et le retour du tiroir, même pendant le défilement. */
+function CreateActorButton({ canWrite, onOpen }: { canWrite: boolean; onOpen: () => void }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [floating, setFloating] = useState(false);
+  useEffect(() => {
+    if (!canWrite || !anchor.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setFloating(!entry.isIntersecting));
+    observer.observe(anchor.current);
+    return () => observer.disconnect();
+  }, [canWrite]);
+  const showFloating = canWrite && floating;
+  return (
+    <span ref={anchor} className="crm-create-anchor">
+      <button
+        type="button"
+        className={showFloating ? 'crm-fab' : 'crm-btn primary'}
+        aria-label="Nouvel acteur"
+        disabled={!canWrite}
+        title={canWrite ? undefined : CRM_READ_ONLY_REASON}
+        onClick={onOpen}
+      >
+        <UserPlus size={showFloating ? 18 : 13} aria-hidden />
+        <span className={showFloating ? 'crm-fab__label' : undefined}>Nouvel acteur</span>
+      </button>
+    </span>
+  );
+}
+
 export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOpenActor: (actorId: string) => void }) {
   const queryClient = useQueryClient();
   // La recherche est possédée par la TopBar (elle vit hors de l'arbre /crm) — ici on la lit.
@@ -55,6 +84,10 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
   const [statusItem, setStatusItem] = useState<StatusItem>(STATUS_DEFAULT);
   const [periodItem, setPeriodItem] = useState<PeriodItem>(PERIOD_DEFAULT);
   const [newActorOpen, setNewActorOpen] = useState(false);
+  const compact = useMediaQuery('(max-width: 640px)');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const filtersTrigger = useRef<HTMLButtonElement>(null);
 
   const topicsQuery = useQuery({ queryKey: crmQueryKeys.demandTopics, queryFn: listDemandTopics });
 
@@ -66,6 +99,11 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
   // Filtres d'INTERACTIONS : eux seuls restreignent les interactions comptées (et font donc
   // disparaître les acteurs « lien seul »). La recherche n'en fait PAS partie.
   const hasInteractionFilters = Boolean(topicCode) || status !== undefined || from !== undefined;
+  const activeFilters = [
+    topicCode && (topicsQuery.data?.find((topic) => topic.code === topicCode)?.name ?? topicCode),
+    status && statusItem,
+    from && periodItem,
+  ].filter(Boolean);
   // Tout ce qui part au serveur — pilote la clé de cache et les libellés de volumétrie.
   const hasServerFilters = hasInteractionFilters || effectiveSearch !== undefined;
   const filters = useMemo<CrmDirectoryFilters>(
@@ -142,36 +180,66 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
     return <div className="inline-alert">Échec du chargement de l&apos;annuaire : {(directoryQuery.error as Error).message}</div>;
   }
 
+  const filterBar = (
+    <CrmFilterBar
+      topicCode={topicCode}
+      status={statusItem}
+      period={periodItem}
+      topics={topicsQuery.data ?? []}
+      onChange={(next) => {
+        setTopicCode(next.topicCode);
+        setStatusItem(next.status);
+        setPeriodItem(next.period);
+      }}
+    />
+  );
+
   return (
-    <div className="crm-body">
+    <div className="crm-body crm-directory">
       <div className="crm-toolbar">
-        {/* Pas de champ de recherche ici : il vit dans la TopBar (une seule surface le possède). */}
-        <CrmFilterBar
-          topicCode={topicCode}
-          status={statusItem}
-          period={periodItem}
-          topics={topicsQuery.data ?? []}
-          onChange={(next) => {
-            setTopicCode(next.topicCode);
-            setStatusItem(next.status);
-            setPeriodItem(next.period);
-          }}
-        />
-        <div className="crm-toolbar__right">
-          <span>
-            {rows.length} acteur{rows.length > 1 ? 's' : ''}
-          </span>
-          <button
-            type="button"
-            className="crm-btn primary"
-            disabled={!canWrite}
-            title={canWrite ? undefined : CRM_READ_ONLY_REASON}
-            onClick={() => setNewActorOpen(true)}
-          >
-            <UserPlus size={13} aria-hidden /> Nouvel acteur
+        {compact && (
+          <button type="button" ref={filtersTrigger} className="crm-btn"
+            aria-controls={filtersId} aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}>
+            Filtres{activeFilters.length > 0 && ` (${activeFilters.length})`}
           </button>
+        )}
+        {!compact && filterBar}
+        <div className="crm-toolbar__right">
+          {!compact && <span>{rows.length} acteur{rows.length > 1 ? 's' : ''}</span>}
+          {(rows.length > 0 || hasServerFilters || !canWrite) && (
+            <CreateActorButton canWrite={canWrite} onOpen={() => setNewActorOpen(true)} />
+          )}
         </div>
       </div>
+      {compact && (
+        <div id={filtersId} hidden={!filtersOpen}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setFiltersOpen(false);
+              filtersTrigger.current?.focus();
+            }
+          }}>
+          <div className="crm-directory__filters">
+            {filterBar}
+            <button type="button" className="crm-btn" onClick={() => {
+              setFiltersOpen(false);
+              filtersTrigger.current?.focus();
+            }}>Voir les résultats</button>
+          </div>
+        </div>
+      )}
+      {compact && hasInteractionFilters && (
+        <div className="crm-directory__active">
+          <span>{activeFilters.join(' · ')}</span>
+          <button type="button" className="crm-btn" onClick={() => {
+            setTopicCode('');
+            setStatusItem(STATUS_DEFAULT);
+            setPeriodItem(PERIOD_DEFAULT);
+            filtersTrigger.current?.focus();
+          }}>Réinitialiser</button>
+        </div>
+      )}
       {/* Note réservée aux filtres d'INTERACTIONS : eux seuls masquent les acteurs sans
           interaction correspondante. Une recherche seule ne le fait pas — l'afficher alors
           annoncerait un comportement qui n'a pas lieu. */}
@@ -186,7 +254,35 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
         </div>
       )}
 
-      {rows.length > 0 && (
+      {rows.length > 0 && compact && (
+        <ul className="crm-people" role="list" aria-label="Annuaire des acteurs">
+          {rows.map((entry) => {
+            const first = entry.objects[0];
+            const extraCount = entry.objects.length - 1;
+            const descriptionId = `crm-person-${entry.actorId}`;
+            return (
+              <li key={entry.actorId}>
+                <button type="button" className="crm-row__id" aria-describedby={descriptionId}
+                  onClick={() => onOpenActor(entry.actorId)}>
+                  <Pav name={entry.displayName} tintKey={entry.actorId} photoUrl={entry.photoUrl} />
+                  <strong>{entry.displayName}</strong>
+                  <ChevronRight className="crm-row__go" size={14} aria-hidden />
+                </button>
+                <div id={descriptionId}>
+                  <p>{first ? [first.objectName, first.roleName, extraCount > 0 && `+${extraCount}`].filter(Boolean).join(' · ') : 'Sans établissement'}</p>
+                  <p className="crm-people__recent">
+                    {entry.lastInteractionType
+                      ? `${interactionTypeLabelOf(entry.lastInteractionType)} · ${formatRelative(entry.lastInteractionAt)}`
+                      : 'Aucune interaction'}
+                    <span className="sr-only"> · {entry.interactionCount} interactions {hasInteractionFilters ? 'sur la sélection' : 'au total'}</span>
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {rows.length > 0 && !compact && (
         <div className="crm-list" role="region" aria-labelledby="crm-directory-caption" tabIndex={0}>
           <table className="crm-list__table">
             <caption id="crm-directory-caption" className="sr-only">Annuaire des acteurs</caption>
@@ -299,15 +395,6 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
         Un acteur (personne ou organisation) peut être lié à plusieurs établissements avec des rôles différents.
         Ses interactions restent visibles dans chaque contexte.
       </div>
-
-      {/* Bouton flottant « Nouvel acteur » (rectif PO : action proéminente, toujours à portée).
-          N'apparaît qu'avec la permission (le bouton toolbar reste, désactivé-avec-raison sinon). */}
-      {canWrite && (
-        <button type="button" className="crm-fab" onClick={() => setNewActorOpen(true)} aria-label="Nouvel acteur">
-          <UserPlus size={18} aria-hidden />
-          <span className="crm-fab__label">Nouvel acteur</span>
-        </button>
-      )}
 
       {newActorOpen && canWrite && (
         <CrmActorNewModal

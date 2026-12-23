@@ -960,7 +960,11 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
       <div className="flex min-h-14 flex-none flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-2 font-display text-sm leading-5 font-bold tracking-tight text-ink">
           {selectionScope ? 'Critères' : 'Filtres'}
-          {!selectionScope && <span className="font-sans text-xs font-medium text-ink-3">{activeFilterCount} appliqués{context.memorized.length > 0 ? ` · ${context.memorized.length} mémorisés` : ''}</span>}
+          {!selectionScope && (contextPage !== 'dashboard' || activeFilterCount > 0 || context.memorized.length > 0) && (
+            <span className="font-sans text-xs font-medium text-ink-3">
+              {activeFilterCount} {activeFilterCount === 1 ? 'appliqué' : 'appliqués'}{context.memorized.length > 0 ? ` · ${context.memorized.length} mémorisés` : ''}
+            </span>
+          )}
         </div>
         <button ref={resetButtonRef} type="button" onClick={onReset ?? resetAll} title="Réinitialiser les filtres en conservant le choix du périmètre prestataires" className="filter-context-action text-sm leading-5 font-semibold text-primary-ink hover:underline">
           Réinitialiser

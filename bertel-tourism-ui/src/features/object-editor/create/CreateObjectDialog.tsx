@@ -440,7 +440,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   const selectedArchetype = groups.find((g) => g.types.some((t) => t.code === effectiveType))?.archetype ?? null;
   const accent = selectedArchetype ? ARCHETYPE_VISUAL[selectedArchetype] : null;
 
-  const { results: similar, loading: searching } = useObjectSearch(name, { debounceMs: 300, limit: 6 });
+  const { results: similar, loading: searching, error: searchError, retry: retrySearch } = useObjectSearch(name, { debounceMs: 300, limit: 6 });
   const matches = splitDuplicateMatches(name, similar);
   const showMatches = name.trim().length >= 2 && matches.length > 0;
 
@@ -683,6 +683,11 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
           ) : searching && name.trim().length >= 2 ? (
             <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-3">
               <Loader2 className="h-3 w-3 animate-spin" /> Vérification des fiches existantes…
+            </p>
+          ) : searchError ? (
+            <p className="mt-2 text-sm text-ink-3" role="status">
+              Vérification des fiches indisponible.{' '}
+              <button type="button" className="font-semibold text-teal underline" onClick={retrySearch}>Réessayer</button>
             </p>
           ) : null}
         </div>

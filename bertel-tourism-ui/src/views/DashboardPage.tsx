@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useQuery } from '@tanstack/react-query';
 import { useDashboardFilterStore } from '../store/dashboard-filter-store';
 import { useDashboardExplorerStore } from '../store/explorer-store';
@@ -61,6 +62,14 @@ export default function DashboardPage() {
   const updatedAtFrom = useDashboardFilterStore((s) => s.updatedAtFrom);
   const updatedAtTo = useDashboardFilterStore((s) => s.updatedAtTo);
   const resetButtonRef = useRef<HTMLButtonElement>(null);
+  const compact = useMediaQuery('(max-width: 900px)');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterPanelId = useId();
+  const filterButton = useRef<HTMLButtonElement>(null);
+  function closeFilters() {
+    setFiltersOpen(false);
+    filterButton.current?.focus();
+  }
   const resetFilters = useCallback(() => {
     useDashboardExplorerStore.getState().resetAll();
     useDashboardFilterStore.getState().clearPeriod();
@@ -162,10 +171,29 @@ export default function DashboardPage() {
   );
   const distinctions = isV4 ? distinctionsV4 : distinctionsV3;
 
+  const activeFilters = (
+    <ExplorerActiveFilters
+      useStore={useDashboardExplorerStore}
+      showExplorerBridge
+      contextPage="dashboard"
+      period={{ updatedAtFrom: updatedAtFrom ?? undefined, updatedAtTo: updatedAtTo ?? undefined }}
+      onClearPeriod={useDashboardFilterStore.getState().clearPeriod}
+      onReset={resetFilters}
+      returnFocusRef={compact ? filterButton : resetButtonRef}
+      dashboardDisclosure={compact ? {
+        buttonRef: filterButton, panelId: filterPanelId, expanded: filtersOpen,
+        toggle: () => { if (filtersOpen) closeFilters(); else setFiltersOpen(true); },
+      } : undefined}
+    />
+  );
   return (
-    <div className="min-h-0 p-4">
-      <div className="dashboard-layout">
-        <aside className="dashboard-filters-sidebar filter-context-sidebar">
+    <div className="dashboard-page min-h-0 p-4">
+      <div className="dashboard-layout" onKeyDown={(event) => {
+        if (compact && filtersOpen && event.key === 'Escape' && !event.defaultPrevented) closeFilters();
+      }}>
+        {compact && activeFilters}
+        <aside id={filterPanelId} className="dashboard-filters-sidebar filter-context-sidebar"
+          aria-label="Filtres du tableau de bord" data-expanded={filtersOpen} hidden={compact && !filtersOpen}>
           <DashboardPeriodSection />
           <FiltersPanel
             references={filtersReferences}
@@ -180,18 +208,11 @@ export default function DashboardPage() {
             periodActive={Boolean(updatedAtFrom || updatedAtTo)}
             resetButtonRef={resetButtonRef}
           />
+          {compact && <button type="button" className="dashboard-filter-done" onClick={closeFilters}>Voir les indicateurs</button>}
         </aside>
 
         <div className="dashboard-main">
-          <ExplorerActiveFilters
-            useStore={useDashboardExplorerStore}
-            showExplorerBridge
-            contextPage="dashboard"
-            period={{ updatedAtFrom: updatedAtFrom ?? undefined, updatedAtTo: updatedAtTo ?? undefined }}
-            onClearPeriod={useDashboardFilterStore.getState().clearPeriod}
-            onReset={resetFilters}
-            returnFocusRef={resetButtonRef}
-          />
+          {!compact && activeFilters}
 
           <WidgetFrame isPending={scorecards.isPending} error={scorecards.error} onRetry={() => scorecards.refetch()}>
             {scorecards.data && <ScorecardStrip data={scorecards.data} crmOpen={crmOpen.data} providerOnly={providerOnly} />}

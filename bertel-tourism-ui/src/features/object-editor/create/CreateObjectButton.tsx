@@ -28,11 +28,11 @@ export function CreateObjectButton() {
 
   return (
     <>
-      <Button type="button" size="sm" aria-label="Créer une fiche" onClick={() => {
+      <Button type="button" variant="outline" size="sm" className="gap-1 border-teal bg-surface px-2 text-teal shadow-none max-md:min-h-11 sm:gap-2 sm:px-3.5" aria-label="Créer une fiche" onClick={() => {
         if (confirmNavigation()) setOpen(true);
       }}>
         <Plus className="h-4 w-4" />
-        <span className="sm:hidden">Créer</span>
+        <span className="sm:hidden">Fiche</span>
         <span className="hidden sm:inline">Créer une fiche</span>
       </Button>
       <CreateObjectDialog

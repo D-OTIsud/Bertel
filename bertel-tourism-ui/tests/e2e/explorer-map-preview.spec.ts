@@ -197,10 +197,11 @@ test('links sustained result hover and selection to the actual map popup', async
   expect(exitProof.wrapDuration.split(',').some((value) => parseFloat(value) > 0)).toBe(true);
   await testInfo.attach('map-preview-motion-proof', { body: JSON.stringify({ entryProof, exitProof }), contentType: 'application/json' });
   await expect(mutedMarkers).toHaveCount(0);
-  await result.getByRole('button', { name: 'Ajouter à la sélection', exact: true }).click();
+  const pick = result.getByRole('checkbox', { name: 'Sélectionner Hotel Basalte & Lagon', exact: true });
+  await pick.check();
   await expect(popup).toBeVisible({ timeout: 1500 });
   await expect(popup.locator('.map-hover-card__name')).toHaveText('Hotel Basalte & Lagon');
-  await expect(page.getByRole('button', { name: 'Retirer de la sélection', exact: true })).toBeVisible();
+  await expect(pick).toBeChecked();
   await expect(page.locator('.drawer-panel')).not.toBeVisible();
 
   // A keyboard preview leaves focus on the result, rather than MapLibre stealing it.

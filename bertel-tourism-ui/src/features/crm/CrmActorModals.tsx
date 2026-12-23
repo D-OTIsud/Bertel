@@ -18,13 +18,11 @@ import { crmQueryKeys } from '../../lib/crm-query-keys';
 //   2. ordre des ops — celles qui POSENT un principal partent APRÈS celles qui le libèrent
 //      (l'index unique partiel « un principal par kind » rejetterait sinon le déplacement
 //      du badge vers une ligne plus haute dans la liste, 23505 brut).
-// - CrmActorNewModal : création (display_name + établissement de rattachement REQUIS —
-//   l'acteur entre dans le périmètre CRM par ce lien actor_object_role ; rôle serveur
-//   par défaut 'operator', pas de sélecteur en v1) + canaux email/téléphone optionnels.
+// - CrmActorNewModal : un établissement facultatif, un rôle et au moins un e-mail.
 //   En cas d'échec d'un canal après création de l'acteur, le retry ne recrée PAS
 //   l'acteur (réfs idempotentes).
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ImagePlus, MapPinCheck, Plus, Trash2, UserRound } from 'lucide-react';
 import {
@@ -40,7 +38,7 @@ import {
 } from '../../services/crm';
 import { AddressBanCombobox } from '../object-editor/widgets/AddressBanCombobox';
 import { geocodeAddress, type GeocodeHit } from '../object-editor/widgets/geocode-address';
-import { useObjectSearch } from '../object-editor/useObjectSearch';
+import { CrmEstablishmentField, type EstablishmentValue } from './CrmEstablishmentField';
 import { CrmModal } from './CrmModal';
 import {
   composeActorAddressValue as composeAddressValue,
@@ -133,6 +131,73 @@ interface ChannelRow {
   deleted: boolean;
   /** État initial des lignes existantes — un UPDATE n'est envoyé que si modifié. */
   initial?: { kindCode: string; value: string; isPrimary: boolean; isPublic: boolean };
+}
+
+/** Le sélecteur et la suppression partagent la première ligne. L'adresse occupe toute la suivante. */
+function ContactRow({ row, index, kinds, onPatch, onRemove, edit = false }: {
+  row: ChannelRow;
+  index: number;
+  kinds: Array<{ code: string; name: string }>;
+  onPatch: (patch: Partial<ChannelRow>) => void;
+  onRemove: () => void;
+  edit?: boolean;
+}) {
+  const hintId = useId();
+  const isEmail = row.kindCode === 'email';
+  const isTel = ['phone', 'mobile', 'fax'].includes(row.kindCode);
+  const kindName = kinds.find((kind) => kind.code === row.kindCode)?.name ?? row.kindCode;
+  return (
+    <div className="chan-row">
+      <select className="crm-select" aria-label={`Type du canal ${index + 1}`}
+        value={row.kindCode} onChange={(event) => onPatch({ kindCode: event.target.value })}>
+        {kinds.map((kind) => <option key={kind.code} value={kind.code}>{kind.name}</option>)}
+      </select>
+      <button type="button" className="crm-btn sm" aria-label={`Supprimer le canal ${index + 1}`}
+        title={`Supprimer le contact ${index + 1}`}
+        onClick={(event) => {
+          const container = event.currentTarget.closest('.chan-row');
+          const target = container?.nextElementSibling?.querySelector('select')
+            ?? container?.previousElementSibling?.querySelector('select')
+            ?? container?.parentElement?.querySelector<HTMLButtonElement>('.crm-add-contact');
+          target?.focus();
+          onRemove();
+        }}>
+        <Trash2 size={16} aria-hidden />
+      </button>
+      <input
+        aria-label={`Valeur du canal ${index + 1}`}
+        aria-describedby={hintId}
+        type={isEmail ? 'email' : isTel ? 'tel' : 'text'}
+        placeholder={isEmail ? 'Adresse e-mail' : isTel ? 'Numéro de téléphone' : 'Coordonnée'}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={row.value}
+        onChange={(event) => onPatch({ value: event.target.value })}
+      />
+      <span className="sr-only" id={hintId}>{isEmail ? 'Adresse e-mail' : kindName}</span>
+      <label className="chan-row__primary">
+        <input type="checkbox" aria-label={`Contact principal du canal ${index + 1}`}
+          checked={row.isPrimary} onChange={(event) => onPatch({ isPrimary: event.target.checked })} />
+        Contact principal
+      </label>
+      {edit && (
+        <label className="chan-row__primary" title={row.isPublic
+          ? 'Cette coordonnée pourra être diffusée hors du CRM'
+          : 'Coordonnée interne, réservée à l’organisation'}>
+          <input type="checkbox" aria-label={`Visible publiquement pour le canal ${index + 1}`}
+            checked={row.isPublic} onChange={(event) => onPatch({ isPublic: event.target.checked })} />
+          Visible publiquement
+        </label>
+      )}
+    </div>
+  );
+}
+
+function SubmissionError({ children, id }: { children: React.ReactNode; id?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return <div ref={ref} tabIndex={-1} role="alert" id={id}>{children}</div>;
 }
 
 /** Séquence des clés client des nouvelles lignes (unicité intra-modal suffisante). */
@@ -505,108 +570,20 @@ export function CrmActorEditModal({
         Nom affiché : {displayName ? <strong>{displayName}</strong> : <em>(renseignez prénom/nom)</em>}
       </p>
 
-      {/* Portrait (PO point 4) : aperçu + choisir/changer + retirer (saveCrmActor photoUrl:''). */}
-      <div className="crm-field">
-        Portrait
-        <div className="crm-photo-pick">
-          <span className="crm-photo-pick__thumb" aria-hidden>
-            {shownPhoto ? <img src={shownPhoto} alt="" /> : <UserRound size={20} />}
-          </span>
-          <label className="crm-btn sm crm-photo-pick__btn">
-            <ImagePlus size={13} aria-hidden /> {shownPhoto ? 'Changer la photo' : 'Choisir une photo'}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="Portrait de l'acteur"
-              onChange={onPickPhoto}
-            />
-          </label>
-          {shownPhoto && (
-            <button
-              type="button"
-              className="crm-btn sm"
-              onClick={() => {
-                setPhotoFile(null);
-                setPhotoPreview((previous) => makePhotoPreview(null, previous));
-                setPhotoCleared(true);
-              }}
-            >
-              Retirer la photo
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="crm-field">
-        Canaux de contact
+      <div className="crm-field crm-contacts" role="group" aria-label="Contacts">
+        <span>Contacts <small>· E-mail obligatoire</small></span>
         {commEntries.map(({ row, index }) => (
-          <div key={row.key} className="chan-row">
-            <select
-              className="crm-select"
-              aria-label={`Type du canal ${index + 1}`}
-              value={row.kindCode}
-              onChange={(event) => patchRow(index, { kindCode: event.target.value })}
-            >
-              {commKindOptionsFor(row).map((kind) => (
-                <option key={kind.code} value={kind.code}>
-                  {kind.name}
-                </option>
-              ))}
-            </select>
-            <input
-              aria-label={`Valeur du canal ${index + 1}`}
-              placeholder="valeur (numéro, e-mail…)"
-              value={row.value}
-              onChange={(event) => patchRow(index, { value: event.target.value })}
-            />
-            <label className="chan-row__primary">
-              <input
-                type="checkbox"
-                aria-label={`Canal ${index + 1} principal`}
-                checked={row.isPrimary}
-                onChange={(event) => patchRow(index, { isPrimary: event.target.checked })}
-              />
-              principal
-            </label>
-            {/* 17e — visibilité du canal. Vocabulaire BINAIRE « Visible publiquement / Interne »,
-                repris de ContactChannelEditModal : ne PAS créer un 3e dialecte à côté du trio
-                Public/Interne/Partenaires, qui porte sur `actor_object_role` et `media`, pas ici.
-                Le drapeau ne gate que les surfaces de DIFFUSION : cocher ne change rien à ce que
-                le CRM affiche, il autorise la sortie de la coordonnée. */}
-            <label
-              className="chan-row__primary"
-              title={
-                row.isPublic
-                  ? 'Visible publiquement — cette coordonnée pourra être diffusée hors du CRM'
-                  : 'Interne — coordonnée réservée à l’organisation, jamais diffusée'
-              }
-            >
-              <input
-                type="checkbox"
-                aria-label={`Canal ${index + 1} visible publiquement`}
-                checked={row.isPublic}
-                onChange={(event) => patchRow(index, { isPublic: event.target.checked })}
-              />
-              {row.isPublic ? 'public' : 'interne'}
-            </label>
-            <button
-              type="button"
-              className="crm-btn sm"
-              aria-label={`Supprimer le canal ${index + 1}`}
-              onClick={() => {
-                // Nouvelle ligne : retrait immédiat ; ligne existante : marquée pour
-                // suppression au submit (deleteActorChannel).
-                if (row.id) patchRow(index, { deleted: true });
-                else setRows((current) => current.filter((_, i) => i !== index));
-              }}
-            >
-              <Trash2 size={12} aria-hidden />
-            </button>
-          </div>
+          <ContactRow key={row.key} row={row} index={index} edit kinds={commKindOptionsFor(row)}
+            onPatch={(patch) => patchRow(index, patch)}
+            onRemove={() => {
+              if (row.id) patchRow(index, { deleted: true });
+              else setRows((current) => current.filter((_, i) => i !== index));
+            }}
+          />
         ))}
         <button
           type="button"
-          className="crm-btn sm"
+          className="crm-btn sm crm-add-contact"
           disabled={commKinds.length === 0}
           title={commKinds.length === 0 ? 'Vocabulaire des canaux indisponible' : undefined}
           onClick={() =>
@@ -681,9 +658,41 @@ export function CrmActorEditModal({
         </button>
       </div>
 
+      {/* Portrait (PO point 4) : aperçu + choisir/changer + retirer (saveCrmActor photoUrl:''). */}
+      <div className="crm-field">
+        Portrait (optionnel)
+        <div className="crm-photo-pick">
+          <span className="crm-photo-pick__thumb" aria-hidden>
+            {shownPhoto ? <img src={shownPhoto} alt="" /> : <UserRound size={20} />}
+          </span>
+          <label className="crm-btn sm crm-photo-pick__btn">
+            <ImagePlus size={13} aria-hidden /> {shownPhoto ? 'Changer la photo' : 'Choisir une photo'}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              aria-label="Portrait de l'acteur"
+              onChange={onPickPhoto}
+            />
+          </label>
+          {shownPhoto && (
+            <button
+              type="button"
+              className="crm-btn sm"
+              onClick={() => {
+                setPhotoFile(null);
+                setPhotoPreview((previous) => makePhotoPreview(null, previous));
+                setPhotoCleared(true);
+              }}
+            >
+              Retirer la photo
+            </button>
+          )}
+        </div>
+      </div>
+
       {saveMutation.isError && (
-        <div className="inline-alert motion-status-enter" role="alert">
-          Échec de l&apos;enregistrement : {(saveMutation.error as Error).message}
+        <div className="inline-alert motion-status-enter">
+          <SubmissionError>Échec de l&apos;enregistrement : {(saveMutation.error as Error).message}</SubmissionError>
         </div>
       )}
     </CrmModal>
@@ -707,7 +716,8 @@ export function CrmActorNewModal({
   const [lastName, setLastName] = useState('');
   const displayName = composeDisplayName(gender, firstName, lastName);
   const [roleCode, setRoleCode] = useState('operator');
-  const [objectName, setObjectName] = useState('');
+  const [establishment, setEstablishment] = useState<EstablishmentValue>({ text: '', selected: null });
+  const resolvedObject = establishment.selected;
   // Repeater de canaux (PO point 3) : 1re ligne par défaut = e-mail (PO point 1 : requis).
   const [rows, setRows] = useState<ChannelRow[]>(() => [
     { key: `new-${newChannelRowSeq++}`, id: null, kindCode: 'email', value: '', isPrimary: true, isPublic: false, deleted: false },
@@ -730,23 +740,6 @@ export function CrmActorNewModal({
   const kinds = kindsQuery.data ?? [];
   const rolesQuery = useQuery({ queryKey: crmQueryKeys.actorRoles, queryFn: listActorRoles });
   const roles = rolesQuery.data ?? [];
-
-  // L'annuaire CRM ne contient que les établissements qui ont DÉJÀ un acteur. Il reste utile
-  // comme cache immédiat, mais ne peut pas être la source exhaustive lors de la création du
-  // premier acteur d'un établissement. La recherche objet interroge donc l'index Bertel complet
-  // (fiches publiées + brouillons autorisés) à mesure que l'utilisateur saisit le nom.
-  const objectSearch = useObjectSearch(objectName, { limit: 20 });
-  const availableObjects = useMemo(() => {
-    const byId = new Map<string, { objectId: string; objectName: string }>();
-    for (const object of objectOptions) byId.set(object.objectId, object);
-    for (const result of objectSearch.results) {
-      byId.set(result.id, { objectId: result.id, objectName: result.name });
-    }
-    return [...byId.values()].sort((a, b) => a.objectName.localeCompare(b.objectName));
-  }, [objectOptions, objectSearch.results]);
-
-  const resolvedObject =
-    availableObjects.find((object) => object.objectName.trim().toLowerCase() === objectName.trim().toLowerCase()) ?? null;
 
   // Suggestions de contacts (PO point 2) : dès que l'établissement résout, on propose ses
   // contacts connus. Clé par objectId ; 42501/vide → [] (le bloc se masque, pas d'erreur).
@@ -842,7 +835,7 @@ export function CrmActorNewModal({
 
   // Acteur en projet : établissement facultatif. Une saisie établissement incomplète reste
   // toutefois invalide (il faut choisir un résultat ou vider le champ).
-  const establishmentIsValid = objectName.trim() === '' || Boolean(resolvedObject);
+  const establishmentIsValid = establishment.text.trim() === '' || Boolean(resolvedObject);
   const retryBlocked = createMutation.isError && confirmedValuesChanged;
   const canSubmit = displayName.length > 0 && Boolean(roleCode) && establishmentIsValid &&
     hasEmail && !createMutation.isPending && !retryBlocked;
@@ -920,56 +913,29 @@ export function CrmActorNewModal({
           {roles.length === 0 && <option value="operator">Exploitant</option>}
         </select>
         {roles.find((role) => role.code === roleCode)?.description && (
-          <p className="crm-field__hint">{roles.find((role) => role.code === roleCode)?.description}</p>
+          <span className="crm-field__note">{roles.find((role) => role.code === roleCode)?.description}</span>
         )}
       </label>
 
-      {/* Portrait (PO point 4) : aperçu + bouton de choix de fichier (optionnel). */}
-      <div className="crm-field">
-        Portrait (optionnel)
-        <div className="crm-photo-pick">
-          <span className="crm-photo-pick__thumb" aria-hidden>
-            {photoPreview ? <img src={photoPreview} alt="" /> : <UserRound size={20} />}
-          </span>
-          <label className="crm-btn sm crm-photo-pick__btn">
-            <ImagePlus size={13} aria-hidden /> {photoFile ? 'Changer la photo' : 'Choisir une photo'}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="Portrait de l'acteur"
-              onChange={onPickPhoto}
-            />
-          </label>
-        </div>
-        <p className="crm-field__hint">
-          La photo est redimensionnée et ses métadonnées EXIF supprimées avant stockage.
-        </p>
+      <div className="crm-field crm-contacts" role="group" aria-label="Contacts">
+        <span>Contacts <small>· E-mail obligatoire</small></span>
+        {rows.map((row, index) => !row.deleted && (
+          <ContactRow key={row.key} row={row} index={index} kinds={kindOptionsFor(row)}
+            onPatch={(patch) => patchRow(index, patch)}
+            onRemove={() => setRows((current) => current.filter((_, i) => i !== index))}
+          />
+        ))}
+        <button type="button" className="crm-btn sm crm-add-contact" onClick={() => addRow(kinds[0]?.code ?? 'phone')}>
+          <Plus size={12} aria-hidden /> Ajouter un contact
+        </button>
+        {!hasEmail && (
+          <p className="crm-field__hint" role="status">
+            Un e-mail est obligatoire.
+          </p>
+        )}
       </div>
 
-      <label className="crm-field">
-        Établissement de rattachement (facultatif)
-        <input
-          aria-label="Établissement de rattachement"
-          placeholder="Établissement (nom exact)"
-          list="crm-actor-new-objects"
-          value={objectName}
-          onChange={(event) => setObjectName(event.target.value)}
-        />
-        <datalist id="crm-actor-new-objects">
-          {availableObjects.map((object) => (
-            <option key={object.objectId} value={object.objectName} />
-          ))}
-        </datalist>
-      </label>
-      {objectSearch.loading && objectName.trim().length >= 2 && (
-        <p className="crm-field__hint">Recherche dans les établissements Bertel…</p>
-      )}
-      {objectName.trim().length >= 2 && !objectSearch.loading && !resolvedObject && (
-        <p className="crm-field__hint">Établissement introuvable — choisissez un nom retourné par la recherche.</p>
-      )}
-      <p className="crm-field__hint">
-        Laissez vide pour créer un acteur en projet. Il restera dans le périmètre CRM de votre organisation et pourra être rattaché plus tard.
-      </p>
+      <CrmEstablishmentField value={establishment} options={objectOptions} onChange={setEstablishment} />
 
       {/* Suggestions de contacts de l'établissement (PO point 2) — ajout en un clic. */}
       {resolvedObject && suggestions.length > 0 && (
@@ -1000,58 +966,26 @@ export function CrmActorNewModal({
         </div>
       )}
 
-      {/* Repeater de canaux (PO points 1+3) : kind + valeur + principal + supprimer. */}
+      {/* Portrait (PO point 4) : aperçu + bouton de choix de fichier (optionnel). */}
       <div className="crm-field">
-        Contacts
-        {rows.map((row, index) =>
-          row.deleted ? null : (
-            <div key={row.key} className="chan-row">
-              <select
-                className="crm-select"
-                aria-label={`Type du canal ${index + 1}`}
-                value={row.kindCode}
-                onChange={(event) => patchRow(index, { kindCode: event.target.value })}
-              >
-                {kindOptionsFor(row).map((kind) => (
-                  <option key={kind.code} value={kind.code}>
-                    {kind.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                aria-label={`Valeur du canal ${index + 1}`}
-                placeholder={row.kindCode === 'email' ? 'adresse e-mail' : 'valeur (numéro, adresse…)'}
-                value={row.value}
-                onChange={(event) => patchRow(index, { value: event.target.value })}
-              />
-              <label className="chan-row__primary">
-                <input
-                  type="checkbox"
-                  aria-label={`Canal ${index + 1} principal`}
-                  checked={row.isPrimary}
-                  onChange={(event) => patchRow(index, { isPrimary: event.target.checked })}
-                />
-                principal
-              </label>
-              <button
-                type="button"
-                className="crm-btn sm"
-                aria-label={`Supprimer le canal ${index + 1}`}
-                onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-              >
-                <Trash2 size={12} aria-hidden />
-              </button>
-            </div>
-          ),
-        )}
-        <button type="button" className="crm-btn sm" onClick={() => addRow(kinds[0]?.code ?? 'phone')}>
-          <Plus size={12} aria-hidden /> Ajouter un contact
-        </button>
-        {!hasEmail && (
-          <p className="crm-field__hint" role="status">
-            Un e-mail est obligatoire.
-          </p>
-        )}
+        Portrait (optionnel)
+        <div className="crm-photo-pick">
+          <span className="crm-photo-pick__thumb" aria-hidden>
+            {photoPreview ? <img src={photoPreview} alt="" /> : <UserRound size={20} />}
+          </span>
+          <label className="crm-btn sm crm-photo-pick__btn">
+            <ImagePlus size={13} aria-hidden /> {photoFile ? 'Changer la photo' : 'Choisir une photo'}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              aria-label="Portrait de l'acteur"
+              onChange={onPickPhoto}
+            />
+          </label>
+        </div>
+        <p className="crm-field__note">
+          La photo est redimensionnée et ses métadonnées EXIF supprimées avant stockage.
+        </p>
       </div>
 
       {photoError && (
@@ -1062,13 +996,13 @@ export function CrmActorNewModal({
       {createMutation.isError && (createdActorRef.current ? (
         <div className="inline-alert">
           <div>
-            <div role="alert" id={recoveryNoticeId}>
+            <SubmissionError id={recoveryNoticeId}>
               La fiche a été créée. L’enregistrement de certains contacts n’est pas confirmé.
               {retryBlocked
                 ? ' Des informations déjà enregistrées ont été modifiées. Annulez ces modifications pour réessayer ou corrigez-les depuis la fiche. '
                 : ' Corrigez les informations déjà enregistrées depuis la fiche. '}
               Ouvrir la fiche abandonne les saisies non enregistrées de ce formulaire.
-            </div>
+            </SubmissionError>
             <button type="button" className="crm-btn" aria-describedby={recoveryNoticeId} onClick={() => {
               const actorId = createdActorRef.current;
               if (!actorId || creationActionInFlight.current) return;
@@ -1080,8 +1014,8 @@ export function CrmActorNewModal({
           </div>
         </div>
       ) : (
-        <div className="inline-alert" role="alert">
-          Échec de la création : {(createMutation.error as Error).message}
+        <div className="inline-alert">
+          <SubmissionError>Échec de la création : {(createMutation.error as Error).message}</SubmissionError>
         </div>
       ))}
     </CrmModal>

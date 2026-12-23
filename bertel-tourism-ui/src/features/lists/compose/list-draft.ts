@@ -9,7 +9,7 @@ export function currentListIntro(detail: ObjectListDetail): string {
 }
 
 export function listItemDraftSignature(items: ObjectListItem[]): string {
-  return JSON.stringify(items.map((i) => [i.objectId, i.noteFr, i.noteEn]));
+  return JSON.stringify(items.map((i) => [i.objectId, i.noteFr || null, i.noteEn || null]));
 }
 
 export function listItemsDiffer(a: ObjectListItem[], b: ObjectListItem[]): boolean {

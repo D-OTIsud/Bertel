@@ -48,12 +48,13 @@ describe('ResultCardView', () => {
     );
     const article = within(screen.getByRole('article', { name: 'A RaNd O' }));
     const title = article.getByRole('button', { name: 'A RaNd O' });
-    const star = article.getByRole('button', { name: 'Ajouter à la sélection' });
+    const checkbox = article.getByRole('checkbox', { name: 'Sélectionner A RaNd O' });
     const more = article.getByRole('button', { name: /Afficher .* étiquette/ });
 
-    expect(title).not.toContainElement(star);
+    expect(title).not.toContainElement(checkbox);
     expect(title).not.toContainElement(more);
-    fireEvent.click(star);
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox.closest('label')!);
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     expect(onToggleSelect).toHaveBeenCalledTimes(1);
@@ -183,6 +184,11 @@ describe('ResultCardView', () => {
 describe('§204 — pastille de remplissage', () => {
   const renderCard = (overrides: Partial<ObjectCard>) =>
     render(<ResultCardView card={makeCard(overrides)} domId="card-rmp" onOpen={() => {}} />);
+
+  it('emploie les libellés de la version qui a fourni les manques', () => {
+    renderCard({ missingEssentialsModel: 'v4', missing_essentials: ['description', 'location'] });
+    expect(screen.getByTestId('remplissage-pastille')).toHaveAttribute('title', 'Manque : Accroche et descriptif, Localisation');
+  });
 
   it('aucune pastille quand le champ est absent — absence ≠ fiche complète', () => {
     renderCard({});

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { ObjectCard } from '../../types/domain';
 import type { ExplorerTableSort } from '../../store/explorer-view-store';
 import { resolveTypeLabel } from '../../utils/labels';
-import { essentialLabel, remplissageDetail } from '../../utils/remplissage';
+import { essentialLabels, remplissageDetail } from '../../utils/remplissage';
 import { csvCell } from '@/lib/safe-output';
 import { STATUS_LABELS } from '../../lib/object-status-labels';
 
@@ -147,12 +147,12 @@ export const TABLE_COLUMNS: Record<string, TableColumnDef> = {
     csvValue: (card) => {
       if (!card.missing_essentials) return '';
       if (card.missing_essentials.length === 0) return 'complète';
-      return card.missing_essentials.map(essentialLabel).join(', ');
+      return essentialLabels(card.missing_essentials, card.missingEssentialsModel);
     },
     render: (card) => {
       if (!card.missing_essentials) return '—';
       if (card.missing_essentials.length === 0) return 'complète';
-      return <span title={remplissageDetail(card.missing_essentials)}>{card.missing_essentials.length}</span>;
+      return <span title={remplissageDetail(card.missing_essentials, card.missingEssentialsModel)}>{card.missing_essentials.length}</span>;
     },
   },
   labels: {

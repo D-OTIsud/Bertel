@@ -65,18 +65,24 @@ export function resolveExplorerCompletionModel(
   return activeV4 ? 'v4' : 'v3';
 }
 
-const ESSENTIAL_LABELS: Record<string, string> = Object.fromEntries([
-  ...[...REMPLISSAGE_V4_ESSENTIAL_OPTIONS, ...REMPLISSAGE_ESSENTIAL_OPTIONS].map((o) => [o.code, o.label]),
-  ['name', 'Nom'],
-]);
+// Les codes « description » et « location » changent de sens selon la version.
+// Les anciens liens sans version conservent les libellés historiques.
+const legacyLabels = new Map<string, string>(REMPLISSAGE_ESSENTIAL_OPTIONS.map(({ code, label }) => [code, label]));
+legacyLabels.set('name', 'Nom');
+const v4Labels = new Map<string, string>(REMPLISSAGE_V4_ESSENTIAL_OPTIONS.map(({ code, label }) => [code, label]));
 
 /**
  * Libellé FR d'un code d'essentiel. Un code inconnu se rend TEL QUEL — jamais
  * vide : une pastille muette est pire qu'un code brut affiché, et un nouvel
  * essentiel ajouté côté SQL doit rester visible en attendant sa traduction.
  */
-export function essentialLabel(code: string): string {
-  return ESSENTIAL_LABELS[code] ?? code;
+export function essentialLabel(code: string, model: ExplorerCompletionModel = 'v3'): string {
+  if (model === 'v4') return v4Labels.get(code) ?? legacyLabels.get(code) ?? code;
+  return legacyLabels.get(code) ?? v4Labels.get(code) ?? code;
+}
+
+export function essentialLabels(codes: readonly string[], model?: ExplorerCompletionModel): string {
+  return codes.map((code) => essentialLabel(code, model)).join(', ');
 }
 
 export type RemplissageTone = 'neutral' | 'warning' | 'danger';
@@ -94,7 +100,7 @@ export function remplissageTone(count: number): RemplissageTone | null {
  * `undefined` quand il n'y a rien à dire — l'appelant ne doit alors POSER AUCUN
  * attribut plutôt qu'un title vide.
  */
-export function remplissageDetail(missing: readonly string[] | undefined): string | undefined {
+export function remplissageDetail(missing: readonly string[] | undefined, model?: ExplorerCompletionModel): string | undefined {
   if (!missing || missing.length === 0) return undefined;
-  return `Manque : ${missing.map(essentialLabel).join(', ')}`;
+  return `Manque : ${essentialLabels(missing, model)}`;
 }

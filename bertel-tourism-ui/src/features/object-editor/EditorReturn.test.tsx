@@ -71,6 +71,36 @@ it('restores the same editor without an extra history entry before asking to lea
   expect(traverse()).not.toHaveBeenCalled();
 });
 
+it.each([-1, 1])('does not promise a moderation destination for unrelated history traversal %i', (delta) => {
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'navigation');
+  const currentEntry = { index: 1 };
+  Object.defineProperty(window, 'navigation', { value: { currentEntry }, configurable: true });
+  try {
+    if (delta === 1) {
+      history.replaceState(null, '', '/moderation?suggestion=s1');
+      rememberEditorOrigin(objectId);
+    }
+    const href = editorUrl + '?fromModeration=s1';
+    history.replaceState(null, '', href);
+    const go = jest.spyOn(history, 'go').mockImplementation(() => {});
+    const { result } = renderHook(() => useEditorReturn(objectId, true));
+    expect(result.current.label).toBe('Retour à la modération');
+    currentEntry.index += delta;
+    history.replaceState(null, '', '/dashboard');
+    act(() => dispatchHistoryGuard(new PopStateEvent('popstate')));
+    expect(go).toHaveBeenLastCalledWith(-delta);
+    currentEntry.index -= delta;
+    history.replaceState(null, '', href);
+    act(() => dispatchHistoryGuard(new PopStateEvent('popstate')));
+    expect(result.current.destination.action).toBe('Quitter l’éditeur');
+    act(() => result.current.confirm());
+    expect(go).toHaveBeenLastCalledWith(delta);
+  } finally {
+    if (descriptor) Object.defineProperty(window, 'navigation', descriptor);
+    else Reflect.deleteProperty(window, 'navigation');
+  }
+});
+
 it('warns when local recovery is unavailable, prioritizes staying and leaves a cancelled edit intact', () => {
   function Example() {
     const navigation = useEditorReturn(objectId, true);

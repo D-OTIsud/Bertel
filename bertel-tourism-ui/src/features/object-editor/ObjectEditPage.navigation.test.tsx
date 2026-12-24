@@ -8,11 +8,12 @@ import { allowAll, fullModulesFixture } from './sections/section-fixture.test-ut
 // CM-10. Keep the actual page, registry, section components, navigation, scroll
 // spy and validation. Isolate data access, collaboration and interactive maps.
 const mockWrite = jest.fn();
+let mockFetching = false;
 let mockResource: ObjectWorkspaceResource;
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('../../lib/supabase', () => ({ getApiClient: () => null, getSupabaseClient: () => null }));
 jest.mock('../../hooks/useExplorerQueries', () => ({
-  useObjectWorkspaceQuery: () => ({ data: mockResource, isError: false, isFetching: false }),
+  useObjectWorkspaceQuery: () => ({ data: mockResource, isError: false, isFetching: mockFetching }),
   useLocationReferenceOptionsQuery: () => ({}),
   useObjectVersionsQuery: () => ({ data: [] }),
   usePublishObjectWorkspaceMutation: () => ({ mutateAsync: mockWrite }),
@@ -73,6 +74,38 @@ function openEditor(type: string, permissions = allowAll, modules = fullModulesF
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><ObjectEditPage objectId={mockResource.id} /></QueryClientProvider>);
 }
+
+it.each(['typing', 'reading', 'idle'])('preserves %s when a moderation visit finishes loading', async (activity) => {
+  const previous = window.location.href;
+  const modules = fullModulesFixture();
+  mockResource = {
+    id: 'HOT-control', type: 'HOT', name: modules.generalInfo.name, permissions: allowAll, modules,
+    detail: {} as ObjectWorkspaceResource['detail'],
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['pending-changes', 'pending', null], [{
+    id: 'p1', manualApply: true, objectId: mockResource.id, field: 'lieu_dit', after: 'Proposition test',
+  }]);
+  const tree = () => <QueryClientProvider client={client}><ObjectEditPage objectId={mockResource.id} /></QueryClientProvider>;
+  try {
+    window.history.replaceState(null, '', '/objects/HOT-control/edit?fromModeration=p1');
+    mockFetching = true;
+    const { container, rerender } = render(tree());
+    expect(screen.getByText('Proposition test')).toBeVisible();
+    const field = container.querySelector<HTMLInputElement>('#section-01 input:not(:disabled)')!;
+    if (activity === 'typing') field.focus();
+    if (activity === 'reading') fireEvent.scroll(container.querySelector('.edit-main')!);
+    mockFetching = false;
+    rerender(tree());
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    if (activity === 'typing') expect(field).toHaveFocus();
+    if (activity === 'idle') expect(scroll).toHaveBeenCalled();
+    else expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    mockFetching = false;
+    window.history.replaceState(null, '', previous);
+  }
+});
 
 function assertDestinations(root: HTMLElement, ids: string[], label: string) {
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('.edit-nav__item'))

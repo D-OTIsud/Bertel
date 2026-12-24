@@ -60,6 +60,14 @@
 .object-editor .moderation-return p { margin: 0; flex: 1 1 18rem; }
 .object-editor .moderation-return p span { display: block; }
 .object-editor .moderation-return ins { font-weight: 600; text-decoration: none; }
+.object-editor .moderation-return__recovery:not(:empty) {
+  flex: 1 1 18rem;
+  padding: 6px 10px;
+  color: var(--primary-ink);
+  background: var(--teal-soft);
+  border-radius: 6px;
+}
+.object-editor .moderation-return__recovery:empty { position: absolute; }
 
 /* ---------- Sticky top action bar ---------- */
 .object-editor .edit-top {

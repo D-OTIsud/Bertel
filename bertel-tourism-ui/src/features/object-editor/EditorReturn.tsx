@@ -10,7 +10,7 @@ const destinations = {
   explorer: { label: "Retour à l'Explorer", action: 'Quitter vers l’Explorer', detail: 'Vous retrouverez l’Explorer.' },
   crm: { label: 'Retour à l’établissement dans le CRM', action: 'Quitter vers le CRM', detail: 'Vous retrouverez l’établissement dans le CRM.' },
   moderation: { label: 'Retour à la modération', action: 'Quitter vers la modération', detail: 'Vous retrouverez la file de modération.' },
-  previous: { label: 'Retour', action: 'Quitter l’éditeur', detail: 'Vous retournerez à la page précédente.' },
+  other: { label: 'Retour', action: 'Quitter l’éditeur', detail: 'Vous quitterez cette page.' },
 };
 
 // Forward/back direction is available in recent browsers. For older browsers,
@@ -22,12 +22,14 @@ function historyIndex() {
 export function useEditorReturn(objectId: string, dirty: boolean) {
   const router = useRouter();
   const [origin, setOrigin] = useState<EditorOrigin | null>(null);
-  const [moderation, setModeration] = useState<string | null>(null);
+  const [moderationSearch, setModerationSearch] = useState('');
+  const moderation = moderationReturnHref(objectId, new URLSearchParams(moderationSearch));
   const [request, setRequest] = useState<'arrow' | number | null>(null);
   const departing = useRef(false);
   useLayoutEffect(() => {
     setOrigin(enterEditor(objectId));
-    setModeration(moderationReturnHref(objectId, new URLSearchParams(window.location.search)));
+    // On a cached re-entry, the browser URL may still be the queue's during render.
+    setModerationSearch(window.location.search);
     setRequest(null);
     departing.current = false;
   }, [objectId]);
@@ -66,8 +68,13 @@ export function useEditorReturn(objectId: string, dirty: boolean) {
   }
 
   return {
+    moderationSearch,
     label: destinations[screen ?? 'explorer'].label,
-    destination: destinations[screen ?? (typeof request === 'number' ? 'previous' : 'explorer')],
+    // A deep link may include a moderation hint without a matching history
+    // entry. Forward and multi-step traversals are not the editor's back arrow.
+    destination: typeof request === 'number'
+      ? destinations[request === -1 && origin ? origin.screen : 'other']
+      : destinations[screen ?? 'explorer'],
     open: request !== null,
     cancel: () => setRequest(null),
     confirm: leave,

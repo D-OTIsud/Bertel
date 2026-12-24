@@ -525,15 +525,20 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     section.querySelector<HTMLElement>('[data-section-title]')?.focus({ preventScroll: true });
   }, [scrollToSection]);
   // The proposal remains a reminder only. Opening a suggestion never patches the draft.
-  const visit = useMemo(() => typeof window === 'undefined' ? null :
-    moderationVisit(queryClient, objectId, new URLSearchParams(window.location.search)), [queryClient, objectId, userId]);
+  const visit = useMemo(() => moderationVisit(queryClient, objectId, new URLSearchParams(navigation.moderationSearch)),
+    [queryClient, objectId, userId, navigation.moderationSearch]);
   const visited = useRef<string | null>(null);
   useEffect(() => {
     if (!visit?.module || !workspaceReadReady || contributorMode || visited.current === visit.href) return;
     const section = moduleSectionNums(visit.module, meta.archetype).find((num) => sectionNums.includes(num));
     if (!section) return;
     const frame = requestAnimationFrame(() => {
+      if (visited.current === visit.href) return;
       visited.current = visit.href;
+      // A late workspace refresh must never redirect someone's typing or
+      // undo the position they already chose while reading the cached form.
+      const active = document.activeElement;
+      if ((active && active !== document.body && active.id !== 'main-content') || mainRef.current?.scrollTop) return;
       // A pending Lieu-dit renders a review group instead of an input. Do not skip to GPS.
       const field = visit.item.field === 'lieu_dit'
         ? mainRef.current?.querySelector<HTMLElement>(
@@ -804,6 +809,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     window.location.reload();
   }
 
+  const showRecovery = editor.localDraftRecovered && !editor.localDraftUnavailable && !editor.recoveryConflicts.length;
   const lastSavedAt = editor.draft.syncIdentifiers.objectUpdatedAt;
   const lastUpdatedSource = editor.draft.syncIdentifiers.objectUpdatedAtSource;
   const typeLabel = TYPE_LABEL[typeCode.toUpperCase()] ?? typeCode;
@@ -815,6 +821,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           <button type="button" className="ghost-button" onClick={navigation.back}>
             <span aria-hidden="true">←</span> Retour à la modération
           </button>
+          <div role="status" className="moderation-return__recovery">
+            {showRecovery && <><strong>Modifications locales retrouvées.</strong> Vérifiez-les avant d’enregistrer.</>}
+          </div>
           {visit.item && !contributorMode && !workspaceReadFailed && (
             <p>
               Suggestion {visit.position} sur {visit.total} · En attente · {rubricLabel(visit.item)}
@@ -917,8 +926,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           tools={editorTools}
           onToolSelect={handleToolSelect}
         />
-        <div ref={mainRef} className="edit-main">
-          {editor.localDraftRecovered && !editor.localDraftUnavailable && !editor.recoveryConflicts.length && (
+        <div ref={mainRef} className="edit-main" onScroll={visit ? () => { visited.current = visit.href; } : undefined}>
+          {!visit && showRecovery && (
             <div className="mb-3 rounded-lg bg-teal-soft p-3 text-sm text-primary-ink" role="status">
               <strong>Modifications locales retrouvées.</strong> Elles sont affichées ici, sans avoir été enregistrées dans la fiche.
             </div>

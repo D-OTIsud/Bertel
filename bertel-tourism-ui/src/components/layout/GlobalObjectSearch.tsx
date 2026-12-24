@@ -225,7 +225,8 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
             aria-label="Ouvrir Explorer"
             title="Ouvrir Explorer"
             onNavigate={() => {
-              if (term) useExplorerStore.getState().setSearch(term);
+              // Le lien valide aussi l’effacement explicite du terme repris depuis Explorer.
+              useExplorerStore.getState().setSearch(term);
             }}
           >
             <span>Explorer</span> <ArrowUpRight size={18} aria-hidden />

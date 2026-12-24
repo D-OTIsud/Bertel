@@ -13,6 +13,16 @@
   background: var(--bg-tint);
   container: search-field / inline-size;
 }
+/* Quand les suggestions sont ouvertes, garder les icônes de navigation
+   accessibles sans déployer le rail au simple survol. Le focus clavier prime. */
+:global(.app-shell):has(.popup) :global(.app-sidebar__panel):hover:not(:has(:focus-visible)) {
+  width: var(--sidebar-w);
+  border-radius: 0;
+  box-shadow: none;
+}
+:global(.app-shell):has(.popup) :global(.app-sidebar__panel):hover:not(:has(:focus-visible)) :global(.app-sidebar__label) {
+  opacity: 0;
+}
 /* Pendant la saisie, le simple survol de la présence ne doit pas recouvrir
    le menu. Tab ou un clic sur le bouton de présence ferment la recherche. */
 header:has(.popup) :global(.live-presence__panel):not(:focus-within) { visibility: hidden; }

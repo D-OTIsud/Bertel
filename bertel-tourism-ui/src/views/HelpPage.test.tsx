@@ -94,6 +94,56 @@ describe('HelpPage', () => {
     expect(replace).toHaveBeenCalledWith('/aide?q=artisan', { scroll: false });
   });
 
+  test.each(['gîte ', 'gîte r'])('le retour d’URL interne ne réécrit pas la saisie « %s »', (current) => {
+    const { rerender } = render(<HelpPage />);
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'gîte ' } });
+    advanceDebounce();
+    expect(replace).toHaveBeenLastCalledWith('/aide?q=g%C3%AEte', { scroll: false });
+    if (current !== 'gîte ') fireEvent.change(input, { target: { value: current } });
+    searchParams = new URLSearchParams({ q: 'gîte' });
+    rerender(<HelpPage />);
+    expect(input).toHaveValue(current);
+
+    fireEvent.change(input, { target: { value: 'gîte rural' } });
+    advanceDebounce();
+    expect(replace).toHaveBeenLastCalledWith('/aide?q=g%C3%AEte+rural', { scroll: false });
+    searchParams = new URLSearchParams({ q: 'gîte rural' });
+    rerender(<HelpPage />);
+    replace.mockClear();
+    searchParams = new URLSearchParams({ q: 'gîte' });
+    rerender(<HelpPage />);
+    expect(input).toHaveValue('gîte');
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  test('une réponse tardive à deux recherches successives ne rétablit pas un ancien terme', () => {
+    const { rerender } = render(<HelpPage />);
+    const input = screen.getByRole('searchbox');
+    for (const value of ['gîte ', 'gîte rural ']) {
+      fireEvent.change(input, { target: { value } });
+      advanceDebounce();
+    }
+    for (const q of ['gîte', 'gîte rural']) {
+      searchParams = new URLSearchParams({ q });
+      rerender(<HelpPage />);
+      expect(input).toHaveValue('gîte rural ');
+    }
+    expect(replace).toHaveBeenCalledTimes(2);
+  });
+
+  test('un effacement pendant une navigation lente reste effectif', () => {
+    const { rerender } = render(<HelpPage />);
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'artisan' } });
+    advanceDebounce();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    searchParams = new URLSearchParams({ q: 'artisan' });
+    rerender(<HelpPage />);
+    expect(input).toHaveValue('');
+    expect(replace).toHaveBeenLastCalledWith('/aide', { scroll: false });
+  });
+
   test('état vide : message + suggestion', async () => {
     render(<HelpPage />);
     fireEvent.change(screen.getByLabelText("Rechercher dans l'aide"), {

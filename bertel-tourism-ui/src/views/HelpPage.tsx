@@ -130,54 +130,51 @@ export default function HelpPage() {
     return () => clearTimeout(id);
   }, [query]);
 
-  // Unique point d'appel du routeur : ces navigations ne changent jamais de page,
-  // elles synchronisent seulement l'état de l'aide dans l'URL — { scroll: false }
-  // évite que Next.js repositionne la page et concurrence le scrollIntoView explicite.
-  function replaceWithoutScroll(url: string) {
-    router.replace(url, { scroll: false });
-  }
-
-  // URL → state : navigation navigateur, liens internes, historique.
   const qParam = searchParams.get('q') ?? '';
   const questionParam = searchParams.get('question');
-  useEffect(() => {
-    setQuery(qParam);
-    setDebouncedQuery(qParam);
+  const observedUrl = useRef<string | null>(null);
+  const pendingUrls = useRef<string[]>([]);
 
-    if (questionParam && ENTRY_BY_ID.has(questionParam)) {
-      setRubrique((current) => current === ENTRY_BY_ID.get(questionParam)?.rubrique ? current : 'all');
-      setOpenId(questionParam);
-      setScrollTargetId(questionParam);
-    } else {
-      setOpenId(null);
-      if (questionParam) {
-        replaceWithoutScroll(buildHelpUrl({ query: qParam.trim() || null, question: null }));
-      }
+  // L'URL est normalisée, le champ garde la saisie brute. Plusieurs remplacements
+  // peuvent être en vol et Next peut ne renvoyer que le dernier.
+  useEffect(() => {
+    const incoming = buildHelpUrl({ query: qParam, question: questionParam });
+    const pending = pendingUrls.current;
+    function write(url: string) {
+      if (pending[pending.length - 1] === url) return;
+      pending.push(url);
+      router.replace(url, { scroll: false });
     }
-    // router.replace is stable for our navigation mock; omit router object from deps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync from URL params only
-  }, [qParam, questionParam]);
 
-  // Recherche → URL (après debounce) : préserve question si encore dans les résultats.
-  useEffect(() => {
+    if (observedUrl.current !== incoming) {
+      observedUrl.current = incoming;
+      const ownWrite = pending.lastIndexOf(incoming);
+      if (ownWrite === -1) {
+        // Un lien ou l’historique est prioritaire. Ne jamais réécrire l’ancienne
+        // recherche dans le même rendu que cette navigation externe.
+        pending.length = 0;
+        setQuery(qParam);
+        setDebouncedQuery(qParam);
+        const question = questionParam ? ENTRY_BY_ID.get(questionParam) : undefined;
+        setOpenId(question?.id ?? null);
+        setScrollTargetId(question?.id ?? null);
+        if (question) {
+          setRubrique((current) => current === question.rubrique ? current : 'all');
+        } else if (questionParam) {
+          write(buildHelpUrl({ query: qParam }));
+        }
+        return;
+      }
+      // La frappe a pu continuer depuis l'écriture, y compris après un espace.
+      pending.splice(0, ownWrite + 1);
+    }
+
     const trimmed = debouncedQuery.trim();
-    let questionForUrl: string | null = null;
-    if (openId && ENTRY_BY_ID.has(openId)) {
-      if (trimmed) {
-        if (questionInSearchResults(openId, debouncedQuery)) questionForUrl = openId;
-      } else {
-        questionForUrl = openId;
-      }
-    }
-    const desired: { query?: string | null; question?: string | null } = {
-      query: trimmed || null,
-      question: questionForUrl,
-    };
-    if (!helpUrlMatches(searchParams, desired)) {
-      replaceWithoutScroll(buildHelpUrl(desired));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- compare semantic URL params only
-  }, [debouncedQuery, openId, qParam, questionParam]);
+    const question = !trimmed || questionInSearchResults(openId, debouncedQuery) ? openId : null;
+    if (openId && !question) setOpenId(null);
+    const desired = { query: trimmed, question };
+    if (!helpUrlMatches(searchParams, desired)) write(buildHelpUrl(desired));
+  }, [debouncedQuery, openId, qParam, questionParam, router, searchParams]);
 
   // Scroll différé : la cible peut ne pas exister avant le prochain rendu.
   useEffect(() => {
@@ -191,19 +188,10 @@ export default function HelpPage() {
     setScrollTargetId(null);
   }, [scrollTargetId, openId, debouncedQuery, rubrique]);
 
-  function replaceHelpUrl(state: { query?: string | null; question?: string | null }) {
-    if (!helpUrlMatches(searchParams, state)) {
-      replaceWithoutScroll(buildHelpUrl(state));
-    }
-  }
-
   function toggleEntry(id: string) {
     const next = openId === id ? null : id;
     setOpenId(next);
-    replaceHelpUrl({
-      query: debouncedQuery.trim() || null,
-      question: next,
-    });
+    setScrollTargetId(next);
   }
 
   function openRelated(id: string) {
@@ -213,7 +201,6 @@ export default function HelpPage() {
     setRubrique('all');
     setOpenId(id);
     setScrollTargetId(id);
-    replaceHelpUrl({ question: id });
   }
 
   const results = useMemo(() => {

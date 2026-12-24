@@ -265,7 +265,7 @@ function DirectSearch({ isCrm }: { isCrm: boolean }) {
               ? `${SUGGESTIONS_LISTBOX_ID}-${activeIndex}`
               : undefined
           }
-          className="h-auto min-w-0 text-ellipsis border-0 bg-transparent p-0 text-base shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          className="h-auto min-w-0 text-ellipsis border-0 bg-transparent p-0 text-[1rem] text-ink shadow-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
         />
       </label>
       {/* D24 : le raccourci affiché n'est plus décoratif — il ouvre la palette. */}

@@ -76,6 +76,19 @@ describe('TopBar — cible du champ de recherche', () => {
     expect(useExplorerStore.getState().common.search).toBe('');
   });
 
+  it.each([
+    ['/crm', 'Rechercher un acteur'],
+    ['/explorer', 'Rechercher une fiche'],
+  ])('conserve une couleur de saisie lisible dans la recherche directe de %s', (route, label) => {
+    pathnameMock.mockReturnValue(route);
+    render(<TopBar />);
+    const input = screen.getByLabelText(label);
+    // Dans le thème Bertel, text-base applique aussi la couleur du fond (--bg).
+    expect(input).not.toHaveClass('text-base');
+    expect(input).toHaveClass('text-[1rem]', 'text-ink', 'focus-visible:outline-none');
+    expect(input.closest('div')).toHaveClass('focus-within:outline', 'focus-within:outline-offset-2');
+  });
+
   it('distingue la recherche de fiche sur /listes sans changer la composition', () => {
     pathnameMock.mockReturnValue('/listes');
     const { unmount } = render(<TopBar />);

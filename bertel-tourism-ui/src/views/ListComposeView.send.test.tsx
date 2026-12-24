@@ -681,6 +681,9 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
     expect(within(alert).getByRole('heading', { name: 'Envoi suspendu' })).toHaveFocus();
     expect(within(alert).getByRole('alert')).toHaveTextContent('Aucun e-mail n’a été envoyé.');
     expect(screen.getByRole('button', { name: /^envoyer$/i })).toBeDisabled();
+    expect(note).toBeDisabled();
+    expect(screen.getByLabelText('Nom de la liste')).toBeDisabled();
+    expect(screen.getByLabelText("Mot d'introduction")).toBeDisabled();
     expect(alert).toHaveTextContent('Une note a changé dans un autre onglet. Aucun e-mail n’a été envoyé.');
     expect(alert).toHaveTextContent('Version relueDemander une chambre avec vue sur mer.');
     expect(alert).toHaveTextContent('Version enregistréePrivilégier la chambre familiale.');
@@ -690,6 +693,7 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Relire la version enregistrée' }));
     await waitFor(() => expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue('Privilégier la chambre familiale.'));
+    expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toBeEnabled();
     expect(jest.mocked(getList).mock.calls.length).toBeGreaterThan(readsBefore);
     expect(screen.queryByRole('heading', { name: 'Envoi suspendu' })).not.toBeInTheDocument();
     expect(await screen.findByRole('status')).toHaveTextContent('Version enregistrée affichée.');
@@ -716,6 +720,7 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^envoyer$/i })).toHaveFocus();
     expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue('Note A');
+    expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toBeEnabled();
     expect(jest.mocked(getList).mock.calls.length).toBe(reads);
     expect(sendListByEmail).toHaveBeenCalledTimes(1);
   });
@@ -849,8 +854,11 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
     try {
       // TanStack résout refetchQueries immédiatement si la lecture est mise en pause.
       act(() => { onlineManager.setOnline(false); });
+      retry.focus();
+      retry.blur();
       await act(async () => { fireEvent.click(retry); });
       await waitFor(() => expect(retry).toBeEnabled());
+      await waitFor(() => expect(retry).toHaveFocus());
       expect(getList).toHaveBeenCalledTimes(readCount);
       expect(screen.getByRole('heading', { name: 'Envoi suspendu' })).toBeVisible();
       expect(screen.getByText('Privilégier la chambre familiale.')).toBeVisible();
@@ -863,7 +871,7 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
     }
   });
 
-  it('préserve une note modifiée après le conflit sans prétendre afficher la version enregistrée', async () => {
+  it('préserve même un changement déjà en file au moment du verrouillage sans confirmer à tort la relecture', async () => {
     const local = 'Demander une chambre avec vue sur mer.';
     const saved = 'Privilégier la chambre familiale.';
     const draft = 'Vérifier la disponibilité de la chambre 12.';
@@ -874,6 +882,8 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
     fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
     const retry = await screen.findByRole('button', { name: 'Relire la version enregistrée' });
     jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel(saved)] }));
+    // Une saisie normale est bloquée. Simuler malgré tout un dernier événement tardif.
+    expect(note).toBeDisabled();
     fireEvent.change(note, { target: { value: draft } });
     expect(note).toHaveValue(draft);
     await act(async () => { fireEvent.click(retry); });
@@ -883,7 +893,30 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
     expect(setListItems).not.toHaveBeenCalled();
     expect(updateList).not.toHaveBeenCalled();
     expect(sendListByEmail).toHaveBeenCalledTimes(1);
-  });});
+  });
+
+  it('présente un conflit de titre et d’introduction puis libère la saisie après Annuler', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel('Note A')] }));
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(new ListEmailReviewChangedError([
+      { objectId: null, label: 'Titre', reviewed: 'Ma sélection', saved: 'Nouvelle sélection' },
+      { objectId: null, label: "Mot d'introduction", reviewed: null, saved: 'Bienvenue' },
+    ]));
+    renderView();
+    const title = await screen.findByLabelText('Nom de la liste');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const panel = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    expect(within(panel).getByRole('alert')).toHaveTextContent('La liste a changé dans un autre onglet.');
+    expect(panel).toHaveTextContent('Nouvelle sélection');
+    expect(panel).toHaveTextContent('Aucun texte');
+    expect(panel).toHaveTextContent('Bienvenue');
+    expect(title).toBeDisabled();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Annuler' }));
+    expect(title).toBeEnabled();
+    expect(title).toHaveValue('Ma sélection');
+    expect(sendListByEmail).toHaveBeenCalledTimes(1);
+    expect(updateList).not.toHaveBeenCalled();
+  });
+});
 
 describe('ListComposeView — aperçu email et langue d’envoi', () => {
   const shown = (container: HTMLElement) => container.querySelector('[data-testid="oti-template"]');

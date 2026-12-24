@@ -202,6 +202,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const sendButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusSendAfterRereadRef = useRef(false);
+  const retryReviewRef = useRef<HTMLButtonElement | null>(null);
   // Clé du détail rechargé par la relecture en cours : un changement d'autorité l'annule, pour
   // qu'aucune réponse obtenue sous l'autorité précédente n'alimente l'éditeur.
   const rereadKeyRef = useRef<readonly unknown[] | null>(null);
@@ -316,6 +317,15 @@ export default function ListComposeView({ listId }: { listId: string }) {
   useEffect(() => {
     if (reviewConflict) reviewHeadingRef.current?.focus();
   }, [reviewConflict]);
+  // Après un échec, permettre de relancer la lecture au clavier. Ne pas reprendre
+  // le focus si l'agent s'est déplacé ailleurs pendant la requête.
+  const wasRereading = useRef(false);
+  useEffect(() => {
+    if (wasRereading.current && !rereading && reviewConflict && document.activeElement === document.body) {
+      retryReviewRef.current?.focus();
+    }
+    wasRereading.current = rereading;
+  }, [rereading, reviewConflict]);
   useEffect(() => {
     if (reviewConflict || rereading || !focusSendAfterRereadRef.current) return;
     focusSendAfterRereadRef.current = false;
@@ -1085,8 +1095,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // leur snapshot : aucune frappe ne doit pouvoir arriver après la lecture figée par
   // `flushPendingEdits` (MET-02/A11Y-07 §changeListLang ; `duplicating` couvre le flush ET
   // `duplicateList`, point 2 revue finale — drag/drop et palette d'ajout en dépendent aussi).
-  const locked = sending || langSwitching || duplicating || deleting || sharing || rereading;
+  const busy = sending || langSwitching || duplicating || deleting || sharing || rereading;
   const visibleReviewConflict = reviewConflict?.identity === currentIdentityKey ? reviewConflict : null;
+  // Le comparatif porte sur deux versions figées. Une nouvelle saisie de note ici
+  // créerait une troisième version impossible à enregistrer sans écraser un changement.
+  const locked = busy || Boolean(visibleReviewConflict);
   // can_edit obligatoire pour TOUTE écriture (nom, destinataire, intro, notes, ordre,
   // ajout/retrait, modèle, langue persistée, carte, couverture, suppression, réglages du lien) —
   // §listes 2026-09-07 « Interface attendue ». Les canaux d'aperçu/impression/envoi/copie de
@@ -1193,7 +1206,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             <button
               ref={sendButtonRef}
               type="button"
-              disabled={locked || !canUse || Boolean(visibleReviewConflict)}
+              disabled={locked || !canUse}
               onClick={() => void handleSend()}
               title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
               className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
@@ -1362,7 +1375,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={locked}
+                    ref={retryReviewRef}
+                    disabled={busy}
                     aria-busy={rereading}
                     onClick={() => void rereadSavedVersion()}
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
@@ -1446,7 +1460,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 onBlur={() => {
                   queueFieldSave('recipient_label', detail.recipientLabel ?? '', { recipient_label: recipient });
                 }}
-                disabled={locked || readOnly}
+                  disabled={busy || readOnly}
                 placeholder="ex. Camille & Yann"
                 className="w-full rounded-xl border px-3 py-2 text-[14px] focus:border-ring disabled:opacity-60"
               />

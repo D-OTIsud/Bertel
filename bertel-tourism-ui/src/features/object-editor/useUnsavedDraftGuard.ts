@@ -27,6 +27,8 @@ function isLeavingEditPageLink(anchor: HTMLAnchorElement): boolean {
 export interface UnsavedDraftGuardOptions {
   /** Overrides the default confirm-dialog wording (e.g. list composition vs. object editor). */
   message?: string;
+  /** Object editor: its asynchronous return dialog owns browser traversals. */
+  handlesHistory?: boolean;
 }
 
 /**
@@ -91,8 +93,9 @@ export function useUnsavedDraftGuard(active: boolean, options?: UnsavedDraftGuar
     };
   }, [active]);
 
+  const handlesHistory = options?.handlesHistory;
   useEffect(() => {
-    if (!active) {
+    if (!active || handlesHistory) {
       return undefined;
     }
 
@@ -112,7 +115,7 @@ export function useUnsavedDraftGuard(active: boolean, options?: UnsavedDraftGuar
     return () => {
       window.removeEventListener('popstate', onPopState);
     };
-  }, [active]);
+  }, [active, handlesHistory]);
 
   return { confirmLeave };
 }

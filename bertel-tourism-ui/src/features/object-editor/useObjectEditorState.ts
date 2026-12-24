@@ -6,12 +6,10 @@ import type { WorkspaceModuleId } from '../../services/object-workspace';
 import { cloneModules, getDirtySections, MODULE_KEY_MAP, type EditorSnapshot } from './editor-state';
 import { mergeDraftAgainstServer } from './draft-recovery';
 import { restoreCatalogOptions, stripCatalogOptions } from './io/object-io-serialize';
+import { localDraftKey } from './local-draft-key';
 
 const LOCAL_DRAFT_SCHEMA = 1;
 const NO_EXCLUDED_MODULES: readonly WorkspaceModuleId[] = [];
-function localDraftKey(userId: string, objectId: string): string {
-  return `object-editor-draft:${encodeURIComponent(userId)}:${encodeURIComponent(objectId)}`;
-}
 
 function isModuleSnapshot(value: unknown, currentModules: ObjectWorkspaceModules): value is ObjectWorkspaceModules {
   if (!isRecord(value)) return false;
@@ -67,6 +65,7 @@ export interface ObjectEditorState {
   isDirty: boolean;
   recoveryConflicts: string[];
   localDraftUnavailable: boolean;
+  localDraftRecovered?: boolean;
   patchModule: <K extends keyof ObjectWorkspaceModules>(key: K, patch: Partial<ObjectWorkspaceModules[K]>) => void;
   replaceModule: <K extends keyof ObjectWorkspaceModules>(key: K, value: ObjectWorkspaceModules[K]) => void;
   resetModule: (key: keyof ObjectWorkspaceModules, options?: { conflictsOnly: boolean }) => void;
@@ -152,6 +151,7 @@ export function useObjectEditorState(
   ) : [];
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [localDraftFailure, setLocalDraftFailure] = useState<string | null>(null);
+  const [recoveredKey, setRecoveredKey] = useState<string | null>(null);
   const unreadLocalDraft = useRef<string | null>(null);
   const catalogSource = useRef({ identityKey, modules });
 
@@ -170,14 +170,19 @@ export function useObjectEditorState(
     if (stored) {
       const cleanBase = stripCatalogOptions(modules);
       const merged = mergeDraftAgainstServer(stored.baseline, stored.draft, cleanBase);
-      // The helper restores ONE module. Restoring the whole workspace left every nested
-      // catalog empty, so untouched sections became dirty after recovering a draft.
-      const restored = Object.fromEntries(Object.entries(modules).map(([key, module]) => [
-        key, restoreCatalogOptions(merged.value[key as keyof ObjectWorkspaceModules], module, key),
-      ])) as unknown as ObjectWorkspaceModules;
+      // Keep untouched modules exactly as received. Reattaching stripped catalog
+      // fields can reorder object keys, making a pristine section look edited.
+      const restored = Object.fromEntries(Object.entries(modules).map(([key, module]) => {
+        const id = key as keyof ObjectWorkspaceModules;
+        const value = merged.value[id];
+        return [key, JSON.stringify(value) === JSON.stringify(cleanBase[id])
+          ? freshSnapshot.draft[id]
+          : restoreCatalogOptions(value, module, key)];
+      })) as unknown as ObjectWorkspaceModules;
       recoveredSnapshot = { objectId, baseline: cloneModules(modules), draft: restored };
       conflicts = [...new Set([...stored.recoveryConflicts, ...merged.conflicts])];
     }
+    setRecoveredKey(stored ? identityKey : null);
     setEditorState({ identityKey, snapshot: recoveredSnapshot, recoveryConflicts: conflicts });
     setHydratedKey(identityKey);
   // The hook is mounted per object; modules are the fresh server snapshot for that mount.
@@ -441,5 +446,9 @@ export function useObjectEditorState(
   const dirtySections = useMemo(() => getDirtySections(snapshot, nonApplicableModules), [snapshot, nonApplicableModules]);
   const isDirty = useMemo(() => Object.values(dirtySections).some(Boolean), [dirtySections]);
 
-  return { objectId: snapshot.objectId, draft: snapshot.draft, baseline: snapshot.baseline, dirtySections, isDirty, recoveryConflicts, localDraftUnavailable: localDraftFailure === identityKey, patchModule, replaceModule, resetModule, commitModules, mergeSavedModule, adoptRestoredModules, keepRecoveredDraft, setSavedStatus };
+  useEffect(() => {
+    if (hydratedKey === identityKey && !isDirty) setRecoveredKey(null);
+  }, [hydratedKey, identityKey, isDirty]);
+
+  return { localDraftRecovered: isDirty && recoveredKey === identityKey, objectId: snapshot.objectId, draft: snapshot.draft, baseline: snapshot.baseline, dirtySections, isDirty, recoveryConflicts, localDraftUnavailable: localDraftFailure === identityKey, patchModule, replaceModule, resetModule, commitModules, mergeSavedModule, adoptRestoredModules, keepRecoveredDraft, setSavedStatus };
 }

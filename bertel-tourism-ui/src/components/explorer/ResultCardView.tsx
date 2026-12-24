@@ -12,6 +12,7 @@ import { defaultMarkerStyles, markerIconCatalog } from '../../config/map-markers
 import { normalizeExplorerObjectType } from '../../utils/facets';
 import { remplissageDetail, remplissageTone } from '../../utils/remplissage';
 import { cn } from '@/lib/utils';
+import { useEditorReturnTarget } from '@/features/object-editor/editor-origin';
 import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
 import './result-card.css';
 
@@ -288,6 +289,7 @@ export function ResultCardView({
   const selectionId = useId();
   const titleButtonRef = useRef<HTMLButtonElement>(null);
 
+  const localChanges = useEditorReturnTarget(card.id, titleButtonRef, interactive && Boolean(onOpen));
   const display = cardTypeDisplay(card);
   const rating = cardClassementRating(card);
   // Picto + couleur du type : repris EXACTEMENT de la légende carte (même table marqueur), donc la
@@ -393,6 +395,7 @@ export function ResultCardView({
               </button>
             ) : <span>{card.name}</span>}
           </h3>
+          {localChanges && <span className="text-xs font-semibold text-warn-ink" role="status">Modifications non enregistrées</span>}
           <div className="explorer-result-card__details text-xs text-ink-3">
             <span className="inline-flex items-center gap-1" title={display.typeLabel}>
               {/*

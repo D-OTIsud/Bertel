@@ -11,6 +11,7 @@ import { useSessionStore } from '../../store/session-store';
 import { resolveTypeLabel } from '../../utils/labels';
 import { ObjectDetailView } from './ObjectDetailView';
 import { parseTaxonomyEyebrow } from './utils';
+import { rememberEditorOrigin } from '../object-editor/editor-origin';
 import { confirmNavigation } from '../../lib/navigation-guard';
 import { STATUS_LABELS } from '../../lib/object-status-labels';
 import { cn } from '../../lib/utils';
@@ -180,6 +181,7 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
     const isCurrentEditor = window.location.pathname.replace(/\/$/, '') === destination;
     if (!isCurrentEditor && !confirmNavigation()) return;
     onClose();
+    if (!isCurrentEditor) rememberEditorOrigin(objectId);
     router.push(destination);
   }
 

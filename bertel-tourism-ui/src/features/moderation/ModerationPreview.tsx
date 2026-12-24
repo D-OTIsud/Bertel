@@ -12,7 +12,8 @@ import type { PendingChangeItem } from '../../types/domain';
 import { getArchetypeMeta } from '../object-editor/archetypes';
 import { MODULE_KEY_MAP } from '../object-editor/editor-state';
 import { isPending, rubricLabel } from './moderation-queue';
-import { moderationEditorHref, suggestionModule } from './moderation-visit';
+import { rememberEditorOrigin } from '../object-editor/editor-origin';
+import { moderationEditorHref, moderationReturnHref, suggestionModule } from './moderation-visit';
 
 interface PreviewProps {
   item: PendingChangeItem;
@@ -113,7 +114,17 @@ export function ModerationPreview({ item, objectId, items, scoped, onDismiss }: 
                     <button
                       type="button"
                       className="primary-button"
-                      onClick={() => router.push(moderationEditorHref(objectId, item.id, scoped))}
+                      onClick={() => {
+                        const href = moderationEditorHref(objectId, item.id, scoped);
+                        const target = moderationReturnHref(objectId, new URL(href, window.location.origin).searchParams);
+                        // Preserve the suggestion on the original queue entry for
+                        // both browser Back and the editor's visible return actions.
+                        if (target && window.location.pathname === '/moderation') {
+                          window.history.replaceState(null, '', target);
+                          rememberEditorOrigin(objectId);
+                        }
+                        router.push(href);
+                      }}
                     >
                       <Pencil size={16} aria-hidden="true" /> Ouvrir dans l’éditeur
                     </button>

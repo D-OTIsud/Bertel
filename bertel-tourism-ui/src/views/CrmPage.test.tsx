@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CrmPage from './CrmPage';
+import { rememberEditorOrigin } from '../features/object-editor/editor-origin';
 import * as crm from '../services/crm';
 import type { ActorCrmSnapshot } from '../services/crm';
 import { mockCrmDirectory, mockCrmTasks, mockCrmTimeline } from '../data/mock';
@@ -276,6 +277,22 @@ describe('deep-link ?tab= (hub personnel)', () => {
     window.history.replaceState(null, '', '/crm?tab=nimporte');
     renderPage();
     expect(await screen.findByText('Acteurs suivis')).toBeInTheDocument();
+  });
+
+  it('retrouve l’établissement, puis son acteur, malgré le lien profond et une autre sélection d’onglet', async () => {
+    window.history.replaceState(null, '', '/crm?acteur=actor-1');
+    useCrmSearchStore.setState({ search: 'ho' });
+    rememberEditorOrigin('obj-1', { view: 'annuaire', originActorId: 'actor-1' });
+    localStorage.setItem('bertel-crm-nav-v2', JSON.stringify({ view: 'timeline', actorId: 'actor-2' }));
+    renderPage();
+    await screen.findByText(/vue CRM de l’établissement|vue CRM de l'établissement/i);
+    expect(crmMock.listObjectCrm).toHaveBeenCalledWith('obj-1');
+    expect(crmMock.listActorCrm).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mme Marie Hoarau' }));
+    await screen.findByText('Appel tarifs');
+    act(() => useCrmSearchStore.getState().setSearch('payet'));
+    expect(await screen.findByText('Acteurs suivis')).toBeInTheDocument();
+    act(() => useCrmSearchStore.getState().setSearch(''));
   });
 
   it('?acteur= ouvre directement la fiche de cet acteur', async () => {

@@ -14,7 +14,8 @@ import { crmQueryKeys } from '../lib/crm-query-keys';
 // src/services/crm. Gating page-wide write_crm_notes : aucune écriture rendue
 // active sans permission (no-write-trap), raison affichée.
 
-import { useEffect, useMemo, useState } from 'react';
+import { editorReturnTarget, forgetEditorOrigin, rememberEditorOrigin } from '../features/object-editor/editor-origin';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePresenceRoom } from '../hooks/usePresenceRoom';
 import { listCrmDirectory, listCrmTasks, userCanWriteCrmNotes } from '../services/crm';
@@ -72,6 +73,7 @@ export default function CrmPage() {
   // persisté est restauré au mount (pas de mismatch d'hydratation).
   const [nav, setNav] = useState<CrmNav>(DEFAULT_NAV);
   const [hydrated, setHydrated] = useState(false);
+  const resumedSearch = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     // Deep-link d'onglet (hub personnel 2026-07-03) : ?tab= prime sur le nav persisté —
@@ -88,7 +90,13 @@ export default function CrmPage() {
     // par le serveur, et un id fabriqué à la main n'est pas un cas à instrumenter ici.
     const actorId = params.get('acteur')?.trim();
 
-    if (actorId) {
+    // The exact establishment takes precedence over a stale ?acteur= and over
+    // the most recent CRM visited in another tab.
+    const origin = editorReturnTarget();
+    if (origin?.screen === 'crm' && origin.crm) {
+      resumedSearch.current = effectiveCrmSearch(useCrmSearchStore.getState().search);
+      setNav({ ...origin.crm, objectId: origin.objectId });
+    } else if (actorId) {
       setNav({ view: 'annuaire', actorId });
     } else {
       setNav(isValidTab ? { view: tab as CrmView } : loadNav());
@@ -98,6 +106,8 @@ export default function CrmPage() {
 
   useEffect(() => {
     if (!hydrated) return;
+    const origin = editorReturnTarget();
+    if (origin?.screen === 'crm' && origin.objectId !== nav.objectId) forgetEditorOrigin();
     try {
       localStorage.setItem(NAV_KEY, JSON.stringify(nav));
     } catch {
@@ -109,13 +119,15 @@ export default function CrmPage() {
   // Taper depuis Tâches / Timeline / un drill-in y ramène — mais SEULEMENT quand le terme
   // franchit le seuil serveur (2 caractères) : sinon un simple « M » éjecterait l'utilisateur
   // alors qu'aucune recherche n'est encore appliquée.
-  const searchIsActive = effectiveCrmSearch(useCrmSearchStore((state) => state.search)) !== undefined;
+  const search = effectiveCrmSearch(useCrmSearchStore((state) => state.search));
   useEffect(() => {
-    if (!hydrated || !searchIsActive) return;
+    if (!hydrated || search === resumedSearch.current) return;
+    resumedSearch.current = undefined;
+    if (!search) return;
     setNav((current) =>
       current.actorId || current.objectId || current.view !== 'annuaire' ? { view: 'annuaire' } : current,
     );
-  }, [hydrated, searchIsActive]);
+  }, [hydrated, search]);
 
   // Requêtes partagées (mêmes clés que les vues → une seule charge réseau) :
   // compteurs d'onglets + résolution du libellé de retour de la vue établissement.
@@ -156,11 +168,13 @@ export default function CrmPage() {
 
   let body;
   if (nav.objectId) {
+    const objectId = nav.objectId;
     body = (
       <CrmObjectView
         objectId={nav.objectId}
         backLabel={originActorName ?? (nav.originActorId ? 'Fiche acteur' : TAB_BACK_LABELS[nav.view])}
         canWrite={canWrite}
+        onOpenEditor={() => rememberEditorOrigin(objectId, { view: nav.view, originActorId: nav.originActorId })}
         onBack={backFromObject}
         onOpenActor={openActor}
       />

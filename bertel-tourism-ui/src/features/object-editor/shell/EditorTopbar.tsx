@@ -56,7 +56,8 @@ interface EditorTopbarProps {
   roster?: RosterEntry[];
   onModeChange: (mode: EditorMode) => void;
   onPreview: () => void;
-  /** Retour à l'Explorer : l'appelant conserve la confirmation de sortie des brouillons. */
+  /** The editor supplies the accessible name of the actual return destination. */
+  returnLabel?: string;
   onCancel: () => void;
   onPublish: () => void;
   onSaveDraft?: () => void;
@@ -92,6 +93,7 @@ export function EditorTopbar({
   roster = [],
   onModeChange,
   onPreview,
+  returnLabel = "Retour à l'Explorer",
   onCancel,
   onPublish,
   onSaveDraft,
@@ -152,8 +154,8 @@ export function EditorTopbar({
         <button
           type="button"
           className="icbtn edit-top__back"
-          aria-label="Retour à l'Explorer"
-          title="Retour à l'Explorer"
+          aria-label={returnLabel}
+          title={returnLabel}
           onClick={onCancel}
         >
           <ChevronLeft width={16} height={16} aria-hidden="true" />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { EditorLeaveDialog, useEditorReturn } from './EditorReturn';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useUiStore } from '../../store/ui-store';
 import { counterScope, excludesCounter } from '../../hooks/counter-read';
@@ -221,7 +221,6 @@ function NatureNotice({ onReview, onDismiss }: { onReview: () => void; onDismiss
 }
 
 function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceReadReady, workspaceReadFailed }: { resource: ObjectWorkspaceResource; objectId: string; meta: ArchetypeMeta; workspaceQueryKey: QueryKey; workspaceReadReady: boolean; workspaceReadFailed: boolean }) {
-  const router = useRouter();
   const toast = useToast();
   const openDrawer = useUiStore((state) => state.openDrawer);
   const userId = useSessionStore((state) => state.userId);
@@ -229,7 +228,11 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const latestDraft = useRef(editor.draft);
   latestDraft.current = editor.draft;
   const langPrefs = useSessionStore((state) => state.langPrefs);
-  const { confirmLeave } = useUnsavedDraftGuard(editor.isDirty);
+  const navigation = useEditorReturn(objectId, editor.isDirty);
+  const { confirmLeave } = useUnsavedDraftGuard(editor.isDirty, {
+    handlesHistory: true,
+    message: 'Vos modifications ne sont pas encore enregistrées dans la fiche. Quitter cette page sans enregistrer ?',
+  });
   const { save, saving } = useEditorSave(objectId);
   // P1.3 — contributor fork: a user without direct canonical write proposes changes through the
   // moderation queue instead of writing directly. The canonical-write capability is uniform across
@@ -787,13 +790,6 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     setReviewButton(null);
   }
 
-  function exitToExplorer() {
-    if (!confirmLeave()) {
-      return;
-    }
-    router.push('/explorer');
-  }
-
   /** Same drawer as Explorer — stay on the edit route while previewing. */
   function openPreviewDrawer() {
     openDrawer(objectId);
@@ -816,9 +812,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     <div className={`edit-flat object-editor ${meta.accent}`}>
       {visit && (
         <div className="moderation-return">
-          <button type="button" className="ghost-button" onClick={() => {
-            if (confirmLeave()) router.push(visit.href);
-          }}>
+          <button type="button" className="ghost-button" onClick={navigation.back}>
             <span aria-hidden="true">←</span> Retour à la modération
           </button>
           {visit.item && !contributorMode && !workspaceReadFailed && (
@@ -850,7 +844,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         roster={presence.roster}
         onModeChange={setMode}
         onPreview={openPreviewDrawer}
-        onCancel={exitToExplorer}
+        returnLabel={navigation.label}
+        onCancel={navigation.back}
         onPublish={() => void handlePublish()}
         onSaveDraft={() => void handleSaveDraft()}
         onShowBlockers={
@@ -866,6 +861,12 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         </div>
       )}
       </div>
+      <EditorLeaveDialog
+        navigation={navigation}
+        name={editor.draft.generalInfo.name !== editor.baseline.generalInfo.name ? editor.draft.generalInfo.name : null}
+        local={Boolean(userId) && !editor.localDraftUnavailable}
+        contributor={contributorMode}
+      />
       {editor.localDraftUnavailable && (
         <div className="contributor-banner" role="alert">
           <strong>Brouillon local indisponible</strong> — Vos modifications restent dans cet onglet. Enregistrez ou exportez-les avant de fermer.
@@ -917,6 +918,11 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           onToolSelect={handleToolSelect}
         />
         <div ref={mainRef} className="edit-main">
+          {editor.localDraftRecovered && !editor.localDraftUnavailable && !editor.recoveryConflicts.length && (
+            <div className="mb-3 rounded-lg bg-teal-soft p-3 text-sm text-primary-ink" role="status">
+              <strong>Modifications locales retrouvées.</strong> Elles sont affichées ici, sans avoir été enregistrées dans la fiche.
+            </div>
+          )}
           {sections.map(({ num, Component }) => (
             <div key={num} className="edit-section-host">
               {(presence.peersBySection[num]?.length ?? 0) > 0 && (

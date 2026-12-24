@@ -20,8 +20,30 @@ it('recovers a draft saved before visitor answers existed and retains the fresh 
   modules.visitorInformation.pnaAccess = 'restricted';
   const view = renderHook(() => useObjectEditorState('storage-object', modules, 'storage-user'));
   expect(view.result.current.draft.generalInfo.name).toBe('Recovered old draft');
+  expect(view.result.current.localDraftRecovered).toBe(true);
   expect(view.result.current.draft.visitorInformation.pnaAccess).toBe('restricted');
   expect(view.result.current.dirtySections['visitor-information']).toBe(false);
+});
+
+it('clears the recovery notice once the local edit is gone and never shows it for new input', () => {
+  const modules = fullModulesFixture();
+  // The commune reference is omitted in storage, then normally appended.
+  // Its key order must not turn a single name edit into two changes.
+  modules.location.main = { authoritativeCommuneCode: '97416', ...modules.location.main };
+  const mount = () => renderHook(() => useObjectEditorState('storage-object', modules, 'storage-user'));
+  const first = mount();
+  act(() => first.result.current.patchModule('generalInfo', { name: 'Local name' }));
+  expect(first.result.current.localDraftRecovered).toBe(false);
+  first.unmount();
+  const next = mount();
+  expect(next.result.current.localDraftRecovered).toBe(true);
+  expect(Object.keys(next.result.current.dirtySections).filter((key) =>
+    next.result.current.dirtySections[key as keyof typeof next.result.current.dirtySections],
+  )).toEqual(['general-info']);
+  act(() => next.result.current.resetModule('generalInfo'));
+  expect(next.result.current.localDraftRecovered).toBe(false);
+  act(() => next.result.current.patchModule('generalInfo', { name: 'New input' }));
+  expect(next.result.current.localDraftRecovered).toBe(false);
 });
 
 it('retains the saved contact answer when recovering a draft from before that answer existed', () => {

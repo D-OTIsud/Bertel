@@ -7,6 +7,17 @@
 type NavigationGuard = () => boolean;
 
 let activeGuard: NavigationGuard | null = null;
+type HistoryGuard = (event: PopStateEvent) => void;
+
+let historyGuard: HistoryGuard | null = null;
+export function registerHistoryGuard(guard: HistoryGuard): () => void {
+  historyGuard = guard;
+  return () => { if (historyGuard === guard) historyGuard = null; };
+}
+
+export function dispatchHistoryGuard(event: PopStateEvent) {
+  historyGuard?.(event);
+}
 
 /** Registers the current page's guard; returns an unregister function for cleanup. */
 export function registerNavigationGuard(guard: NavigationGuard): () => void {

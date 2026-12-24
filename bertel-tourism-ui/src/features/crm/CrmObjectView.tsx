@@ -12,7 +12,8 @@ import { crmQueryKeys } from '../../lib/crm-query-keys';
 // Gate `canWrite` fourni par l'hôte (page-wide `write_crm_notes` sur /crm ; per-objet
 // `user_can_write_crm` dans le tiroir éditeur).
 
-import { useMemo, useState } from 'react';
+import { useEditorReturnTarget } from '../object-editor/editor-origin';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, ExternalLink, Plus } from 'lucide-react';
@@ -37,6 +38,7 @@ export function CrmObjectView({
   canWrite,
   onBack,
   onOpenActor,
+  onOpenEditor,
   hideOpenEditor = false,
 }: {
   objectId: string;
@@ -44,6 +46,7 @@ export function CrmObjectView({
   canWrite: boolean;
   onBack: () => void;
   onOpenActor: (actorId: string) => void;
+  onOpenEditor?: () => void;
   /** Masque le lien « Ouvrir dans l'éditeur » — circulaire quand l'hôte EST déjà l'éditeur. */
   hideOpenEditor?: boolean;
 }) {
@@ -129,6 +132,9 @@ export function CrmObjectView({
     await refetchObject();
   };
 
+  const heading = useRef<HTMLDivElement>(null);
+  const localChanges = useEditorReturnTarget(objectId, heading, !hideOpenEditor && Boolean(snapshot));
+
   if (objectQuery.isLoading) {
     return (
       <div role="status" aria-busy="true" aria-label="Chargement de la fiche" className="crm-loading-skeleton">
@@ -162,7 +168,7 @@ export function CrmObjectView({
       <div className="crm-hero">
         <Pav name={objectName} tintKey={objectType || objectName} lg />
         <div className="crm-hero__main">
-          <div className="crm-hero__name">
+          <div ref={heading} className="crm-hero__name" role="heading" aria-level={2} tabIndex={-1}>
             {objectName}
             <TypeTag objectType={objectType} />
           </div>
@@ -170,6 +176,7 @@ export function CrmObjectView({
             <span>vue CRM de l&apos;établissement — tous acteurs confondus</span>
           </div>
           <div className="crm-hero__pills">
+            {localChanges && <span className="pill-mini" role="status">Modifications non enregistrées</span>}
             <span className="pill-mini">
               {actors.length} acteur{actors.length > 1 ? 's' : ''} lié{actors.length > 1 ? 's' : ''}
             </span>
@@ -180,7 +187,7 @@ export function CrmObjectView({
         </div>
         <div className="crm-hero__actions">
           {!hideOpenEditor && (
-            <Link className="crm-btn" href={`/objects/${objectId}/edit`}>
+            <Link className="crm-btn" href={`/objects/${objectId}/edit`} onNavigate={onOpenEditor}>
               <ExternalLink size={13} aria-hidden /> Ouvrir dans l&apos;éditeur
             </Link>
           )}

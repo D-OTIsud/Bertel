@@ -14,7 +14,8 @@ import { searchObjectsByName } from '../../services/name-search';
 import { NameMatchBand } from '../explorer/NameMatchBand';
 
 const pathnameMock = jest.fn<string, []>();
-jest.mock('next/navigation', () => ({ usePathname: () => pathnameMock() }));
+const push = jest.fn();
+jest.mock('next/navigation', () => ({ usePathname: () => pathnameMock(), useRouter: () => ({ push }) }));
 // Le bouton « Créer une fiche » sonde les permissions (réseau) : hors sujet ici.
 jest.mock('../../features/object-editor/create/CreateObjectButton', () => ({
   CreateObjectButton: () => null,
@@ -260,6 +261,9 @@ describe('TopBar — destination Explorer depuis le Dashboard', () => {
     const input = screen.getByLabelText('Rechercher une fiche dans Explorer');
     expect(input).toHaveAttribute('placeholder', 'Rechercher une fiche dans Explorer');
     fireEvent.change(input, { target: { value: 'cilaos' } });
+    expect(useExplorerStore.getState().common.search).toBe('');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/explorer');
     expect(useExplorerStore.getState().common.search).toBe('cilaos');
     expect(useCrmSearchStore.getState().search).toBe('acteur conservé');
     expect(screen.getByRole('link', { name: 'Ouvrir Explorer' })).toHaveAttribute('href', '/explorer');
@@ -279,11 +283,144 @@ describe('TopBar — destination Explorer depuis le Dashboard', () => {
     await screen.findByRole('option', { name: /Le Jardin Créole/ });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(useUiStore.getState().drawerObjectId).toBe('HLORUN00000001CA');
+    expect(push).toHaveBeenCalledWith('/explorer?fiche=HLORUN00000001CA');
     expect(useExplorerStore.getState().common.search).toBe('jardin');
     expect(screen.queryByRole('listbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ouvrir la palette de commandes (Ctrl+K)' }));
     expect(useUiStore.getState().commandPaletteOpen).toBe(true);
+  });
+});
+
+describe('TopBar — recherche globale hors Explorer', () => {
+  const match = {
+    id: 'fi/c&1', name: 'Maison Basalte', type: 'HLO', status: 'published',
+    city: 'Saint-Pierre', imageUrl: null,
+  };
+
+  function show() {
+    render(<TopBar />);
+    const input = screen.getByRole('combobox');
+    act(() => { input.focus(); });
+    return input;
+  }
+
+  beforeEach(() => {
+    pathnameMock.mockReturnValue('/aide');
+    useExplorerStore.getState().setSearch('filtre précédent');
+  });
+
+  it.each(['/aide', '/listes', '/moderation'])('ne modifie aucun filtre avant validation sur %s', (path) => {
+    pathnameMock.mockReturnValue(path);
+    const input = show();
+    fireEvent.change(input, { target: { value: '  Basalte  ' } });
+    expect(useExplorerStore.getState().common.search).toBe('filtre précédent');
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    const explore = screen.getByRole('option', { name: /Voir les résultats pour «\sBasalte\s»/ });
+    expect(explore).toHaveTextContent('Entrée');
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/explorer');
+    expect(useExplorerStore.getState().common.search).toBe('Basalte');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('ne confond pas une absence de nom avec une recherche complète sans résultat', async () => {
+    const input = show();
+    fireEvent.change(input, { target: { value: 'Saint-Pierre' } });
+    expect(screen.queryByText(/Aucun nom/)).not.toBeInTheDocument();
+    expect((await screen.findAllByText(/Aucun nom de fiche ne correspond/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('option', { name: /dans l’aide/ })).toBeVisible();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/explorer');
+    expect(useExplorerStore.getState().common.search).toBe('Saint-Pierre');
+  });
+
+  it('distingue une panne et ne laisse pas ouvrir la suggestion du mot précédent', async () => {
+    searchObjectsByNameMock.mockResolvedValueOnce([match]).mockRejectedValueOnce(new Error('indisponible'));
+    const input = show();
+    fireEvent.change(input, { target: { value: 'Basalte' } });
+    await screen.findByRole('option', { name: /Maison/ });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input).toHaveAttribute('aria-activedescendant');
+    fireEvent.change(input, { target: { value: 'Cilaos' } });
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    expect(screen.queryByRole('option', { name: /Maison/ })).not.toBeInTheDocument();
+    expect((await screen.findAllByText('Suggestions indisponibles.')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Aucun nom/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Maison/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: /Voir les résultats/ }));
+    expect(push).toHaveBeenCalledWith('/explorer');
+    expect(useExplorerStore.getState().common.search).toBe('Cilaos');
+  });
+
+  it('garde la ligne visée quand des fiches arrivent après la flèche', async () => {
+    searchObjectsByNameMock.mockResolvedValue([match]);
+    const input = show();
+    fireEvent.change(input, { target: { value: 'Basalte' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const explore = screen.getByRole('option', { name: /Voir les résultats/ });
+    expect(explore).toHaveAttribute('aria-selected', 'true');
+    await screen.findByRole('option', { name: /Maison/ });
+    expect(input).toHaveAttribute('aria-activedescendant', explore.id);
+    expect(explore).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/explorer');
+  });
+
+  it('ouvre la fiche par son lien, sans changer les filtres', async () => {
+    searchObjectsByNameMock.mockResolvedValue([match]);
+    const input = show();
+    fireEvent.change(input, { target: { value: 'Basalte' } });
+    const option = await screen.findByRole('option', { name: /Maison/ });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input).toHaveAttribute('aria-activedescendant', option.id);
+    expect(option).toHaveTextContent('Entrée');
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/explorer?fiche=fi%2Fc%261');
+    expect(useExplorerStore.getState().common.search).toBe('filtre précédent');
+  });
+
+  it('préserve le tiroir local du propriétaire qui ne peut pas accéder à Explorer', async () => {
+    useSessionStore.setState({ role: 'owner' });
+    searchObjectsByNameMock.mockResolvedValue([match]);
+    const input = show();
+    fireEvent.change(input, { target: { value: 'Basalte' } });
+    const option = await screen.findByRole('option', { name: /Maison/ });
+    expect(screen.queryByText(/ouverture dans Explorer/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Voir les résultats/ })).not.toBeInTheDocument();
+    fireEvent.click(option);
+    expect(useUiStore.getState().drawerObjectId).toBe(match.id);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('Échap ferme, Échap efface, Tab quitte, le bouton d’effacement restitue le focus', () => {
+    const input = show();
+    fireEvent.change(input, { target: { value: 'B' } });
+    expect(screen.getByText(/au moins deux caractères/)).toBeVisible();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('B');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: 'Basalte' } });
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(true);
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer la recherche de fiches' }));
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    expect(push).not.toHaveBeenCalled();
+    expect(useExplorerStore.getState().common.search).toBe('filtre précédent');
+  });
+
+  it('abandonne le brouillon en cas de changement de session', () => {
+    const input = show();
+    fireEvent.change(input, { target: { value: 'Basalte' } });
+    act(() => useSessionStore.setState({ userId: 'autre' }));
+    expect(screen.getByRole('combobox')).toHaveValue('');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 });
 

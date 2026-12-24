@@ -1,23 +1,56 @@
 /* ============================================================
    /aide — centre d'aide (FAQ). Scopé .help-* (pattern .crm-app).
    ============================================================ */
-.help-app { width: 100%; max-width: 860px; margin: 0 auto; padding: 24px 20px 64px; }
+.help-app { overflow-wrap: anywhere; min-width: 0; width: 100%; max-width: 860px; margin: 0 auto; padding: 24px 20px 64px; }
 .help-head h1 { font-size: 1.5rem; font-weight: 700; color: var(--ink); margin: 0 0 4px; }
 .help-head__sub { color: var(--ink-3); margin: 0 0 16px; font-size: 0.925rem; }
-.help-search { position: relative; margin-bottom: 20px; }
-.help-search__icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; }
-.help-search input {
-  width: 100%; padding: 12px 14px 12px 40px; font-size: 1rem;
-  border: 1px solid var(--field-border); border-radius: 12px;
-  background: var(--surface); color: var(--ink);
+.help-label {
+  display: block; color: var(--ink-2); font-weight: 700;
+  font-size: .875rem; line-height: 1.4; margin-block-end: 6px; cursor: text;
 }
-.help-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.help-search {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding-inline: 12px 4px;
+  border: 1px solid var(--field-border); border-radius: 10px; background: var(--surface);
+}
+.help-search:focus-within { outline: 2px solid var(--teal); outline-offset: 2px; border-color: var(--teal); }
+.help-search:has(.help-clear:focus-visible) { outline: none; }
+.help-search__icon { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+.help-search input {
+  flex: 1; min-inline-size: 0; min-height: 46px; font-size: 1rem; line-height: 1.35;
+  padding: 2px 0; background: transparent; color: var(--ink); border: 0; outline: none;
+}
+.help-search input::-webkit-search-cancel-button { display: none; }
+.help-search input::placeholder { color: var(--ink-3); opacity: 1; }
+.help-clear, .help-search-switch {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+  min-block-size: 44px; min-inline-size: 44px; max-inline-size: 100%; color: var(--teal); border-radius: 8px;
+}
+.help-search-switch { font-weight: 600; margin-block-start: 8px; padding-inline: 8px; }
+.help-search-switch svg { flex: none; }
+.help-clear:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.help-chips {
+  display: flex; gap: 8px; overflow-x: auto; scroll-padding-inline: 6px;
+  margin: 8px -6px; padding: 6px; scrollbar-width: thin;
+}
 .help-chip {
-  padding: 6px 12px; border-radius: 999px; font-size: 0.85rem;
+  flex: none; min-block-size: 44px; min-inline-size: 44px; max-inline-size: calc(100% - 6px);
+  padding: 5px 17px; line-height: 1.35; overflow-wrap: anywhere;
+  border-radius: 999px; font-size: .875rem; font-weight: 500;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
   cursor: pointer;
 }
-.help-chip--on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.help-chip:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+@media (hover: hover) {
+  .help-chip:not(.help-chip--on):hover, .help-clear:hover, .help-search-switch:hover { background: var(--teal-soft); }
+}
+@media (max-width: 420px) {
+  .help-app { padding: 16px 12px 48px; }
+  .help-app .help-empty { padding: 16px 10px; }
+}
+@media (forced-colors: active) {
+  .help-chip[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+.help-chip--on { font-weight: 700; background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .help-section { margin-bottom: 24px; }
 .help-section__title { font-size: 1.05rem; font-weight: 600; color: var(--ink); margin: 0 0 10px; }
 .help-count { color: var(--ink-3); font-size: 0.875rem; margin: 0 0 12px; }

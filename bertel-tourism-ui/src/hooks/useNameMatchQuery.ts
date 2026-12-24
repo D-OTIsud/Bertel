@@ -21,6 +21,8 @@ const EMPTY_MATCHES: NameMatch[] = [];
 export interface NameMatchQueryResult {
   data: NameMatch[];
   isFetching: boolean;
+  /** Le menu global ne doit jamais proposer les noms de la frappe précédente. */
+  state?: 'waiting' | 'unavailable' | 'ready';
 }
 
 export type NameMatchScope = 'explorer' | 'global';
@@ -31,10 +33,8 @@ export type NameMatchScope = 'explorer' | 'global';
  * La clé commune porte le terme, les statuts et le périmètre autorisé : le menu,
  * son parent clavier et le bandeau partagent ainsi une seule requête.
  *
- * ECHEC SILENCIEUX assume : en cas d'erreur le hook rend `[]` (et `retry:
- * false`). C'est une aide a la navigation, jamais un resultat dont l'ecran
- * depend — la remonter en etat d'erreur ferait clignoter une alerte pendant la
- * frappe pour un service dont l'absence se voit deja (aucune suggestion).
+ * L'Explorer conserve sa présentation silencieuse en cas de panne. Le menu
+ * global distingue l'attente, l'échec et la réponse sans correspondance.
  */
 export function useNameMatchQuery(term: string, scope: NameMatchScope = 'explorer'): NameMatchQueryResult {
   const configuredStatuses = useExplorerStore((state) => state.common.statuses);
@@ -63,5 +63,10 @@ export function useNameMatchQuery(term: string, scope: NameMatchScope = 'explore
   return {
     data: enabled ? query.data ?? EMPTY_MATCHES : EMPTY_MATCHES,
     isFetching: query.isFetching,
+    state: trimmed !== term.trim() || !enabled
+      ? 'waiting'
+      : query.isError || query.isPaused
+        ? 'unavailable'
+        : query.isPending || query.isPlaceholderData ? 'waiting' : 'ready',
   };
 }

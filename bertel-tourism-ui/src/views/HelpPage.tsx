@@ -3,12 +3,13 @@
 // Centre d'aide /aide (spec 2026-07-03-faq-aide-design.md) : recherche métier instantanée
 // (searchFaq — accents/préfixes/keywords), rubriques en chips, questions en accordéon,
 // deep-links ?question=<id> (ouvre + scrolle) et ?q=<texte> (préremplit la recherche).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { ALL_FAQ_ENTRIES } from '../features/help/content';
 import { FAQ_RUBRIQUES, type FaqEntry, type FaqRubriqueId } from '../features/help/content/types';
+import { receiveSearch, transferSearch } from '../features/help/search-transfer';
 import { buildHelpUrl, helpUrlMatches } from '../features/help/help-url';
 import { searchFaq } from '../features/help/faq-search';
 import { createTypeLabel } from '../features/object-editor/create/create-object-options';
@@ -52,7 +53,7 @@ function FaqEntryCard({
         aria-controls={answerId}
         onClick={onToggle}
       >
-        <span className="help-qa__text">{entry.question}</span>
+        <span className="help-qa__text">{entry.question.replace(/ \?$/, '\u00a0?')}</span>
         {showRubrique && (
           <span className="help-qa__rubrique">{RUBRIQUE_LABEL.get(entry.rubrique)}</span>
         )}
@@ -103,6 +104,27 @@ export default function HelpPage() {
   const [rubrique, setRubrique] = useState<FaqRubriqueId | 'all'>('all');
   const [scrollTargetId, setScrollTargetId] = useState<string | null>(validInitialQuestion);
 
+  const helpInput = useRef<HTMLInputElement>(null);
+  const chips = useRef<HTMLDivElement>(null);
+
+  useEffect(() => receiveSearch('aide', (term) => {
+    setRubrique('all');
+    if (chips.current) chips.current.scrollLeft = 0;
+    setOpenId(null);
+    setScrollTargetId(null);
+    setQuery(term);
+    setDebouncedQuery(term);
+    helpInput.current?.focus();
+    helpInput.current?.scrollIntoView?.({ block: 'nearest' });
+  }), []);
+
+  function clearSearch() {
+    setQuery('');
+    setDebouncedQuery('');
+    setOpenId(null);
+    helpInput.current?.focus();
+  }
+
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(id);
@@ -123,6 +145,7 @@ export default function HelpPage() {
     setDebouncedQuery(qParam);
 
     if (questionParam && ENTRY_BY_ID.has(questionParam)) {
+      setRubrique((current) => current === ENTRY_BY_ID.get(questionParam)?.rubrique ? current : 'all');
       setOpenId(questionParam);
       setScrollTargetId(questionParam);
     } else {
@@ -193,10 +216,11 @@ export default function HelpPage() {
     replaceHelpUrl({ question: id });
   }
 
-  const results = useMemo(
-    () => (debouncedQuery.trim() ? searchFaq(ALL_FAQ_ENTRIES, debouncedQuery) : null),
-    [debouncedQuery],
-  );
+  const results = useMemo(() => {
+    if (!debouncedQuery.trim()) return null;
+    const entries = rubrique === 'all' ? ALL_FAQ_ENTRIES : ALL_FAQ_ENTRIES.filter((e) => e.rubrique === rubrique);
+    return searchFaq(entries, debouncedQuery);
+  }, [debouncedQuery, rubrique]);
 
   const sections = FAQ_RUBRIQUES.filter((r) => rubrique === 'all' || r.id === rubrique).map(
     (r) => ({ ...r, entries: ALL_FAQ_ENTRIES.filter((e) => e.rubrique === r.id) }),
@@ -207,20 +231,63 @@ export default function HelpPage() {
       <header className="help-head">
         <h1>Aide</h1>
         <p className="help-head__sub">
-          Cherchez un mot du métier : « artisan », « gîte », « atelier », « publier »…
+          Cherchez un mot du métier comme « artisan », « gîte », « atelier » ou « publier ».
         </p>
+        <label className="help-label" htmlFor="help-search">Rechercher dans l'aide</label>
         <div className="help-search">
           <Search className="help-search__icon" aria-hidden />
           <input
+            id="help-search"
+            ref={helpInput}
             type="search"
-            autoFocus
+            enterKeyHint="search"
+            autoComplete="off"
+            spellCheck={false}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Poser une question ou taper un mot-clé…"
-            aria-label="Rechercher dans l'aide"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                event.preventDefault();
+                clearSearch();
+              }
+            }}
+            placeholder="Ex. artisan"
           />
+          {query && (
+            <button type="button" className="help-clear" aria-label="Effacer la recherche dans l’aide" onClick={clearSearch}>
+              <X size={18} aria-hidden />
+            </button>
+          )}
         </div>
       </header>
+
+      <div
+        role="group"
+        ref={chips}
+        className="help-chips"
+        aria-label="Rubriques de l'aide"
+        onFocus={(event) => event.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
+      >
+        <button
+          type="button"
+          className={cn('help-chip', rubrique === 'all' && 'help-chip--on')}
+          aria-pressed={rubrique === 'all'}
+          onClick={() => setRubrique('all')}
+        >
+          Toutes
+        </button>
+        {FAQ_RUBRIQUES.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            className={cn('help-chip', rubrique === r.id && 'help-chip--on')}
+            aria-pressed={rubrique === r.id}
+            onClick={() => setRubrique(rubrique === r.id ? 'all' : r.id)}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
 
       {results ? (
         <section className="help-results" aria-label="Résultats de recherche">
@@ -229,8 +296,14 @@ export default function HelpPage() {
           </p>
           {results.length === 0 ? (
             <div className="help-empty">
-              <p>Aucun résultat pour « {debouncedQuery.trim()} ».</p>
-              <p>Essayez un mot plus court ou un synonyme métier (« artisan », « gîte », « atelier »…).</p>
+              <p>Aucune question ne correspond à « {debouncedQuery.trim()} ».</p>
+              <p>La recherche d’aide ne parcourt pas les fiches.</p>
+              {debouncedQuery.trim() === query.trim() && (
+                <button className="help-search-switch" type="button" onClick={() => transferSearch('fiches', query.trim())}>
+                  <Search size={16} aria-hidden />
+                  <span>Chercher « {query.trim()} » dans les fiches</span>
+                </button>
+              )}
             </div>
           ) : (
             results.map((entry) => (
@@ -247,27 +320,6 @@ export default function HelpPage() {
         </section>
       ) : (
         <>
-          <div className="help-chips" aria-label="Rubriques">
-            <button
-              type="button"
-              className={cn('help-chip', rubrique === 'all' && 'help-chip--on')}
-              aria-pressed={rubrique === 'all'}
-              onClick={() => setRubrique('all')}
-            >
-              Toutes
-            </button>
-            {FAQ_RUBRIQUES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className={cn('help-chip', rubrique === r.id && 'help-chip--on')}
-                aria-pressed={rubrique === r.id}
-                onClick={() => setRubrique(rubrique === r.id ? 'all' : r.id)}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
           {sections.map((section) => (
             <section key={section.id} className="help-section" aria-label={section.label}>
               <h2 className="help-section__title">{section.label}</h2>

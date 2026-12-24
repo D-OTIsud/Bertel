@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { receiveSearch, transferSearch } from '../features/help/search-transfer';
 import HelpPage from './HelpPage';
 
 const replace = jest.fn();
@@ -99,7 +100,45 @@ describe('HelpPage', () => {
       target: { value: 'zzzzzzz' },
     });
     advanceDebounce();
-    expect(await screen.findByText(/Aucun résultat pour/)).toBeInTheDocument();
+    expect(await screen.findByText(/Aucune question ne correspond/)).toBeInTheDocument();
+  });
+
+  test('le transfert depuis les fiches recentre la recherche et rétablit toutes les rubriques', () => {
+    render(<HelpPage />);
+    const group = screen.getByRole('group', { name: /Rubriques/ });
+    const [all, second] = within(group).getAllByRole('button');
+    fireEvent.click(second);
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    act(() => transferSearch('aide', 'artisan'));
+    const query = screen.getByLabelText("Rechercher dans l'aide");
+    expect(query).toHaveValue('artisan');
+    expect(query).toHaveFocus();
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(replace).toHaveBeenCalledWith('/aide?q=artisan', { scroll: false });
+    expect(screen.getByRole('button', { name: /Je veux créer un artisan/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Effacer la recherche/ }));
+    expect(query).toHaveValue('');
+    expect(query).toHaveFocus();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  test('une recherche d’aide sans réponse peut être reprise explicitement dans le bandeau', () => {
+    const receive = jest.fn();
+    const unsubscribe = receiveSearch('fiches', receive);
+    try {
+      render(<HelpPage />);
+      const query = screen.getByLabelText("Rechercher dans l'aide");
+      fireEvent.change(query, { target: { value: 'termeabsent' } });
+      advanceDebounce();
+      expect(receive).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: /Chercher «\stermeabsent\s» dans les fiches/ }));
+      expect(receive).toHaveBeenCalledWith('termeabsent');
+      expect(query).toHaveValue('termeabsent');
+      fireEvent.keyDown(query, { key: 'Escape' });
+      expect(query).toHaveValue('');
+    } finally {
+      unsubscribe();
+    }
   });
 
   test('deep-link ?question= ouvre l’entrée ciblée', () => {

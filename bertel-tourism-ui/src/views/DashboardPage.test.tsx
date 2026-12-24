@@ -468,7 +468,7 @@ describe('DashboardPage — onglets', () => {
     // alerte qui ne redescend jamais cesse d'être une alerte. L'arriéré est dit à part.
     expect(await screen.findByText('5')).toBeInTheDocument();
     expect(screen.getByText('éléments à traiter')).toBeInTheDocument();
-    expect(screen.getByText(/\+ 167 demandes plus anciennes/)).toBeInTheDocument();
+    expect(screen.getByText('Demandes plus anciennes ou sans date').parentElement).toHaveTextContent('167');
   });
 
   it('ne rappelle pas le compteur CRM (global) quand un filtre change, contrairement à un widget filtré', async () => {

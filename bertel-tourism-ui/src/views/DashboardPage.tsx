@@ -215,7 +215,15 @@ export default function DashboardPage() {
           {!compact && activeFilters}
 
           <WidgetFrame isPending={scorecards.isPending} error={scorecards.error} onRetry={() => scorecards.refetch()}>
-            {scorecards.data && <ScorecardStrip data={scorecards.data} crmOpen={crmOpen.data} providerOnly={providerOnly} />}
+            {scorecards.data && (
+              <ScorecardStrip
+                data={scorecards.data}
+                crmOpen={crmOpen.isError ? undefined : crmOpen.data}
+                crmPending={crmOpen.isPending}
+                onRetryCrm={crmOpen.isError ? () => { void crmOpen.refetch(); } : undefined}
+                providerOnly={providerOnly}
+              />
+            )}
           </WidgetFrame>
 
           <DashboardTabs />

@@ -1,139 +1,109 @@
 "use client";
 
+import { useId } from 'react';
 import Link from 'next/link';
 import { Bell, CheckCircle2, MinusCircle } from 'lucide-react';
 import type { DashboardScorecards, DashboardCrmOpen } from '../../types/dashboard';
 
 interface Props {
   data: DashboardScorecards;
-  /** Compteur CRM global ou limité aux prestataires. Absent avant la réponse. */
   crmOpen?: DashboardCrmOpen;
+  crmPending?: boolean;
+  onRetryCrm?: () => void;
   providerOnly?: boolean;
 }
 
-const nf = new Intl.NumberFormat('fr-FR');
+const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 20 });
 
-/** « +5 ce mois · +25 % sur la période précédente » — jamais un blanc : un mois à zéro est une information. */
-function deltaLabel(delta30d: number, deltaPct: number | null): string {
-  const head = `+${nf.format(delta30d)} ce mois`;
-  if (deltaPct === null) return head;
-  const sign = deltaPct < 0 ? '−' : '+';
-  return `${head} · ${sign}${nf.format(Math.abs(deltaPct))} % sur les 30 jours précédents`;
+function RegistrationTrend({ count, change }: { count: number; change: number | null }) {
+  return (
+    <p className="summary-stat__sub">
+      <strong>+{nf.format(count)} sur les 30 derniers jours</strong>
+      {change != null && (
+        <span>{change < 0 ? '−' : '+'}{nf.format(Math.abs(change))} % par rapport aux 30 jours précédents</span>
+      )}
+    </p>
+  );
 }
 
-function deltaTone(delta30d: number, deltaPct: number | null): string {
-  if (deltaPct !== null && deltaPct < 0) return ' summary-stat__delta--down';
-  if (delta30d > 0) return ' summary-stat__delta--up';
-  return ' summary-stat__delta--flat';
+function AverageCompletion({ data }: Pick<Props, 'data'>) {
+  // The aggregate is the server's mean, not a count of complete objects.
+  // Per-type data can cover only a subset, so it cannot supply the missing share.
+  return (
+    <article className="summary-stat" aria-live="polite" aria-atomic="true">
+      <h3 className="summary-stat__label">Remplissage moyen des champs essentiels</h3>
+      {data.total === 0 ? (
+        <p className="summary-stat__sub">Aucun relevé sur cette période.</p>
+      ) : (
+        <>
+          {data.avg_completeness == null
+            ? <strong>Indisponible</strong>
+            : <strong className="summary-stat__value">{nf.format(data.avg_completeness)} %</strong>}
+          <p className="summary-stat__sub">Proportion de fiches complètes non disponible.</p>
+        </>
+      )}
+    </article>
+  );
 }
 
-/**
- * État de la carte d'attention CRM. `crmOpen === undefined` couvre AUTANT le chargement en
- * cours que l'échec de la requête (elle n'est couverte par aucun WidgetFrame) : dans les deux
- * cas c'est un INCONNU, jamais un « À jour · 0 » — confondre les deux est le défaut que ce lot
- * existe pour supprimer. Le vrai « À jour · 0 » n'apparaît que lorsque `crmOpen` est défini ET
- * que son `total` vaut zéro : un zéro observé, pas un zéro par défaut.
- */
-type CrmAttnState = 'unknown' | 'ok' | 'attention';
+function CrmSummary({ crmOpen, crmPending, onRetryCrm, providerOnly }: Omit<Props, 'data'>) {
+  const titleId = useId();
+  // Only recent requests and open tasks drive the alert. Older and undated
+  // requests remain visible separately and must not trigger an all-clear.
+  const due = crmOpen ? crmOpen.recent_interactions + crmOpen.open_tasks : null;
+  const attention = due !== null && due > 0;
+  const clear = due === 0 && crmOpen?.backlog_interactions === 0;
+  const Icon = attention ? Bell : clear ? CheckCircle2 : MinusCircle;
 
-function crmAttnState(crmOpen: DashboardCrmOpen | undefined): CrmAttnState {
-  if (!crmOpen) return 'unknown';
-  // L'état suit le chiffre RÉELLEMENT AFFICHÉ (récent + tâches), pas `total`, qui inclut
-  // l'arriéré. Sans cela, « À traiter » se poserait au-dessus d'un « 0 » dès que le seul
-  // reste est un arriéré ancien : exactement l'écran incohérent que ce lot existe pour
-  // supprimer. La troisième ligne empêche le vert de mentir, en disant l'arriéré.
-  return crmOpen.recent_interactions + crmOpen.open_tasks > 0 ? 'attention' : 'ok';
+  return (
+    <aside className={`summary-attn summary-attn--${attention ? 'due' : clear ? 'ok' : 'neutral'}`} aria-labelledby={titleId}>
+      <div>
+        <h2 id={titleId}>Suivi CRM</h2>
+        <p className="summary-attn__scope">{providerOnly
+          ? 'Avec prestataire uniquement · Les autres filtres ne s’appliquent pas ici.'
+          : 'Tous les acteurs · Seul le filtre prestataires s’applique ici.'}</p>
+        <p className="summary-attn__status" role="status">
+          <Icon aria-hidden="true" size={16} />
+          {due === null ? (crmPending ? 'Chargement…' : 'Indisponible')
+            : attention ? <span><strong>{nf.format(due)}</strong> {due === 1 ? 'élément à traiter' : 'éléments à traiter'}</span>
+            : clear ? 'Aucune intervention à traiter' : 'Aucune demande récente ni tâche à faire'}
+        </p>
+        {crmOpen && (
+          <dl className="summary-attn__details">
+            <div><dt>Demandes de moins de 90 jours</dt><dd>{nf.format(crmOpen.recent_interactions)}</dd></div>
+            <div><dt>Tâches à faire</dt><dd>{nf.format(crmOpen.open_tasks)}</dd></div>
+            <div><dt>Demandes plus anciennes ou sans date</dt><dd>{nf.format(crmOpen.backlog_interactions)}</dd></div>
+          </dl>
+        )}
+      </div>
+      <div className="summary-attn__actions">
+        {onRetryCrm && <button className="summary-attn__cta" type="button" onClick={onRetryCrm}>Réessayer</button>}
+        {/* Explicit tab order keeps the link reachable under WebKit's default keyboard settings. */}
+        <Link href="/crm" className="summary-attn__cta" tabIndex={0}>
+          {attention ? 'Ouvrir le suivi CRM' : 'Voir le suivi CRM'}
+        </Link>
+      </div>
+    </aside>
+  );
 }
 
-/**
- * Bandeau résumé du dashboard (impl. 5.1) — remplace les 6 cartes-chiffres au poids
- * identique par une hiérarchie : UNE métrique meneuse (Inscrits SIT, grand format) +
- * deux secondaires (complétude, classés/labellisés) + une carte d'attention dédiée
- * aux demandes en cours qui mène au CRM. Contraste d'échelle = critère d'acceptation.
- */
-export function ScorecardStrip({ data, crmOpen, providerOnly = false }: Props) {
-  const attnState = crmAttnState(crmOpen);
+export function ScorecardStrip({ data, ...crm }: Props) {
   return (
     <section className="dashboard-summary" aria-label="Résumé du tableau de bord">
-      <article className="summary-stat summary-stat--lead">
-        <span className="summary-stat__label">Inscrits SIT</span>
-        <strong className="summary-stat__value">{nf.format(data.total)}</strong>
-        <span className={`summary-stat__delta${deltaTone(data.delta_30d, data.delta_pct)}`}>
-          {deltaLabel(data.delta_30d, data.delta_pct)}
-        </span>
-      </article>
-
-      {/* Secondaire 1 — complétude moyenne perçue visiteur. */}
-      <article className="summary-stat">
-        <span className="summary-stat__label">Remplissage moyen</span>
-        <strong className="summary-stat__value">
-          {data.avg_completeness != null ? `${Math.round(data.avg_completeness)} %` : '—'}
-        </strong>
-        <span className="summary-stat__sub">tous essentiels présents</span>
-      </article>
-
-      {/* Secondaire 2 — fiches classées / labellisées. */}
-      <article className="summary-stat">
-        <span className="summary-stat__label">Classés / labellisés</span>
-        <strong className="summary-stat__value">{nf.format(data.distinctions)}</strong>
-        <span className="summary-stat__sub">{Math.round(data.distinctions_pct)} % du corpus</span>
-      </article>
-
-      {/* Le compteur CRM suit le périmètre prestataires, sans les autres facettes.
-          Le libellé annonce ce périmètre au milieu des statistiques d'objets.
-          `attnState === 'unknown'` (chargement ou erreur, non couvert par WidgetFrame ici) rend
-          un état NEUTRE, jamais le « À jour · 0 » sain — c'est l'écran que ce lot supprime. */}
-      <article
-        className={`summary-attn${attnState === 'unknown' ? ' summary-attn--unknown' : attnState === 'ok' ? ' summary-attn--ok' : ''}`}
-        role="region"
-        aria-label="Demandes à traiter"
-      >
-        <span className="summary-attn__top">
-          {attnState === 'attention' && <Bell aria-hidden="true" />}
-          {attnState === 'ok' && <CheckCircle2 aria-hidden="true" />}
-          {attnState === 'unknown' && <MinusCircle aria-hidden="true" />}
-          {attnState === 'attention' ? 'À traiter' : attnState === 'ok' ? 'À jour' : 'Indisponible'}
-        </span>
-        <span className="summary-attn__line">
-          {/* « éléments » et non « demandes » : ce chiffre additionne des DEMANDES et des
-              TÂCHES, deux vocabulaires que la base tient soigneusement séparés. Le nommer
-              « demandes récentes », comme le proposait le plan, ferait passer une tâche pour
-              une demande — et « récente » pour une tâche, dont rien ne borne l'âge. */}
-          <span className="summary-attn__big">
-            {attnState === 'unknown' ? '—' : nf.format(crmOpen!.recent_interactions + crmOpen!.open_tasks)}
-          </span>
-          <span className="summary-attn__txt">
-            {attnState === 'unknown'
-              ? 'chiffre non disponible'
-              : crmOpen!.recent_interactions + crmOpen!.open_tasks > 1
-                ? 'éléments à traiter'
-                : 'élément à traiter'}
-          </span>
-        </span>
-        {crmOpen && (
-          <>
-            {/* Annoncer le périmètre effectivement compté. */}
-            <span className="summary-attn__breakdown">
-              {`${providerOnly ? 'Avec prestataire uniquement' : 'Tout le périmètre'} · ${nf.format(crmOpen.recent_interactions)} demande${
-                crmOpen.recent_interactions > 1 ? 's' : ''
-              } de moins de 90 jours, ${nf.format(crmOpen.open_tasks)} tâche${
-                crmOpen.open_tasks > 1 ? 's' : ''
-              } à faire`}
-            </span>
-            {/* L'arriéré est HORS du chiffre de tête, et on ne lui prête pas d'âge : il est
-                obtenu par soustraction, donc il ramasse aussi les demandes sans date. « Plus
-                anciennes » est vrai ; « en attente depuis plus de 90 jours » ne le serait pas. */}
-            <span className="summary-attn__breakdown">
-              {`+ ${nf.format(crmOpen.backlog_interactions)} demande${
-                crmOpen.backlog_interactions > 1 ? 's' : ''
-              } plus ancienne${crmOpen.backlog_interactions > 1 ? 's' : ''}`}
-            </span>
-          </>
-        )}
-        <Link href="/crm" className="summary-attn__cta">
-          {attnState === 'attention' ? 'Ouvrir le suivi CRM' : 'Voir le suivi CRM'}
-        </Link>
-      </article>
+      <div className="summary-stats">
+        <article className="summary-stat">
+          <h3 className="summary-stat__label">Inscrits SIT</h3>
+          <strong className="summary-stat__value">{nf.format(data.total)}</strong>
+          <RegistrationTrend count={data.delta_30d} change={data.delta_pct} />
+        </article>
+        <AverageCompletion data={data} />
+        <article className="summary-stat">
+          <h3 className="summary-stat__label">Classés / labellisés</h3>
+          <strong className="summary-stat__value">{nf.format(data.distinctions)}</strong>
+          <p className="summary-stat__sub">{nf.format(data.distinctions_pct)} % du corpus</p>
+        </article>
+      </div>
+      <CrmSummary {...crm} />
     </section>
   );
 }

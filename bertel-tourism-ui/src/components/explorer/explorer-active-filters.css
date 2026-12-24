@@ -82,6 +82,9 @@
 }
 
 .explorer-filter-popover {
+  /* The reduced-motion rule supplies a tiny duration globally. Visibility
+     must change synchronously so the panel can take focus before Escape. */
+  transition-property: none;
   position: fixed;
   z-index: 210;
   width: 26rem;

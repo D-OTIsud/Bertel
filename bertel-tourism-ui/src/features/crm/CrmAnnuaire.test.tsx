@@ -614,6 +614,16 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
       const list = await screen.findByRole('list', { name: 'Annuaire des acteurs' });
       const marie = within(list).getByRole('button', { name: 'Mme Marie Hoarau' });
       expect(marie).toHaveAccessibleDescription(/Hotel Basalte.*9 interactions au total/);
+      expect(marie).toHaveAccessibleDescription(/Sujets.*Demande de visite.*Modification infos BDD/);
+      expect(within(marie).getByText('+ 1 autre établissement')).toBeVisible();
+      expect(within(marie).getByText('+ 1 autre sujet')).toHaveAttribute('aria-hidden', 'true');
+      expect(within(marie).getByText('Demande de visite')).toHaveClass(`topic--${topicTintOf('demande_de_visite')}`);
+      const company = within(list).getByRole('button', { name: 'SARL Basalte & Lagon' });
+      expect(within(company).getByText('Sujets')).toBeVisible();
+      expect(within(company).queryByText(/autre sujet/)).toBeNull();
+      const paul = within(list).getByRole('button', { name: 'M. Paul Técher' });
+      expect(within(paul).queryByText('Sujets')).toBeNull();
+      expect(paul).toHaveAccessibleDescription(/1 interaction au total/);
       expect(screen.queryByRole('table')).toBeNull();
       const trigger = screen.getByRole('button', { name: 'Filtres' });
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -630,8 +640,32 @@ describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
       expect(trigger).toHaveFocus();
       fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
       expect(trigger).toHaveAccessibleName('Filtres');
-      fireEvent.click(marie);
+      fireEvent.click(within(marie).getByText('+ 1 autre sujet'));
       expect(open).toHaveBeenCalledWith('actor-1');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('mobile : sépare les établissements des sujets reçus sans supposer leur statut', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = query => ({ ...original(query), matches: query === '(max-width: 640px)' });
+    try {
+      const first = mockCrmDirectory[0];
+      crmMock.listCrmDirectory.mockResolvedValue([{
+        ...first,
+        objects: [...first.objects, { ...first.objects[1], objectId: 'obj-3' }],
+        objectCount: 3,
+        topTopics: [
+          { code: 'missing', name: '  ' }, ...first.topTopics, { code: 'third', name: 'Adhésion' },
+        ],
+      }]);
+      renderAnnuaire();
+      const actor = await screen.findByRole('button', { name: first.displayName });
+      expect(within(actor).getByText('+ 2 autres établissements')).toBeVisible();
+      expect(within(actor).getByText('+ 2 autres sujets')).toBeVisible();
+      expect(actor).toHaveAccessibleDescription(/Demande de visite.*Modification infos BDD.*Adhésion/);
+      expect(actor).not.toHaveAccessibleDescription(/ouverts?|à traiter/i);
     } finally {
       window.matchMedia = original;
     }

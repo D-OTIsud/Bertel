@@ -259,24 +259,54 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
           {rows.map((entry) => {
             const first = entry.objects[0];
             const extraCount = entry.objects.length - 1;
-            const descriptionId = `crm-person-${entry.actorId}`;
+            const labelId = `crm-person-${entry.actorId}`;
+            // topTopics is a ranked subset for the selection. It conveys no open/closed state.
+            const [topic, ...others] = entry.topTopics.filter((value) => value.name.trim());
             return (
               <li key={entry.actorId}>
-                <button type="button" className="crm-row__id" aria-describedby={descriptionId}
-                  onClick={() => onOpenActor(entry.actorId)}>
-                  <Pav name={entry.displayName} tintKey={entry.actorId} photoUrl={entry.photoUrl} />
-                  <strong>{entry.displayName}</strong>
-                  <ChevronRight className="crm-row__go" size={14} aria-hidden />
+                <button
+                  type="button"
+                  className="crm-people__card"
+                  aria-labelledby={labelId}
+                  aria-describedby={`${labelId}-details`}
+                  onClick={() => onOpenActor(entry.actorId)}
+                >
+                  <span className="crm-people__heading">
+                    <Pav name={entry.displayName} tintKey={entry.actorId} photoUrl={entry.photoUrl} />
+                    <strong id={labelId}>{entry.displayName}</strong>
+                    <ChevronRight className="crm-row__go" size={14} aria-hidden />
+                  </span>
+                  <span id={`${labelId}-details`}>
+                    <span className="crm-people__place">
+                      {first ? [first.objectName, first.roleName].filter(Boolean).join(' · ') : 'Sans établissement'}
+                    </span>
+                    {extraCount > 0 && (
+                      <span className="crm-people__extra">
+                        + {extraCount} autre{extraCount > 1 ? 's' : ''} établissement{extraCount > 1 ? 's' : ''}
+                      </span>
+                    )}
+                    <span className="crm-people__recent">
+                      {entry.lastInteractionType
+                        ? `${interactionTypeLabelOf(entry.lastInteractionType)} · ${formatRelative(entry.lastInteractionAt)}`
+                        : 'Aucune interaction'}
+                      <span className="sr-only"> · {entry.interactionCount} interaction{entry.interactionCount > 1 ? 's' : ''} {hasInteractionFilters ? 'sur la sélection' : 'au total'}</span>
+                    </span>
+                    {topic && (
+                      <span className="crm-people__topics">
+                        <span className="crm-people__topics-label">Sujets</span>
+                        <span className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`}>{topic.name}</span>
+                        {others.length > 0 && (
+                          <>
+                            <span className="topic-chip crm-people__more" aria-hidden="true">
+                              + {others.length} autre{others.length > 1 ? 's' : ''} sujet{others.length > 1 ? 's' : ''}
+                            </span>
+                            <span className="sr-only">, {others.map((other) => other.name).join(', ')}</span>
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </span>
                 </button>
-                <div id={descriptionId}>
-                  <p>{first ? [first.objectName, first.roleName, extraCount > 0 && `+${extraCount}`].filter(Boolean).join(' · ') : 'Sans établissement'}</p>
-                  <p className="crm-people__recent">
-                    {entry.lastInteractionType
-                      ? `${interactionTypeLabelOf(entry.lastInteractionType)} · ${formatRelative(entry.lastInteractionAt)}`
-                      : 'Aucune interaction'}
-                    <span className="sr-only"> · {entry.interactionCount} interactions {hasInteractionFilters ? 'sur la sélection' : 'au total'}</span>
-                  </p>
-                </div>
               </li>
             );
           })}

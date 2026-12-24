@@ -580,6 +580,34 @@ describe('Modération · consultation et retour', () => {
     expect(screen.getByRole('heading', { name: 'Suggestions à modérer' })).toHaveFocus();
   });
 
+  it.each(['focus', 'scroll', 'pointer', 'resolved'])('respects %s while returning to a cached, refreshing queue', async (scenario) => {
+    searchParams.set('suggestion', manual.id);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['pending-changes', 'pending', null], [manual]);
+    let finish!: (items: PendingChangeItem[]) => void;
+    mock.listPendingChanges.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderPage(client);
+
+    const view = await screen.findByRole('button', { name: /Voir la fiche/ });
+    const title = screen.getByRole('heading', { name: 'Suggestions à modérer' });
+    const select = screen.getByRole('combobox', { name: /Statut/ });
+    const scroll = jest.fn();
+    view.scrollIntoView = scroll;
+    title.scrollIntoView = scroll;
+    expect(screen.getByText('Actualisation…')).toBeDisabled();
+    if (scenario === 'scroll') fireEvent.scroll(view.closest('section')!);
+    else if (scenario === 'pointer') fireEvent.pointerDown(title);
+    else select.focus();
+
+    finish(scenario === 'resolved' ? [] : [manual]);
+    await screen.findByRole('button', { name: 'Actualiser' });
+    if (scenario === 'resolved') expect(await screen.findByText(/ne figure plus/)).toHaveAttribute('role', 'status');
+    if (scenario === 'focus' || scenario === 'resolved') expect(select).toHaveFocus();
+    expect(view).not.toHaveFocus();
+    expect(title).not.toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it('does not queue a photo publication when the mode is missing, even in a mixed group', async () => {
     mock.listPendingChanges.mockResolvedValue([
       ...SUB_ITEMS,

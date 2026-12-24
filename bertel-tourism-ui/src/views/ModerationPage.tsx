@@ -106,6 +106,7 @@ export default function ModerationPage() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const suggestion = searchParams.get('suggestion');
   const restored = useRef<string | null>(null);
+  const interrupted = useRef<string | null>(null);
   const [status, setStatus] = useState<string>('pending');
   // D6 : « Approuver » n'est plus fire-and-forget — confirmation nommant fiche + champ.
   const [approveTarget, setApproveTarget] = useState<PendingChangeItem | null>(null);
@@ -216,15 +217,28 @@ export default function ModerationPage() {
     rejectMutation.mutate({ ...rejectTarget, note: rejectNote.trim() });
   }
 
-  // Wait for a fresh queue. A colleague may have resolved the suggestion during editing.
+  // The cached queue is already interactive. A late refresh must not interrupt someone
+  // reading it, even when scrolling or using the pointer has left focus on the body.
   useEffect(() => {
-    if (!suggestion || !hydrated || query.isFetching || !query.isSuccess || restored.current === suggestion) return;
+    if (!suggestion || !hydrated || restored.current === suggestion) return;
+    if (query.isFetching || !query.isSuccess) {
+      const stop = () => { interrupted.current = suggestion; };
+      const controller = new AbortController();
+      const options = { capture: true, passive: true, signal: controller.signal };
+      window.addEventListener('scroll', stop, options);
+      window.addEventListener('pointerdown', stop, options);
+      window.addEventListener('keydown', stop, options);
+      return () => controller.abort();
+    }
+
     restored.current = suggestion;
     const target = document.getElementById(`mod-view-${suggestion}`);
+    if (!target) setActionNotice('La suggestion ne figure plus dans cette liste.');
+    const active = document.activeElement;
+    if (interrupted.current === suggestion || (active !== document.body && active?.id !== 'main-content')) return;
     const destination = target ?? document.getElementById('mod-title');
     destination?.focus({ preventScroll: true });
     destination?.scrollIntoView?.({ block: 'center' });
-    if (!target) setActionNotice('La suggestion ne figure plus dans cette liste.');
   }, [suggestion, hydrated, query.isFetching, query.isSuccess]);
 
   const loading = !hydrated || query.isLoading;

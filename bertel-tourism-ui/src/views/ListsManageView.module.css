@@ -1,0 +1,150 @@
+/* L'en-tête défile avec les résultats sur les petits écrans et avec le texte
+   agrandi. Son contenu peut dépasser la hauteur de la fenêtre à lui seul. */
+.page {
+  container: lists / inline-size;
+  height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.header {
+  margin: 0;
+  border-radius: 4px;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-areas: "title create" "tabs tabs" "tools tools";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 8px;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 12px 16px;
+}
+
+.create { grid-area: create; }
+
+.tabs {
+  grid-area: tabs;
+  display: flex;
+  margin-inline: -16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 2px;
+  font-size: .875rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.tab:hover { background: var(--teal-tint); }
+.tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.tab[aria-selected="true"] { color: var(--ink); }
+.tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 6px 0;
+  border-bottom: 3px solid var(--accent-brand-strong);
+}
+.tab > svg { display: none; }
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  min-height: 1.5em;
+  padding: .1em .38em;
+  border-radius: 2em;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.tab[aria-selected="true"] .count {
+  background: var(--teal-soft);
+  color: var(--primary-ink);
+}
+
+.tools {
+  grid-area: tools;
+  display: flex;
+  min-inline-size: 0;
+  align-items: end;
+  gap: 8px;
+}
+
+.search {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+/* Le focus visible est porté par le champ arrondi autour de l’icône et de la saisie. */
+.search input:focus-visible { outline: none; }
+.results { min-height: 12rem; }
+
+@media (max-width: 760px) {
+  .results { padding-inline: 16px; }
+}
+
+@container lists (max-width: 22rem) {
+  .tab { flex-direction: column; padding-block: 8px; gap: 3px; }
+}
+
+/* À 320 px avec texte à 200 %, un libellé et son compteur disposent de leur ligne. */
+@container lists (max-width: 18rem) {
+  .toolbar {
+    grid-template-areas: "title" "create" "tabs" "tools";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tabs, .tools { flex-direction: column; align-items: stretch; }
+  .tabs { margin-inline: 0; }
+  .tab { flex: none; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
+  .tools details > div { position: static; width: auto; max-width: none; box-shadow: none; }
+  .search svg { display: none; }
+  .tools summary, .search > span, .create { min-height: 44px; padding: 6px 8px; }
+  .results { padding-inline: 8px; }
+}
+
+@container lists (min-width: 42rem) {
+  .header { margin: 0; border-radius: 0; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+  .tabs { margin-inline: 0; border: 0; }
+  .tab { flex: none; padding-inline: 8px; gap: 6px; }
+  .tab > svg { display: block; }
+  .tools { flex: 1 1 20rem; justify-content: end; }
+  .search { max-width: 20rem; }
+}
+
+@container lists (min-width: 65rem) {
+  .header { position: sticky; top: 0; }
+  .toolbar { padding-block: 9px; }
+  .tools { flex: 1 1 26rem; align-items: center; }
+  .search {
+    max-width: 22rem;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .results { scroll-margin-block-start: 5rem; }
+}

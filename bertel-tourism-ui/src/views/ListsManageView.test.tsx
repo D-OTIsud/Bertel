@@ -1,7 +1,12 @@
 // ListsManageView — grilles Une / Mes listes / Archives / Propositions (cadrage listes
 // 2026-09-07). Ces tests couvrent le contrat frontend : dédup de la une, création ouverte à un
 // lecteur, capacités par carte, et les circuits propose/accepte/refuse/restaure/duplique.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  IsRestoringProvider,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ListsManageView from "./ListsManageView";
@@ -110,13 +115,15 @@ describe("ListsManageView — création ouverte à tout membre (règle 1)", () =
     expect(
       await screen.findByRole("button", { name: /Nouvelle liste/ }),
     ).toBeInTheDocument();
-    expect(await screen.findByText(/Créez une liste pour regrouper/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Vous n’avez pas encore de liste/),
+    ).toBeInTheDocument();
   });
 
   it("sans organisation active, le bouton disparaît", async () => {
     useSessionStore.setState({ orgId: null, role: null, adminRank: null });
     renderView();
-    await screen.findByText(/Aucune liste pour l’instant/i);
+    await screen.findByText(/Vous n’avez pas encore de liste/i);
     expect(
       screen.queryByRole("button", { name: /Nouvelle liste/ }),
     ).not.toBeInTheDocument();
@@ -136,13 +143,24 @@ describe("ListsManageView — création ouverte à tout membre (règle 1)", () =
 
 describe("ListsManageView — onglets personnels et collectifs", () => {
   it("distingue services, localité et nature dans la carte de liste", async () => {
-    const typeBreakdown = ["SPU", "PSV", "VIL", "PNA"].map(code => ({ code, n: 1 }));
-    jest.mocked(listMyLists).mockResolvedValue([card({ itemCount: 4, typeBreakdown })]);
+    const typeBreakdown = ["SPU", "PSV", "VIL", "PNA"].map((code) => ({
+      code,
+      n: 1,
+    }));
+    jest
+      .mocked(listMyLists)
+      .mockResolvedValue([card({ itemCount: 4, typeBreakdown })]);
     renderView();
-    expect((await screen.findByText("Service public")).querySelector(".lucide-building-2")).toBeInTheDocument();
+    expect(
+      (await screen.findByText("Service public")).querySelector(
+        ".lucide-building-2",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText("Service touristique")).toBeInTheDocument();
     expect(screen.getByText("Ville ou village")).toBeInTheDocument();
-    expect(screen.getByText("Nature").querySelector(".lucide-tree-pine")).toBeInTheDocument();
+    expect(
+      screen.getByText("Nature").querySelector(".lucide-tree-pine"),
+    ).toBeInTheDocument();
   });
 
   it("une liste du créateur déjà à la une reste dans « Mes listes » et apparaît dans la vue collective", async () => {
@@ -521,9 +539,7 @@ describe("ListsManageView — erreurs de lecture (revue architecte)", () => {
     expect(
       await screen.findByText(/Impossible de charger les listes à la une/),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Aucune liste à la une pour le moment/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aucune liste à la une/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Réessayer/ }),
     ).toBeInTheDocument();
@@ -581,14 +597,297 @@ describe("ListsManageView — erreurs de lecture (revue architecte)", () => {
     await user.click(await screen.findByRole("tab", { name: /À la une/ }));
     await screen.findByText("Escapade Sud");
     await user.type(
-      screen.getByRole("textbox", { name: /Rechercher une liste/ }),
+      screen.getByRole("searchbox", { name: /Rechercher une liste/ }),
       "zzz-inexistant",
     );
     expect(
-      await screen.findByText(/Aucune liste ne correspond à la recherche/),
+      await screen.findByText(/Aucune liste ne correspond à ces critères/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/^Aucune liste à la une pour le moment\.$/),
+      screen.queryByText(/^Aucune liste à la une\.$/),
+    ).not.toBeInTheDocument();
+  });
+});
+
+// Hydratation /listes : pendant la restauration du cache persistant, une requête sans données est
+// `isPending` + `fetchStatus: idle` ; l'écran doit rester sur le chargement rendu par le SSR.
+describe("ListsManageView — restauration du cache persistant", () => {
+  const newClient = () =>
+    new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = (queryClient: QueryClient, isRestoring: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <IsRestoringProvider value={isRestoring}>
+        <ListsManageView />
+      </IsRestoringProvider>
+    </QueryClientProvider>
+  );
+
+  it.each([
+    {
+      section: "",
+      loading: "Chargement des listes…",
+      empty: /Vous n’avez pas encore de liste/,
+      list: card({ name: "Ma liste", isFeatured: true }),
+    },
+    {
+      section: "archives",
+      loading: "Chargement des archives…",
+      empty: /Aucune liste archivée/,
+      list: card({ name: "Ma liste", isArchived: true }),
+    },
+    {
+      section: "featured",
+      loading: "Chargement des listes à la une…",
+      empty: /Aucune liste à la une/,
+      list: card({ name: "Ma liste", isFeatured: true }),
+    },
+  ])(
+    "« $loading » pendant la restauration, puis les données réelles (non-admin)",
+    async ({ section, loading, empty, list }) => {
+      searchParams = new URLSearchParams(section ? `section=${section}` : "");
+      jest.mocked(listMyLists).mockResolvedValue([list]);
+      jest.mocked(listFeaturedLists).mockResolvedValue([list]);
+      const queryClient = newClient();
+      const { rerender } = render(view(queryClient, true));
+
+      expect(screen.getByText(loading)).toBeInTheDocument();
+      expect(
+        screen.getByRole("tab", { name: "Mes listes" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "À la une" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Archives" })).toBeInTheDocument();
+      expect(screen.queryByText(empty)).not.toBeInTheDocument();
+      expect(listMyLists).not.toHaveBeenCalled();
+      expect(listFeaturedLists).not.toHaveBeenCalled();
+
+      rerender(view(queryClient, false));
+      expect(await screen.findByText("Ma liste")).toBeInTheDocument();
+      expect(screen.queryByText(loading)).not.toBeInTheDocument();
+      // Requête des propositions désactivée (non-admin) : jamais lancée, jamais bloquante.
+      expect(listListProposals).not.toHaveBeenCalled();
+    },
+  );
+
+  it("admin avec lien de revue : jamais « Proposition déjà traitée » avant les propositions", async () => {
+    useSessionStore.setState({
+      orgId: "org-1",
+      role: "tourism_agent",
+      adminRank: 30,
+    });
+    searchParams = new URLSearchParams(
+      "section=featured&state=pending&review=P1",
+    );
+    jest.mocked(listListProposals).mockResolvedValue([
+      card({
+        id: "P1",
+        name: "À revoir",
+        featureRequestedAt: "2026-08-01T00:00:00Z",
+      }),
+    ]);
+    const queryClient = newClient();
+    // Une à la une déjà restaurée ne suffit pas : les propositions restent attendues.
+    queryClient.setQueryData(listsQueryKeys.featured("org-1", "user-1"), []);
+    const { rerender } = render(view(queryClient, true));
+
+    expect(
+      screen.getByText("Chargement des listes à la une…"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Proposition déjà traitée"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: /Validation d’une proposition/ }),
+    ).not.toBeInTheDocument();
+    expect(listListProposals).not.toHaveBeenCalled();
+
+    rerender(view(queryClient, false));
+    expect(
+      await screen.findByRole("region", {
+        name: /Validation d’une proposition/,
+      }),
+    ).toHaveTextContent("À revoir");
+    expect(
+      screen.queryByText("Proposition déjà traitée"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cache déjà restauré : données affichées sans faux chargement (non-admin)", async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(listsQueryKeys.myLists("org-1", "user-1"), [
+      card({ name: "Liste en cache" }),
+    ]);
+    queryClient.setQueryData(listsQueryKeys.featured("org-1", "user-1"), [
+      card({ id: "F1", name: "Une en cache", isFeatured: true }),
+    ]);
+    render(view(queryClient, true));
+
+    expect(screen.getByText("Liste en cache")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Chargement des listes…"),
+    ).not.toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: /À la une/ }));
+    expect(screen.getByText("Une en cache")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Chargement des listes à la une…"),
+    ).not.toBeInTheDocument();
+    expect(listListProposals).not.toHaveBeenCalled();
+  });
+
+  it("hors ligne sans cache, la restauration ne donne ni faux zéro ni chargement infini", async () => {
+    onlineManager.setOnline(false);
+    try {
+      const queryClient = newClient();
+      const { rerender } = render(view(queryClient, true));
+      expect(screen.getByText("Chargement des listes…")).toBeInTheDocument();
+
+      rerender(view(queryClient, false));
+      expect(
+        await screen.findByText(/Impossible de charger les listes/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("tab", { name: "Mes listes" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Chargement des listes…"),
+      ).not.toBeInTheDocument();
+      expect(listMyLists).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+});
+
+describe("ListsManageView — lecture et navigation accessibles", () => {
+  it("parcourt les onglets au clavier, puis rejoint la recherche", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Vous n’avez pas encore de liste.");
+    const [mine, featured, archives] = screen.getAllByRole("tab");
+    mine.focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(archives).toHaveFocus();
+    expect(archives).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName(/Archives/);
+    await user.keyboard("{Home}{ArrowRight}");
+    expect(featured).toHaveFocus();
+    expect(screen.getByText("Aucune liste à la une.")).toBeInTheDocument();
+    await user.keyboard("{End}{ArrowRight}");
+    expect(mine).toHaveFocus();
+    expect(featured.tabIndex).toBe(-1);
+    expect(archives.tabIndex).toBe(-1);
+    await user.tab();
+    expect(
+      screen.getByRole("searchbox", { name: "Rechercher une liste" }),
+    ).toHaveFocus();
+  });
+
+  it("propose de modifier les filtres même si la recherche est vide", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Vous n’avez pas encore de liste.");
+    const summary = screen.getByText("Filtres");
+    await user.click(summary);
+    const select = screen.getByRole("combobox", { name: /État/ });
+    await user.selectOptions(select, "draft");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Aucune liste ne correspond à ces critères.",
+    );
+    await user.keyboard("{Escape}");
+    expect(summary).toHaveFocus();
+    await user.click(
+      screen.getByRole("button", { name: "Modifier les critères" }),
+    );
+    expect(select).toHaveFocus();
+    expect(select).toHaveValue("draft");
+    await user.keyboard("{Escape}");
+    expect(summary).toHaveFocus();
+  });
+
+  it("conserve la recherche et son focus après une absence de correspondance", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const search = await screen.findByRole("searchbox");
+    await user.type(search, "Sud");
+    expect(search).toHaveFocus();
+    await user.click(
+      screen.getByRole("button", { name: "Modifier les critères" }),
+    );
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("Sud");
+    expect(search).toHaveProperty("selectionEnd", 3);
+  });
+
+  it("masque les deux compteurs de la requête en échec et place le focus sur le résultat de la relance", async () => {
+    const user = userEvent.setup();
+    jest.mocked(listMyLists).mockRejectedValueOnce(new Error("réseau"));
+    renderView();
+    await screen.findByText("Impossible de charger les listes.");
+    expect(screen.getByRole("tab", { name: "Mes listes" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Archives" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "À la une 0" })).toBeInTheDocument();
+    expect(
+      screen.queryByText("Vous n’avez pas encore de liste."),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText("Vous n’avez pas encore de liste.");
+    expect(screen.getByRole("tabpanel")).toHaveFocus();
+    expect(
+      screen.getByRole("tab", { name: "Mes listes 0" }),
+    ).toBeInTheDocument();
+    expect(listMyLists).toHaveBeenCalledTimes(2);
+  });
+
+  it("ne confond pas les propositions inaccessibles avec un résultat vide", async () => {
+    useSessionStore.setState({ adminRank: 30 });
+    searchParams = new URLSearchParams(
+      "section=featured&state=pending&review=P1",
+    );
+    jest.mocked(listListProposals).mockRejectedValue(new Error("réseau"));
+    renderView();
+    await screen.findByText(
+      "Impossible de charger les propositions en attente.",
+    );
+    expect(
+      screen.queryByText(/Proposition déjà traitée|Aucune (liste|proposition)/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("préserve une proposition chargée même si la grille à la une échoue", async () => {
+    useSessionStore.setState({ adminRank: 30 });
+    searchParams = new URLSearchParams("section=featured");
+    jest.mocked(listFeaturedLists).mockRejectedValue(new Error("réseau"));
+    jest
+      .mocked(listListProposals)
+      .mockResolvedValue([card({ id: "P1", name: "À examiner" })]);
+    renderView();
+    await screen.findByText(/Impossible de charger les listes à la une/);
+    expect(screen.getByText("À examiner")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "À la une" })).toBeInTheDocument();
+  });
+
+  it("signale le cache obsolète même quand un filtre masque la dernière carte", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    queryClient.setQueryData(
+      listsQueryKeys.myLists("org-1", "user-1"),
+      [card({ name: "Donnée ancienne" })],
+      { updatedAt: 1 },
+    );
+    jest.mocked(listMyLists).mockRejectedValue(new Error("réseau"));
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ListsManageView />
+      </QueryClientProvider>,
+    );
+    await screen.findByText(/Actualisation impossible/);
+    expect(screen.getByText("Donnée ancienne")).toBeInTheDocument();
+    await userEvent.setup().type(screen.getByRole("searchbox"), "xyz");
+    expect(screen.getByText(/Actualisation impossible/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Aucune liste ne correspond/),
     ).not.toBeInTheDocument();
   });
 });

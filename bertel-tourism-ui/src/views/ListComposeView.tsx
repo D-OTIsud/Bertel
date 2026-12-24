@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Camera,
@@ -160,6 +160,12 @@ export default function ListComposeView({ listId }: { listId: string }) {
 
   const detailQuery = useQuery({ queryKey: listKey, queryFn: () => getList(listId) });
   const detail = detailQuery.data ?? null;
+  // Pendant la restauration du cache persistant, un détail absent est `isPending` mais
+  // `fetchStatus: idle` (`isLoading` faux) : sans ce complément, le client afficherait
+  // « Liste introuvable » là où le SSR rend le chargement. Limité à la restauration, qui se
+  // termine toujours : une requête en pause hors ligne garde son comportement habituel.
+  const isRestoring = useIsRestoring();
+  const detailLoading = detailQuery.isLoading || (isRestoring && detailQuery.isPending);
   // can_edit ABSENT du payload (repli fail-closed du service) doit se comporter comme FALSE —
   // jamais un défaut permissif tant que `detail` n'est pas encore résolu.
   const canEdit = Boolean(detail?.canEdit);
@@ -675,7 +681,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
 
   const pageHeading = <h1 className="sr-only">Composition de la liste</h1>;
 
-  if (detailQuery.isLoading) {
+  if (detailLoading) {
     return (
       <div className="flex h-full items-center justify-center text-ink-3">
         {pageHeading}
@@ -1148,6 +1154,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   );
   const previewOptions = (
     <>
+      {mobile && <span className="w-full text-xs font-bold">Format affiché</span>}
       <div role="group" aria-label="Format affiché" className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
         <button type="button" aria-pressed={channel === 'email'} onClick={() => setChannel('email')} className={cn(seg, channel === 'email' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
           <Mail className="h-3.5 w-3.5" /> {mobile ? 'E-mail' : 'Email'}
@@ -1159,6 +1166,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
           <Globe className="h-3.5 w-3.5" /> {mobile ? 'Page web' : 'Lien'}
         </button>
       </div>
+      {mobile && <span className="w-full text-xs font-bold">Langue de l’aperçu</span>}
       <div role="group" aria-label="Langue de l’aperçu" className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
         {(['fr', 'en'] as const).map((l) => (
           <button key={l} type="button" aria-pressed={previewLang === l} aria-label={`Aperçu en ${l === 'fr' ? 'français' : 'anglais'}`} onClick={() => setPreviewLang(l)} className={cn(seg, previewLang === l ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
@@ -1209,7 +1217,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
         title={!canUse ? PROPOSAL_REVIEW_ONLY_TITLE : shareUrl ? 'Voir et copier le lien public' : 'Activer et copier le lien public'}
         className={cn(
           'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold transition disabled:opacity-40',
-          shareUrl ? 'bg-teal-soft text-primary-ink hover:shadow-sm' : 'bg-primary text-primary-foreground hover:shadow-sm',
+          mobile ? 'border text-ink-2 hover:bg-ink/5' : shareUrl ? 'bg-teal-soft text-primary-ink hover:shadow-sm' : 'bg-primary text-primary-foreground hover:shadow-sm',
         )}
       >
         <Link2 className="h-4 w-4" /> {shareUrl ? 'Lien actif' : 'Partager par lien'}
@@ -1308,7 +1316,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
         className="grid h-9 w-9 place-items-center rounded-lg border text-danger-ink hover:bg-danger-bg disabled:opacity-40"
         aria-label="Supprimer la liste"
       >
-        <Trash2 className="h-4 w-4" />
+        <Trash2 className="h-4 w-4" />{mobile && <span className="ml-1.5 text-[12.5px] font-semibold">Supprimer la liste</span>}
       </button>
     </>
   );
@@ -1899,7 +1907,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             <div className="space-y-2 px-3 pt-3 text-ink">
               <h2 tabIndex={-1} ref={previewHeading} className="text-base font-extrabold text-ink">Voir l’aperçu</h2>
               <p className="text-sm">{visibleReviewConflict ? 'L’aperçu montre encore votre version.' : 'Changer l’aperçu n’envoie rien.'}</p>
-              <div className="flex flex-wrap items-center gap-2">{previewOptions}</div>
+              <div className="flex flex-wrap items-center gap-1">{previewOptions}</div>
               <p aria-live="polite" className="text-sm font-bold">
                 Aperçu {previewLabel} en {previewLang === 'en' ? 'anglais' : 'français'}
               </p>
@@ -1960,12 +1968,13 @@ export default function ListComposeView({ listId }: { listId: string }) {
             <>
               <div id="list-send-hint" className="space-y-1">
                 <p className="font-bold">Envoi en {deliveryLanguage}</p>
-                {canUse && <p>L’adresse sera demandée avant l’envoi. Le courriel contient jusqu’à quatre fiches et un lien public vers la sélection complète.</p>}
+                {canUse && <p>L’adresse sera demandée avant l’envoi. Le courriel contient jusqu’à quatre fiches et un lien public vers la sélection complète. Toute personne ayant le lien peut consulter les fiches publiées.</p>}
               </div>
               {sendButton}
             </>
           )}
-          <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11 [&>button]:min-w-11">
+          {serviceAvailability.email && <h3 className="border-t pt-3 text-xs font-bold text-ink-2">Autres actions</h3>}
+          <div className="grid gap-2 [&>button]:flex [&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:px-3">
             {printActions}{otherActions}
           </div>
         </section>

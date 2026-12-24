@@ -75,6 +75,20 @@ describe('TopBar — cible du champ de recherche', () => {
     expect(useExplorerStore.getState().common.search).toBe('');
   });
 
+  it('distingue la recherche de fiche sur /listes sans changer la composition', () => {
+    pathnameMock.mockReturnValue('/listes');
+    const { unmount } = render(<TopBar />);
+    const label = screen.getByText('Rechercher une fiche');
+    const input = screen.getByRole('combobox', { name: 'Rechercher une fiche' });
+    expect(label).toHaveAttribute('for', input.id);
+    expect(input).toHaveAttribute('placeholder', 'Nom, ville…');
+    unmount();
+    pathnameMock.mockReturnValue('/listes/id');
+    render(<TopBar />);
+    expect(screen.queryByText('Rechercher une fiche')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveAttribute('placeholder', expect.stringContaining('équipement'));
+  });
+
   it('hors /crm : la frappe alimente l’Explorer et NE touche PAS la recherche CRM', () => {
     pathnameMock.mockReturnValue('/explorer');
     render(<TopBar />);

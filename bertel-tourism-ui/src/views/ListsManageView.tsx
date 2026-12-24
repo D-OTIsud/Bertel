@@ -4,10 +4,21 @@
 // filtres prêt à imprimer / envoyer / partager. Structure (cadrage 2026-09-07) : la une de
 // l'organisation au-dessus, « Mes listes » par défaut, Archives et Propositions (admin) en
 // onglets volontaires — jamais une grille générale des listes des collègues.
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsRestoring,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   AlertTriangle,
   Archive,
@@ -16,7 +27,6 @@ import {
   Loader2,
   MapPin,
   Plus,
-  RotateCw,
   Search,
   SlidersHorizontal,
   Star,
@@ -45,6 +55,7 @@ import { useSessionStore } from "@/store/session-store";
 import { canCreateLists, isListsAdmin } from "@/store/session-selectors";
 import { notificationKeys } from "@/services/notifications";
 import { cn } from "@/lib/utils";
+import styles from "./ListsManageView.module.css";
 
 const STATUS_LABEL: Record<ListStatus, string> = {
   draft: "Brouillon",
@@ -59,7 +70,13 @@ const STATUS_DOT: Record<ListStatus, string> = {
 
 type StatusFilter = "all" | "draft" | "sent";
 type FeaturedFilter = "all" | "featured" | "pending";
-type SectionTab = "mine" | "featured" | "archives";
+const SECTIONS = [
+  ["mine", "Mes listes", ListChecks],
+  ["featured", "À la une", Star],
+  ["archives", "Archives", Archive],
+] as const;
+type SectionTab = (typeof SECTIONS)[number][0];
+const noopSubscribe = () => () => {};
 
 /** « il y a … » compact pour le pied de carte (rendu uniquement côté client, après fetch). */
 function timeAgo(iso: string | null): string | null {
@@ -80,7 +97,11 @@ function timeAgo(iso: string | null): string | null {
 }
 
 function TypeChip({ code, n }: { code: string; n: number }) {
-  const { label, hue: hueKey, Icon } = listTypeMeta(code, { lang: "fr", internalServiceLabels: true });
+  const {
+    label,
+    hue: hueKey,
+    Icon,
+  } = listTypeMeta(code, { lang: "fr", internalServiceLabels: true });
   const hue = OTI_ACCENTS[hueKey];
   return (
     <span
@@ -207,42 +228,38 @@ function ListCard({
  * voit « Aucune liste à la une » alors que la requête a simplement échoué croirait à tort que son
  * organisation n'a rien mis en avant — la relance est l'action correctrice immédiate.
  */
-function ErrorRetry({
+function ReadNotice({
+  query,
   message,
   onRetry,
 }: {
+  query: { isError: boolean; data?: readonly unknown[] };
   message: string;
   onRetry: () => void;
 }) {
+  if (!query.isError && query.data !== undefined) return null;
+  const stale = Boolean(query.data?.length);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-[13px] text-danger-ink">
-      <span className="flex items-center gap-2">
-        <AlertTriangle className="h-4 w-4 shrink-0" /> {message}
-      </span>
+    <div
+      className={cn(
+        "mb-3 flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm",
+        stale
+          ? "justify-between border-warn-border bg-warn-bg text-warn-ink"
+          : "flex-col justify-center border-danger-ink text-center text-ink",
+      )}
+    >
+      <p role="status" className="flex items-center gap-2">
+        {stale && (
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+        )}
+        {stale
+          ? "Actualisation impossible. Ces données peuvent être obsolètes."
+          : message}
+      </p>
       <button
         type="button"
         onClick={onRetry}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-2.5 py-1.5 text-[12px] font-semibold text-danger-ink hover:bg-danger-bg"
-      >
-        <RotateCw className="h-3.5 w-3.5" /> Réessayer
-      </button>
-    </div>
-  );
-}
-
-/** Un refetch en échec garde les données précédentes en cache : les montrer (obsolètes mais
- *  réelles) vaut mieux que les remplacer par une erreur qui ferait croire à une section vide. */
-function StaleWarning({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn-border bg-warn-bg px-3 py-2 text-[12px] text-warn-ink">
-      <span className="flex items-center gap-1.5">
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Actualisation
-        impossible — ces données peuvent être obsolètes.
-      </span>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="shrink-0 font-semibold underline hover:no-underline"
+        className="min-h-11 rounded-xl border border-primary-ink bg-surface px-4 py-2 font-bold text-primary-ink hover:bg-teal-tint"
       >
         Réessayer
       </button>
@@ -253,40 +270,46 @@ function StaleWarning({ onRetry }: { onRetry: () => void }) {
 function Loading({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-2 text-ink-3">
-      <Loader2 className="h-4 w-4 animate-spin" /> {label}
+      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> {label}
     </div>
   );
 }
 
 function CardsOrEmpty({
   cards,
-  query,
+  hasCriteria,
+  onEditCriteria,
   empty,
-  stale,
-  onRetry,
   renderCard,
 }: {
   cards: ObjectListCard[];
-  query: string;
+  hasCriteria: boolean;
+  onEditCriteria: () => void;
   empty: string;
-  stale: boolean;
-  onRetry: () => void;
   renderCard: (list: ObjectListCard) => ReactNode;
 }) {
-  if (cards.length === 0) {
+  if (!cards.length) {
     return (
-      <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-ink-3">
-        {query ? "Aucune liste ne correspond à la recherche." : empty}
-      </p>
+      <div className="grid min-h-24 place-items-center content-center gap-1 rounded-xl border border-dashed p-5 text-center text-sm text-ink-2">
+        <p role="status">
+          {hasCriteria ? "Aucune liste ne correspond à ces critères." : empty}
+        </p>
+        {hasCriteria && (
+          <button
+            type="button"
+            onClick={onEditCriteria}
+            className="min-h-11 font-bold text-primary-ink underline underline-offset-4"
+          >
+            Modifier les critères
+          </button>
+        )}
+      </div>
     );
   }
   return (
-    <>
-      {stale && <StaleWarning onRetry={onRetry} />}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-5">
-        {cards.map(renderCard)}
-      </div>
-    </>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-5">
+      {cards.map(renderCard)}
+    </div>
   );
 }
 
@@ -309,6 +332,20 @@ export default function ListsManageView() {
   const [query, setQuery] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const filtersRef = useRef<HTMLDetailsElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const [vertical, setVertical] = useState(false);
+
+  useEffect(() => {
+    const tabs = tabListRef.current;
+    if (!tabs || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setVertical(getComputedStyle(tabs).flexDirection === "column");
+    });
+    observer.observe(tabs);
+    return () => observer.disconnect();
+  }, []);
 
   // Cadrage 2026-09-07 règle 1 — création ouverte à tout membre connecté d'une organisation.
   const canCreate = useSessionStore(canCreateLists);
@@ -338,6 +375,19 @@ export default function ListsManageView() {
     staleTime: 30_000,
     enabled: isAdmin,
   });
+  // Le cache peut être prêt avant l’hydratation de cette frontière Suspense.
+  // Le premier rendu doit rester identique au serveur, compteurs compris.
+  const hydrated = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+  const restoring = useIsRestoring();
+  const isLoading = (query: { isLoading: boolean; isPending: boolean }) =>
+    !hydrated || query.isLoading || (restoring && query.isPending);
+  const myListsLoading = isLoading(myListsQuery);
+  const featuredLoading = isLoading(featuredQuery);
+  const proposalsLoading = isAdmin && isLoading(proposalsQuery);
 
   const sectionParam = searchParams.get("section");
   const stateParam = searchParams.get("state");
@@ -380,8 +430,11 @@ export default function ListsManageView() {
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && filtersRef.current?.open)
-        filtersRef.current.open = false;
+      const filters = filtersRef.current;
+      if (event.key !== "Escape" || !filters?.open) return;
+      const returnFocus = filters.contains(document.activeElement);
+      filters.open = false;
+      if (returnFocus) filters.querySelector("summary")?.focus();
     };
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (
@@ -535,7 +588,7 @@ export default function ListsManageView() {
     ? (proposals.find((proposal) => proposal.id === reviewId) ?? null)
     : null;
   const canReviewProposals =
-    isAdmin && !proposalsQuery.isLoading && !proposalsQuery.isError;
+    isAdmin && !proposalsLoading && proposalsQuery.isSuccess;
   const showReviewPanel =
     sectionTab === "featured" && canReviewProposals && reviewId !== null;
   const activeFilterCount =
@@ -623,6 +676,41 @@ export default function ListsManageView() {
     if (section === "mine") setStatusFilter("all");
     if (section === "featured") setFeaturedFilter("all");
   };
+  function focusTab(index: number) {
+    switchSection(SECTIONS[index][0]);
+    tabListRef.current
+      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      [index]?.focus();
+  }
+
+  function editCriteria() {
+    if (q) {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    } else if (filtersRef.current) {
+      filtersRef.current.open = true;
+      filtersRef.current.querySelector("select")?.focus();
+    }
+  }
+
+  function retry(query: { refetch: () => Promise<unknown> }) {
+    // Le bouton peut disparaître dès la relance. Ne pas déplacer le focus après le réseau.
+    resultsRef.current?.focus();
+    void query.refetch();
+  }
+
+  const personalReady = !myListsLoading && myListsQuery.isSuccess;
+  const featuredReady = !featuredLoading && featuredQuery.isSuccess;
+  const allFeaturedReady = featuredReady && (!isAdmin || canReviewProposals);
+  // Un zéro n’est utile que si la lecture a abouti. Mes listes et Archives
+  // partagent une requête. À la une compte les listes publiées, hors propositions.
+  const counts: Record<SectionTab, number | null> = {
+    mine: personalReady ? activeMine.length : null,
+    archives: personalReady ? archivedMine.length : null,
+    featured: featuredReady ? featuredLists.length : null,
+  };
+  const hasCriteria =
+    Boolean(q) || (sectionTab !== "archives" && activeFilterCount > 0);
   const selectedState =
     sectionTab === "featured" ? featuredFilter : statusFilter;
   const stateOptions =
@@ -639,58 +727,80 @@ export default function ListsManageView() {
         ] as Array<[StatusFilter, string]>);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <header className="relative z-20 border-b bg-surface px-4 py-3 sm:px-6">
-        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-3">
-          <h1 className="col-start-1 row-start-1 flex items-center gap-2 text-[18px] font-extrabold text-ink">
-            <ListChecks className="h-5 w-5 text-primary-ink" /> Listes
+    <div className={styles.page}>
+      <header
+        className={cn(styles.header, "relative z-20 border-b bg-surface")}
+      >
+        <div className={styles.toolbar}>
+          <h1 className="flex items-center gap-2 text-xl font-extrabold text-ink">
+            <ListChecks
+              className="h-5 w-5 shrink-0 text-primary-ink"
+              aria-hidden="true"
+            />
+            Listes
           </h1>
           <div
-            className="col-span-2 row-start-2 flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-start"
+            ref={tabListRef}
+            className={styles.tabs}
             role="tablist"
             aria-label="Espaces de listes"
+            aria-orientation={vertical ? "vertical" : "horizontal"}
           >
-            {(
-              [
-                ["mine", "Mes listes", ListChecks, activeMine.length],
-                ["featured", "À la une", Star, featuredLists.length],
-                ["archives", "Archives", Archive, archivedMine.length],
-              ] as const
-            ).map(([section, label, Icon, count]) => (
+            {SECTIONS.map(([section, label, Icon], index) => (
               <button
                 key={section}
+                id={"list-tab-" + section}
                 type="button"
                 role="tab"
                 aria-selected={sectionTab === section}
+                tabIndex={sectionTab === section ? 0 : -1}
                 onClick={() => switchSection(section)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1 border-b-2 px-1.5 py-2 text-[12px] font-bold transition sm:gap-1.5 sm:px-2 sm:text-[12.5px]",
-                  sectionTab === section
-                    ? "border-orange text-ink"
-                    : "border-transparent text-ink-3 hover:text-ink",
-                )}
+                onKeyDown={(event) => {
+                  const size = SECTIONS.length;
+                  const previous = (index + size - 1) % size;
+                  const next = (index + 1) % size;
+                  const targets: Record<string, number> = {
+                    ArrowLeft: previous,
+                    ArrowRight: next,
+                    Home: 0,
+                    End: size - 1,
+                    ...(vertical ? { ArrowUp: previous, ArrowDown: next } : {}),
+                  };
+                  if (!Object.hasOwn(targets, event.key)) return;
+                  event.preventDefault();
+                  focusTab(targets[event.key]);
+                }}
+                className={styles.tab}
               >
-                <Icon className="h-3.5 w-3.5" /> {label}{" "}
-                <span className="text-[11px] tabular-nums text-ink-3">
-                  {count}
-                </span>
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+                {counts[section] !== null && (
+                  <span className={styles.count}>{counts[section]}</span>
+                )}
               </button>
             ))}
           </div>
-          <div className="col-span-2 row-start-3 flex w-full items-center gap-2 sm:ml-auto sm:w-auto sm:flex-1 sm:justify-end">
-            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border bg-surface px-3 focus-within:border-ring sm:max-w-52 sm:flex-none">
-              <Search className="h-3.5 w-3.5 shrink-0 text-ink-3" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher…"
-                aria-label="Rechercher une liste"
-                className="w-full border-0 bg-transparent p-0 text-[12.5px]"
-              />
+          <div className={styles.tools}>
+            <label className={styles.search}>
+              Rechercher une liste
+              <span className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-full border border-input bg-surface px-2.5 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+                <Search
+                  className="h-4 w-4 shrink-0 text-ink-3"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Nom de liste"
+                  className="w-full min-w-0 border-0 bg-transparent p-0 text-base font-normal text-ink placeholder:text-ink-3"
+                />
+              </span>
             </label>
             {sectionTab !== "archives" && (
               <details ref={filtersRef} className="relative">
-                <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold text-ink-3 hover:bg-ink/5">
+                <summary className="inline-flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-1 rounded-lg border border-input px-2 text-sm font-semibold text-ink-2 hover:bg-ink/5">
                   <SlidersHorizontal className="h-3.5 w-3.5" /> Filtres
                   {activeFilterCount > 0 && (
                     <span className="grid h-4 min-w-4 place-items-center rounded-full bg-orange px-1 text-[10px] text-orange-foreground">
@@ -698,8 +808,8 @@ export default function ListsManageView() {
                     </span>
                   )}
                 </summary>
-                <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border bg-surface p-3 shadow-lg">
-                  <label className="block text-[12px] font-bold text-ink-3">
+                <div className="absolute right-0 z-20 mt-2 w-64 max-w-[calc(100vw-4rem)] rounded-xl border bg-surface p-3 text-sm shadow-lg">
+                  <label className="block font-bold text-ink-2">
                     État
                     <select
                       value={selectedState}
@@ -708,7 +818,7 @@ export default function ListsManageView() {
                           ? setFeaturedFilter(e.target.value as FeaturedFilter)
                           : setStatusFilter(e.target.value as StatusFilter)
                       }
-                      className="mt-1.5 w-full rounded-lg border bg-surface px-2 py-1 text-[12.5px] leading-normal"
+                      className="mt-1.5 min-h-11 w-full rounded-lg border border-input bg-surface px-2 py-1 text-base leading-normal"
                     >
                       {stateOptions.map(([value, label]) => (
                         <option key={value} value={value}>
@@ -717,7 +827,7 @@ export default function ListsManageView() {
                       ))}
                     </select>
                   </label>
-                  <label className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-3">
+                  <label className="mt-2 flex min-h-11 items-center gap-2 text-ink-2">
                     <input
                       type="checkbox"
                       checked={sharedOnly}
@@ -732,7 +842,7 @@ export default function ListsManageView() {
                       setFeaturedFilter("all");
                       setSharedOnly(false);
                     }}
-                    className="mt-3 text-[12px] font-semibold text-primary-ink hover:underline"
+                    className="min-h-11 font-semibold text-primary-ink hover:underline"
                   >
                     Réinitialiser
                   </button>
@@ -745,7 +855,10 @@ export default function ListsManageView() {
               type="button"
               disabled={createBlank.isPending}
               onClick={() => createBlank.mutate()}
-              className="col-start-2 row-start-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12.5px] font-bold text-primary-foreground transition hover:shadow-sm disabled:opacity-60 sm:order-none"
+              className={cn(
+                styles.create,
+                "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60",
+              )}
             >
               <Plus className="h-3.5 w-3.5" /> Nouvelle liste
             </button>
@@ -753,7 +866,16 @@ export default function ListsManageView() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <div
+        ref={resultsRef}
+        role="tabpanel"
+        aria-labelledby={"list-tab-" + sectionTab}
+        tabIndex={0}
+        className={cn(
+          styles.results,
+          "p-5 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-6",
+        )}
+      >
         <div className="mx-auto max-w-6xl">
           {errorMessage && (
             <div
@@ -778,7 +900,7 @@ export default function ListsManageView() {
                   ? "À la une"
                   : "Archives"}
             </h2>
-            <span className="text-[12px] text-ink-3">
+            <span className="text-sm text-ink-3">
               {sectionTab === "featured"
                 ? "Sélections de l’organisation"
                 : sectionTab === "archives"
@@ -813,13 +935,30 @@ export default function ListsManageView() {
               )}
             </div>
           )}
-          {sectionTab === "featured" && isAdmin && proposalsQuery.isError && (
-            <div className="mb-5">
-              <ErrorRetry
-                message="Impossible de charger les propositions en attente."
-                onRetry={() => void proposalsQuery.refetch()}
-              />
-            </div>
+          {sectionTab !== "featured" && !myListsLoading && (
+            <ReadNotice
+              query={myListsQuery}
+              message={
+                sectionTab === "archives"
+                  ? "Impossible de charger vos archives."
+                  : "Impossible de charger les listes."
+              }
+              onRetry={() => retry(myListsQuery)}
+            />
+          )}
+          {sectionTab === "featured" && !featuredLoading && (
+            <ReadNotice
+              query={featuredQuery}
+              message="Impossible de charger les listes à la une de l’organisation."
+              onRetry={() => retry(featuredQuery)}
+            />
+          )}
+          {sectionTab === "featured" && isAdmin && !proposalsLoading && (
+            <ReadNotice
+              query={proposalsQuery}
+              message="Impossible de charger les propositions en attente."
+              onRetry={() => retry(proposalsQuery)}
+            />
           )}
           {showReviewPanel && (
             <section
@@ -900,21 +1039,23 @@ export default function ListsManageView() {
               )}
             </section>
           )}
+          {sectionTab !== "featured" && myListsLoading && (
+            <Loading
+              label={
+                sectionTab === "mine"
+                  ? "Chargement des listes…"
+                  : "Chargement des archives…"
+              }
+            />
+          )}
           {sectionTab === "mine" &&
-            (myListsQuery.isLoading ? (
-              <Loading label="Chargement des listes…" />
-            ) : myListsQuery.isError && myLists.length === 0 ? (
-              <ErrorRetry
-                message="Impossible de charger vos listes."
-                onRetry={() => void myListsQuery.refetch()}
-              />
-            ) : (
+            !myListsLoading &&
+            (personalReady || shownMine.length > 0) && (
               <CardsOrEmpty
                 cards={shownMine}
-                query={q}
-                empty={canCreate ? "Créez une liste pour regrouper des fiches et les partager" : "Aucune liste pour l’instant."}
-                stale={myListsQuery.isError}
-                onRetry={() => void myListsQuery.refetch()}
+                hasCriteria={hasCriteria}
+                onEditCriteria={editCriteria}
+                empty="Vous n’avez pas encore de liste."
                 renderCard={(list) => (
                   <ListCard
                     key={list.id}
@@ -928,22 +1069,15 @@ export default function ListsManageView() {
                   />
                 )}
               />
-            ))}
+            )}
           {sectionTab === "archives" &&
-            (myListsQuery.isLoading ? (
-              <Loading label="Chargement des archives…" />
-            ) : myListsQuery.isError && myLists.length === 0 ? (
-              <ErrorRetry
-                message="Impossible de charger vos archives."
-                onRetry={() => void myListsQuery.refetch()}
-              />
-            ) : (
+            !myListsLoading &&
+            (personalReady || shownArchived.length > 0) && (
               <CardsOrEmpty
                 cards={shownArchived}
-                query={q}
+                hasCriteria={hasCriteria}
+                onEditCriteria={editCriteria}
                 empty="Aucune liste archivée."
-                stale={myListsQuery.isError}
-                onRetry={() => void myListsQuery.refetch()}
                 renderCard={(list) => (
                   <ListCard
                     key={list.id}
@@ -968,27 +1102,19 @@ export default function ListsManageView() {
                   />
                 )}
               />
-            ))}
+            )}
           {sectionTab === "featured" &&
-            (featuredQuery.isLoading ||
-            (isAdmin && proposalsQuery.isLoading) ? (
+            (featuredLoading || proposalsLoading) && (
               <Loading label="Chargement des listes à la une…" />
-            ) : featuredQuery.isError && featuredLists.length === 0 ? (
-              <ErrorRetry
-                message="Impossible de charger les listes à la une de l’organisation."
-                onRetry={() => void featuredQuery.refetch()}
-              />
-            ) : (
+            )}
+          {sectionTab === "featured" &&
+            hydrated &&
+            (allFeaturedReady || shownFeatured.length > 0) && (
               <CardsOrEmpty
                 cards={shownFeatured}
-                query={q}
-                empty={
-                  featuredFilter === "pending"
-                    ? "Aucune proposition à valider."
-                    : "Aucune liste à la une pour le moment."
-                }
-                stale={featuredQuery.isError}
-                onRetry={() => void featuredQuery.refetch()}
+                hasCriteria={hasCriteria}
+                onEditCriteria={editCriteria}
+                empty="Aucune liste à la une."
                 renderCard={(list) => {
                   const pending = isPendingProposal(list);
                   return (
@@ -1030,7 +1156,7 @@ export default function ListsManageView() {
                   );
                 }}
               />
-            ))}
+            )}
         </div>
       </div>
     </div>

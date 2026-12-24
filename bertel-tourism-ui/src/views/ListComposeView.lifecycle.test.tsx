@@ -3,7 +3,7 @@
 //     quand l'utilisateur/l'organisation change dans le même onglet ;
 //  3) le droit de LIRE une proposition (get_list) n'est pas le droit de l'UTILISER — imprimer,
 //     envoyer, partager et dupliquer restent bloqués tant qu'elle n'est pas acceptée à la une.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -743,5 +743,56 @@ describe('ListComposeView — shared list deletion confirmation', () => {
     expect(mockPush).not.toHaveBeenCalled();
     expect(client.getQueryData(bKey)).toEqual(cachedB);
     expect(updateList).not.toHaveBeenCalled();
+  });
+});
+
+// Hydratation /listes/[id] : pendant la restauration du cache persistant, un détail absent est
+// `isPending` + `fetchStatus: idle` ; jamais de faux « Liste introuvable ».
+describe('ListComposeView — restauration du cache persistant', () => {
+  const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = (client: QueryClient, isRestoring: boolean) => (
+    <QueryClientProvider client={client}>
+      <IsRestoringProvider value={isRestoring}><ListComposeView listId="list-1" /></IsRestoringProvider>
+    </QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    useSessionStore.setState({ userId: 'user-1', orgId: 'org-1', userName: 'U', email: 'u@example.com', avatarUrl: null, canEditObjects: true });
+    jest.mocked(getList).mockResolvedValue(baseDetail({ name: 'Nom restauré' }));
+  });
+
+  it('affiche le chargement pendant la restauration, puis l’éditeur', async () => {
+    const client = newClient();
+    const { rerender } = render(view(client, true));
+    expect(screen.getByText('Chargement de la liste…')).toBeInTheDocument();
+    expect(screen.queryByText('Liste introuvable ou inaccessible.')).not.toBeInTheDocument();
+    expect(getList).not.toHaveBeenCalled();
+
+    rerender(view(client, false));
+    expect(await screen.findByDisplayValue('Nom restauré')).toBeInTheDocument();
+    expect(screen.queryByText('Chargement de la liste…')).not.toBeInTheDocument();
+  });
+
+  it('un détail déjà en cache s’affiche pendant la restauration, sans faux chargement', () => {
+    const client = newClient();
+    client.setQueryData(listsQueryKeys.detail('list-1', 'user-1', 'org-1'), baseDetail({ name: 'Nom en cache' }));
+    render(view(client, true));
+    expect(screen.getByDisplayValue('Nom en cache')).toBeInTheDocument();
+    expect(screen.queryByText('Chargement de la liste…')).not.toBeInTheDocument();
+  });
+
+  it('hors ligne : la fin de restauration ne bloque pas sur le chargement (pause inchangée)', async () => {
+    onlineManager.setOnline(false);
+    try {
+      const client = newClient();
+      const { rerender } = render(view(client, true));
+      expect(screen.getByText('Chargement de la liste…')).toBeInTheDocument();
+
+      rerender(view(client, false));
+      expect(await screen.findByText('Liste introuvable ou inaccessible.')).toBeInTheDocument();
+      expect(getList).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

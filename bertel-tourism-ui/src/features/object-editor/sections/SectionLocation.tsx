@@ -222,7 +222,7 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
 
       <div className="map-shell-block">
         <div className="map-shell">
-          <div className="map-shell__side">
+          <div className="map-shell__side" data-moderation-location>
             <Field
               label="Lieu-dit"
               hint="Corpus ou nouveau (majuscule en tête de mot)."

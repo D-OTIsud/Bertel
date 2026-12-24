@@ -9,12 +9,16 @@ import { crmQueryKeys } from '../lib/crm-query-keys';
 // 18a/D9 — la file porte désormais DEUX populations :
 //   • les propositions internes (contributeurs §120/§122), sans `submissionId` : affichage plat ;
 //   • les ENVOIS du portail partenaire, groupés sous un en-tête (acteur, message, gestes groupés).
-// Et surtout : 5 des 7 rubriques ouvertes au partenaire n'ont AUCUN writer automatique. Les
+// Certaines rubriques ouvertes au partenaire n’ont aucun report automatique. Les
 // approuver n'écrit rien dans la fiche — l'office doit les recopier à la main dans l'éditeur.
 // Le serveur ne peut pas vérifier ce report, seulement l'IMPUTER (attested_by/attested_at) :
 // cet écran est donc la seule vraie garde. Si l'attestation se cochait par réflexe, le
 // partenaire lirait « validée » sur une fiche publique qui n'a pas bougé, sans moyen de le voir.
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Eye, Info } from 'lucide-react';
+import { useSessionStore } from '../store/session-store';
+import { ModerationPreview } from '../features/moderation/ModerationPreview';
+import '../features/moderation/moderation.css';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -98,6 +102,10 @@ export default function ModerationPage() {
   // page afficherait toute la file de l'organisation et l'agent trancherait la ligne d'un AUTRE
   // partenaire en croyant traiter celle qu'il vient d'ouvrir.
   const objectFilter = searchParams.get('object');
+  const canEdit = useSessionStore((session) => session.canEditObjects);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const suggestion = searchParams.get('suggestion');
+  const restored = useRef<string | null>(null);
   const [status, setStatus] = useState<string>('pending');
   // D6 : « Approuver » n'est plus fire-and-forget — confirmation nommant fiche + champ.
   const [approveTarget, setApproveTarget] = useState<PendingChangeItem | null>(null);
@@ -134,8 +142,8 @@ export default function ModerationPage() {
 
   const approveMutation = useMutation({
     mutationFn: ({ id, appliedManually }: { id: string; appliedManually: boolean }) =>
-      (query.data??[]).some(item=>item.id===id&&item.targetTable==='media'&&item.submissionId&&!item.manualApply)
-        ? approvePendingChange(id,null,appliedManually,true)
+      query.data?.some((item) => item.id === id && item.targetTable === 'media' && item.submissionId && item.manualApply === false)
+        ? approvePendingChange(id, null, appliedManually, true)
         : approvePendingChange(id, null, appliedManually),
     onSuccess: () => {
       setActionError(null);
@@ -151,8 +159,8 @@ export default function ModerationPage() {
 
   const approveGroupMutation = useMutation({
     mutationFn: ({ id, withManual }: { id: string; withManual: boolean }) =>
-      (query.data??[]).some(item=>item.submissionId===id&&item.status==='pending'&&item.targetTable==='media'&&!item.manualApply)
-        ? approveFicheSubmission(id,null,withManual,true)
+      query.data?.some((item) => item.submissionId === id && isPending(item) && item.targetTable === 'media' && item.manualApply === false)
+        ? approveFicheSubmission(id, null, withManual, true)
         : approveFicheSubmission(id, null, withManual),
     onSuccess: (result) => {
       setActionError(null);
@@ -208,54 +216,48 @@ export default function ModerationPage() {
     rejectMutation.mutate({ ...rejectTarget, note: rejectNote.trim() });
   }
 
-  if (!hydrated || query.isLoading) {
-    return <section className="panel-card panel-card--wide m-4">Chargement de la modération…</section>;
-  }
+  // Wait for a fresh queue. A colleague may have resolved the suggestion during editing.
+  useEffect(() => {
+    if (!suggestion || !hydrated || query.isFetching || !query.isSuccess || restored.current === suggestion) return;
+    restored.current = suggestion;
+    const target = document.getElementById(`mod-view-${suggestion}`);
+    const destination = target ?? document.getElementById('mod-title');
+    destination?.focus({ preventScroll: true });
+    destination?.scrollIntoView?.({ block: 'center' });
+    if (!target) setActionNotice('La suggestion ne figure plus dans cette liste.');
+  }, [suggestion, hydrated, query.isFetching, query.isSuccess]);
 
-  if (query.isError) {
-    return (
-      <section className="p-4">
-        <EmptyState
-          mode="error"
-          title="Modération indisponible"
-          description={(query.error as Error).message}
-          action={{ label: 'Réessayer', onClick: () => query.refetch() }}
-        />
-      </section>
-    );
-  }
-
+  const loading = !hydrated || query.isLoading;
   const items = query.data ?? [];
   const queue = buildQueue(items);
+  const preview = hydrated && previewId ? items.find((item) => item.id === previewId) : undefined;
 
   /** Une ligne de la file — identique qu'elle appartienne à un envoi ou non. */
   function renderCard(item: PendingChangeItem) {
-    const resolved = item.status && item.status !== 'pending';
+    const resolved = !isPending(item);
+    const showWarning = !resolved && requiresAttestation(item);
+    const titleId = `mod-title-${item.id}`;
+    const warningId = `mod-warning-${item.id}`;
     return (
-      <article key={item.id} className="split-card">
-        <div>
-          <span className="facet-title">Avant</span>
-          <DiffText before={item.before ?? ''} after={item.after ?? ''} side="before" />
+      <article key={item.id} className="panel-card mod-item" aria-labelledby={titleId}>
+        <h3 id={titleId}>{item.objectName}<span>{rubricLabel(item)}</span></h3>
+        <div className="mod-values">
+          <div>
+            <span className="facet-title">Avant</span>
+            <DiffText before={item.before ?? ''} after={item.after ?? ''} side="before" />
+          </div>
+          <div>
+            <span className="facet-title">Après</span>
+            <DiffText before={item.before ?? ''} after={item.after ?? ''} side="after" />
+            {!resolved && item.targetTable === 'media' && item.submissionId && item.manualApply === false && (
+              <PortalPhotoReview changeId={item.id} />
+            )}
+          </div>
         </div>
-        <div>
-          <span className="facet-title">Après</span>
-          <DiffText before={item.before ?? ''} after={item.after ?? ''} side="after" />
-          {item.status==='pending'&&item.targetTable==='media'&&item.submissionId&&!item.manualApply?<PortalPhotoReview changeId={item.id}/>:null}
-        </div>
-        <footer className="split-card__footer">
-          {/* D6 : métadonnées sur deux lignes (fiche/champ puis auteur/date) au lieu
-              d'une seule ligne tassée. */}
-          <span className="mod-meta">
-            <span className="mod-meta__subject">
-              <strong>{item.objectName}</strong> · {rubricLabel(item)}
-              {resolved ? ` · ${STATUS_LABELS[item.status ?? ''] ?? item.status}` : ''}
-            </span>
-            <span className="mod-meta__byline">
-              {item.author} · {item.submittedAt}
-            </span>
-            {/* Le filtre « Approuvées (report manuel) » n'a de sens que si la ligne dit QUI a
-                signé et QUAND : sans cela il rend les lignes relisibles, pas imputables — or
-                c'est exactement l'imputabilité qui justifie son existence (D9). */}
+        <div className="mod-source">
+          <div className="mod-meta">
+            <span className="mod-meta__byline">{item.author} · {item.submittedAt}</span>
+            {resolved && <strong>{STATUS_LABELS[item.status ?? ''] ?? item.status}</strong>}
             {resolved && item.reviewerLabel && (
               <span className="mod-meta__byline">
                 {item.status === 'rejected' ? 'Refusée par' : 'Validée par'} {item.reviewerLabel}
@@ -263,42 +265,62 @@ export default function ModerationPage() {
               </span>
             )}
             {resolved && item.reviewNote && <span className="mod-meta__byline">Motif : {item.reviewNote}</span>}
-            {/* D9 : le sort de la ligne est ANNONCÉ avant le clic. Sans cette mention, un
-                « Approuver » sur une rubrique sans writer se lit comme les autres, et l'agent
-                découvre le refus 22023 sans comprendre ce qu'on attend de lui. */}
-            {!resolved && requiresAttestation(item) && (
-              <span className="mod-meta__manual">
-                À reporter à la main dans l’éditeur — approuver n’écrira rien dans la fiche.
-              </span>
-            )}
-          </span>
-          {!resolved && (
-            <div className="inline-actions">
-              <button
-                type="button"
-                className="primary-button"
-                disabled={approveMutation.isPending}
-                onClick={() => {
-                  setAttested(false);
-                  setApproveTarget(item);
-                }}
-              >
-                Approuver
-              </button>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => {
-                  setRejectTarget({ kind: 'item', id: item.id, label: item.objectName });
-                  setRejectNote('');
-                  setNoteError(null);
-                }}
-              >
-                Rejeter
-              </button>
-            </div>
+          </div>
+          {item.objectId?.trim() && (
+            <button
+              type="button"
+              className="mod-view"
+              id={`mod-view-${item.id}`}
+              aria-label={`Voir la fiche ${item.objectName}, ${rubricLabel(item)}`}
+              aria-haspopup="dialog"
+              onClick={() => setPreviewId(item.id)}
+            >
+              <Eye size={17} aria-hidden="true" /> Voir la fiche
+            </button>
           )}
-        </footer>
+        </div>
+        {showWarning && (
+          <p id={warningId} className="mod-warning">
+            <Info size={17} aria-hidden="true" />
+            {item.manualApply === true ? (
+              <span>
+                <strong>Approuver ne modifie pas la fiche.</strong>{' '}
+                {canEdit && item.objectId?.trim()
+                  ? 'Enregistrez la correction dans l’éditeur avant de la certifier.'
+                  : 'Une personne ayant le droit de modifier la fiche doit y reporter la correction.'}
+              </span>
+            ) : (
+              <span><strong>Report automatique non confirmé.</strong> Vérifiez la fiche avant de certifier la correction.</span>
+            )}
+          </p>
+        )}
+        {!resolved && (
+          <footer className="mod-actions">
+            <button
+              type="button"
+              className="primary-button"
+              aria-describedby={showWarning ? warningId : undefined}
+              disabled={approveMutation.isPending}
+              onClick={() => {
+                setAttested(false);
+                setApproveTarget(item);
+              }}
+            >
+              Approuver
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => {
+                setRejectTarget({ kind: 'item', id: item.id, label: item.objectName });
+                setRejectNote('');
+                setNoteError(null);
+              }}
+            >
+              Rejeter
+            </button>
+          </footer>
+        )}
       </article>
     );
   }
@@ -306,36 +328,40 @@ export default function ModerationPage() {
   const approveManual = approveTarget ? requiresAttestation(approveTarget) : false;
   const groupPending = approveGroup ? approveGroup.items.filter(isPending) : [];
   const groupManual = groupPending.filter(requiresAttestation);
+  const knownManual = groupManual.filter((item) => item.manualApply === true);
+  const unknown = groupManual.filter((item) => item.manualApply !== true);
   const groupManualCount = groupManual.length;
   const groupAutoCount = groupPending.length - groupManualCount;
 
   return (
-    <section className="page-grid p-4">
-      <article className="hero-panel">
-        <span className="eyebrow">Contrôle</span>
-        <h2>Suggestions à modérer</h2>
-        <p>Vue avant / après pour valider ou refuser les modifications soumises sur les fiches de votre organisation.</p>
-        <div className="inline-actions" style={{ marginTop: '0.75rem' }}>
-          <label htmlFor="mod-status">Statut</label>
-          <select
-            id="mod-status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            className="select-input"
-          >
-            {STATUS_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+    <section className="page-grid p-4 mod-queue">
+      <header className="panel-card mod-header">
+        <div>
+          <h2 id="mod-title" tabIndex={-1}>Suggestions à modérer</h2>
+          <p>Comparez les deux versions avant de décider.</p>
+        </div>
+        <div className="mod-tools">
+          <label htmlFor="mod-status">Statut
+            <select
+              id="mod-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="select-input"
+            >
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             className="ghost-button"
-            disabled={query.isFetching}
+            disabled={!hydrated || query.isFetching}
             onClick={() => void query.refetch()}
           >
-            {query.isFetching ? 'Actualisation…' : 'Actualiser'}
+            {hydrated && query.isFetching ? 'Actualisation…' : 'Actualiser'}
           </button>
         </div>
         {/* Une file restreinte à une fiche doit le DIRE : sinon elle se lit comme la file
@@ -345,7 +371,7 @@ export default function ModerationPage() {
             File restreinte à une seule fiche. <a href="/moderation">Voir toute la file</a>
           </p>
         )}
-      </article>
+      </header>
 
       {actionError && (
         <p role="alert" className="form-error">
@@ -359,7 +385,16 @@ export default function ModerationPage() {
         </p>
       )}
 
-      {items.length === 0 ? (
+      {loading ? (
+        <p role="status">Chargement de la modération…</p>
+      ) : query.isError ? (
+        <EmptyState
+          mode="error"
+          title="Modération indisponible"
+          description={(query.error as Error).message}
+          action={{ label: 'Réessayer', onClick: () => query.refetch() }}
+        />
+      ) : items.length === 0 ? (
         <EmptyState
           mode="no-data"
           title="Aucune suggestion à modérer"
@@ -427,6 +462,17 @@ export default function ModerationPage() {
         </div>
       )}
 
+      {preview?.objectId && !query.isError && (
+        <ModerationPreview
+          key={preview.id}
+          item={preview}
+          objectId={preview.objectId}
+          items={items}
+          scoped={Boolean(objectFilter)}
+          onDismiss={() => setPreviewId(null)}
+        />
+      )}
+
       {/* D6 : approbation confirmée — nomme la fiche et le champ, applique l'écriture
           structurée whitelistée (metadata.rpc) seulement après confirmation.
           D9 : sur une rubrique SANS writer, la confirmation devient une DÉCLARATION — case à
@@ -439,15 +485,14 @@ export default function ModerationPage() {
           approveTarget ? (
             approveManual ? (
               <>
-                <strong>{approveTarget.field || approveTarget.targetTable}</strong> sur{' '}
-                <strong>{approveTarget.objectName}</strong> n’a pas de report automatique : valider
-                n’écrira <strong>rien</strong> dans la fiche. Tant qu’elle n’est pas reportée dans
-                l’éditeur, la fiche publique reste inchangée — pendant que le partenaire, lui, lit
-                « validée ».
+                <strong>{rubricLabel(approveTarget)}</strong> sur <strong>{approveTarget.objectName}</strong>.{' '}
+                {approveTarget.manualApply === true
+                  ? 'Approuver ne modifie pas la fiche. Vérifiez que la correction a été reportée dans l’éditeur avant de la certifier.'
+                  : 'Report automatique non confirmé. Si vous ne pouvez pas vérifier la correction, laissez la suggestion en attente.'}
               </>
             ) : (
               <>
-                La modification de <strong>{approveTarget.field || approveTarget.targetTable}</strong> sur{' '}
+                La modification de <strong>{rubricLabel(approveTarget)}</strong> sur{' '}
                 <strong>{approveTarget.objectName}</strong> sera appliquée à la fiche.
               </>
             )
@@ -465,7 +510,7 @@ export default function ModerationPage() {
                 checked: attested,
                 onChange: setAttested,
                 required: true,
-                hint: 'Sans ce report, « validée » serait faux : la fiche publique ne bougerait pas et le partenaire n’aurait aucun moyen de le voir.',
+                hint: 'Ne certifiez que les corrections que vous avez vous-même enregistrées.',
               }
             : undefined
         }
@@ -500,16 +545,12 @@ export default function ModerationPage() {
             <>
               Envoi de <strong>{approveGroup.actorLabel ?? 'ce partenaire'}</strong> sur{' '}
               <strong>{approveGroup.objectName}</strong> : {groupAutoCount} modification
-              {groupAutoCount > 1 ? 's' : ''} applicable{groupAutoCount > 1 ? 's' : ''} automatiquement
-              {groupManualCount > 0 ? (
-                <>
-                  , et {groupManualCount > 1 ? `${groupManualCount} rubriques` : '1 rubrique'} sans report
-                  automatique : <strong>{groupManual.map(rubricLabel).join(', ')}</strong>. Valider
-                  n’écrira <strong>rien</strong> pour {groupManualCount > 1 ? 'celles-ci' : 'celle-ci'} —
-                  vous certifiez les avoir déjà reportées dans l’éditeur.
-                </>
-              ) : (
-                '.'
+              {groupAutoCount > 1 ? 's' : ''} applicable{groupAutoCount > 1 ? 's' : ''} automatiquement.
+              {knownManual.length > 0 && (
+                <> À reporter dans l’éditeur avant de certifier <strong>{knownManual.map(rubricLabel).join(', ')}</strong>. L’approbation seule ne modifie pas ces rubriques.</>
+              )}
+              {unknown.length > 0 && (
+                <> Report automatique non confirmé pour <strong>{unknown.map(rubricLabel).join(', ')}</strong>. Vérifiez chaque correction avant de la certifier.</>
               )}
             </>
           ) : (
@@ -528,7 +569,7 @@ export default function ModerationPage() {
                 required: true,
                 hint:
                   groupAutoCount === 0
-                    ? 'Toutes les rubriques de cet envoi sont à reporter à la main : sans cette certification, rien ne serait validé.'
+                    ? 'Sans cette certification, rien ne serait validé.'
                     : 'Pour n’appliquer que les rubriques automatiques, traitez-les ligne par ligne : « Tout approuver » vaut pour tout l’envoi.',
               }
             : undefined

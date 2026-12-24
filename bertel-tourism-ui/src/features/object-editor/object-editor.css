@@ -36,6 +36,31 @@
      (devenue cyclique après la migration) a été retirée. */
 }
 
+/* Keep section navigation inside .edit-main. A hidden overflow on the outer shell
+   can itself scroll when focusing a field and push the return bar above the viewport. */
+.edit-flat.object-editor:has(> .moderation-return) { overflow: clip; }
+
+/* Return to a moderation suggestion without hiding long proposals. */
+.object-editor .moderation-return {
+  flex: none;
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  max-block-size: 24dvh;
+  overflow: auto;
+  padding: 8px 16px;
+  background: var(--bg-tint);
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+.object-editor .moderation-return button { min-block-size: 44px; white-space: normal; }
+.object-editor .moderation-return button:focus-visible { outline: 2px solid #185e55; outline-offset: 2px; }
+.object-editor .moderation-return p { margin: 0; flex: 1 1 18rem; }
+.object-editor .moderation-return p span { display: block; }
+.object-editor .moderation-return ins { font-weight: 600; text-decoration: none; }
+
 /* ---------- Sticky top action bar ---------- */
 .object-editor .edit-top {
   display: grid;

@@ -448,6 +448,7 @@ export const mockObjectDetails: Record<string, ObjectDetail> = {
 export const mockPendingChanges: PendingChangeItem[] = [
   {
     id: 'chg-demo-lieudit',
+    manualApply: true,
     objectId: 'HOTRUN0000000001',
     objectName: 'Hotel Basalte & Lagon',
     author: 'Jean Martin · Prestataire',
@@ -458,6 +459,7 @@ export const mockPendingChanges: PendingChangeItem[] = [
   },
   {
     id: 'chg-1',
+    objectId: 'HOTRUN0000000001',
     objectName: 'Hotel Basalte & Lagon',
     author: 'Jean Martin',
     field: 'description',
@@ -467,6 +469,8 @@ export const mockPendingChanges: PendingChangeItem[] = [
   },
   {
     id: 'chg-2',
+    objectId: 'RESRUN0000000002',
+    manualApply: false,
     objectName: 'Le Comptoir des Epices',
     author: 'Claire Robert',
     field: 'opening_times',

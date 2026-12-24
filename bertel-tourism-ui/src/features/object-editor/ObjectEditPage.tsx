@@ -30,7 +30,9 @@ import {
 import { evaluateEssentialCompletion } from './editor-essential-completion';
 import { visitScope } from './section-applicability';
 import { COMMERCIAL_NAME_REQUIRED, validateForPublication, type Issue } from './editor-validation';
-import { saveResultToIssues, publishErrorToIssue } from './save-issues';
+import { moduleSectionNums, saveResultToIssues, publishErrorToIssue } from './save-issues';
+import { moderationVisit } from '../moderation/moderation-visit';
+import { rubricLabel } from '../moderation/moderation-queue';
 import { BlockersModal } from './widgets/BlockersModal';
 import { VersionHistoryModal } from './widgets/VersionHistoryModal';
 import { ImportExportModal } from './widgets/ImportExportModal';
@@ -519,6 +521,33 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     scrollToSection(num);
     section.querySelector<HTMLElement>('[data-section-title]')?.focus({ preventScroll: true });
   }, [scrollToSection]);
+  // The proposal remains a reminder only. Opening a suggestion never patches the draft.
+  const visit = useMemo(() => typeof window === 'undefined' ? null :
+    moderationVisit(queryClient, objectId, new URLSearchParams(window.location.search)), [queryClient, objectId, userId]);
+  const visited = useRef<string | null>(null);
+  useEffect(() => {
+    if (!visit?.module || !workspaceReadReady || contributorMode || visited.current === visit.href) return;
+    const section = moduleSectionNums(visit.module, meta.archetype).find((num) => sectionNums.includes(num));
+    if (!section) return;
+    const frame = requestAnimationFrame(() => {
+      visited.current = visit.href;
+      // A pending Lieu-dit renders a review group instead of an input. Do not skip to GPS.
+      const field = visit.item.field === 'lieu_dit'
+        ? mainRef.current?.querySelector<HTMLElement>(
+            '[data-moderation-location] > .field :is(.input--pending-review, input:not(:disabled))',
+          )
+        : null;
+      if (field) {
+        if (field.matches('[role="group"]')) field.tabIndex = -1;
+        field.focus({ preventScroll: true });
+        field.scrollIntoView({ block: 'center' });
+      } else {
+        goToEssentialSection(section);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visit, workspaceReadReady, contributorMode, meta.archetype, sectionNums, goToEssentialSection, mainRef]);
+
   function followEssentialCriterion(num: string) {
     if (mode === 'rapide' && !MODE_ESSENTIAL.has(num)) {
       pendingEssentialSection.current = num;
@@ -785,6 +814,21 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
 
   return (
     <div className={`edit-flat object-editor ${meta.accent}`}>
+      {visit && (
+        <div className="moderation-return">
+          <button type="button" className="ghost-button" onClick={() => {
+            if (confirmLeave()) router.push(visit.href);
+          }}>
+            <span aria-hidden="true">←</span> Retour à la modération
+          </button>
+          {visit.item && !contributorMode && !workspaceReadFailed && (
+            <p>
+              Suggestion {visit.position} sur {visit.total} · En attente · {rubricLabel(visit.item)}
+              <span>Valeur proposée <ins>{visit.item.after || '—'}</ins></span>
+            </p>
+          )}
+        </div>
+      )}
       <div style={{ display: 'contents' }} inert={workspaceReadFailed || undefined}>
       <EditorTopbar
         objectName={resource.name}

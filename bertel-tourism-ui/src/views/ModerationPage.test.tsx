@@ -2,16 +2,22 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ModerationPage } from './ModerationPage';
 import * as rpc from '../services/rpc';
+import { getObjectWorkspacePermissions, type ObjectWorkspacePermissions } from '../services/object-workspace';
+import { useSessionStore } from '../store/session-store';
+import { moderationReturnHref, moderationVisit } from '../features/moderation/moderation-visit';
 import type { PendingChangeItem } from '../types/domain';
 
 jest.mock('../services/rpc');
+jest.mock('../services/object-workspace', () => ({ getObjectWorkspacePermissions: jest.fn() }));
 jest.mock('../features/portal/PortalPhotoReview',()=>({PortalPhotoReview:()=> <div>Aperçu privé des photos</div>}));
 const mock = rpc as jest.Mocked<typeof rpc>;
 
 // 18a/D9 — la page lit `?object=` (Task 19 y enverra l'agent depuis le kanban CRM).
 let searchParams = new URLSearchParams();
+const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({
   useSearchParams: () => searchParams,
+  useRouter: () => ({ push: mockPush }),
 }));
 
 const ITEM: PendingChangeItem = {
@@ -258,14 +264,11 @@ describe('ModerationPage — D9 : attestation du report manuel', () => {
     ]);
     renderPage();
     await screen.findByText(/Interne récent/);
-    const order = screen
-      .getAllByText(/Interne récent|Envoi milieu|Interne ancien/)
-      .map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
-    expect(order).toEqual([
-      'Hôtel Basalte · Interne récent',
-      'Hôtel Basalte · Envoi milieu',
-      'Hôtel Basalte · Interne ancien',
-    ]);
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveAccessibleName('Hôtel Basalte Interne récent');
+    expect(cards[1]).toHaveAccessibleName('Hôtel Basalte Envoi milieu');
+    expect(cards[2]).toHaveAccessibleName('Hôtel Basalte Interne ancien');
   });
 
   // Le SEUL cas où « Tout approuver » ne certifie rien : aucune rubrique manuelle, donc
@@ -438,5 +441,160 @@ describe('ModerationPage — D9 : attestation du report manuel', () => {
     await screen.findByText('Bras-Long');
     expect(screen.queryByRole('button', { name: /Tout approuver/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Tout rejeter/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Modération · consultation et retour', () => {
+  const permissions = jest.mocked(getObjectWorkspacePermissions);
+  const objectId = ITEM.objectId!;
+  const manual = { ...ITEM, manualApply: true };
+  const detail = { id: objectId, type: 'HOT', name: ITEM.objectName, raw: {} };
+  const originalCanEdit = useSessionStore.getState().canEditObjects;
+  const showModal = HTMLDialogElement.prototype.showModal;
+  const close = HTMLDialogElement.prototype.close;
+
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
+
+  afterAll(() => {
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+    useSessionStore.setState({ canEditObjects: originalCanEdit });
+  });
+
+  beforeEach(() => {
+    mock.listPendingChanges.mockResolvedValue([manual]);
+    mock.getObjectResource.mockResolvedValue(detail);
+    useSessionStore.setState({ canEditObjects: true });
+    permissions.mockResolvedValue({
+      generalInfo: { canDirectWrite: true },
+      location: { canDirectWrite: true },
+    } as ObjectWorkspacePermissions);
+  });
+
+  async function openPreview() {
+    renderPage();
+    fireEvent.click((await screen.findAllByRole('button', { name: /Voir la fiche/ }))[0]);
+    return screen.findByRole('dialog');
+  }
+
+  it('names the field and the warning before approval, and omits the preview for a missing object ID', async () => {
+    mock.listPendingChanges.mockResolvedValue([{ ...manual, objectId: undefined }]);
+    renderPage();
+    expect(await screen.findByRole('article', { name: /Hôtel Basalte Lieu-dit/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Voir la fiche/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approuver' })).toHaveAccessibleDescription(/Approuver ne modifie pas/);
+    expect(mock.getObjectResource).not.toHaveBeenCalled();
+  });
+
+  it('limits the preview to the same ID and takes the manual correction to the editor without approval', async () => {
+    searchParams.set('object', objectId);
+    mock.listPendingChanges.mockResolvedValue([
+      manual, { ...ITEM, id: 'pc-2', field: 'description', before: 'Ancien texte' },
+      { ...ITEM, id: 'pc-3', objectId: 'OTHER', before: 'Autre fiche' },
+    ]);
+    const preview = await openPreview();
+    const open = await within(preview).findByRole('button', { name: /Ouvrir dans l.éditeur/ });
+    expect(preview).toHaveTextContent('Valeurs avant suggestion');
+    expect(preview).toHaveTextContent('Ancien texte');
+    expect(preview).not.toHaveTextContent('Autre fiche');
+    expect(preview).toHaveTextContent('Valeur proposée Bras Long');
+    expect(permissions).toHaveBeenCalledWith(objectId);
+    fireEvent.click(open);
+    expect(mockPush).toHaveBeenCalledWith(`/objects/${objectId}/edit?fromModeration=pc-1&scope=object`);
+    expect(mock.approvePendingChange).not.toHaveBeenCalled();
+  });
+
+  it.each([false, undefined])('does not offer an editor or request write rights for manualApply=%s', async (manualApply) => {
+    mock.listPendingChanges.mockResolvedValue([{ ...ITEM, manualApply }]);
+    const preview = await openPreview();
+    await within(preview).findByText(/Valeurs avant suggestion/);
+    expect(permissions).not.toHaveBeenCalled();
+    expect(within(preview).queryByRole('button', { name: /Ouvrir/ })).not.toBeInTheDocument();
+    if (manualApply === false) expect(preview).not.toHaveTextContent(/Report automatique non confirmé/);
+    else {
+      expect(preview).toHaveTextContent(/Report automatique non confirmé/);
+      expect(preview).toHaveTextContent(/Explorer/);
+      expect(preview).toHaveTextContent('Valeur proposée Bras Long');
+    }
+    fireEvent.click(within(preview).getByRole('button', { name: /Fermer/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('fails closed on a denied read and never asks for edit rights', async () => {
+    mock.getObjectResource.mockRejectedValue(new Error('non public'));
+    const preview = await openPreview();
+    expect(await within(preview).findByRole('alert')).toHaveTextContent('indisponible');
+    expect(preview).not.toHaveTextContent('non public');
+    expect(preview).not.toHaveTextContent('Bras Long');
+    expect(permissions).not.toHaveBeenCalled();
+  });
+
+  it.each(['global', 'organisation', 'contributeur', 'rubrique'])('keeps a read-only preview when editing is unavailable (%s)', async (reason) => {
+    if (reason === 'global') useSessionStore.setState({ canEditObjects: false });
+    if (reason === 'organisation') mock.getObjectResource.mockResolvedValue({ ...detail, type: 'ORG' });
+    if (reason === 'contributeur' || reason === 'rubrique') permissions.mockResolvedValue({
+      generalInfo: { canDirectWrite: reason !== 'contributeur' },
+      location: { canDirectWrite: reason !== 'rubrique' },
+    } as ObjectWorkspacePermissions);
+    const preview = await openPreview();
+    await within(preview).findByText(/L’accès direct à l’éditeur/);
+    expect(within(preview).queryByRole('button', { name: /Ouvrir/ })).not.toBeInTheDocument();
+    if (reason === 'global' || reason === 'organisation') expect(permissions).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a verification error from denied access and can retry the check', async () => {
+    permissions.mockRejectedValueOnce(new Error('offline'));
+    const preview = await openPreview();
+    expect(await within(preview).findByRole('alert')).toHaveTextContent(/Impossible de vérifier les droits/);
+    expect(within(preview).queryByRole('button', { name: /Ouvrir/ })).not.toBeInTheDocument();
+    fireEvent.click(within(preview).getByRole('button', { name: 'Réessayer' }));
+    expect(await within(preview).findByRole('button', { name: /Ouvrir/ })).toBeVisible();
+  });
+
+  it('restores a pending suggestion only for the matching object and scope, and never accepts a redirect', () => {
+    const client = new QueryClient();
+    const params = new URLSearchParams('fromModeration=pc-1&scope=object&return=https://example.com');
+    client.setQueryData(['pending-changes', 'pending', objectId], [manual]);
+    const visit = moderationVisit(client, objectId, params);
+    expect(visit).toMatchObject({ href: `/moderation?object=${objectId}&suggestion=pc-1`, module: 'location', item: manual });
+    expect(moderationVisit(client, 'OTHER', params)?.item).toBeUndefined();
+    params.delete('scope');
+    expect(moderationVisit(client, objectId, params)?.item).toBeUndefined();
+    expect(moderationReturnHref(objectId, params)).toBe('/moderation?suggestion=pc-1');
+    expect(moderationReturnHref(objectId, new URLSearchParams())).toBeNull();
+    client.setQueryData(['pending-changes', 'pending', null], [ITEM]);
+    expect(moderationVisit(client, objectId, params)?.item).toBeUndefined();
+  });
+
+  it('refocuses the correct suggestion or the title if a colleague already resolved it', async () => {
+    searchParams.set('suggestion', 'pc-1');
+    const page = renderPage();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Voir la fiche/ })).toHaveFocus());
+    page.unmount();
+    mock.listPendingChanges.mockResolvedValue([]);
+    renderPage();
+    expect(await screen.findByText(/ne figure plus/)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('heading', { name: 'Suggestions à modérer' })).toHaveFocus();
+  });
+
+  it('does not queue a photo publication when the mode is missing, even in a mixed group', async () => {
+    mock.listPendingChanges.mockResolvedValue([
+      ...SUB_ITEMS,
+      { ...SUB_ITEMS[0], id: 'photo', field: 'Photos', targetTable: 'media', manualApply: undefined },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tout approuver' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/Report automatique non confirmé pour Photos/);
+    expect(dialog).toHaveTextContent(/reporter dans l.éditeur avant de certifier Contacts/);
+    expect(screen.queryByText('Aperçu privé des photos')).not.toBeInTheDocument();
+    const checkbox = within(dialog).getByRole('checkbox');
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Certifier et valider' }));
+    await waitFor(() => expect(mock.approveFicheSubmission).toHaveBeenCalledWith('sub-1', null, true));
   });
 });

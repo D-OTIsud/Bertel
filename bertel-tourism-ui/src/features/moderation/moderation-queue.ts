@@ -66,7 +66,12 @@ export function buildQueue(items: PendingChangeItem[]): QueueEntry[] {
 
 /** Le libellé d'une rubrique, tel que l'agent le lit dans la file. */
 export function rubricLabel(item: PendingChangeItem): string {
-  return item.field || item.targetTable || 'rubrique';
+  switch (item.field) {
+    case 'lieu_dit': return 'Lieu-dit';
+    case 'description': return 'Description';
+    case 'opening_times': return 'Horaires d’ouverture';
+    default: return item.field || item.targetTable || 'rubrique';
+  }
 }
 
 /**

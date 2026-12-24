@@ -4,6 +4,7 @@
 // Lecture/écriture via les RPC DEFINER. L'aperçu utilise OtiTemplate (le MÊME rendu que la
 // page publique), dans le canal choisi (email étroit / PDF A4 / lien web) et la langue choisie.
 import { useEffect, useRef, useState } from 'react';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -123,7 +124,7 @@ const PROPOSAL_REVIEW_ONLY_TITLE =
  * résolus par la page : une liste dynamique est plafonnée à 200 côté page, et
  * l'export doit pouvoir en résoudre 2 000 (§211).
  */
-export function ListComposeEmailsButton({ listId }: { listId: string }) {
+export function ListComposeEmailsButton({ listId, mobile }: { listId: string; mobile?: boolean }) {
   const canEditObjects = useSessionStore((state) => state.canEditObjects);
   const [open, setOpen] = useState(false);
   if (!canEditObjects) return null;
@@ -134,7 +135,7 @@ export function ListComposeEmailsButton({ listId }: { listId: string }) {
         onClick={() => setOpen(true)}
         className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5"
       >
-        <Mail className="h-4 w-4" /> E-mails
+        <Mail className="h-4 w-4" /> {mobile ? 'E-mails des établissements' : 'E-mails'}
       </button>
       <CopyEmailsModal listId={listId} open={open} onOpenChange={setOpen} />
     </>
@@ -172,6 +173,12 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const [shareOpen, setShareOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [template, setTemplate] = useState<ListTemplate>('carnet');
+  const mobile = useMediaQuery('(width < 64rem)');
+  const [panel, setPanel] = useState<'compose' | 'preview'>('compose');
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const sendHeading = useRef<HTMLHeadingElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const errors = useRef<HTMLDivElement>(null);
   const [channel, setChannel] = useState<Channel>('email');
   const [previewLang, setPreviewLang] = useState<'fr' | 'en'>('fr');
   const [mounted, setMounted] = useState(false);
@@ -302,6 +309,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
       sendScopeRef.current.controller = null;
       setSending(false);
     }
+    setPanel('compose');
     setErrorMessage(null);
     setSendNotice(null);
     setReviewConflict(null);
@@ -347,6 +355,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
     restoreFocus();
     return () => observer.disconnect();
   }, [deleteTarget]);
+  // Sur téléphone, le résultat de l’envoi se trouve au-dessus de l’aperçu.
+  // Une erreur de sauvegarde doit rester visible sans interrompre une saisie.
+  useEffect(() => {
+    if (mobile && sendNotice) notice.current?.focus();
+  }, [mobile, sendNotice]);
+  useEffect(() => {
+    if (mobile && errorMessage) errors.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [mobile, errorMessage]);
   const lastMovedRef = useRef<{ id: string; dir: 'up' | 'down' } | null>(null);
   const itemsListRef = useRef<HTMLUListElement | null>(null);
   // `saveItems.onSuccess` a besoin des items LES PLUS RÉCENTS, pas de ceux capturés par la
@@ -894,7 +910,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
     // d'envoi et demander de le relire : aucun prompt, aucun envoi, ni langue enregistrée ni
     // brouillon modifiés. Seul un nouveau clic enverra.
     const sendLang = detail.lang === 'en' ? 'en' : 'fr';
-    if (previewLang !== sendLang || shownName !== emailPreviewName || shownIntro !== emailPreviewIntro) {
+    if ((mobile && (panel !== 'preview' || channel !== 'email')) ||
+        previewLang !== sendLang || shownName !== emailPreviewName || shownIntro !== emailPreviewIntro) {
+      setPanel('preview');
       setChannel('email');
       setPreviewLang(sendLang);
       setErrorMessage(null);
@@ -1018,7 +1036,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
       // La relecture actualise l'aperçu dans la langue qui sera réellement envoyée.
       setChannel('email');
       setPreviewLang(saved.lang === 'en' ? 'en' : 'fr');
-      focusSendAfterRereadRef.current = true;
+      setPanel('preview');
+      focusSendAfterRereadRef.current = !mobile;
       setSendNotice({ tone: 'warning', message: isDirty
         ? 'Liste actualisée. Vos modifications locales ont été conservées. Vérifiez-les avant l’envoi. Rien n’a été envoyé.'
         : 'Version enregistrée affichée. Relisez-la, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.' });
@@ -1106,13 +1125,199 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // lien/duplication restent disponibles à un lecteur : ils ne passent PAS par `readOnly`.
   const readOnly = !canEdit;
 
-  const seg = 'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition';
+  const seg = 'inline-flex max-lg:min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition';
+
+  const previewLabel = channel === 'email' ? 'E-mail' : channel === 'pdf' ? 'PDF' : 'page web';
+  const deliveryLanguage = detail.lang === 'en' ? 'anglais' : 'français';
+  const templatePicker = (
+    <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
+      <span className="px-1.5 text-[10px] font-bold text-ink-3">Modèle</span>
+      {TEMPLATES.map((tpl) => (
+        <button
+          key={tpl.k}
+          type="button"
+          aria-pressed={template === tpl.k}
+          disabled={locked || readOnly}
+          onClick={() => chooseTemplate(tpl.k)}
+          className={cn(seg, template === tpl.k ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3 hover:text-ink')}
+        >
+          {tpl.label}
+        </button>
+      ))}
+    </div>
+  );
+  const previewOptions = (
+    <>
+      <div role="group" aria-label="Format affiché" className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
+        <button type="button" aria-pressed={channel === 'email'} onClick={() => setChannel('email')} className={cn(seg, channel === 'email' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
+          <Mail className="h-3.5 w-3.5" /> {mobile ? 'E-mail' : 'Email'}
+        </button>
+        <button type="button" aria-pressed={channel === 'pdf'} onClick={() => setChannel('pdf')} className={cn(seg, channel === 'pdf' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
+          <Printer className="h-3.5 w-3.5" /> PDF
+        </button>
+        <button type="button" aria-pressed={channel === 'web'} onClick={() => setChannel('web')} className={cn(seg, channel === 'web' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
+          <Globe className="h-3.5 w-3.5" /> {mobile ? 'Page web' : 'Lien'}
+        </button>
+      </div>
+      <div role="group" aria-label="Langue de l’aperçu" className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
+        {(['fr', 'en'] as const).map((l) => (
+          <button key={l} type="button" aria-pressed={previewLang === l} aria-label={`Aperçu en ${l === 'fr' ? 'français' : 'anglais'}`} onClick={() => setPreviewLang(l)} className={cn(seg, previewLang === l ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
+            {l.toUpperCase()}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  const printActions = (
+    <>
+      <button
+        type="button"
+        disabled={!canUse}
+        onClick={() => window.print()}
+        title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
+        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
+      >
+        <Printer className="h-4 w-4" /> Imprimer
+      </button>
+      <ListComposeEmailsButton listId={detail.id} mobile={mobile} />
+    </>
+  );
+  const sendButton = (
+    serviceAvailability.email ? (
+      <button
+        ref={sendButtonRef}
+        type="button"
+        disabled={locked || !canUse}
+        onClick={() => void handleSend()}
+        title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
+        aria-describedby={mobile ? 'list-send-hint' : undefined}
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold disabled:opacity-40',
+          mobile ? 'min-h-11 w-full justify-center bg-primary text-primary-foreground' : 'border text-[12.5px] text-ink-2 hover:bg-ink/5',
+        )}
+      >
+        <Mail className="h-4 w-4" /> {sending ? 'Envoi…' : mobile ? 'Envoyer l’e-mail' : 'Envoyer'}
+      </button>
+    ) : null
+  );
+  const otherActions = (
+    <>
+      <button
+        type="button"
+        disabled={locked || !canUse || share.isPending || ensureShare.isPending || remove.isPending}
+        onClick={() => void shareLink('open')}
+        title={!canUse ? PROPOSAL_REVIEW_ONLY_TITLE : shareUrl ? 'Voir et copier le lien public' : 'Activer et copier le lien public'}
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold transition disabled:opacity-40',
+          shareUrl ? 'bg-teal-soft text-primary-ink hover:shadow-sm' : 'bg-primary text-primary-foreground hover:shadow-sm',
+        )}
+      >
+        <Link2 className="h-4 w-4" /> {shareUrl ? 'Lien actif' : 'Partager par lien'}
+      </button>
+      <button
+        type="button"
+        disabled={!canUse || locked || duplicate.isPending}
+        onClick={() => void handleDuplicate()}
+        title={canUse ? 'Dupliquer cette liste dans une nouvelle liste personnelle' : PROPOSAL_REVIEW_ONLY_TITLE}
+        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
+      >
+        {duplicate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CopyListIcon className="h-4 w-4" />} Dupliquer
+      </button>
+      {/* Cycle de vie / à la une — réservé à ceux qui en ont la capacité serveur. */}
+      {featureAction === 'retire' && (
+        <button
+          type="button"
+          disabled={toggleFeatured.isPending || locked}
+          onClick={() => toggleFeatured.mutate(false)}
+          title="Retirer cette liste de la une"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
+        >
+          <Star className="h-4 w-4" /> Retirer de la une
+        </button>
+      )}
+      {featureAction === 'promote' && (
+        <button
+          type="button"
+          disabled={toggleFeatured.isPending || locked}
+          onClick={() => toggleFeatured.mutate(true)}
+          title="Mettre cette liste à la une de mon organisation"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
+        >
+          <Star className="h-4 w-4" /> Mettre à la une
+        </button>
+      )}
+      {featureAction === 'review' && (
+        <>
+          <button
+            type="button"
+            disabled={review.isPending || locked}
+            onClick={() => review.mutate(true)}
+            title="Accepter cette proposition et la mettre à la une"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
+          >
+            <Star className="h-4 w-4" /> Accepter
+          </button>
+          <button
+            type="button"
+            disabled={review.isPending || locked}
+            onClick={() => review.mutate(false)}
+            title="Refuser cette proposition"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
+          >
+            Refuser
+          </button>
+        </>
+      )}
+      {featureAction === 'propose' && (
+        <button
+          type="button"
+          disabled={proposeFeature.isPending || locked}
+          onClick={() => proposeFeature.mutate()}
+          title="Proposer cette liste à la une de mon organisation"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
+        >
+          <Star className="h-4 w-4" /> Proposer à la une
+        </button>
+      )}
+      {featureAction === 'proposed' && (
+        <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink/5 px-3 py-2 text-[12.5px] font-semibold text-ink-3">
+          <Star className="h-4 w-4" /> Proposition envoyée
+        </span>
+      )}
+      {detail.isArchived && detail.canRestore && (
+        <button
+          type="button"
+          disabled={restore.isPending || locked}
+          onClick={() => restore.mutate()}
+          title="Restaurer cette liste (réactivation explicite)"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
+        >
+          <RotateCcw className="h-4 w-4" /> Restaurer
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={locked || readOnly || remove.isPending}
+        onClick={(event) => {
+          if (operations.isActionLocked()) return;
+          deleteOpenerRef.current = event.currentTarget;
+          restoreDeleteFocusRef.current = true;
+          setDeleteError(null);
+          setDeleteTarget({ scope: operations.capture(), id: listId, identity: currentIdentityKey, name: name || detail.name });
+        }}
+        className="grid h-9 w-9 place-items-center rounded-lg border text-danger-ink hover:bg-danger-bg disabled:opacity-40"
+        aria-label="Supprimer la liste"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </>
+  );
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto lg:overflow-hidden max-lg:[&>*]:shrink-0">
       {pageHeading}
       {/* Barre d'action */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-3 py-3 lg:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <Link ref={backLinkRef} href="/listes" className="grid h-9 w-9 place-items-center rounded-lg border text-ink-3 hover:bg-ink/5" aria-label="Retour aux listes">
             <ArrowLeft className="h-4 w-4" />
@@ -1154,186 +1359,40 @@ export default function ListComposeView({ listId }: { listId: string }) {
           </div>
         </div>
 
-        {/* Modèle + Canal + Langue */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-            <span className="px-1.5 text-[10px] font-bold text-ink-3">Modèle</span>
-            {TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.k}
-                type="button"
-                aria-pressed={template === tpl.k}
-                disabled={locked || readOnly}
-                onClick={() => chooseTemplate(tpl.k)}
-                className={cn(seg, template === tpl.k ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3 hover:text-ink')}
-              >
-                {tpl.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-            <button type="button" aria-pressed={channel === 'email'} onClick={() => setChannel('email')} className={cn(seg, channel === 'email' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-              <Mail className="h-3.5 w-3.5" /> Email
-            </button>
-            <button type="button" aria-pressed={channel === 'pdf'} onClick={() => setChannel('pdf')} className={cn(seg, channel === 'pdf' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-              <Printer className="h-3.5 w-3.5" /> PDF
-            </button>
-            <button type="button" aria-pressed={channel === 'web'} onClick={() => setChannel('web')} className={cn(seg, channel === 'web' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-              <Globe className="h-3.5 w-3.5" /> Lien
-            </button>
-          </div>
-          <div className="flex items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-            {(['fr', 'en'] as const).map((l) => (
-              <button key={l} type="button" aria-pressed={previewLang === l} aria-label={`Aperçu en ${l === 'fr' ? 'français' : 'anglais'}`} onClick={() => setPreviewLang(l)} className={cn(seg, previewLang === l ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={!canUse}
-            onClick={() => window.print()}
-            title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
-          >
-            <Printer className="h-4 w-4" /> Imprimer
-          </button>
-          <ListComposeEmailsButton listId={detail.id} />
-          {serviceAvailability.email ? (
-            <button
-              ref={sendButtonRef}
-              type="button"
-              disabled={locked || !canUse}
-              onClick={() => void handleSend()}
-              title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
-            >
-              <Mail className="h-4 w-4" /> {sending ? 'Envoi…' : 'Envoyer'}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            disabled={locked || !canUse || share.isPending || ensureShare.isPending || remove.isPending}
-            onClick={() => void shareLink('open')}
-            title={!canUse ? PROPOSAL_REVIEW_ONLY_TITLE : shareUrl ? 'Voir et copier le lien public' : 'Activer et copier le lien public'}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold transition disabled:opacity-40',
-              shareUrl ? 'bg-teal-soft text-primary-ink hover:shadow-sm' : 'bg-primary text-primary-foreground hover:shadow-sm',
-            )}
-          >
-            <Link2 className="h-4 w-4" /> {shareUrl ? 'Lien actif' : 'Partager par lien'}
-          </button>
-          <button
-            type="button"
-            disabled={!canUse || locked || duplicate.isPending}
-            onClick={() => void handleDuplicate()}
-            title={canUse ? 'Dupliquer cette liste dans une nouvelle liste personnelle' : PROPOSAL_REVIEW_ONLY_TITLE}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
-          >
-            {duplicate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CopyListIcon className="h-4 w-4" />} Dupliquer
-          </button>
-          {/* Cycle de vie / à la une — réservé à ceux qui en ont la capacité serveur. */}
-          {featureAction === 'retire' && (
-            <button
-              type="button"
-              disabled={toggleFeatured.isPending || locked}
-              onClick={() => toggleFeatured.mutate(false)}
-              title="Retirer cette liste de la une"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
-            >
-              <Star className="h-4 w-4" /> Retirer de la une
-            </button>
-          )}
-          {featureAction === 'promote' && (
-            <button
-              type="button"
-              disabled={toggleFeatured.isPending || locked}
-              onClick={() => toggleFeatured.mutate(true)}
-              title="Mettre cette liste à la une de mon organisation"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
-            >
-              <Star className="h-4 w-4" /> Mettre à la une
-            </button>
-          )}
-          {featureAction === 'review' && (
-            <>
-              <button
-                type="button"
-                disabled={review.isPending || locked}
-                onClick={() => review.mutate(true)}
-                title="Accepter cette proposition et la mettre à la une"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
-              >
-                <Star className="h-4 w-4" /> Accepter
-              </button>
-              <button
-                type="button"
-                disabled={review.isPending || locked}
-                onClick={() => review.mutate(false)}
-                title="Refuser cette proposition"
-                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
-              >
-                Refuser
-              </button>
-            </>
-          )}
-          {featureAction === 'propose' && (
-            <button
-              type="button"
-              disabled={proposeFeature.isPending || locked}
-              onClick={() => proposeFeature.mutate()}
-              title="Proposer cette liste à la une de mon organisation"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
-            >
-              <Star className="h-4 w-4" /> Proposer à la une
-            </button>
-          )}
-          {featureAction === 'proposed' && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink/5 px-3 py-2 text-[12.5px] font-semibold text-ink-3">
-              <Star className="h-4 w-4" /> Proposition envoyée
-            </span>
-          )}
-          {detail.isArchived && detail.canRestore && (
-            <button
-              type="button"
-              disabled={restore.isPending || locked}
-              onClick={() => restore.mutate()}
-              title="Restaurer cette liste (réactivation explicite)"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
-            >
-              <RotateCcw className="h-4 w-4" /> Restaurer
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={locked || readOnly || remove.isPending}
-            onClick={(event) => {
-              if (operations.isActionLocked()) return;
-              deleteOpenerRef.current = event.currentTarget;
-              restoreDeleteFocusRef.current = true;
-              setDeleteError(null);
-              setDeleteTarget({ scope: operations.capture(), id: listId, identity: currentIdentityKey, name: name || detail.name });
-            }}
-            className="grid h-9 w-9 place-items-center rounded-lg border text-danger-ink hover:bg-danger-bg disabled:opacity-40"
-            aria-label="Supprimer la liste"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        </div>
+        {!mobile && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">{templatePicker}{previewOptions}</div>
+            <div className="flex flex-wrap items-center gap-2">{printActions}{sendButton}{otherActions}</div>
+          </>
+        )}
       </header>
 
+      {mobile && (
+        <div role="group" aria-label="Affichage de la liste" className="grid grid-cols-2 px-3">
+          {(['compose', 'preview'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={panel === id}
+              aria-controls={`list-${id}`}
+              onClick={() => setPanel(id)}
+              className={cn('min-h-11 border-b-[3px] text-sm font-bold focus-visible:outline-offset-[-3px]',
+                panel === id ? 'border-primary text-primary-ink' : 'border-line text-ink-2')}
+            >
+              {id === 'compose' ? 'Composer' : 'Aperçu'}
+            </button>
+          ))}
+        </div>
+      )}
       {/* Corps : éditeur | aperçu */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr]">
+      <div className="min-w-0 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
         {/* Éditeur */}
-        <div className="overflow-y-auto border-r">
-          <div className="space-y-6 p-5">
+        <div className="min-w-0 lg:overflow-y-auto lg:border-r">
+          <div className="flow-root space-y-4 px-3 [&>:not(.sr-only):first-child]:mt-3 lg:px-5">
             {/* MET-03 — retour visible et persistant sur l'échec d'une sauvegarde/suppression/envoi ;
                 la valeur locale reste affichée, sans laisser croire à une réussite. */}
             {errorMessage && (
-              <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-3 text-[12.5px] text-danger-ink">
+              <div role="alert" ref={errors} className="flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg p-3 text-[12.5px] text-danger-ink">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{errorMessage}</span>
                 <button type="button" onClick={() => {
                   if (errorMessage === incompleteSave.current) incompleteSave.current = null;
@@ -1361,16 +1420,21 @@ export default function ListComposeView({ listId }: { listId: string }) {
                       <li key={`${difference.objectId ?? 'list'}:${difference.label}`} className="space-y-1.5">
                         <p className="font-bold text-ink [overflow-wrap:anywhere]">{difference.label}</p>
                         <div className="rounded-lg bg-ink/5 px-3 py-2">
-                          <p className="text-[11px] font-semibold text-ink-2">Version relue</p>
+                          <p className="text-[11px] font-semibold text-ink-2">{mobile ? 'Votre version' : 'Version relue'}</p>
                           <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{difference.reviewed ?? 'Aucun texte'}</p>
                         </div>
                         <div className="rounded-lg bg-teal-soft px-3 py-2">
-                          <p className="text-[11px] font-semibold text-ink-2">Version enregistrée</p>
+                          <p className="text-[11px] font-semibold text-ink-2">{mobile ? 'Version enregistrée dans l’autre onglet' : 'Version enregistrée'}</p>
                           <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{difference.saved ?? 'Aucun texte'}</p>
                         </div>
                       </li>
                     ))}
                   </ul>
+                )}
+                {mobile && (
+                  <p>{isDirty
+                    ? 'La relecture conserve vos modifications locales. Vérifiez-les avant l’envoi.'
+                    : 'La relecture remplace la version affichée. Annuler la conserve.'}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -1382,7 +1446,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
                   >
                     {rereading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    {rereading ? 'Chargement de la version enregistrée…' : 'Relire la version enregistrée'}
+                    {rereading ? 'Chargement de la version enregistrée…'
+                      : mobile && !isDirty ? 'Remplacer et relire' : 'Relire la version enregistrée'}
                   </button>
                   <button
                     type="button"
@@ -1390,7 +1455,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                     onClick={cancelReviewConflict}
                     className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
                   >
-                    Annuler
+                    {mobile ? 'Annuler et garder ma saisie' : 'Annuler'}
                   </button>
                 </div>
               </section>
@@ -1398,6 +1463,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
             {sendNotice && (
               <div
                 role="status"
+                ref={notice}
+                tabIndex={-1}
                 className={cn(
                   'flex items-start justify-between gap-3 rounded-xl border p-3 text-[12.5px]',
                   sendNotice.tone === 'success'
@@ -1427,6 +1494,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 Vos modifications locales ne peuvent plus être enregistrées (droits d'édition perdus). Seule la version enregistrée peut être dupliquée.
               </div>
             )}
+          </div>
+          <div id="list-compose" hidden={mobile && panel !== 'compose'} className="space-y-6 p-3 lg:p-5">
+            {mobile && <div className="flex flex-wrap items-center gap-2">{templatePicker}
+              <button type="button" className="min-h-11 px-2 text-sm font-bold text-primary-ink underline"
+                onClick={() => { setPanel('preview'); requestAnimationFrame(() => previewHeading.current?.focus()); }}>
+                Voir l’aperçu
+              </button>
+            </div>}
             {shareUrl && (
               <div className="flex items-center gap-3 rounded-xl border border-line bg-teal-soft p-3">
                 <Link2 className="h-4 w-4 shrink-0 text-primary-ink" />
@@ -1453,7 +1528,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 </div>
               )}
               <label htmlFor="list-recipient" className="block text-[11px] font-bold text-ink-3">Destinataire</label>
+              {mobile && <p className="text-xs text-ink-2" id="list-recipient-help">Nom affiché sur le document. L’adresse e-mail est demandée séparément.</p>}
               <input
+                aria-describedby={mobile ? 'list-recipient-help' : undefined}
                 id="list-recipient"
                 value={recipient}
                 onChange={(e) => setRecipient(e.target.value)}
@@ -1816,12 +1893,32 @@ export default function ListComposeView({ listId }: { listId: string }) {
         </div>
 
         {/* Aperçu live */}
-        <div className="relative hidden min-h-0 flex-col overflow-hidden bg-[#e8e2d6] lg:flex">
-          <span className="absolute left-1/2 top-3 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-[11px] font-bold text-ink-foreground">
+        <div id="list-preview" hidden={mobile && panel !== 'preview'}
+          className="relative min-w-0 bg-[#e8e2d6] [overflow-wrap:anywhere] max-lg:mx-3 max-lg:mt-3 max-lg:rounded-xl lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
+          {mobile && (
+            <div className="space-y-2 px-3 pt-3 text-ink">
+              <h2 tabIndex={-1} ref={previewHeading} className="text-base font-extrabold text-ink">Voir l’aperçu</h2>
+              <p className="text-sm">{visibleReviewConflict ? 'L’aperçu montre encore votre version.' : 'Changer l’aperçu n’envoie rien.'}</p>
+              <div className="flex flex-wrap items-center gap-2">{previewOptions}</div>
+              <p aria-live="polite" className="text-sm font-bold">
+                Aperçu {previewLabel} en {previewLang === 'en' ? 'anglais' : 'français'}
+              </p>
+              {serviceAvailability.email && canUse && !visibleReviewConflict && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                  <span>Envoi en {deliveryLanguage}</span>
+                  <a href="#list-delivery" className="inline-flex min-h-11 items-center font-bold underline underline-offset-2"
+                    onClick={(event) => { event.preventDefault(); sendHeading.current?.focus(); }}>
+                    Aller à l’envoi
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+          <span className="absolute left-1/2 top-3 z-10 hidden lg:inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-[11px] font-bold text-ink-foreground">
             {channel === 'email' ? <Mail className="h-3 w-3" /> : channel === 'pdf' ? <Printer className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
             Aperçu {channel === 'email' ? 'email' : channel === 'pdf' ? 'PDF' : 'page web'} · {previewLang.toUpperCase()}
           </span>
-          <div className="flex-1 overflow-auto p-6 pt-12">
+          <div className="p-3 lg:flex-1 lg:overflow-auto lg:p-6 lg:pt-12">
             <div className={cn('mx-auto w-full', previewWidth)}>
               <ChannelFrame
                 channel={channel}
@@ -1841,7 +1938,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   coverUrl={detail.effectiveCoverUrl}
                   items={itemsToOtiPois(items, previewLang)}
                   headingLevel={2}
-                  narrow={channel === 'email'}
+                  narrow={channel === 'email' || mobile}
                   showMap={detail.showMap}
                   onMapSnapshot={setMapShot}
                   advisorName={userName}
@@ -1853,6 +1950,26 @@ export default function ListComposeView({ listId }: { listId: string }) {
           </div>
         </div>
       </div>
+
+      {mobile && (
+        <section className="m-3 space-y-3 rounded-xl border bg-surface p-3 text-sm" aria-labelledby="list-delivery">
+          <h2 id="list-delivery" tabIndex={-1} ref={sendHeading} className="text-base font-extrabold text-ink">
+            {serviceAvailability.email ? 'Envoyer la liste' : 'Actions de la liste'}
+          </h2>
+          {serviceAvailability.email && (
+            <>
+              <div id="list-send-hint" className="space-y-1">
+                <p className="font-bold">Envoi en {deliveryLanguage}</p>
+                {canUse && <p>L’adresse sera demandée avant l’envoi. Le courriel contient jusqu’à quatre fiches et un lien public vers la sélection complète.</p>}
+              </div>
+              {sendButton}
+            </>
+          )}
+          <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11 [&>button]:min-w-11">
+            {printActions}{otherActions}
+          </div>
+        </section>
+      )}
 
       <ConfirmDialog
         open={deleteTarget !== null && deleteTarget.identity === currentIdentityKey}

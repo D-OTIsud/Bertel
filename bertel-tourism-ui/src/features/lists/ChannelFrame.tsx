@@ -32,9 +32,9 @@ export default function ChannelFrame({ channel, name, recipient, lang, shareUrl,
             {t('Votre sélection pour le Sud : ', 'Your handpicked South selection: ', lang)}
             {name}
           </div>
-          <div className="mt-2.5 flex items-center gap-2.5">
+          <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#006883] text-[13px] font-bold text-white">OS</span>
-            <div className="min-w-0 text-[12.5px]">
+            <div className="min-w-0 flex-1 text-[12.5px]">
               <div className="font-bold text-[#18313b]">
                 OTi du Sud <span className="font-medium text-[#586770]">&lt;{senderEmail}&gt;</span>
               </div>
@@ -42,7 +42,7 @@ export default function ChannelFrame({ channel, name, recipient, lang, shareUrl,
                 {t('À', 'To', lang)} : {recipient || t('un visiteur', 'a visitor', lang)}
               </div>
             </div>
-            <span className="ml-auto self-start whitespace-nowrap text-[11.5px] text-[#586770]">
+            <span className="ml-auto hidden self-start whitespace-nowrap sm:block text-[11.5px] text-[#586770]">
               {t('Aujourd’hui', 'Today', lang)} · 09:42
             </span>
           </div>
@@ -56,12 +56,12 @@ export default function ChannelFrame({ channel, name, recipient, lang, shareUrl,
     return (
       <div className="overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center gap-3 border-b bg-[#f2efe8] px-3.5 py-2.5">
-          <div className="flex gap-1.5">
+          <div className="hidden gap-1.5 sm:flex">
             <i className="h-2.5 w-2.5 rounded-full bg-black/15" />
             <i className="h-2.5 w-2.5 rounded-full bg-black/15" />
             <i className="h-2.5 w-2.5 rounded-full bg-black/15" />
           </div>
-          <div className="flex h-7 flex-1 items-center gap-2 rounded-full border bg-white px-3 text-[12px] text-[#586770]">
+          <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-full border bg-white px-3 text-[12px] text-[#586770]">
             <Globe className="h-3 w-3 text-emerald-600" />
             <span className="truncate">{shareUrl ?? 'sud.reunion.fr/s/…'}</span>
           </div>

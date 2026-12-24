@@ -652,6 +652,65 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
   });
   afterEach(() => { jest.restoreAllMocks(); });
 
+  function phoneViewport() {
+    const original = window.matchMedia;
+    const media = original('(width < 64rem)');
+    window.matchMedia = (query) => query === '(width < 64rem)' ? { ...media, matches: true } : original(query);
+    return () => { window.matchMedia = original; };
+  }
+
+  it('sur mobile, ouvre le courriel à relire avant de demander une adresse, même depuis le PDF', async () => {
+    const restore = phoneViewport();
+    try {
+      jest.mocked(getList).mockResolvedValue(baseDetail());
+      renderView();
+      const editor = await screen.findByLabelText("Mot d'introduction");
+      const send = screen.getByRole('button', { name: 'Envoyer l’e-mail' });
+      fireEvent.change(editor, { target: { value: 'Texte à conserver' } });
+      fireEvent.click(send);
+      expect(screen.getByRole('status')).toHaveFocus();
+      expect(document.getElementById('list-preview')).toBeVisible();
+      expect(editor).not.toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Aperçu en anglais' }));
+      fireEvent.click(screen.getByRole('link', { name: 'Aller à l’envoi' }));
+      expect(screen.getByRole('heading', { name: 'Envoyer la liste' })).toHaveFocus();
+      fireEvent.click(send);
+      expect(screen.getByRole('button', { name: 'E-mail' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Aperçu en français' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByRole('button', { name: 'Composer' }));
+      expect(editor).toBeVisible();
+      expect(editor).toHaveValue('Texte à conserver');
+      expect(window.prompt).not.toHaveBeenCalled();
+      expect(sendListByEmail).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
+  it('sur mobile, garde le conflit visible et ramène la relecture à l’aperçu sans renvoyer', async () => {
+    const restore = phoneViewport();
+    try {
+      let saved = baseDetail({ items: [hotel('Demander une chambre avec vue sur mer.')] });
+      jest.mocked(getList).mockImplementation(async () => saved);
+      jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended());
+      renderView();
+      const note = await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+      fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+      saved = baseDetail({ items: [hotel('Privilégier la chambre familiale.')] });
+      const send = screen.getByRole('button', { name: 'Envoyer l’e-mail' });
+      fireEvent.click(send);
+      const panel = await screen.findByRole('region', { name: 'Envoi suspendu' });
+      expect(panel).toBeVisible();
+      expect(send).toBeDisabled();
+      expect(screen.queryByRole('link', { name: 'Aller à l’envoi' })).toBeNull();
+      fireEvent.click(within(panel).getByRole('button', { name: 'Remplacer et relire' }));
+      await waitFor(() => expect(note).toHaveValue('Privilégier la chambre familiale.'));
+      expect(screen.getByRole('status')).toHaveFocus();
+      expect(document.getElementById('list-preview')).toBeVisible();
+      expect(window.prompt).toHaveBeenCalledTimes(1);
+      expect(sendListByEmail).toHaveBeenCalledTimes(1);
+    } finally { restore(); }
+  });
+
   it('sends the witness read at the click, even when the stale cache was never refetched', async () => {
     let saved = baseDetail({ items: [hotel('Demander une chambre avec vue sur mer.')] });
     jest.mocked(getList).mockImplementation(async () => saved);

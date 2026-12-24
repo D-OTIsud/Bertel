@@ -24,11 +24,10 @@ export function CompletionRing({ overall, sections, publishable }: CompletionRin
 
   return (
     <div className="card completion-card">
-      <h3>
-        Remplissage <span className="small-act">Voir détails ›</span>
-      </h3>
-      <div className="edit-nav__ring" aria-label={`Remplissage ${percent}%`}>
-        <svg width="148" height="148" viewBox="0 0 148 148" role="img" aria-hidden="true">
+      {/* « Voir détails › » était un faux lien inerte : retiré, le détail est déjà listé ci-dessous. */}
+      <h3>Remplissage</h3>
+      <div className="edit-nav__ring" role="img" aria-label={`Remplissage : ${percent} % des informations renseignées`}>
+        <svg width="148" height="148" viewBox="0 0 148 148" aria-hidden="true" focusable="false">
           <circle cx="74" cy="74" r={radius} fill="none" stroke="rgba(24,49,59,0.08)" strokeWidth="10" />
           <circle
             cx="74"
@@ -42,15 +41,14 @@ export function CompletionRing({ overall, sections, publishable }: CompletionRin
           />
         </svg>
         <div className="edit-nav__ring__center">
-          <div>
-            <div className="num">
-              {percent}
-              <small>%</small>
-            </div>
-            <div className="lbl">informations renseignées</div>
+          <div className="num">
+            {percent}
+            <small>%</small>
           </div>
         </div>
       </div>
+      {/* La légende passe sous l'anneau : elle n'est plus jamais recouverte par le trait. */}
+      <p className="edit-nav__ring__legend" aria-hidden="true">informations renseignées</p>
       {publishable !== undefined && (
         <div className="completion-card__row completion-card__publish">
           <span className={`edit-nav__dot ${publishable ? 'ok' : 'warn'}`} />

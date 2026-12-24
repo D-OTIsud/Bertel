@@ -12,6 +12,7 @@ import {
   shareList,
   ensureListShareLink,
   duplicateList,
+  ListEmailReviewChangedError,
   ListEmailUnknownError,
   LIST_EMAIL_UNKNOWN_MESSAGE,
   LIST_EMAIL_RESEND_CONFIRMATION,
@@ -51,8 +52,8 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/features/lists/OtiTemplate', () => ({
   __esModule: true,
-  default: ({ internalServiceLabels = false }: { internalServiceLabels?: boolean }) => (
-    <div data-testid="oti-template" data-internal={internalServiceLabels} />
+  default: ({ internalServiceLabels = false, name, intro, lang }: { internalServiceLabels?: boolean; name?: string; intro?: string | null; lang?: string }) => (
+    <div data-testid="oti-template" data-internal={internalServiceLabels} data-name={name} data-intro={intro ?? ''} data-lang={lang} />
   ),
   itemsToOtiPois: () => [],
 }));
@@ -636,4 +637,341 @@ describe('ListComposeView — durable uncertainty and current scope', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('E-mail envoyé');
   });
 
+});
+
+describe('ListComposeView — « Envoi suspendu » quand la version enregistrée diffère de la version relue', () => {
+  const hotel = (note: string) => item('P1', 'Hôtel Basalte & Lagon', note);
+  const suspended = () => new ListEmailReviewChangedError([
+    { objectId: 'P1', label: 'Hôtel Basalte & Lagon', reviewed: 'Demander une chambre avec vue sur mer.', saved: 'Privilégier la chambre familiale.' },
+  ]);
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 1, hydrated: true }, status: 'ready', userId: 'user-1', orgId: 'ORG1', role: 'tourism_agent', demoMode: false });
+    jest.mocked(useServiceAvailability).mockReturnValue({ translation: false, imageAnalysis: false, email: true });
+    jest.spyOn(window, 'prompt').mockReturnValue('recipient@example.invalid');
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('sends the witness read at the click, even when the stale cache was never refetched', async () => {
+    let saved = baseDetail({ items: [hotel('Demander une chambre avec vue sur mer.')] });
+    jest.mocked(getList).mockImplementation(async () => saved);
+    jest.mocked(sendListByEmail).mockResolvedValue({ trackingUpdated: true });
+    renderView();
+    await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    // Another tab saves note B; this page does not refetch on its own.
+    saved = baseDetail({ items: [hotel('Privilégier la chambre familiale.')] });
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(sendListByEmail).mock.calls[0][2]).toMatchObject({
+      expectedObjectIds: ['P1'],
+      reviewed: { lang: 'fr', name: 'Ma sélection', intro: null, items: [{ objectId: 'P1', note: 'Demander une chambre avec vue sur mer.' }] },
+    });
+  });
+
+  it('shows both versions, keeps the editor untouched, rereads only on request and never resends by itself', async () => {
+    let saved = baseDetail({ items: [hotel('Demander une chambre avec vue sur mer.')] });
+    jest.mocked(getList).mockImplementation(async () => saved);
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended()).mockResolvedValue({ trackingUpdated: true });
+    renderView();
+    const note = await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    saved = baseDetail({ items: [hotel('Privilégier la chambre familiale.')] });
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+
+    const alert = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    expect(within(alert).getByRole('heading', { name: 'Envoi suspendu' })).toHaveFocus();
+    expect(within(alert).getByRole('alert')).toHaveTextContent('Aucun e-mail n’a été envoyé.');
+    expect(screen.getByRole('button', { name: /^envoyer$/i })).toBeDisabled();
+    expect(alert).toHaveTextContent('Une note a changé dans un autre onglet. Aucun e-mail n’a été envoyé.');
+    expect(alert).toHaveTextContent('Version relueDemander une chambre avec vue sur mer.');
+    expect(alert).toHaveTextContent('Version enregistréePrivilégier la chambre familiale.');
+    expect(screen.queryByText(/E-mail envoyé/)).not.toBeInTheDocument();
+    expect(note).toHaveValue('Demander une chambre avec vue sur mer.');
+    const readsBefore = jest.mocked(getList).mock.calls.length;
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Relire la version enregistrée' }));
+    await waitFor(() => expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue('Privilégier la chambre familiale.'));
+    expect(jest.mocked(getList).mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(screen.queryByRole('heading', { name: 'Envoi suspendu' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('Version enregistrée affichée.');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^envoyer$/i })).toHaveFocus());
+    expect(sendListByEmail).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledTimes(2));
+    expect(jest.mocked(sendListByEmail).mock.calls[1][2]).toMatchObject({
+      reviewed: { items: [{ objectId: 'P1', note: 'Privilégier la chambre familiale.' }] },
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('E-mail envoyé à recipient@example.invalid.');
+  });
+
+  it('« Annuler » closes the block without reloading, keeps the local draft and returns focus to Envoyer', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel('Note A')] }));
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended());
+    renderView();
+    await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const alert = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    const reads = jest.mocked(getList).mock.calls.length;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^envoyer$/i })).toHaveFocus();
+    expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue('Note A');
+    expect(jest.mocked(getList).mock.calls.length).toBe(reads);
+    expect(sendListByEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('never shows the saved texts to another account that takes over the view', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel('Note A')] }));
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended());
+    renderView();
+    await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    await screen.findByRole('heading', { name: 'Envoi suspendu' });
+    act(() => { useSessionStore.setState({ authAuthority: { userId: 'user-B', epoch: 1, hydrated: true }, userId: 'user-B', orgId: 'ORGB' }); });
+    expect(screen.queryByText('Privilégier la chambre familiale.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Envoi suspendu' })).not.toBeInTheDocument();
+  });
+
+  // Lectures du détail retenues à la demande : la première sert l'hydratation, les suivantes
+  // (relecture explicite) restent en attente jusqu'à ce que le test les résolve.
+  function deferredRereads(initialNote: string) {
+    const reads: Array<(detail: ObjectListDetail) => void> = [];
+    const control = { defer: false, reads };
+    jest.mocked(getList).mockImplementation(() => (control.defer
+      ? new Promise<ObjectListDetail>((resolve) => { reads.push(resolve); })
+      : Promise.resolve(baseDetail({ items: [hotel(initialNote)] }))));
+    return control;
+  }
+
+  it('an authority change at constant identity during a reread unlocks the view and discards the late reread', async () => {
+    const reviewedNote = 'Demander une chambre avec vue sur mer.';
+    const control = deferredRereads(reviewedNote);
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended()).mockResolvedValue({ trackingUpdated: true });
+    renderView();
+    await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const alert = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    control.defer = true;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Relire la version enregistrée' }));
+    await waitFor(() => expect(control.reads).toHaveLength(1));
+    expect(screen.getByRole('button', { name: /^envoyer$/i })).toBeDisabled();
+
+    // Same user and organisation, renewed authority: the identity key does not change.
+    act(() => { useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 2, hydrated: true } }); });
+    expect(screen.queryByRole('heading', { name: 'Envoi suspendu' })).not.toBeInTheDocument();
+    const send = screen.getByRole('button', { name: /^envoyer$/i });
+    expect(send).toBeEnabled();
+    expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toBeEnabled();
+
+    // The read started under the previous authority resolves late: no notice, no focus,
+    // no adoption of its text.
+    await act(async () => { control.reads[0](baseDetail({ items: [hotel('Privilégier la chambre familiale.')] })); });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(send).not.toHaveFocus();
+    expect(send).toBeEnabled();
+    expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue(reviewedNote);
+    expect(sendListByEmail).toHaveBeenCalledTimes(1);
+
+    // A fresh explicit gesture under the current authority still works.
+    control.defer = false;
+    fireEvent.click(send);
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledTimes(2));
+    expect(jest.mocked(sendListByEmail).mock.calls[1][2]).toMatchObject({ reviewed: { items: [{ objectId: 'P1', note: reviewedNote }] } });
+  });
+
+  it('A→B→A during a reread: the late first read neither unlocks nor completes the next reread', async () => {
+    const savedNote = 'Privilégier la chambre familiale.';
+    const control = deferredRereads('Demander une chambre avec vue sur mer.');
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended()).mockRejectedValueOnce(suspended());
+    renderView();
+    await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const first = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    control.defer = true;
+    fireEvent.click(within(first).getByRole('button', { name: 'Relire la version enregistrée' }));
+    await waitFor(() => expect(control.reads).toHaveLength(1));
+
+    act(() => {
+      useSessionStore.setState({ authAuthority: { userId: 'user-B', epoch: 1, hydrated: true }, userId: 'user-B', orgId: 'ORGB' });
+      useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 1, hydrated: true }, userId: 'user-1', orgId: 'ORG1' });
+    });
+    const send = screen.getByRole('button', { name: /^envoyer$/i });
+    expect(send).toBeEnabled();
+    expect(screen.queryByRole('heading', { name: 'Envoi suspendu' })).not.toBeInTheDocument();
+
+    // New gesture, new refusal, new explicit reread — still pending.
+    fireEvent.click(send);
+    const second = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    fireEvent.click(within(second).getByRole('button', { name: 'Relire la version enregistrée' }));
+    await waitFor(() => expect(control.reads).toHaveLength(2));
+
+    await act(async () => { control.reads[0](baseDetail({ items: [hotel(savedNote)] })); });
+    expect(within(second).getByRole('button', { name: 'Chargement de la version enregistrée…' })).toBeDisabled();
+    expect(send).toBeDisabled();
+    expect(send).not.toHaveFocus();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    await act(async () => { control.reads[1](baseDetail({ items: [hotel(savedNote)] })); });
+    await waitFor(() => expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue(savedNote));
+    expect(await screen.findByRole('status')).toHaveTextContent('Version enregistrée affichée.');
+    await waitFor(() => expect(send).toHaveFocus());
+    expect(sendListByEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it('a reread keeps a local edit made in another field and never sends', async () => {
+    let saved = baseDetail({ introFr: 'Intro enregistrée', items: [hotel('Demander une chambre avec vue sur mer.')] });
+    jest.mocked(getList).mockImplementation(async () => saved);
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended());
+    renderView();
+    await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const alert = await screen.findByRole('region', { name: 'Envoi suspendu' });
+    // Typed after the refusal, not yet saved: the reread must not overwrite it.
+    fireEvent.change(screen.getByLabelText('Destinataire'), { target: { value: 'Camille & Yann' } });
+    saved = baseDetail({ introFr: 'Intro enregistrée', items: [hotel('Privilégier la chambre familiale.')] });
+    fireEvent.click(within(alert).getByRole('button', { name: 'Relire la version enregistrée' }));
+    await waitFor(() => expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue('Privilégier la chambre familiale.'));
+    expect(screen.getByLabelText('Destinataire')).toHaveValue('Camille & Yann');
+    expect(screen.getByLabelText("Mot d'introduction")).toHaveValue('Intro enregistrée');
+    expect(sendListByEmail).toHaveBeenCalledTimes(1);
+  });
+  it('ne confirme pas une relecture hors ligne depuis le cache et conserve la comparaison', async () => {
+    const { onlineManager } = jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    const before = onlineManager.isOnline();
+    const local = 'Demander une chambre avec vue sur mer.';
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel(local)] }));
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended());
+    const view = renderView();
+    const note = await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const retry = await screen.findByRole('button', { name: 'Relire la version enregistrée' });
+    const readCount = jest.mocked(getList).mock.calls.length;
+    try {
+      // TanStack résout refetchQueries immédiatement si la lecture est mise en pause.
+      act(() => { onlineManager.setOnline(false); });
+      await act(async () => { fireEvent.click(retry); });
+      await waitFor(() => expect(retry).toBeEnabled());
+      expect(getList).toHaveBeenCalledTimes(readCount);
+      expect(screen.getByRole('heading', { name: 'Envoi suspendu' })).toBeVisible();
+      expect(screen.getByText('Privilégier la chambre familiale.')).toBeVisible();
+      expect(note).toHaveValue(local);
+      expect(screen.queryByText(/Version enregistrée affichée/i)).not.toBeInTheDocument();
+      expect(sendListByEmail).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+      act(() => { onlineManager.setOnline(before); });
+    }
+  });
+
+  it('préserve une note modifiée après le conflit sans prétendre afficher la version enregistrée', async () => {
+    const local = 'Demander une chambre avec vue sur mer.';
+    const saved = 'Privilégier la chambre familiale.';
+    const draft = 'Vérifier la disponibilité de la chambre 12.';
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel(local)] }));
+    jest.mocked(sendListByEmail).mockRejectedValueOnce(suspended());
+    renderView();
+    const note = await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    const retry = await screen.findByRole('button', { name: 'Relire la version enregistrée' });
+    jest.mocked(getList).mockResolvedValue(baseDetail({ items: [hotel(saved)] }));
+    fireEvent.change(note, { target: { value: draft } });
+    expect(note).toHaveValue(draft);
+    await act(async () => { fireEvent.click(retry); });
+    await waitFor(() => expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toBeEnabled());
+    expect(screen.getByLabelText('Note pour Hôtel Basalte & Lagon')).toHaveValue(draft);
+    expect(screen.queryByText(/Version enregistrée affichée/i)).not.toBeInTheDocument();
+    expect(setListItems).not.toHaveBeenCalled();
+    expect(updateList).not.toHaveBeenCalled();
+    expect(sendListByEmail).toHaveBeenCalledTimes(1);
+  });});
+
+describe('ListComposeView — aperçu email et langue d’envoi', () => {
+  const shown = (container: HTMLElement) => container.querySelector('[data-testid="oti-template"]');
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 1, hydrated: true }, status: 'ready', userId: 'user-1', orgId: 'ORG1', role: 'tourism_agent', demoMode: false });
+    jest.mocked(useServiceAvailability).mockReturnValue({ translation: false, imageAnalysis: false, email: true });
+    jest.mocked(sendListByEmail).mockResolvedValue({ trackingUpdated: true });
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('switches from a web preview with empty EN fields to the actual fallback text before prompting', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ lang: 'en', name: 'Ma sélection', nameEn: null, introFr: 'Bonjour à vous', introEn: null }));
+    const prompt = jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
+    const { container } = renderView();
+    await screen.findByLabelText('Nom de la liste');
+    fireEvent.click(screen.getByRole('button', { name: 'Lien' }));
+    expect(shown(container)).toHaveAttribute('data-intro', '');
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    expect(prompt).not.toHaveBeenCalled();
+    expect(sendListByEmail).not.toHaveBeenCalled();
+    expect(shown(container)).toHaveAttribute('data-intro', 'Bonjour à vous');
+    expect(screen.getByText('Texte envoyé à défaut de traduction')).toBeInTheDocument();
+  });
+  it('EN list by default: the e-mail preview uses the FR title and introduction fallbacks of the witness, and sends without an extra step', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ lang: 'en', name: 'Ma sélection', nameEn: null, introFr: 'Bonjour à vous', introEn: null }));
+    const prompt = jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
+    const { container } = renderView();
+    expect(await screen.findByLabelText('Nom de la liste')).toHaveValue('');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aperçu en anglais' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(shown(container)).toHaveAttribute('data-lang', 'en');
+    expect(shown(container)).toHaveAttribute('data-name', 'Ma sélection');
+    expect(shown(container)).toHaveAttribute('data-intro', 'Bonjour à vous');
+
+    fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(sendListByEmail).mock.calls[0][2]).toMatchObject({
+      reviewed: { lang: 'en', name: 'Ma sélection', intro: 'Bonjour à vous' },
+    });
+    expect(screen.queryByText(/la langue d’envoi de cette liste/)).not.toBeInTheDocument();
+  });
+
+  it('EN list: an English title and introduction typed locally replace the fallbacks in the e-mail preview', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ lang: 'en', name: 'Ma sélection', nameEn: null, introFr: 'Bonjour à vous', introEn: null }));
+    const { container } = renderView();
+    fireEvent.change(await screen.findByLabelText('Nom de la liste'), { target: { value: 'My selection' } });
+    fireEvent.change(screen.getByLabelText("Mot d'introduction"), { target: { value: 'Welcome' } });
+    expect(shown(container)).toHaveAttribute('data-name', 'My selection');
+    expect(shown(container)).toHaveAttribute('data-intro', 'Welcome');
+  });
+
+  it('a preview in the other language: Envoyer first restores the sending language and asks for a review, then sends on the next click', async () => {
+    jest.mocked(getList).mockResolvedValue(baseDetail({ name: 'Ma sélection', nameEn: '', introFr: 'Bonjour à vous', introEn: null }));
+    jest.mocked(updateList).mockResolvedValue(baseDetail({ name: 'Ma sélection', nameEn: '', introFr: 'Brouillon FR', introEn: null }));
+    const prompt = jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
+    const { container } = renderView();
+    const intro = await screen.findByLabelText("Mot d'introduction");
+    fireEvent.change(intro, { target: { value: 'Brouillon FR' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aperçu en anglais' }));
+    expect(shown(container)).toHaveAttribute('data-lang', 'en');
+    // Same EN → FR fallbacks as the sender, even for an empty EN title.
+    expect(shown(container)).toHaveAttribute('data-name', 'Ma sélection');
+    expect(shown(container)).toHaveAttribute('data-intro', 'Bonjour à vous');
+
+    const send = screen.getByRole('button', { name: /^envoyer$/i });
+    fireEvent.click(send);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Aperçu affiché en français, la langue d’envoi de cette liste. Relisez-le, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.',
+    );
+    expect(screen.getByRole('button', { name: 'Aperçu en français' })).toHaveAttribute('aria-pressed', 'true');
+    expect(shown(container)).toHaveAttribute('data-lang', 'fr');
+    expect(shown(container)).toHaveAttribute('data-intro', 'Brouillon FR');
+    // Neither the saved language nor the local draft changed.
+    expect(screen.getByRole('button', { name: 'Éditer en français' })).toHaveAttribute('aria-pressed', 'true');
+    expect(intro).toHaveValue('Brouillon FR');
+    expect(send).toBeEnabled();
+    await act(async () => { await Promise.resolve(); });
+    expect(updateList).not.toHaveBeenCalled();
+    expect(sendListByEmail).not.toHaveBeenCalled();
+
+    fireEvent.click(send);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(sendListByEmail).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(sendListByEmail).mock.calls[0][2]).toMatchObject({
+      reviewed: { lang: 'fr', name: 'Ma sélection', intro: 'Brouillon FR' },
+    });
+  });
 });

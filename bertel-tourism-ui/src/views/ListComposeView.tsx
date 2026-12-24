@@ -69,8 +69,11 @@ import {
   restoreList,
   reviewListFeature,
   sendListByEmail,
+  ListEmailReviewChangedError,
   ListEmailUnknownError,
   LIST_EMAIL_RESEND_CONFIRMATION,
+  listEmailReviewedVersion,
+  type ListEmailReviewDifference,
   setListFeatured,
   setListItems,
   shareList,
@@ -103,6 +106,9 @@ const LIST_UNSAVED_LEAVE_MESSAGE =
   'Cette liste contient des modifications non enregistrées (nom, destinataire, mot d’introduction, notes ou ordre des lieux). Elles seront perdues si vous quittez maintenant. Continuer ?';
 const SAVE_UNCONFIRMED = 'Enregistrement non confirmé. Vérifiez la liste et réessayez.';
 const LOST_EDIT = 'Vos droits d’édition ont changé. Vos modifications restent ici. Vérifiez la version enregistrée avant de la partager.';
+/** Reprend la consigne existante de relecture (« Relisez…, puis cliquez sur « Envoyer »… »). */
+const sendLanguagePreviewNotice = (lang: 'fr' | 'en') =>
+  `Aperçu affiché en ${lang === 'en' ? 'anglais' : 'français'}, la langue d’envoi de cette liste. Relisez-le, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.`;
 
 /**
  * `get_list` autorise un admin à LIRE une proposition en attente pour l'examiner — cette lecture
@@ -189,6 +195,16 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const [addQuery, setAddQuery] = useState('');
   const [error, setErrorMessage] = useState<string | { identity: string; message: string } | null>(null);
   const [sendNotice, setSendNotice] = useState<{ tone: 'success' | 'warning'; message: string } | null>(null);
+  // « Envoi suspendu » : certain refusal (nothing sent). Bound to the identity that
+  // received it, so another account/list never sees these saved texts.
+  const [reviewConflict, setReviewConflict] = useState<{ identity: string; onlyNotes: boolean; differences: ListEmailReviewDifference[] } | null>(null);
+  const [rereading, setRereading] = useState(false);
+  const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const sendButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusSendAfterRereadRef = useRef(false);
+  // Clé du détail rechargé par la relecture en cours : un changement d'autorité l'annule, pour
+  // qu'aucune réponse obtenue sous l'autorité précédente n'alimente l'éditeur.
+  const rereadKeyRef = useRef<readonly unknown[] | null>(null);
   const [moveAnnouncement, setMoveAnnouncement] = useState('');
   // Identité (liste + utilisateur + organisation) déjà hydratée dans l'état local. `detail.id`
   // seul NE SUFFIT PAS : un changement d'utilisateur/organisation dans le même onglet (sans
@@ -220,6 +236,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
     setSharing(false); setShareOpen(false);
     setLangSwitching(false); setDuplicating(false); setDeleting(false); setCopied(false);
     setDeleteTarget(null); setDeleteError(null);
+    // Même identité (rôle, droits, jeton) ou A→B→A groupé : `currentIdentityKey` ne change pas,
+    // et le `finally` de la relecture voit un scope périmé. Libérer ici, sinon la vue reste
+    // verrouillée et un ancien succès pourrait encore déplacer le focus.
+    setRereading(false);
+    focusSendAfterRereadRef.current = false;
+    const rereadKey = rereadKeyRef.current;
+    rereadKeyRef.current = null;
+    if (rereadKey) void queryClient.cancelQueries({ queryKey: rereadKey, exact: true });
   });
   const sendScopeRef = useRef({ generation: 0, identity: currentIdentityKey, controller: null as AbortController | null });
   const uncertainSendRef = useRef(new Map<string, { identity: string; operationIds: string[] }>());
@@ -247,6 +271,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
       uncertainSendRef.current.clear();
       setErrorMessage(null);
       setSendNotice(null);
+      setReviewConflict(null);
     });
     return () => {
       unsubscribe();
@@ -278,11 +303,24 @@ export default function ListComposeView({ listId }: { listId: string }) {
     }
     setErrorMessage(null);
     setSendNotice(null);
+    setReviewConflict(null);
+    setRereading(false);
+    focusSendAfterRereadRef.current = false;
     setSharing(false); setShareOpen(false);
     setLangSwitching(false); setDuplicating(false); setDeleting(false); setCopied(false);
     setDeleteTarget(null);
     setDeleteError(null);
   }, [currentIdentityKey]);
+  // Move focus to the « Envoi suspendu » title when the refusal arrives; after an
+  // explicit reread, hand it back to « Envoyer » for the new, required gesture.
+  useEffect(() => {
+    if (reviewConflict) reviewHeadingRef.current?.focus();
+  }, [reviewConflict]);
+  useEffect(() => {
+    if (reviewConflict || rereading || !focusSendAfterRereadRef.current) return;
+    focusSendAfterRereadRef.current = false;
+    sendButtonRef.current?.focus();
+  }, [rereading, reviewConflict]);
   useEffect(() => {
     if (deleteTarget || !restoreDeleteFocusRef.current) return;
     const observer = new MutationObserver(restoreFocus);
@@ -839,8 +877,25 @@ export default function ListComposeView({ listId }: { listId: string }) {
   }
 
   async function handleSend() {
-    if (operations.isActionLocked() || !detail || !serviceAvailability.email) return;
+    if (operations.isActionLocked() || !detail || !serviceAvailability.email || visibleReviewConflict) return;
+    focusSendAfterRereadRef.current = false;
+    // L'e-mail part TOUJOURS dans la langue de la liste (témoin et /api/lists/send). Si l'agent
+    // relisait l'aperçu dans l'autre langue, ce clic ne fait que remettre l'aperçu dans la langue
+    // d'envoi et demander de le relire : aucun prompt, aucun envoi, ni langue enregistrée ni
+    // brouillon modifiés. Seul un nouveau clic enverra.
+    const sendLang = detail.lang === 'en' ? 'en' : 'fr';
+    if (previewLang !== sendLang || shownName !== emailPreviewName || shownIntro !== emailPreviewIntro) {
+      setChannel('email');
+      setPreviewLang(sendLang);
+      setErrorMessage(null);
+      setSendNotice({ tone: 'warning', message: sendLanguagePreviewNotice(sendLang) });
+      return;
+    }
     const operationScope = operations.capture();
+    // Witness of what the editor shows at THIS click (language, title, intro,
+    // ordered places and notes). Never replaced by the flush or a reload result:
+    // the server refuses to send any text that differs from it.
+    const reviewed = listEmailReviewedVersion(detail, { name, intro, items });
     // Freeze the complete recipient counter map before the prompt or any await.
     // A gesture never obtains a newer generation automatically after waiting.
     const context = emailContext.data && { generations: { ...emailContext.data.generations } };
@@ -870,12 +925,13 @@ export default function ListComposeView({ listId }: { listId: string }) {
     setSending(true);
     setErrorMessage(null);
     setSendNotice(null);
+    setReviewConflict(null);
     try {
-      const { abandonedLocalEdits, saved } = await flushPendingEdits(operationScope);
+      const { abandonedLocalEdits } = await flushPendingEdits(operationScope);
       if (!isCurrent()) return;
       if (abandonedLocalEdits) throw new Error(LOST_EDIT);
-      const expectedObjectIds = saved.kind === 'static' ? saved.items.map(item => item.objectId) : undefined;
-      const result = await sendListByEmail(listId, recipient, { operationId, context, expectedObjectIds, confirmResend, confirmedPreviousOperationId, confirmedPreviousOperationIds, isCurrent, expectedUserId: userId, signal: controller.signal });
+      const expectedObjectIds = reviewed.items ? reviewed.items.map(item => item.objectId) : undefined;
+      const result = await sendListByEmail(listId, recipient, { operationId, context, expectedObjectIds, reviewed, confirmResend, confirmedPreviousOperationId, confirmedPreviousOperationIds, isCurrent, expectedUserId: userId, signal: controller.signal });
       if (!isCurrent()) return;
       uncertainSendRef.current.delete(recipient);
       invalidate();
@@ -893,6 +949,12 @@ export default function ListComposeView({ listId }: { listId: string }) {
       );
     } catch (e) {
       if (!isCurrent()) return;
+      if (e instanceof ListEmailReviewChangedError) {
+        // Certain refusal: nothing was sent, no uncertain chain to keep. Local
+        // drafts stay untouched; only an explicit reread updates the editor.
+        setReviewConflict({ identity: currentIdentityKey, onlyNotes: e.onlyNotes, differences: e.differences });
+        return;
+      }
       if (e instanceof ListEmailUnknownError) {
         const pending = uncertainSendRef.current.get(recipient);
         uncertainSendRef.current.set(recipient, { identity: currentIdentityKey,
@@ -912,6 +974,57 @@ export default function ListComposeView({ listId }: { listId: string }) {
         void queryClient.invalidateQueries({ queryKey: emailContextKey });
       }
     }
+  }
+
+  /**
+   * « Relire la version enregistrée » : rechargement explicite du détail. L'effet d'hydratation
+   * n'adopte que les champs que l'agent n'a pas modifiés localement (brouillons préservés).
+   * Jamais d'envoi ici : l'agent relit, puis refait un geste « Envoyer ».
+   */
+  async function rereadSavedVersion() {
+    if (!reviewConflict || reviewConflict.identity !== currentIdentityKey || operations.isActionLocked()) return;
+    const scope = operations.capture();
+    const lease = operations.acquireAction(scope);
+    if (!lease) return;
+    setRereading(true);
+    setErrorMessage(null);
+    const key = listsQueryKeys.detail(scope.listId, scope.userId, scope.orgId);
+    rereadKeyRef.current = key;
+    try {
+      const previousReads = queryClient.getQueryState(key)?.dataUpdateCount ?? 0;
+      await queryClient.refetchQueries({ queryKey: key, exact: true }, { throwOnError: true });
+      // Après un changement d'autorité (même identité ou A→B→A), ce résultat est périmé :
+      // ni bandeau, ni focus, ni déverrouillage — la relecture suivante a son propre scope.
+      if (!operations.isViewCurrent(scope)) return;
+      // Une requête suspendue hors ligne peut se résoudre sans actualiser le cache.
+      const state = queryClient.getQueryState<ObjectListDetail>(key);
+      if (state?.fetchStatus !== 'idle' || state.status !== 'success'
+        || state.dataUpdateCount <= previousReads || !state.data || state.data.id !== scope.listId) {
+        if (state?.fetchStatus === 'paused') void queryClient.cancelQueries({ queryKey: key, exact: true });
+        throw new Error('List not refreshed');
+      }
+      const saved = state.data;
+      setReviewConflict(null);
+      // La relecture actualise l'aperçu dans la langue qui sera réellement envoyée.
+      setChannel('email');
+      setPreviewLang(saved.lang === 'en' ? 'en' : 'fr');
+      focusSendAfterRereadRef.current = true;
+      setSendNotice({ tone: 'warning', message: isDirty
+        ? 'Liste actualisée. Vos modifications locales ont été conservées. Vérifiez-les avant l’envoi. Rien n’a été envoyé.'
+        : 'Version enregistrée affichée. Relisez-la, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.' });
+    } catch {
+      if (operations.isViewCurrent(scope)) {
+        setErrorMessage('La version enregistrée n’a pas pu être rechargée. Rien n’a été envoyé. Réessayez.');
+      }
+    } finally {
+      if (rereadKeyRef.current === key) rereadKeyRef.current = null;
+      if (operations.isViewCurrent(scope)) setRereading(false);
+      operations.releaseAction(lease);
+    }
+  }
+  function cancelReviewConflict() {
+    focusSendAfterRereadRef.current = true;
+    setReviewConflict(null);
   }
 
   /**
@@ -955,12 +1068,25 @@ export default function ListComposeView({ listId }: { listId: string }) {
     previewLang === detail.lang ? name : previewLang === 'en' ? (detail.nameEn ?? detail.name) : detail.name;
   const previewIntro =
     previewLang === detail.lang ? intro : previewLang === 'en' ? (detail.introEn ?? '') : (detail.introFr ?? '');
+  // Aperçu EMAIL : mêmes replis EN → FR (titre, introduction) que le témoin envoyé
+  // (`listEmailReviewedVersion`) et que le rendu de /api/lists/send — l'agent relit exactement
+  // le texte qui partira. Les aperçus PDF / page web et le portail d'impression restent inchangés.
+  const emailWitness = listEmailReviewedVersion(detail, { name, intro, items });
+  const emailPreviewName = previewLang === emailWitness.lang
+    ? emailWitness.name
+    : previewLang === 'en' ? (detail.nameEn || detail.name) : detail.name;
+  const emailPreviewIntro = previewLang === emailWitness.lang
+    ? (emailWitness.intro ?? '')
+    : previewLang === 'en' ? (detail.introEn || detail.introFr || '') : (detail.introFr ?? '');
+  const shownName = channel === 'email' ? emailPreviewName : previewName;
+  const shownIntro = channel === 'email' ? emailPreviewIntro : previewIntro;
   const previewWidth = channel === 'email' ? 'max-w-[640px]' : channel === 'pdf' ? 'max-w-[794px]' : 'max-w-[1000px]';
   // Verrouille les champs qui alimentent l'envoi/le changement de langue/la duplication pendant
   // leur snapshot : aucune frappe ne doit pouvoir arriver après la lecture figée par
   // `flushPendingEdits` (MET-02/A11Y-07 §changeListLang ; `duplicating` couvre le flush ET
   // `duplicateList`, point 2 revue finale — drag/drop et palette d'ajout en dépendent aussi).
-  const locked = sending || langSwitching || duplicating || deleting || sharing;
+  const locked = sending || langSwitching || duplicating || deleting || sharing || rereading;
+  const visibleReviewConflict = reviewConflict?.identity === currentIdentityKey ? reviewConflict : null;
   // can_edit obligatoire pour TOUTE écriture (nom, destinataire, intro, notes, ordre,
   // ajout/retrait, modèle, langue persistée, carte, couverture, suppression, réglages du lien) —
   // §listes 2026-09-07 « Interface attendue ». Les canaux d'aperçu/impression/envoi/copie de
@@ -1065,8 +1191,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
           <ListComposeEmailsButton listId={detail.id} />
           {serviceAvailability.email ? (
             <button
+              ref={sendButtonRef}
               type="button"
-              disabled={locked || !canUse}
+              disabled={locked || !canUse || Boolean(visibleReviewConflict)}
               onClick={() => void handleSend()}
               title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
               className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
@@ -1203,6 +1330,57 @@ export default function ListComposeView({ listId }: { listId: string }) {
                 </button>
               </div>
             )}
+            {visibleReviewConflict && (
+              <section
+                aria-labelledby="list-send-suspended-title"
+                className="space-y-3 rounded-xl border border-warn-border bg-surface p-4 text-[12.5px] text-ink shadow-sm"
+              >
+                <h2 id="list-send-suspended-title" ref={reviewHeadingRef} tabIndex={-1} className="text-[15px] font-extrabold text-ink">
+                  Envoi suspendu
+                </h2>
+                <p role="alert" className="text-ink-2">
+                  {visibleReviewConflict.onlyNotes ? 'Une note a changé dans un autre onglet.' : 'La liste a changé dans un autre onglet.'}{' '}
+                  Aucun e-mail n’a été envoyé.
+                </p>
+                {visibleReviewConflict.differences.length > 0 && (
+                  <ul className="space-y-3">
+                    {visibleReviewConflict.differences.map((difference) => (
+                      <li key={`${difference.objectId ?? 'list'}:${difference.label}`} className="space-y-1.5">
+                        <p className="font-bold text-ink [overflow-wrap:anywhere]">{difference.label}</p>
+                        <div className="rounded-lg bg-ink/5 px-3 py-2">
+                          <p className="text-[11px] font-semibold text-ink-2">Version relue</p>
+                          <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{difference.reviewed ?? 'Aucun texte'}</p>
+                        </div>
+                        <div className="rounded-lg bg-teal-soft px-3 py-2">
+                          <p className="text-[11px] font-semibold text-ink-2">Version enregistrée</p>
+                          <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{difference.saved ?? 'Aucun texte'}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={locked}
+                    aria-busy={rereading}
+                    onClick={() => void rereadSavedVersion()}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60"
+                  >
+                    {rereading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                    {rereading ? 'Chargement de la version enregistrée…' : 'Relire la version enregistrée'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rereading}
+                    onClick={cancelReviewConflict}
+                    className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-60"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </section>
+            )}
             {sendNotice && (
               <div
                 role="status"
@@ -1252,6 +1430,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
             )}
 
             <section className="space-y-2">
+              {channel === 'email' && previewLang === 'en' && detail.lang === 'en'
+                && (name !== emailPreviewName || intro !== emailPreviewIntro) && (
+                <div className="space-y-1 rounded-lg bg-teal-soft p-3 text-[13px] text-ink [overflow-wrap:anywhere] lg:hidden">
+                  <p className="font-bold">Texte envoyé à défaut de traduction</p>
+                  {name !== emailPreviewName && <p>{emailPreviewName}</p>}
+                  {intro !== emailPreviewIntro && <p className="whitespace-pre-wrap">{emailPreviewIntro}</p>}
+                </div>
+              )}
               <label htmlFor="list-recipient" className="block text-[11px] font-bold text-ink-3">Destinataire</label>
               <input
                 id="list-recipient"
@@ -1625,7 +1811,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             <div className={cn('mx-auto w-full', previewWidth)}>
               <ChannelFrame
                 channel={channel}
-                name={previewName}
+                name={shownName}
                 recipient={recipient || null}
                 lang={previewLang}
                 shareUrl={shareUrl}
@@ -1635,9 +1821,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   template={template}
                   lang={previewLang}
                   accent={detail.accent}
-                  name={previewName}
+                  name={shownName}
                   recipient={recipient || null}
-                  intro={previewIntro}
+                  intro={shownIntro}
                   coverUrl={detail.effectiveCoverUrl}
                   items={itemsToOtiPois(items, previewLang)}
                   headingLevel={2}

@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
-import { SelectionBar } from './SelectionBar';
+import { SelectionBar, selectionHint } from './SelectionBar';
 import { MAX_PRINT_SELECTION } from './selection-print';
 import { getObjectResource } from '../../services/rpc';
 import { createListFromSelection } from '@/services/lists';
@@ -30,13 +30,17 @@ describe('SelectionBar — barre adaptative', () => {
     useSessionStore.setState({ canEditObjects: true, role: 'super_admin', orgId: 'org-1' });
   });
 
-  it('explique la portée géolocalisée sans renommer le bouton ni remplacer le panier au focus', async () => {
+  it('nomme le nombre de fiches localisées, annonce le remplacement et ne touche pas le panier au focus', async () => {
     useExplorerStore.setState({ selectedObjectIds: ['loin'], visibleObjectIds: ['old'] });
     const user = userEvent.setup();
     const { rerender } = render(<SelectionBar markerIds={['b2', 'b1']} />);
-    const button = screen.getByRole('button', { name: 'Sélection' });
-    const hint = 'Toutes les fiches géolocalisées de la recherche';
+    const button = screen.getByRole('button', { name: 'Sélectionner les 2 fiches localisées' });
+    const hint = selectionHint;
+    expect(hint).toMatch(/Remplace la sélection actuelle/);
+    // Une seule étape de tabulation : « Créer une liste » (premier bouton de la barre).
     await user.tab();
+    expect(screen.getByRole('button', { name: 'Créer une liste' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
     expect(button).toHaveFocus();
     expect(button).toHaveAccessibleDescription(hint);
     expect(button).toHaveAttribute('title', hint);
@@ -53,12 +57,12 @@ describe('SelectionBar — barre adaptative', () => {
 
   it('associe chaque aide à sa propre barre, y compris avec un panier vide', () => {
     render(<><SelectionBar markerIds={['b2', 'b1']} /><SelectionBar markerIds={['b2', 'b1']} /></>);
-    const controls = screen.getAllByRole('button', { name: 'Sélection' });
+    const controls = screen.getAllByRole('button', { name: 'Sélectionner les 2 fiches localisées' });
     expect(controls).toHaveLength(2);
     const ids = controls.map(control => control.getAttribute('aria-describedby'));
     expect(new Set(ids).size).toBe(2);
     for (const control of controls) {
-      expect(control).toHaveAccessibleDescription('Toutes les fiches géolocalisées de la recherche');
+      expect(control).toHaveAccessibleDescription(selectionHint);
       expect(control.closest('[role="toolbar"]')).toContainElement(
         document.getElementById(control.getAttribute('aria-describedby')!),
       );
@@ -81,7 +85,7 @@ describe('SelectionBar — barre adaptative', () => {
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['b', 'c']);
   });
 
-  it('sans sélection : seuls le compteur et « Sélection » existent (pas de CTA qui déborde)', () => {
+  it('sans sélection : seuls le compteur et la sélection géolocalisée existent (pas de CTA qui déborde)', () => {
     render(<SelectionBar />);
 
     expect(screen.getByText('0')).toBeInTheDocument();
@@ -159,6 +163,123 @@ describe('SelectionBar — barre adaptative', () => {
     useExplorerStore.setState({ selectedObjectIds: ['obj-1'] });
     render(<SelectionBar />);
     expect(screen.queryByRole('button', { name: /E-mails/ })).toBeNull();
+  });
+});
+
+// Revue 2026-12-24 — barre d'outils ARIA, barre étroite et ancrage en mode partagé.
+describe('SelectionBar — barre d’outils et placement', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useExplorerStore.setState({ selectedObjectIds: ['obj-1', 'obj-2'], visibleObjectIds: [] });
+    useSessionStore.setState({ canEditObjects: true, role: 'super_admin', orgId: 'org-1' });
+  });
+
+  const tabStops = () =>
+    screen.getAllByRole('button').filter((button) => button.closest('[role="toolbar"]') && button.tabIndex === 0);
+
+  it('une seule étape de tabulation, flèches avec bouclage, Début et Fin', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBar docked />);
+    const create = screen.getByRole('button', { name: 'Créer une liste' });
+    const clear = screen.getByRole('button', { name: 'Vider' });
+
+    await user.tab();
+    expect(create).toHaveFocus();
+    expect(tabStops()).toEqual([create]);
+
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('button', { name: 'Imprimer' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(clear).toHaveFocus();
+    expect(tabStops()).toEqual([clear]);
+    await user.keyboard('{ArrowRight}');
+    expect(create).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(clear).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(create).toHaveFocus();
+
+    // Tab quitte la barre ; Maj+Tab y revient sur le dernier bouton actif.
+    await user.keyboard('{ArrowRight}');
+    await user.tab();
+    expect(document.body).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Imprimer' })).toHaveFocus();
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['obj-1', 'obj-2']);
+  });
+
+  it('ordre de lecture de la barre étroite : compteur, Créer une liste, puis Imprimer, Excel, E-mails, Vider', () => {
+    render(<SelectionBar docked />);
+    const toolbar = screen.getByRole('toolbar', { name: 'Actions de sélection' });
+    expect(within(toolbar).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Créer une liste', 'Imprimer', 'Excel', 'E-mails', 'Vider',
+    ]);
+    // Barre ancrée : la commande géolocalisée vit dans l'en-tête des résultats.
+    expect(within(toolbar).queryByRole('button', { name: /fiches? localisées?/ })).toBeNull();
+    expect(toolbar.parentElement).toHaveClass('selection-bar-dock');
+    expect(screen.getByRole('button', { name: 'Vider' })).toHaveClass('selection-bar__action--clear');
+  });
+
+  it('lecteur : E-mails reste masqué et la rangée d’actions passe à trois cellules', () => {
+    useSessionStore.setState({ canEditObjects: false });
+    render(<SelectionBar docked />);
+    const actions = screen.getByRole('button', { name: 'Vider' }).parentElement!;
+    expect(actions).toHaveClass('selection-bar__actions');
+    expect(within(actions).getAllByRole('button').map((button) => button.textContent)).toEqual(['Imprimer', 'Excel', 'Vider']);
+  });
+
+  it('la barre ancrée sous les résultats reste complète', () => {
+    render(<SelectionBar docked />);
+    const toolbars = screen.getAllByRole('toolbar', { name: 'Actions de sélection' });
+    expect(toolbars).toHaveLength(1);
+    expect(toolbars[0].parentElement).toHaveClass('selection-bar-dock');
+    expect(within(toolbars[0]).getByRole('button', { name: 'Excel' })).toBeInTheDocument();
+    expect(within(toolbars[0]).getByRole('button', { name: 'E-mails' })).toBeInTheDocument();
+  });
+
+  it('carte seule : la barre flottante garde la sélection géolocalisée et toutes les actions', () => {
+    render(<SelectionBar markerIds={['a', 'b', 'c']} />);
+    const toolbar = screen.getByRole('toolbar', { name: 'Actions de sélection' });
+    expect(toolbar.parentElement).toHaveClass('selection-bar-float');
+    for (const name of ['Créer une liste', 'Sélectionner les 3 fiches localisées', 'Imprimer', 'Excel', 'E-mails', 'Vider']) {
+      expect(within(toolbar).getByRole('button', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('« Vider » rend le focus au premier bouton restant de la barre flottante', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBar markerIds={['a']} />);
+    await user.click(screen.getByRole('button', { name: 'Vider' }));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
+    const select = screen.getByRole('button', { name: 'Sélectionner 1 fiche localisée' });
+    await waitFor(() => expect(select).toHaveFocus());
+    expect(select.tabIndex).toBe(0);
+  });
+
+  it('les touches saisies dans une modale ouverte par la barre ne déplacent pas le focus', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBar docked />);
+    const excel = screen.getByRole('button', { name: 'Excel' });
+    await user.click(excel);
+    const dialog = screen.getByRole('dialog', { name: /Exporter en Excel/ });
+    fireEvent.keyDown(dialog, { key: 'End' });
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+    expect(excel).toHaveFocus();
+  });
+
+  it('« Tout sélectionner » dit ce qu’il remplace et garde « Annuler »', async () => {
+    const info = jest.spyOn(toast, 'info').mockImplementation(() => '');
+    render(<SelectionBar markerIds={['a', 'b']} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Sélectionner les 2 fiches localisées' }));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['a', 'b']);
+    const options = info.mock.calls[0][1];
+    expect(options?.description).toBe('La sélection précédente (2 fiches) a été remplacée.');
+    const action = options?.action;
+    if (!action || typeof action !== 'object' || !('onClick' in action)) throw new Error('Annuler absent');
+    expect(action.label).toBe('Annuler');
+    act(() => action.onClick({} as React.MouseEvent<HTMLButtonElement>));
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['obj-1', 'obj-2']);
+    info.mockRestore();
   });
 });
 

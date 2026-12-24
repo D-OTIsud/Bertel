@@ -9,6 +9,11 @@ interface ReferenceSelectProps {
   placeholder?: string;
   /** Accessible label when no visible `<label>` is associated via htmlFor. */
   'aria-label'?: string;
+  /** Passed through from Field to the native control. */
+  id?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+  'aria-required'?: boolean;
 }
 
 /**
@@ -23,14 +28,14 @@ export function ReferenceSelect({
   allowEmpty = false,
   emptyLabel = '—',
   placeholder,
-  'aria-label': ariaLabel,
+  ...fieldProps
 }: ReferenceSelectProps) {
   const known = options.some((o) => o.code === value);
   return (
     <select
       className="select"
       value={value}
-      aria-label={ariaLabel}
+      {...fieldProps}
       onChange={(e) => {
         const next = e.target.value;
         const option = options.find((o) => o.code === next);

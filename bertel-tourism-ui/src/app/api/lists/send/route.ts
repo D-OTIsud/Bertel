@@ -102,6 +102,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     || (body.confirmResend !== undefined && typeof body.confirmResend !== 'boolean')
     || (confirmedPreviousOperationIds.length > 0 && !confirmResend))) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
   if (phase === 'dispatch' && !UUID_RE.test(dispatchToken)) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+  // Witness of what the agent reviewed in the editor at the click. Malformed or
+  // inconsistent with the confirmed ordered selection: refused before any effect.
+  const reviewed = body.reviewed === undefined ? undefined : parseReviewed(body.reviewed);
+  const confirmedIds: unknown[] | null = Array.isArray(body.expectedObjectIds) ? body.expectedObjectIds : null;
+  const reviewedItems = reviewed ? reviewed.items : null;
+  if (reviewed === null || (reviewedItems && confirmedIds && (reviewedItems.length !== confirmedIds.length
+    || reviewedItems.some((item, index) => item.objectId !== confirmedIds[index])))) {
+    return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+  }
 
   // Context and technical ACK above never admit a transmission. Closing admission
   // does not cancel workers that have already passed this guard; retire them at cutover.
@@ -139,6 +148,41 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'list_items_changed', operationId, outcome: 'not_sent' }, { status: 409 });
     }
   }
+  // 4b. Same values as the e-mail and the public link really render (list language,
+  // EN title/intro with their FR fallback, notes in that language), in both phases,
+  // BEFORE the share link, the reservation, the quota or SMTP. Requests from
+  // older clients without a witness are refused without any effect.
+  const lang: 'fr' | 'en' = str(list.lang) === 'en' ? 'en' : 'fr';
+  const name = lang === 'en' ? (nstr(list.name_en) ?? str(list.name)) : str(list.name);
+  const intro = lang === 'en' ? nstr(list.intro_en) ?? nstr(list.intro_fr) : nstr(list.intro_fr);
+  const rawItems = Array.isArray(list.items) ? list.items : [];
+  const renderedNote = (raw: unknown) => { const it = asRec(raw) ?? {}; return lang === 'en' ? nstr(it.note_en) : nstr(it.note_fr); };
+  const isDynamic = list.kind === 'dynamic';
+  if (!reviewed || (isDynamic ? reviewed.items !== null : reviewed.items === null)) {
+    return NextResponse.json({ error: 'bad_request', reason: 'review_witness_required', operationId, outcome: 'not_sent' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (reviewed.items && (reviewed.items.length !== rawItems.length
+    || reviewed.items.some((item, index) => item.objectId !== asRec(rawItems[index])?.object_id))) {
+    return NextResponse.json({ error: 'list_items_changed', operationId, outcome: 'not_sent' }, { status: 409 });
+  }
+  const savedVersion: Rec = {};
+  if (reviewed.lang !== lang) savedVersion.lang = lang;
+  if (reviewed.name !== name) savedVersion.name = name;
+  if (reviewed.intro !== intro) savedVersion.intro = intro;
+  const changedNotes = (reviewed.items ?? []).flatMap((item, index) => {
+    const note = renderedNote(rawItems[index]);
+    if (item.note === note) return [];
+    const card = asRec(asRec(rawItems[index])?.card);
+    return [{ object_id: item.objectId, name: nstr(card?.name), note }];
+  });
+  if (changedNotes.length > 0) savedVersion.items = changedNotes;
+  if (Object.keys(savedVersion).length > 0) {
+    // Distinct from list_items_changed: same selection, different reviewed text.
+    // The saved values are returned to this authorized caller only, never logged.
+    return NextResponse.json({ error: 'list_review_changed', operationId, outcome: 'not_sent', saved: savedVersion },
+      { status: 409, headers: { 'Cache-Control': 'no-store' } });
+  }
   const origin = getCanonicalAppOrigin();
   if (!origin) return NextResponse.json({ error: 'app_origin_unavailable' }, { status: 503 });
 
@@ -155,11 +199,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!token) return NextResponse.json({ error: 'share_failed' }, { status: 500 });
   const publicUrl = `${origin}/l/${token}`;
 
-  // 6. Données e-mail (langue de la liste).
-  const lang: 'fr' | 'en' = str(list.lang) === 'en' ? 'en' : 'fr';
-  const name = lang === 'en' ? (nstr(list.name_en) ?? str(list.name)) : str(list.name);
-  const intro = lang === 'en' ? nstr(list.intro_en) ?? nstr(list.intro_fr) : nstr(list.intro_fr);
-  const rawItems = Array.isArray(list.items) ? list.items : [];
+  // 6. Données e-mail (langue de la liste) — mêmes valeurs que celles comparées au témoin (4b).
   const items: ListEmailItem[] = rawItems.slice(0, MAX_ITEMS).map((raw) => {
     const it = asRec(raw) ?? {};
     const card = asRec(it.card) ?? {};
@@ -170,7 +210,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       typeLabel: typeLabel(str(card.type), lang),
       city: loc ? nstr(loc.city) : null,
       image: nstr(card.image),
-      note: lang === 'en' ? nstr(it.note_en) : nstr(it.note_fr),
+      note: renderedNote(it),
       phone: contacts ? nstr(contacts.phone) : null,
       web: contacts ? nstr(contacts.web) : null,
     };
@@ -306,6 +346,36 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // sees started/unknown and asks for explicit confirmation rather than resending.
   await complete('accepted', trackingUpdated, null, resultToken);
   return success(toEmail, trackingUpdated, operationId, resultToken);
+}
+
+interface ReviewedVersion {
+  lang: 'fr' | 'en';
+  name: string;
+  intro: string | null;
+  /** Static list: complete ordered selection with the note in the list language. Dynamic: null. */
+  items: Array<{ objectId: string; note: string | null }> | null;
+}
+const exactKeys = (rec: Rec, keys: string) => Object.keys(rec).sort().join(',') === keys;
+/** Strict shape; empty texts are normalized like the renderer (`nstr`). Invalid ⇒ null. */
+function parseReviewed(value: unknown): ReviewedVersion | null {
+  const rec = asRec(value);
+  if (!rec || !exactKeys(rec, 'intro,items,lang,name')) return null;
+  const { name, intro, items } = rec;
+  const lang = rec.lang === 'fr' ? 'fr' : rec.lang === 'en' ? 'en' : null;
+  if (!lang || typeof name !== 'string' || (intro !== null && typeof intro !== 'string')) return null;
+  if (items === null) return { lang, name, intro: nstr(intro), items: null };
+  if (!Array.isArray(items)) return null;
+  const seen = new Set<string>();
+  const parsed: Array<{ objectId: string; note: string | null }> = [];
+  for (const raw of items) {
+    const item = asRec(raw);
+    if (!item || !exactKeys(item, 'note,object_id')) return null;
+    const { object_id: objectId, note } = item;
+    if (typeof objectId !== 'string' || !objectId.trim() || seen.has(objectId) || (note !== null && typeof note !== 'string')) return null;
+    seen.add(objectId);
+    parsed.push({ objectId, note: nstr(note) });
+  }
+  return { lang, name, intro: nstr(intro), items: parsed };
 }
 
 function protectionUnavailable(): NextResponse {

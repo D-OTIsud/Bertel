@@ -53,6 +53,11 @@ function canUsePublicationGate(permissions: ObjectWorkspacePermissions): boolean
 
 export const COMMERCIAL_NAME_REQUIRED = 'Le nom commercial est obligatoire avant publication.';
 
+/** A legacy name or a standalone INSEE code resolved by ref_commune is sufficient. */
+export function hasPublicationCommune(main: ObjectWorkspaceModules['location']['main']): boolean {
+  return hasText(main.city) || hasText(main.codeInsee);
+}
+
 const VALIDATION_RULES: ValidationRule[] = [
   ({ draft, archetype }) =>
     hasText(draft.generalInfo.name)
@@ -63,8 +68,7 @@ const VALIDATION_RULES: ValidationRule[] = [
       ? null
       : { section: '21', message: 'Vos droits ne permettent pas de demander ou publier cette fiche.', tone: 'req' },
   ({ draft }) =>
-    // The commune may arrive as a display name or as an INSEE code alone (ref_commune resolves it).
-    hasText(draft.location.main.city) || hasText(draft.location.main.codeInsee)
+    hasPublicationCommune(draft.location.main)
       ? null
       : { section: '02', message: 'La commune de localisation est obligatoire avant publication.', tone: 'req' },
   ({ draft }) => {

@@ -1,10 +1,19 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FileSpreadsheet, ListPlus, Mail, Printer, ShoppingBag, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, ListPlus, Mail, MapPinned, Printer, Trash2 } from 'lucide-react';
 import { queryClient } from '@/app/query-client';
 import { useExplorerStore } from '../../store/explorer-store';
 import { useSessionStore } from '../../store/session-store';
@@ -17,8 +26,78 @@ import { CopyEmailsModal } from './CopyEmailsModal';
 import { canCreateLists } from '../../store/session-selectors';
 import { cn } from '@/lib/utils';
 import { strictErrorMessage } from '../../lib/strict-error-message';
+import './selection-bar.css';
 
-const selectionHint = 'Toutes les fiches géolocalisées de la recherche';
+export const selectionHint =
+  'Remplace la sélection actuelle par toutes les fiches localisées de la recherche. « Annuler » reste proposé.';
+
+/** Libellé visible ET nom accessible : le nombre réel de fiches localisées quand il est connu. */
+export function selectGeolocatedLabel(count: number | null): string {
+  if (!count) return 'Sélectionner les fiches localisées';
+  return count === 1 ? 'Sélectionner 1 fiche localisée' : `Sélectionner les ${count} fiches localisées`;
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+const TOOLBAR_ITEM = '[data-toolbar-item]';
+
+function toolbarItems(toolbar: HTMLElement | null): HTMLButtonElement[] {
+  if (!toolbar) return [];
+  const items = Array.from(toolbar.querySelectorAll<HTMLButtonElement>(TOOLBAR_ITEM)).filter((item) => !item.disabled);
+  // Ordre de lecture VISUEL : en mode large, « Créer une liste » est placé en fin de barre
+  // avec `order`. Sans mise en page (jsdom), les rectangles sont nuls et l'ordre DOM reste.
+  const rects = new Map(items.map((item) => [item, item.getBoundingClientRect()]));
+  return items.sort((a, b) => {
+    const ra = rects.get(a)!;
+    const rb = rects.get(b)!;
+    const sameRow = Math.abs(ra.top - rb.top) < Math.max(ra.height, rb.height, 1) / 2;
+    return sameRow ? ra.left - rb.left : ra.top - rb.top;
+  });
+}
+
+/**
+ * Barre d'outils ARIA : une seule étape de tabulation, flèches gauche/droite entre les
+ * boutons, Début/Fin. C'est le repli JavaScript pour les navigateurs sans `focusgroup`.
+ * Les modales rendues par la barre sont des portails : leurs touches remontent dans
+ * l'arbre React mais ne sont pas des éléments de la barre, et elles sont donc ignorées.
+ */
+function useRovingToolbar(toolbarRef: RefObject<HTMLDivElement | null>) {
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const items = toolbarItems(toolbarRef.current);
+    const active = activeRef.current && items.includes(activeRef.current) ? activeRef.current : items[0] ?? null;
+    activeRef.current = active;
+    for (const item of items) item.tabIndex = item === active ? 0 : -1;
+  });
+
+  function onFocus(event: ReactFocusEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    if (!(target instanceof HTMLButtonElement) || !target.matches(TOOLBAR_ITEM) || !toolbarRef.current?.contains(target)) return;
+    activeRef.current = target;
+    for (const item of toolbarItems(toolbarRef.current)) item.tabIndex = item === target ? 0 : -1;
+  }
+
+  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || !event.currentTarget.contains(event.target as Node)) return;
+    const items = toolbarItems(toolbarRef.current);
+    const index = items.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const last = items.length - 1;
+    const next =
+      event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
+        : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
+          : event.key === 'Home' ? 0
+            : event.key === 'End' ? last
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    items[next].focus();
+  }
+
+  return { onFocus, onKeyDown };
+}
 
 /**
  * Shared scope guard for the list header and the floating map/table controls.
@@ -42,12 +121,17 @@ export function SelectGeolocated({ markerIds, selectionError, canSelectNow, inHe
     : !markerIds ? 'Recherche en cours…'
       : !ids.length ? 'Aucune fiche géolocalisée à sélectionner.'
         : selectionHint;
+  const label = selectGeolocatedLabel(selectionError ? null : ids.length);
 
   function selectAll() {
     if (!available || canSelectNow?.() === false) return;
     const { selectedObjectIds: previous, replaceSelection } = useExplorerStore.getState();
     replaceSelection(ids);
-    toast.info(`${ids.length} fiche${ids.length > 1 ? 's' : ''} sélectionnée${ids.length > 1 ? 's' : ''}`, {
+    // Le remplacement est dit APRÈS coup aussi : au doigt, l'infobulle n'existe pas.
+    toast.info(`${plural(ids.length, 'fiche')} sélectionnée${ids.length > 1 ? 's' : ''}`, {
+      description: previous.length > 0
+        ? `La sélection précédente (${plural(previous.length, 'fiche')}) a été remplacée.`
+        : undefined,
       action: {
         label: 'Annuler',
         onClick: () => useExplorerStore.getState().replaceSelection(previous),
@@ -63,13 +147,14 @@ export function SelectGeolocated({ markerIds, selectionError, canSelectNow, inHe
         title={hint}
         aria-disabled={!available}
         onClick={selectAll}
+        data-toolbar-item={inHeader ? undefined : ''}
         className={inHeader ? cn(
-          'min-h-8 rounded-[9px] px-3 text-left font-sans text-xs font-semibold',
+          'min-h-8 min-w-0 rounded-[9px] px-3 text-left font-sans text-xs font-semibold leading-tight',
           available ? 'text-teal hover:bg-surface2' : 'cursor-not-allowed text-ink-3',
-        ) : available ? enabledAction : disabledAction}
+        ) : cn('selection-bar__select justify-center', available ? enabledAction : disabledAction)}
       >
-        {inHeader ? 'Sélectionner les fiches géolocalisées' : (
-          <><ShoppingBag className="h-3.5 w-3.5 shrink-0" />Sélection</>
+        {inHeader ? label : (
+          <><MapPinned className="h-3.5 w-3.5 shrink-0" aria-hidden />{label}</>
         )}
       </button>
       <span className="sr-only" id={hintId}>{hint}</span>
@@ -78,6 +163,8 @@ export function SelectGeolocated({ markerIds, selectionError, canSelectNow, inHe
 }
 
 export function SelectionBar({ docked = false, ...selection }: SelectionBarProps & { docked?: boolean }) {
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const roving = useRovingToolbar(toolbarRef);
   const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
   const clearSelection = useExplorerStore((state) => state.clearSelection);
   const langPrefs = useSessionStore((state) => state.langPrefs);
@@ -153,16 +240,29 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
   // remains in the desktop header and on the mobile map.
   if (docked && empty && !printing && !printPois.length && !exportOpen && !emailsOpen) return null;
 
+  // « Vider » retire le bouton qui avait le focus : on le rend au premier bouton restant
+  // de la barre. Si la barre disparaît (ancrée et vide), le navigateur reprend la main.
+  function handleClear() {
+    clearSelection();
+    requestAnimationFrame(() => {
+      const toolbar = toolbarRef.current;
+      if (!toolbar?.isConnected || toolbar.contains(document.activeElement)) return;
+      toolbarItems(toolbar)[0]?.focus();
+    });
+  }
+
   return (
+    <div className={docked ? 'selection-bar-dock' : 'selection-bar-float'}>
     <div
-      className={cn(
-        'pointer-events-auto flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-1 rounded-[14px] bg-ink p-1.5 text-ink-foreground shadow-l',
-        docked ? 'mb-3 mt-1 flex-none self-center max-md:max-w-full max-md:[&>button]:min-h-[44px]' : 'absolute bottom-4 left-1/2 z-30 -translate-x-1/2',
-      )}
+      ref={toolbarRef}
+      className="selection-bar rounded-[14px] bg-ink text-ink-foreground shadow-l"
       role="toolbar"
       aria-label="Actions de sélection"
+      data-empty={empty ? '' : undefined}
+      onFocus={roving.onFocus}
+      onKeyDown={roving.onKeyDown}
     >
-      <span className="inline-flex shrink-0 items-center gap-2 pl-2 pr-3 text-[12.5px] font-semibold tabular-nums">
+      <span className="selection-bar__count inline-flex shrink-0 items-center gap-2 pl-2 pr-3 text-[12.5px] font-semibold tabular-nums">
         <span
           data-selection-count-anchor
           className={cn(
@@ -175,16 +275,44 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
         <span>{count > 1 ? 'fiches' : 'fiche'}</span>
       </span>
 
-      <span className="h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
+      <span className="selection-bar__sep selection-bar__sep--count h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
+
+      {/* Ordre DOM = ordre de lecture de la barre étroite (compteur, Créer une liste, puis
+          actions). En mode large, `order` (selection-bar.css) remet « Créer une liste » en fin. */}
+      {!empty && (
+        <>
+          <span className="selection-bar__sep selection-bar__sep--create h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
+
+          {/* La sélection active se transforme en LISTE (statique) : imprimer / envoyer / partager
+              se font ensuite depuis le module Listes. Remplace l'ancien « Envoyer » inerte. */}
+          {canCreateList && (
+            <button
+              type="button"
+              data-toolbar-item=""
+              disabled={creating}
+              onClick={() => void handleCreateList()}
+              title="Transformer la sélection en liste (imprimer, envoyer, partager)"
+              className={cn(
+                'selection-bar__create inline-flex min-h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground bg-primary text-primary-foreground',
+                creating ? 'cursor-not-allowed opacity-75' : 'hover:shadow-m',
+              )}
+            >
+              <ListPlus className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {creating ? 'Création…' : 'Créer une liste'}
+            </button>
+          )}
+        </>
+      )}
 
       {!docked && <SelectGeolocated {...selection} />}
 
       {/* Les actions qui exigent une sélection n'existent que lorsqu'il y en a une :
-          la barre reste minimale (compteur + Sélection) tant que rien n'est coché. */}
+          la barre reste minimale (compteur + sélection géolocalisée) tant que rien n'est coché. */}
       {!empty && (
-        <>
+        <div className="selection-bar__actions">
           <button
             type="button"
+            data-toolbar-item=""
             disabled={printing || overPrintCap}
             onClick={() => void handlePrintSelection()}
             title={
@@ -192,18 +320,19 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
                 ? `Impression limitée à ${MAX_PRINT_SELECTION} fiches (${count} sélectionnées) — réduisez la sélection ou créez une liste.`
                 : 'Imprimer les fiches sélectionnées (cartes du carnet OTI)'
             }
-            className={printing || overPrintCap ? disabledAction : enabledAction}
+            className={cn('selection-bar__action', printing || overPrintCap ? disabledAction : enabledAction)}
           >
-            <Printer className="h-3.5 w-3.5 shrink-0" />
+            <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {printing ? 'Préparation…' : overPrintCap ? `Imprimer (max ${MAX_PRINT_SELECTION})` : 'Imprimer'}
           </button>
           <button
             type="button"
+            data-toolbar-item=""
             onClick={() => setExportOpen(true)}
             title="Exporter la sélection en Excel (choix des colonnes)"
-            className={enabledAction}
+            className={cn('selection-bar__action', enabledAction)}
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden />
             Excel
           </button>
           {/* Réservé aux éditeurs : l'adresse du prestataire est une donnée
@@ -212,39 +341,26 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
           {canEditObjects && (
             <button
               type="button"
+              data-toolbar-item=""
               onClick={() => setEmailsOpen(true)}
               title="Copier la liste des e-mails des fiches sélectionnées"
-              className={enabledAction}
+              className={cn('selection-bar__action', enabledAction)}
             >
-              <Mail className="h-3.5 w-3.5 shrink-0" />
+              <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
               E-mails
             </button>
           )}
-          <button type="button" onClick={() => clearSelection()} className={enabledAction}>
-            <Trash2 className="h-3.5 w-3.5 shrink-0" />
+          <button
+            type="button"
+            data-toolbar-item=""
+            onClick={handleClear}
+            title="Vider la sélection, y compris les fiches hors de la page"
+            className={cn('selection-bar__action selection-bar__action--clear', enabledAction)}
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
             Vider
           </button>
-
-          <span className="h-[18px] w-px shrink-0 bg-ink-foreground/15" aria-hidden />
-
-          {/* La sélection active se transforme en LISTE (statique) : imprimer / envoyer / partager
-              se font ensuite depuis le module Listes. Remplace l'ancien « Envoyer » inerte. */}
-          {canCreateList && (
-            <button
-              type="button"
-              disabled={creating}
-              onClick={() => void handleCreateList()}
-              title="Transformer la sélection en liste (imprimer, envoyer, partager)"
-              className={cn(
-                'inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground bg-primary text-primary-foreground',
-                creating ? 'cursor-not-allowed opacity-75' : 'hover:shadow-m',
-              )}
-            >
-              <ListPlus className="h-3.5 w-3.5 shrink-0" />
-              {creating ? 'Création…' : 'Créer une liste'}
-            </button>
-          )}
-        </>
+        </div>
       )}
 
       {/* §208 : export Excel de la sélection — Modal gère lui-même son cycle de présence. */}
@@ -271,6 +387,7 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
           </div>,
           document.body,
         )}
+    </div>
     </div>
   );
 }

@@ -100,6 +100,42 @@ describe('list email client — captured generation, prepare/dispatch/result/ack
     expect(net.phases()).toEqual(['prepare', 'dispatch']);
     expect(net.requests.map(r => r.body.expectedObjectIds)).toEqual([['X','Y'],['X','Y']]);
   });
+  it('freezes the reviewed witness at the gesture and sends it unchanged in both phases', async () => {
+    const reviewed: lists.ListEmailReviewedVersion = { lang: 'fr', name: 'Titre relu', intro: null,
+      items: [{ objectId: 'X', note: 'Note relue' }] };
+    const net = network(happy);
+    const pending = lists.sendListByEmail(LIST, EMAIL, { ...intent(), expectedObjectIds: ['X'], reviewed });
+    reviewed.name = 'Modifié après le clic';
+    reviewed.items![0].note = 'Modifiée après le clic';
+    await expect(pending).resolves.toEqual({ trackingUpdated: true });
+    const wire = { lang: 'fr', name: 'Titre relu', intro: null, items: [{ object_id: 'X', note: 'Note relue' }] };
+    expect(net.requests.filter(r => r.body.phase !== 'ack').map(r => r.body.reviewed)).toEqual([wire, wire]);
+  });
+  it.each(['prepare', 'dispatch'])('turns a %s review mismatch into a certain « Envoi suspendu » with both versions', async (phase) => {
+    const reviewed: lists.ListEmailReviewedVersion = { lang: 'fr', name: 'Titre', intro: null,
+      items: [{ objectId: 'X', note: 'Version A' }] };
+    const refusal = json({ error: 'list_review_changed', operationId: OP, outcome: 'not_sent',
+      saved: { items: [{ object_id: 'X', name: 'Hôtel Basalte & Lagon', note: 'Version B' }] } }, 409);
+    const net = network((request) => request.body.phase === phase ? refusal : happy(request));
+    const error = await lists.sendListByEmail(LIST, EMAIL, { ...intent(), expectedObjectIds: ['X'], reviewed }).catch(e => e);
+    expect(error).toBeInstanceOf(lists.ListEmailReviewChangedError);
+    expect(error).not.toBeInstanceOf(lists.ListEmailUnknownError);
+    expect(error.onlyNotes).toBe(true);
+    expect(error.differences).toEqual([{ objectId: 'X', label: 'Hôtel Basalte & Lagon', reviewed: 'Version A', saved: 'Version B' }]);
+    expect(net.phases()).not.toContain('ack');
+  });
+  it('does not treat a review refusal for another operation as certain after dispatch', async () => {
+    network((request) => request.body.phase === 'dispatch'
+      ? json({ error: 'list_review_changed', operationId: PREVIOUS_A, outcome: 'not_sent', saved: {} }, 409) : happy(request));
+    await expect(lists.sendListByEmail(LIST, EMAIL, intent())).rejects.toBeInstanceOf(lists.ListEmailUnknownError);
+  });
+  it('resolves the reviewed English version with the same FR fallbacks as the e-mail', () => {
+    const x = { objectId: 'X', position: 0, noteFr: 'FR', noteEn: null, card: null, phone: null, web: null };
+    expect(lists.listEmailReviewedVersion({ kind: 'static', lang: 'en', name: 'Nom FR', introFr: 'Intro FR' },
+      { name: '', intro: '', items: [x] as never })).toEqual({ lang: 'en', name: 'Nom FR', intro: 'Intro FR', items: [{ objectId: 'X', note: null }] });
+    expect(lists.listEmailReviewedVersion({ kind: 'dynamic', lang: 'fr', name: 'Nom', introFr: null },
+      { name: 'Nom relu', intro: '', items: [x] as never })).toEqual({ lang: 'fr', name: 'Nom relu', intro: null, items: null });
+  });
   it('reads context without an intent, recipient address, SMTP availability check or dispatch', async () => {
     const net = network(() => json({ ok: true, phase: 'context', listId: LIST, userId: USER,
       generations: { [DESTINATION]: '7' } }));

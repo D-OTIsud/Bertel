@@ -325,8 +325,10 @@ export default function ExplorerPage() {
               gradeSection={gradeSection}
               banner={<NameMatchBand />}
               headerActions={<ExplorerViewSwitch />}
-              selectionAction={viewMode === 'liste' ? <SelectGeolocated {...selection} inHeader /> : null}
-              selectionBar={viewMode === 'liste' ? <SelectionBar docked /> : null}
+              // Liste ET partagé : la barre est ancrée sous les résultats, près de la case
+              // cochée, et aucun aperçu de lieu sur la carte ne peut la recouvrir.
+              selectionAction={<SelectGeolocated {...selection} inHeader />}
+              selectionBar={<SelectionBar docked />}
             />
           ) : null}
           {viewMode === 'table' ? (
@@ -355,12 +357,13 @@ export default function ExplorerPage() {
                 selectionScope={selectionScope}
                 {...selection}
                 variant="column"
+                showSelectionBar={viewMode === 'carte'}
                 onCollapse={viewMode === 'split' ? () => setViewMode('liste') : undefined}
                 headerActions={viewMode === 'carte' ? <ExplorerViewSwitch /> : undefined}
               />
             </Suspense>
           ) : null}
-          {/* Les modes carte et split ont leur barre dans MapPanel, la liste dans ResultsList. */}
+          {/* Carte seule : barre dans MapPanel. Liste et partagé : barre ancrée dans ResultsList. */}
           {viewMode === 'table' ? <SelectionBar {...selection} /> : null}
         </div>
       )}

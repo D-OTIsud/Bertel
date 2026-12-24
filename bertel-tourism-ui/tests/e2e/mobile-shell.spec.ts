@@ -32,12 +32,66 @@ for (const width of MOBILE_WIDTHS) {
     const pick = page.getByRole('checkbox', { name: 'Sélectionner Hotel Basalte & Lagon', exact: true });
     const actions = page.getByRole('toolbar', { name: 'Actions de sélection' });
     await expect(actions).toHaveCount(0);
+    const cards = page.locator('article.explorer-result-card');
+    const order = () => cards.evaluateAll((items) => items.map((item) => item.id));
+    const initial = await order();
+    expect(initial.indexOf('result-card-HOTRUN0000000001')).toBeGreaterThan(0);
+    // Leave room for the first appearance of the dock. A check must not move
+    // the card to the top or put a different checkbox under the user's finger.
+    await pick.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const before = await pick.boundingBox();
     await pick.check();
     const clear = actions.getByRole('button', { name: 'Vider', exact: true });
     await expect(clear).toBeInViewport({ ratio: 1 });
+    expect(await order()).toEqual(initial);
+    expect(Math.abs((await pick.boundingBox())!.y - before!.y)).toBeLessThanOrEqual(TOLERANCE_PX);
+    if (width <= 390) {
+      const create = actions.getByRole('button', { name: 'Créer une liste', exact: true });
+      await expect(create).toBeInViewport({ ratio: 1 });
+      const dock = await actions.boundingBox();
+      expect(dock!.height).toBeLessThanOrEqual(104 + TOLERANCE_PX);
+      const secondaryRow = (await clear.boundingBox())!.y;
+      expect((await create.boundingBox())!.y + 44).toBeLessThanOrEqual(secondaryRow);
+      for (const name of ['Imprimer', 'Excel', 'E-mails', 'Vider']) {
+        const action = actions.getByRole('button', { name, exact: true });
+        await expect(action).toBeInViewport({ ratio: 1 });
+        const box = await action.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(Math.abs(box!.y - secondaryRow)).toBeLessThanOrEqual(TOLERANCE_PX);
+        expect(await action.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
+      await expect(actions.locator('button[tabindex="0"]')).toHaveCount(1);
+      await create.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(actions.getByRole('button', { name: 'Imprimer', exact: true })).toBeFocused();
+    }
+    const last = cards.last().getByRole('checkbox');
+    await last.scrollIntoViewIfNeeded();
+    await last.check();
+    await expect(last).toBeChecked();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    expect(await order()).toEqual(initial);
     await clear.click();
     await expect(pick).not.toBeChecked();
+    await expect(last).not.toBeChecked();
     await expect(actions).toHaveCount(0);
+    // At the lower edge, the newly opened dock may cover a previously visible
+    // checkbox. The list should scroll only far enough to reveal that checkbox.
+    const edge = cards.nth(-3).getByRole('checkbox');
+    await edge.evaluate((node) => {
+      node.scrollIntoView({ block: 'end', behavior: 'instant' });
+      node.closest('.overflow-y-auto')!.scrollTop += 20;
+    });
+    await expect(edge).toBeInViewport({ ratio: 1 });
+    const target = (await edge.boundingBox())!;
+    await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+    await expect(edge).toBeChecked();
+    await expect(edge).toBeInViewport({ ratio: 1 });
+    expect(await order()).toEqual(initial);
+    const revealed = await edge.boundingBox();
+    const gap = (await actions.boundingBox())!.y - (revealed!.y + revealed!.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(32);
   });
 }
 

@@ -203,6 +203,20 @@ test('links sustained result hover and selection to the actual map popup', async
   await expect(popup.locator('.map-hover-card__name')).toHaveText('Hotel Basalte & Lagon');
   await expect(pick).toBeChecked();
   await expect(page.locator('.drawer-panel')).not.toBeVisible();
+  // The split-view selection belongs to Results. A preview at the lower
+  // edge of the map must leave Excel and the email commands reachable.
+  const actions = page.getByRole('toolbar', { name: 'Actions de sélection' });
+  await expect(actions).toBeInViewport({ ratio: 1 });
+  const barBox = await actions.boundingBox();
+  const mapBox = await page.locator('.map-panel').boundingBox();
+  expect(barBox!.x + barBox!.width).toBeLessThanOrEqual(mapBox!.x + 1);
+  for (const name of ['Excel', 'E-mails']) {
+    const action = actions.getByRole('button', { name, exact: true });
+    expect(await action.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })).toBe(true);
+  }
 
   // A keyboard preview leaves focus on the result, rather than MapLibre stealing it.
   await page.keyboard.press('Escape');

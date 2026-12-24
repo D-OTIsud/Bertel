@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useUiStore } from '../../store/ui-store';
 import { useExplorerStore } from '../../store/explorer-store';
@@ -100,11 +100,22 @@ export function ResultsList({
 }: ResultsListProps) {
   const [hasMounted, setHasMounted] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
+  const firstCheckRef = useRef<HTMLInputElement | null>(null);
+  // La première sélection fait apparaître la barre. Si elle empiète sur la case
+  // cochée, défiler juste assez pour la garder visible, sans déplacer la page.
+  useLayoutEffect(() => {
+    const box = firstCheckRef.current;
+    firstCheckRef.current = null;
+    const list = scrollRef.current;
+    if (!box || !list?.contains(box)) return;
+    const overlap = box.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (overlap > 0) list.scrollTop += Math.ceil(overlap) + 8;
+  }, [selectedObjectIds]);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const openDrawer = useUiStore((state) => state.openDrawer);
   const toggleTag = useExplorerStore((state) => state.toggleTag);
   const toggleSelectedObject = useExplorerStore((state) => state.toggleSelectedObject);
-  const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
   const selectedCardId = useExplorerStore((state) => state.selectedCardId);
   // Corpus filtré courant (les marqueurs, posés par ExplorerPage) : borne ce qu'on
   // s'autorise à réclamer, cf. selection-hydration.ts.
@@ -154,6 +165,11 @@ export function ResultsList({
   );
   const hydratedSelectionCards = useExplorerSelectionCardsQuery(hydrationIds).data;
 
+  // Une fiche cochée GARDE SA PLACE (revue 2026-12-24) : la faire remonter déplaçait la
+  // liste sous le pointeur, et un second clic au même endroit cochait la mauvaise fiche.
+  // Seules les fiches sélectionnées depuis la carte et absentes des pages chargées
+  // (§125 bis) sont rendues en tête : elles n'ont pas de place d'origine. Elles suivent
+  // l'ordre de la sélection, précédées de la fiche cliquée sur un marqueur.
   const orderedCards = useMemo(() => {
     if (selectedObjectIds.length === 0 && !selectedCardId) {
       return visibleCards;
@@ -163,31 +179,27 @@ export function ResultsList({
     // donc que les fiches effectivement demandées CETTE fois : sinon une fiche sortie du
     // corpus filtré clignoterait en tête avant d'être écartée.
     const wanted = new Set(hydrationIds);
-    const hydrated = hydratedSelectionCards.filter((card) => wanted.has(card.id));
-    const cardsById = new Map<string, ObjectCard>([
-      ...visibleCards.map((card) => [card.id, card] as const),
-      ...hydrated.map((card) => [card.id, card] as const),
-    ]);
-    // La fiche cliquée sur un marqueur passe en tête UNIQUEMENT quand il a fallu la
-    // réclamer : elle n'a alors aucune place d'origine dans la liste, et le défilement
-    // ci-dessous a besoin qu'elle soit rendue. Déjà chargée, elle garde sa place.
-    const hydratedIds = new Set(hydrated.map((card) => card.id));
-    const floatIds =
-      selectedCardId && hydratedIds.has(selectedCardId)
-        ? [selectedCardId, ...selectedObjectIds]
-        : selectedObjectIds;
+    const loadedIds = new Set(visibleCards.map((card) => card.id));
+    const offPage = new Map<string, ObjectCard>();
+    for (const card of hydratedSelectionCards) {
+      if (wanted.has(card.id) && !loadedIds.has(card.id)) offPage.set(card.id, card);
+    }
+    if (offPage.size === 0) {
+      return visibleCards;
+    }
 
+    const floatIds = selectedCardId ? [selectedCardId, ...selectedObjectIds] : selectedObjectIds;
     const floated: ObjectCard[] = [];
     const floatedIds = new Set<string>();
     for (const id of floatIds) {
-      const card = cardsById.get(id);
+      const card = offPage.get(id);
       if (!card || floatedIds.has(id)) {
         continue;
       }
       floatedIds.add(id);
       floated.push(card);
     }
-    return [...floated, ...visibleCards.filter((card) => !floatedIds.has(card.id))];
+    return [...floated, ...visibleCards];
   }, [hydrationIds, hydratedSelectionCards, selectedCardId, selectedObjectIds, visibleCards]);
 
   // §174 — état de repli des sections, local à la vue (pas store/URL) : purement une
@@ -312,6 +324,7 @@ export function ResultsList({
         onToggleTag={toggleTag}
         onToggleSelect={(event) => {
           if (event.currentTarget.checked) {
+            if (selectionBar && selectedObjectIds.length === 0) firstCheckRef.current = event.currentTarget;
             flyStarToSelection(event.currentTarget);
             mapPreview.showSelectionPreview(card);
           }
@@ -340,8 +353,10 @@ export function ResultsList({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
-      <div className="flex min-h-14 flex-none items-center justify-between gap-2 border-b border-line bg-surface px-4">
-        <div className="flex min-w-0 items-center gap-2 font-display text-[13px] font-bold tracking-tight text-ink">
+      <div className="flex min-h-14 flex-none items-center justify-between gap-2 border-b border-line bg-surface px-4 py-1.5">
+        {/* La commande « Sélectionner les N fiches localisées » passe à la ligne dans la
+            colonne étroite du mode partagé plutôt que de tronquer le titre ou le total. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-display text-[13px] font-bold tracking-tight text-ink">
           <h2 className="m-0 truncate">Résultats</h2>
           <span className="truncate font-sans text-xs font-medium text-ink-3">{resultCount} fiches</span>
           {selectionAction}

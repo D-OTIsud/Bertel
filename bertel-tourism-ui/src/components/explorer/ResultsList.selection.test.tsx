@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ResultsList } from './ResultsList';
 import { useExplorerStore } from '../../store/explorer-store';
@@ -78,6 +78,47 @@ describe('ResultsList — sélection hors de la fenêtre paginée', () => {
     expect(first).not.toBeNull();
     // « far » précède la première carte chargée : la sélection flotte en tête.
     expect(far!.compareDocumentPosition(first!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('une fiche cochée garde sa place : la case suivante reste sous le pointeur', () => {
+    useExplorerStore.setState({ visibleObjectIds: ['a', 'b', 'c', 'd'] });
+    renderResultsList({ cards: ['a', 'b', 'c', 'd'].map((id) => makeCard({ id, name: `Fiche ${id}` })) });
+    const order = () => screen.getAllByRole('checkbox', { name: /^Sélectionner Fiche / }).map((box) => box.getAttribute('aria-label'));
+    const expected = ['Sélectionner Fiche a', 'Sélectionner Fiche b', 'Sélectionner Fiche c', 'Sélectionner Fiche d'];
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Fiche c' }));
+    expect(order()).toEqual(expected);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Fiche d' }));
+    expect(order()).toEqual(expected);
+    expect(useExplorerStore.getState().selectedObjectIds).toEqual(['c', 'd']);
+    expect(screen.getByRole('checkbox', { name: 'Sélectionner Fiche c' })).toBeChecked();
+  });
+
+  it('seules les fiches hors page arrivent en tête, dans l’ordre de la sélection ; les fiches chargées restent en place', () => {
+    useExplorerStore.setState({
+      selectedObjectIds: ['b', 'far2', 'far1'],
+      visibleObjectIds: ['a', 'b', 'far1', 'far2'],
+    });
+    selectionCardsResult = [makeCard({ id: 'far1', name: 'Fiche far1' }), makeCard({ id: 'far2', name: 'Fiche far2' })];
+    renderResultsList({ cards: [makeCard({ id: 'a', name: 'Fiche a' }), makeCard({ id: 'b', name: 'Fiche b' })] });
+    expect(screen.getAllByRole('checkbox', { name: /^Sélectionner Fiche / }).map((box) => box.getAttribute('aria-label'))).toEqual([
+      'Sélectionner Fiche far2', 'Sélectionner Fiche far1', 'Sélectionner Fiche a', 'Sélectionner Fiche b',
+    ]);
+  });
+
+  it('une fiche réclamée puis chargée par la pagination n’est rendue qu’une fois, à sa place', () => {
+    useExplorerStore.setState({ selectedObjectIds: ['far'], visibleObjectIds: ['a', 'far'] });
+    selectionCardsResult = [makeCard({ id: 'far', name: 'Fiche far' })];
+    const view = renderResultsList({ cards: [makeCard({ id: 'a', name: 'Fiche a' })] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <ResultsList loading={false} cards={[makeCard({ id: 'a', name: 'Fiche a' }), makeCard({ id: 'far', name: 'Fiche far' })]} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByRole('checkbox', { name: /^Sélectionner Fiche / }).map((box) => box.getAttribute('aria-label'))).toEqual([
+      'Sélectionner Fiche a', 'Sélectionner Fiche far',
+    ]);
   });
 
   it('ne réclame pas les cartes sélectionnées déjà chargées', () => {

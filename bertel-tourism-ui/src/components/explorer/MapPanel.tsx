@@ -163,6 +163,8 @@ function getCategoryLabel(type: string): string {
 
 interface MapPanelProps extends SelectionBarProps {
   selectionScope?: string | null;
+  /** En mode partagé, la barre de sélection est déjà ancrée sous les résultats. */
+  showSelectionBar?: boolean;
   objects: ObjectCard[];
   variant?: 'panel' | 'column';
   /** D16 : rend un bouton « Replier » dans l'en-tête (mode split → vue liste). */
@@ -172,7 +174,7 @@ interface MapPanelProps extends SelectionBarProps {
   onCompactMarkerSelect?: (cardId: string, restoreMarkerFocus: () => boolean) => void;
 }
 
-export function MapPanel({ objects, selectionScope, markerIds, selectionError, canSelectNow, variant = 'panel', onCollapse, headerActions, onCompactMarkerSelect }: MapPanelProps) {
+export function MapPanel({ objects, selectionScope, showSelectionBar = true, markerIds, selectionError, canSelectNow, variant = 'panel', onCollapse, headerActions, onCompactMarkerSelect }: MapPanelProps) {
   const markerStyles = useUiStore((state) => state.markerStyles);
   const openDrawer = useUiStore((state) => state.openDrawer);
 
@@ -1267,7 +1269,9 @@ export function MapPanel({ objects, selectionScope, markerIds, selectionError, c
               : lassoFeedback}
           </div>
         ) : null}
-        <SelectionBar canSelectNow={canSelectNow} markerIds={selectionScope ? markerIds : undefined} selectionError={selectionError} />
+        {showSelectionBar && (
+          <SelectionBar canSelectNow={canSelectNow} markerIds={selectionScope ? markerIds : undefined} selectionError={selectionError} />
+        )}
       </div>
     </section>
   );

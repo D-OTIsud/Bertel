@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { EditorNav } from './EditorNav';
+import { EditorNav, mobileOptionLabel } from './EditorNav';
 import { makeSections } from '../section-config';
 import type { EditorToolItem } from './editor-tools';
 
@@ -24,6 +24,33 @@ describe('EditorNav mobile select', () => {
     const select = screen.getByRole('combobox', { name: 'Aller à la section' });
     expect(select).toHaveValue('05');
     expect(screen.getByRole('button', { current: 'location' })).toHaveTextContent('Médias');
+  });
+
+  it('signale en toutes lettres les sections à corriger dans le sélecteur mobile', () => {
+    render(
+      <EditorNav
+        groups={makeSections('HEB')}
+        activeNum="01"
+        onSelect={() => {}}
+        sectionState={{
+          '02': { pct: 40, status: 'req' },
+          '04': { pct: 80, status: 'warn' },
+          '05': { pct: 100, status: 'ok' },
+        }}
+      />,
+    );
+    const select = screen.getByRole('combobox', { name: 'Aller à la section' }) as HTMLSelectElement;
+    const text = (value: string) => Array.from(select.options).find((option) => option.value === value)?.textContent;
+    expect(text('02')).toMatch(/^02 · .+ · à corriger$/);
+    expect(text('04')).toMatch(/^04 · .+ · conseil$/);
+    expect(text('05')).toMatch(/^05 · Médias$/);
+    expect(screen.getByRole('button', { name: /02 .*à corriger.*40%/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /04 .*conseil.*80%/ })).toBeInTheDocument();
+  });
+
+  it('mobileOptionLabel conserve la numérotation et la mention « Non applicable »', () => {
+    expect(mobileOptionLabel('09', 'Démarche durable', 'na')).toBe('09 · Démarche durable — Non applicable');
+    expect(mobileOptionLabel('02', 'Localisation', 'req')).toBe('02 · Localisation · à corriger');
   });
 
   it('fires onSelect when picking a distant section from the select', () => {

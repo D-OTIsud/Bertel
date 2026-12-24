@@ -91,7 +91,7 @@ jest.mock('@/features/explorer/export/ExportExcelModal',()=>({ExportExcelModal:(
 
 const cards=(...ids:string[])=>ids.map(id=>({id,name:id,type:'HOT',status:'published',location:{city:'Saint-Pierre',lat:-21.2,lon:55.4},labels:[],tagChips:[]} as ObjectCard));
 const page=(...ids:string[])=>({cards:cards(...ids),cursors:{},labelRankCounts:{labelled:0,equivalent:0},totalCount:ids.length});
-const select=()=>screen.getByRole('button',{name:/^Sélection(ner les fiches géolocalisées)?$/});
+const select=()=>screen.getByRole('button',{name:/^Sélectionner (les )?(\d+ )?fiches? localisées?$/});
 const state=useExplorerStore.getState;
 const initial={filters:state(),ui:useUiStore.getState(),view:useExplorerViewStore.getState(),session:useSessionStore.getState()};
 function Mounted(){

@@ -216,6 +216,35 @@ describe('SectionLocation', () => {
     expect(screen.queryByText(/zone touristique/i)).not.toBeInTheDocument();
   });
 
+  it.each(['combobox', 'textbox'] as const)('links one inline publication error to the empty Commune %s until corrected', (role) => {
+    const draft = modules();
+    draft.location.main.city = ' ';
+    if (role === 'combobox') draft.location.zoneOptions = [{ code: '97411', label: 'Saint-Pierre' }];
+    function Harness() {
+      const editor = useObjectEditorState('o1', draft);
+      return <SectionLocation editor={editor} permissions={perms} />;
+    }
+    render(<Harness />);
+    const commune = screen.getByRole(role, { name: 'Commune' });
+    const message = 'À compléter avant publication.';
+    expect(screen.getByText(message)).toHaveAttribute('id', commune.getAttribute('aria-describedby'));
+    expect(commune).toHaveAccessibleDescription(message);
+    expect(commune).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(commune, { target: { value: role === 'combobox' ? '97411' : 'Saint-Pierre' } });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(commune).not.toHaveAttribute('aria-invalid');
+    expect(commune).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('accepts a standalone INSEE code even if the GPS still needs attention', () => {
+    const draft = modules();
+    draft.location.main.city = '';
+    draft.location.main.codeInsee = '97411';
+    const { result } = renderHook(() => useObjectEditorState('o1', draft));
+    render(<SectionLocation editor={result.current} permissions={perms} />);
+    expect(screen.queryByText('À compléter avant publication.')).not.toBeInTheDocument();
+  });
+
   it('uses a ref_commune select for Commune and snaps the legacy city text to its option', () => {
     const base = modules();
     base.location.zoneOptions = [

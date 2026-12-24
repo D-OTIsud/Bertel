@@ -1,0 +1,152 @@
+/*
+ * Barre de sélection Explorer. Elle s'adapte à la largeur de son conteneur, pas à
+ * celle de la fenêtre : la même barre est ancrée sous la colonne Résultats (mode
+ * partagé, environ 400 px), sous la liste mobile (320 à 390 px), sous la liste
+ * pleine largeur, ou flotte sur la carte seule.
+ * Les couleurs et la typographie restent dans les classes Tailwind du composant.
+ */
+
+.selection-bar-dock,
+.selection-bar-float {
+  container: selection-bar / inline-size;
+  display: flex;
+  justify-content: center;
+}
+
+/* Ancrée : sœur de la zone de défilement. Elle ne recouvre jamais une carte. */
+.selection-bar-dock {
+  flex: none;
+  width: 100%;
+  padding: 4px 12px 12px;
+}
+
+/* Flottante (carte seule, table, carte mobile) : seule la barre capte le pointeur. */
+.selection-bar-float {
+  position: absolute;
+  inset-inline: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.selection-bar {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 6px;
+}
+
+/* Mode large : compteur | sélection et actions | Créer une liste, comme avant. */
+.selection-bar__count,
+.selection-bar__sep--count { order: 0; }
+.selection-bar__select,
+.selection-bar__actions { order: 1; }
+.selection-bar__sep--create,
+.selection-bar__create { order: 2; }
+
+.selection-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* Les libellés longs (« Imprimer (max 50) », texte agrandi) passent à la ligne. */
+.selection-bar__action,
+.selection-bar__select,
+.selection-bar__create {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+
+@media (pointer: coarse) {
+  .selection-bar .selection-bar__action,
+  .selection-bar .selection-bar__select,
+  .selection-bar .selection-bar__create {
+    min-height: 44px;
+  }
+}
+
+/*
+ * Barre étroite : deux rangées d'environ 104 px. Rangée 1 : compteur à gauche,
+ * « Créer une liste » à droite. Rangée 2 : cellules égales, icône au-dessus
+ * du libellé. « Vider » est un peu séparé. Si « E-mails » est masqué, la
+ * rangée passe à trois cellules.
+ */
+@container selection-bar (max-width: 39.99rem) {
+  .selection-bar {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "count create"
+      "select select"
+      "actions actions";
+    align-items: center;
+    gap: 4px;
+  }
+
+  .selection-bar-dock .selection-bar {
+    grid-template-areas:
+      "count create"
+      "actions actions";
+  }
+
+  .selection-bar[data-empty] {
+    grid-template-areas: "count create";
+  }
+
+  .selection-bar[data-empty] .selection-bar__select { grid-area: create; }
+
+  .selection-bar__sep { display: none; }
+  .selection-bar__count { grid-area: count; min-height: 44px; }
+  .selection-bar__create { grid-area: create; justify-self: end; }
+  .selection-bar__select { grid-area: select; justify-self: stretch; }
+
+  .selection-bar .selection-bar__create,
+  .selection-bar .selection-bar__select {
+    min-height: 44px;
+    height: auto;
+    padding-block: 6px;
+  }
+
+  .selection-bar__actions {
+    grid-area: actions;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .selection-bar .selection-bar__action {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 44px;
+    min-width: 0;
+    padding: 4px 2px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .selection-bar__action--clear {
+    position: relative;
+    margin-inline-start: 6px;
+  }
+
+  .selection-bar__action--clear::before {
+    content: "";
+    position: absolute;
+    inset-block: 8px;
+    inset-inline-start: -4px;
+    width: 1px;
+    background: currentColor;
+    opacity: 0.2;
+  }
+}

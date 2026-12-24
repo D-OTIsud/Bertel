@@ -33,4 +33,19 @@ describe('CompletionRing', () => {
     expect(screen.getByText('Identité')).toBeInTheDocument();
     expect(screen.getByText('Descriptions')).toBeInTheDocument();
   });
+
+  it('place la légende sous l’anneau et expose un nom accessible complet', () => {
+    const { container } = render(<CompletionRing overall={54} sections={[]} />);
+    const ring = screen.getByRole('img', { name: 'Remplissage : 54 % des informations renseignées' });
+    expect(within(ring).queryByText('informations renseignées')).toBeNull();
+    const legend = container.querySelector('.edit-nav__ring__legend') as HTMLElement;
+    expect(legend).toHaveTextContent('informations renseignées');
+    expect(ring.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('n’affiche plus de faux lien « Voir détails › »', () => {
+    const { container } = render(<CompletionRing overall={54} sections={[]} />);
+    expect(container).not.toHaveTextContent(/Voir détails/);
+    expect(container).not.toHaveTextContent('›');
+  });
 });

@@ -20,6 +20,16 @@ jest.mock('../components/explorer/FiltersPanel', () => ({ FiltersPanel: () => nu
 jest.mock('../components/explorer/ExplorerActiveFilters', () => ({ ExplorerActiveFilters: () => null }));
 jest.mock('../components/explorer/NameMatchBand', () => ({ NameMatchBand: () => null }));
 jest.mock('@/features/explorer/export/ExportExcelModal', () => ({ ExportExcelModal: () => null }));
+// La carte réelle exige WebGL. Ce double rend la VRAIE barre flottante que MapPanel affiche :
+// en mode partagé, elle doit s'effacer au profit de la barre ancrée sous les résultats.
+jest.mock('../components/explorer/MapPanel', () => {
+  const React = jest.requireActual('react') as typeof import('react');
+  const { SelectionBar } = jest.requireActual('../components/explorer/SelectionBar') as typeof import('../components/explorer/SelectionBar');
+  return {
+    MapPanel: (props: { markerIds?: string[]; showSelectionBar?: boolean }) =>
+      React.createElement('section', { 'aria-label': 'Carte (double de test)' }, props.showSelectionBar !== false && React.createElement(SelectionBar, { markerIds: props.markerIds })),
+  };
+});
 
 function cards(...ids: string[]): ObjectCard[] {
   return ids.map(id => ({ id, name: id, type: 'HOT', status: 'published', location: {}, labels: [] } as ObjectCard));
@@ -29,11 +39,11 @@ function page(...ids: string[]) {
   return { cards: cards(...ids), cursors: {}, labelRankCounts: { labelled: 0, equivalent: 0 }, totalCount: ids.length };
 }
 
-const select = () => screen.getByRole('button', { name: /^Sélection(ner les fiches géolocalisées)?$/ });
+const select = () => screen.getByRole('button', { name: /^Sélectionner (les )?(\d+ )?fiches? localisées?$/ });
 const basket = () => useExplorerStore.getState().selectedObjectIds;
 const ready = () => waitFor(() => expect(select()).toHaveAttribute('aria-disabled', 'false'));
 
-async function openExplorer(viewMode: 'table' | 'liste') {
+async function openExplorer(viewMode: 'table' | 'liste' | 'split') {
   useExplorerViewStore.setState({ viewMode });
   useExplorerStore.getState().setSearch('');
   useExplorerStore.setState({ selectedObjectIds: ['far'] });
@@ -63,7 +73,7 @@ it('garde la commande géolocalisée dans l’en-tête et libère la barre aprè
   act(() => useExplorerStore.getState().clearSelection());
   const header = screen.getByRole('heading', { name: 'Résultats' }).parentElement;
   expect(header).toContainElement(select());
-  expect(select()).toHaveAccessibleName('Sélectionner les fiches géolocalisées');
+  expect(select()).toHaveAccessibleName('Sélectionner les 2 fiches localisées');
   expect(screen.queryByRole('toolbar', { name: 'Actions de sélection' })).toBeNull();
   fireEvent.click(select());
   expect(basket()).toEqual(['a1', 'a2']);
@@ -75,6 +85,34 @@ it('garde la commande géolocalisée dans l’en-tête et libère la barre aprè
   expect(basket()).toEqual([]);
   expect(screen.getByRole('checkbox', { name: 'Sélectionner a1' })).not.toBeChecked();
   expect(screen.queryByRole('toolbar', { name: 'Actions de sélection' })).toBeNull();
+});
+
+it('mode partagé : une seule barre, ancrée sous les résultats, et la fiche cochée garde sa place', async () => {
+  const info = jest.spyOn(toast, 'info');
+  await openExplorer('split');
+  act(() => useExplorerStore.getState().clearSelection());
+  const column = screen.getByRole('heading', { name: 'Résultats' }).closest('div.flex-col');
+  expect(column).not.toBeNull();
+  expect(column).toContainElement(select());
+  expect(screen.getAllByRole('button', { name: /^Sélectionner (les )?(\d+ )?fiches? localisées?$/ })).toHaveLength(1);
+
+  const order = () => screen.getAllByRole('checkbox', { name: /^Sélectionner a\d$/ }).map((box) => box.getAttribute('aria-label'));
+  expect(order()).toEqual(['Sélectionner a1', 'Sélectionner a2']);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner a2' }));
+  expect(order()).toEqual(['Sélectionner a1', 'Sélectionner a2']);
+
+  const toolbars = screen.getAllByRole('toolbar', { name: 'Actions de sélection' });
+  expect(toolbars).toHaveLength(1);
+  expect(column).toContainElement(toolbars[0]);
+
+  // « Tout sélectionner » remplace la sélection, le dit, et reste annulable.
+  fireEvent.click(select());
+  expect(basket()).toEqual(['a1', 'a2']);
+  expect(info.mock.calls[0][1]?.description).toBe('La sélection précédente (1 fiche) a été remplacée.');
+  const action = info.mock.calls[0][1]?.action;
+  if (!action || typeof action !== 'object' || !('onClick' in action)) throw new Error('Annuler absent');
+  act(() => action.onClick({} as React.MouseEvent<HTMLButtonElement>));
+  expect(basket()).toEqual(['a2']);
 });
 
 it.each(['table', 'liste'] as const)('sélection en %s limitée aux seuls marqueurs du bon résultat', async mode => {

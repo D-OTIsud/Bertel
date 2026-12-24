@@ -94,7 +94,9 @@ const A = 'd2000000-0000-4000-8000-000000000001', B = 'd2000000-0000-4000-8000-0
 function request(phase: string, operation = A, extra: Record<string, unknown> = {}): NextRequest {
   return new Request('https://synthetic.invalid/api/lists/send', {
     method: 'POST', headers: { authorization: 'Bearer synthetic-token', 'content-type': 'application/json', 'Idempotency-Key': operation },
-    body: JSON.stringify({ phase, listId: 'd2000000-0000-4000-8000-000000000020', toEmail: 'recipient@example.invalid', ...extra }),
+    // Witness of the reviewed version, matching the synthetic saved list (see route review check).
+    body: JSON.stringify({ phase, listId: 'd2000000-0000-4000-8000-000000000020', toEmail: 'recipient@example.invalid',
+      reviewed: { lang: 'fr', name: 'Synthetic list', intro: null, items: [] }, ...extra }),
   }) as NextRequest;
 }
 async function send(handler: Handler, operation = A, generation = '0', extra: Record<string, unknown> = {}, acknowledge = true) {

@@ -36,6 +36,22 @@ export function formatLastObjectUpdate(iso: string | null | undefined): string {
   return `Dernière mise à jour · ${datePart}`;
 }
 
+/** Vrai seulement si la date de dernière mise à jour est connue et valide (condition du point vert). */
+export function hasKnownObjectUpdate(iso: string | null | undefined): boolean {
+  return Boolean(iso) && !Number.isNaN(new Date(iso as string).getTime());
+}
+
+/** « 2 modifications non enregistrées » — état local, distinct de la publication. */
+export function formatDirtyCount(dirtyCount: number): string {
+  const plural = dirtyCount > 1 ? 's' : '';
+  return `${dirtyCount} modification${plural} non enregistrée${plural}`;
+}
+
+/**
+ * Libellé de l'état local de la fiche dans la barre d'actions. Il ne parle que de
+ * l'enregistrement : la publication a sa propre ligne d'état. Une date inconnue ne
+ * produit jamais « Dernière mise à jour · — » mais « Aucune modification ».
+ */
 export function buildEditTopSaveLabel(options: {
   statusMessage: string | null;
   dirtyCount: number;
@@ -45,10 +61,11 @@ export function buildEditTopSaveLabel(options: {
     return options.statusMessage;
   }
 
-  const lastUpdate = formatLastObjectUpdate(options.lastSavedAt);
   if (options.dirtyCount > 0) {
-    const dirtyHint = `${options.dirtyCount} modif. locale${options.dirtyCount > 1 ? 's' : ''} · Publier pour enregistrer`;
-    return `${lastUpdate} · ${dirtyHint}`;
+    return formatDirtyCount(options.dirtyCount);
   }
-  return lastUpdate;
+  if (!hasKnownObjectUpdate(options.lastSavedAt)) {
+    return 'Aucune modification';
+  }
+  return formatLastObjectUpdate(options.lastSavedAt);
 }

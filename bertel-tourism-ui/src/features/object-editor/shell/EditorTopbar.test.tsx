@@ -104,3 +104,106 @@ describe('EditorTopbar', () => {
     expect(screen.getByRole('button', { name: /Publié/ })).toBeInTheDocument();
   });
 });
+
+describe('EditorTopbar — design validé (état local, publication, actions)', () => {
+  it('ne demande jamais de « Publier pour enregistrer » et décrit l’état local', () => {
+    const { container } = render(<EditorTopbar {...baseProps} dirtyCount={2} lastSavedAt="2026-01-02" />);
+    expect(container).not.toHaveTextContent(/Publier pour enregistrer/);
+    expect(screen.getByText('2 modifications non enregistrées')).toBeInTheDocument();
+  });
+
+  it('n’affiche pas le point vert quand la date est inconnue', () => {
+    const { container } = render(<EditorTopbar {...baseProps} lastSavedAt={null} />);
+    expect(screen.getByText('Aucune modification')).toBeInTheDocument();
+    expect(container.querySelector('.edit-top__save .pulse')).toBeNull();
+    expect(container).not.toHaveTextContent('Dernière mise à jour · —');
+  });
+
+  it('affiche le point vert seulement avec une date connue et sans modification', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-05-20T12:00:00Z'));
+    const { container, rerender } = render(<EditorTopbar {...baseProps} lastSavedAt="2026-05-20T11:45:00Z" />);
+    expect(container.querySelector('.edit-top__save .pulse')).not.toBeNull();
+    rerender(<EditorTopbar {...baseProps} lastSavedAt="2026-05-20T11:45:00Z" dirtyCount={1} />);
+    expect(container.querySelector('.edit-top__save .pulse')).toBeNull();
+    jest.useRealTimers();
+  });
+
+  it('annonce l’état local et l’état de publication dans des régions live polies', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={3} onShowBlockers={jest.fn()} />);
+    const regions = screen.getAllByRole('status');
+    expect(regions.some((region) => /Aucune modification/.test(region.textContent ?? ''))).toBe(true);
+    expect(regions.some((region) => /Brouillon.*3 blocages avant publication/.test(region.textContent ?? ''))).toBe(true);
+    for (const region of regions) expect(region).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('ligne d’état : statut réel + même compteur de blocages, ouvre la modale avec le bouton déclencheur', () => {
+    const onShowBlockers = jest.fn();
+    render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={3} onShowBlockers={onShowBlockers} />);
+    const line = screen.getByRole('button', { name: 'Brouillon 3 blocages avant publication' });
+    fireEvent.click(line);
+    expect(onShowBlockers).toHaveBeenCalledWith(line);
+  });
+
+  it('ligne d’état sans blocage : « Publiable », sans faux lien quand rien n’est ouvrable', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="published" blockerCount={0} warningCount={0} />);
+    expect(screen.getByText('Publié — en ligne')).toBeInTheDocument();
+    expect(screen.getByText('Publiable')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Publiable/ })).toBeNull();
+    expect(document.querySelector('.edit-top__chev')).toBeNull();
+  });
+
+  it('distingue les conseils des blocages', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={0} warningCount={2} onShowBlockers={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Brouillon 2 conseils' })).toBeInTheDocument();
+  });
+
+  it('un seul « quitter » : la flèche de retour, sans bouton « Annuler » doublon', () => {
+    const onCancel = jest.fn();
+    render(<EditorTopbar {...baseProps} onCancel={onCancel} />);
+    expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "Retour à l'Explorer" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('garde un nom accessible complet pour l’aperçu et le groupe de modes', () => {
+    render(<EditorTopbar {...baseProps} />);
+    const preview = screen.getByRole('button', { name: 'Aperçu fiche' });
+    // Both words belong to one flex item so the button gap does not add a second space.
+    expect(preview.firstElementChild).toHaveTextContent('Aperçu fiche');
+    expect(screen.getByRole('group', { name: "Mode d'édition" })).toBeInTheDocument();
+  });
+
+  it('relie Enregistrer à l’état local et Publier à la ligne de publication', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={1} onShowBlockers={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toHaveAccessibleDescription('Aucune modification');
+    expect(screen.getByRole('button', { name: 'Publier' })).toHaveAccessibleDescription('Brouillon 1 blocage avant publication');
+  });
+
+  it('pendant l’enregistrement, les deux actions sont désactivées et Enregistrer est occupé', () => {
+    render(<EditorTopbar {...baseProps} dirtyCount={1} savingDraft saveFeedback="pending" />);
+    const save = screen.getByRole('button', { name: /Enregistrement…/ });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Publier' })).toBeDisabled();
+  });
+
+  it('mode contributeur : conserve « Proposer une modification » et son retour de succès', () => {
+    const { rerender } = render(<EditorTopbar {...baseProps} dirtyCount={1} contributorMode />);
+    expect(screen.getByRole('button', { name: 'Proposer une modification' })).toHaveClass('primary');
+    expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull();
+    rerender(<EditorTopbar {...baseProps} dirtyCount={0} contributorMode saveFeedback="success" />);
+    expect(screen.getByRole('button', { name: /Proposition envoyée/ })).toBeInTheDocument();
+  });
+
+  it('respecte les droits : Publier reste désactivé quand publishDisabled', () => {
+    render(<EditorTopbar {...baseProps} publishDisabled />);
+    expect(screen.getByRole('button', { name: 'Publier' })).toBeDisabled();
+  });
+
+  it('place Publier puis Enregistrer côte à côte dans la zone de validation', () => {
+    const { container } = render(<EditorTopbar {...baseProps} dirtyCount={1} />);
+    const actions = container.querySelector('.edit-top__commit-actions') as HTMLElement;
+    expect(Array.from(actions.querySelectorAll('button'), (b) => b.textContent)).toEqual(['Publier', 'Enregistrer']);
+  });
+});

@@ -55,6 +55,7 @@ import { EditorModalContext } from './primitives/EditorModal';
 import { buildEditorTools, archiveTargetStatus, type EditorToolKey } from './shell/editor-tools';
 import type { HistoryRailItem } from './widgets/HistoryRail';
 import { useEditorScrollSpy } from './useEditorScrollSpy';
+import { useKeepActiveFieldVisible } from './useKeepActiveFieldVisible';
 import './object-editor.css';
 import './editor-print.css';
 import { strictErrorMessage } from '../../lib/strict-error-message';
@@ -510,6 +511,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const sections = useMemo(() => getRegisteredSections(meta.archetype), [meta.archetype]);
   const sectionNums = useMemo(() => sections.map((section) => section.num), [sections]);
   const { mainRef, activeNum, scrollToSection } = useEditorScrollSpy(sectionNums);
+  useKeepActiveFieldVisible(mainRef);
   const pendingEssentialSection = useRef<string | null>(null);
   const goToEssentialSection = useCallback((num: string) => {
     const section = document.getElementById(`section-${num}`);
@@ -791,6 +793,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         dirtyCount={dirtyCount}
         lastSavedAt={lastSavedAt}
         lastUpdatedSource={lastUpdatedSource}
+        publicationStatus={lifecycleStatus}
         blockerCount={validation.blockers.length}
         warningCount={validation.warnings.length}
         publishing={publishObject.isPending}
@@ -894,13 +897,14 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         </div>
         <EditorRail
           objectId={objectId}
-          status={editor.draft.generalInfo.status || 'draft'}
+          status={lifecycleStatus}
           overallCompletion={overallCompletion}
           essentialCompletion={essentialCompletion}
           sectionNums={sectionNums}
           publishable={validation.blockers.length === 0}
           sections={sectionCompletions}
           issues={validationIssues}
+          sectionLabels={sectionLabels}
           historyItems={historyItems}
           onGoToSection={scrollToSection}
           onGoToIssue={(issue) => {

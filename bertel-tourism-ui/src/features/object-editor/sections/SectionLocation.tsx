@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { INVALID_GPS_PAIR_MESSAGE, parseMainGpsPair } from '../../../lib/location-gps';
 import { useLocationReferenceOptionsQuery } from '../../../hooks/useExplorerQueries';
 import { Fs, Field, Input, ReferenceSelect } from '../primitives';
+import { hasPublicationCommune } from '../editor-validation';
 import { MarkdownEditorLazy } from '../../../components/markdown/MarkdownEditorLazy';
 import type { SectionProps } from './section-types';
 import type { ObjectWorkspaceLocationForm } from '../../../services/object-workspace-parser';
@@ -45,7 +46,12 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
   const lieuDitOptions = locationReferences?.lieuDits ?? [];
   const gps = parseMainGpsPair(main.latitude, main.longitude);
   const hasCoords = gps.status === 'valid';
-  const gpsLabel = hasCoords ? 'Géocodé' : gps.status === 'invalid' ? 'GPS à vérifier' : 'GPS manquant';
+  // La pastille décrit le seul point GPS : « Géocodé » vert laissait croire la section
+  // complète alors que la commune (obligatoire) pouvait manquer. Ton neutre tant que
+  // la commune bloque ; l'erreur de commune reste portée par le champ et le diagnostic.
+  const communeMissing = !hasPublicationCommune(main);
+  const gpsLabel = hasCoords ? 'Coordonnées GPS présentes' : gps.status === 'invalid' ? 'GPS à vérifier' : 'GPS manquant';
+  const gpsTone: 'ok' | 'warn' | 'neutral' = hasCoords ? (communeMissing ? 'neutral' : 'ok') : 'warn';
 
   function patch(next: Partial<ObjectWorkspaceLocationForm>) {
     editor.replaceModule('location', { ...location, main: { ...main, ...next } });
@@ -133,7 +139,7 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
       title={isItinerary ? 'Départ & accès' : 'Localisation'}
       sub={isItinerary ? 'Localisation du point de départ et indications pour le rejoindre' : 'Adresse postale, commune, lieu-dit, coordonnées GPS'}
       folded={folded}
-      pill={{ tone: hasCoords ? 'ok' : 'warn', label: gpsLabel }}
+      pill={{ tone: gpsTone, label: gpsLabel }}
     >
       <div className="location-address-mode">
         <label>
@@ -185,7 +191,7 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
         <Field label="Code postal" required={!isItinerary && !noStreetAddress}>
           <Input value={main.postcode} onChange={(v) => patch({ postcode: v })} mono />
         </Field>
-        <Field label="Commune" required>
+        <Field label="Commune" required error={communeMissing ? 'À compléter avant publication.' : undefined}>
           {communeOptions.length > 0 ? (
             <ReferenceSelect
               value={communeCode}

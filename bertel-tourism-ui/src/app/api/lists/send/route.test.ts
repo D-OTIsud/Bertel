@@ -44,9 +44,11 @@ function req(body: Record<string, unknown>): NextRequest {
   return new NextRequest('https://app.test/api/lists/send', {
     method: 'POST',
     headers: { authorization: 'Bearer t', 'content-type': 'application/json', 'Idempotency-Key': 'd2000000-0000-4000-8000-000000000001' },
-    body: JSON.stringify({ phase: 'prepare', expectedGeneration: '0', ...body }),
+    body: JSON.stringify({ phase: 'prepare', expectedGeneration: '0', reviewed: REVIEWED, ...body }),
   });
 }
+// Witness of the version reviewed in the editor, identical to LIST_ROW as rendered.
+const REVIEWED = { lang: 'fr', name: 'Ma liste', intro: null, items: [] as Array<{ object_id: string; note: string | null }> };
 
 async function send(request: NextRequest) {
   const input = await request.clone().json();
@@ -119,7 +121,7 @@ describe('POST /api/lists/send — marquage après envoi SMTP accepté', () => {
   it.each(['prepare', 'dispatch'])('checks saved membership before any side effects at %s', async phase => {
     const { rpc, serverRpc } = setup({});
     const response = await POST(req({ phase, dispatchToken: 'd2000000-0000-4000-8000-000000000099',
-      listId: 'list-1', toEmail: 'a@example.com', expectedObjectIds: ['X'] }));
+      listId: 'list-1', toEmail: 'a@example.com', expectedObjectIds: ['X'], reviewed: { ...REVIEWED, items: [{ object_id: 'X', note: null }] } }));
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
       error: 'list_items_changed', operationId: 'd2000000-0000-4000-8000-000000000001', outcome: 'not_sent',

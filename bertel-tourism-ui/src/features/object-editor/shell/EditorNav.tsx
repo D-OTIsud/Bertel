@@ -20,6 +20,21 @@ interface EditorNavProps {
 }
 
 /**
+ * Libellé d'option du sélecteur mobile : garde la numérotation 01–17 partagée et
+ * signale l'état en toutes lettres (un <option> ne peut pas porter de pastille).
+ */
+export function mobileOptionLabel(num: string, label: string, status?: EditorNavStatus): string {
+  const suffix = status === 'na'
+    ? ' — Non applicable'
+    : status === 'req'
+      ? ' · à corriger'
+      : status === 'warn'
+        ? ' · conseil'
+        : '';
+  return `${num} · ${label}${suffix}`;
+}
+
+/**
  * Presentational grouped section nav. Scroll-spy (tracking `activeNum` from the
  * scroll position) and scroll-into-view on select are owned by ObjectEditPage.
  * The OUTILS group is data-driven via `tools` (see shell/editor-tools.ts).
@@ -46,7 +61,7 @@ export function EditorNav({
           <optgroup key={g.group} label={g.group}>
             {g.items.map((it) => (
               <option key={it.num} value={it.num}>
-                {it.num} — {it.label}{sectionState[it.num]?.status === 'na' ? ' — Non applicable' : ''}
+                {mobileOptionLabel(it.num, it.label, sectionState[it.num]?.status)}
               </option>
             ))}
           </optgroup>
@@ -72,6 +87,8 @@ export function EditorNav({
                   <span className="label">
                     <span className="edit-nav__num">{it.num}</span>
                     {it.label}
+                    {state?.status === 'req' && <span className="sr-only"> à corriger</span>}
+                    {state?.status === 'warn' && <span className="sr-only"> conseil</span>}
                   </span>
                   {statLabel ? (
                     <span className={`edit-nav__stat ${state?.status ?? ''}`}>{statLabel}</span>

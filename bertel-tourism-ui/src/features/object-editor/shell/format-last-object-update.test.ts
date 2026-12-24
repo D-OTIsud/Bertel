@@ -1,4 +1,4 @@
-import { buildEditTopSaveLabel, formatLastObjectUpdate } from './format-last-object-update';
+import { buildEditTopSaveLabel, formatLastObjectUpdate, hasKnownObjectUpdate } from './format-last-object-update';
 
 describe('formatLastObjectUpdate', () => {
   beforeEach(() => {
@@ -26,12 +26,34 @@ describe('formatLastObjectUpdate', () => {
 });
 
 describe('buildEditTopSaveLabel', () => {
-  it('prioritizes status message and appends dirty hint after last update', () => {
+  it('prioritizes status message, then describes local unsaved changes without asking to publish', () => {
     expect(buildEditTopSaveLabel({ statusMessage: 'Publié.', dirtyCount: 2, lastSavedAt: '2026-01-02' })).toBe(
       'Publié.',
     );
-    expect(
-      buildEditTopSaveLabel({ statusMessage: null, dirtyCount: 2, lastSavedAt: '2026-01-02' }),
-    ).toMatch(/Dernière mise à jour · .* · 2 modif\. locales · Publier pour enregistrer/);
+    const dirty = buildEditTopSaveLabel({ statusMessage: null, dirtyCount: 2, lastSavedAt: '2026-01-02' });
+    expect(dirty).toBe('2 modifications non enregistrées');
+    expect(dirty).not.toMatch(/Publier pour enregistrer/);
+    expect(buildEditTopSaveLabel({ statusMessage: null, dirtyCount: 1, lastSavedAt: null })).toBe(
+      '1 modification non enregistrée',
+    );
+  });
+
+  it('never renders an em-dash date: an unknown date reads « Aucune modification »', () => {
+    expect(buildEditTopSaveLabel({ statusMessage: null, dirtyCount: 0, lastSavedAt: null })).toBe('Aucune modification');
+    expect(buildEditTopSaveLabel({ statusMessage: null, dirtyCount: 0, lastSavedAt: 'not-a-date' })).toBe(
+      'Aucune modification',
+    );
+    expect(buildEditTopSaveLabel({ statusMessage: null, dirtyCount: 0, lastSavedAt: '2026-01-02' })).toMatch(
+      /^Dernière mise à jour · /,
+    );
+  });
+});
+
+describe('hasKnownObjectUpdate', () => {
+  it('is true only for a valid date', () => {
+    expect(hasKnownObjectUpdate(null)).toBe(false);
+    expect(hasKnownObjectUpdate(undefined)).toBe(false);
+    expect(hasKnownObjectUpdate('not-a-date')).toBe(false);
+    expect(hasKnownObjectUpdate('2026-01-02')).toBe(true);
   });
 });

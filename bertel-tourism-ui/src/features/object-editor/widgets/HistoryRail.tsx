@@ -11,9 +11,8 @@ interface HistoryRailProps {
 export function HistoryRail({ items }: HistoryRailProps) {
   return (
     <div className="card">
-      <h3>
-        Historique <span className="small-act">Tout voir ›</span>
-      </h3>
+      {/* « Tout voir › » était inerte : retiré (l'historique complet reste dans Outils › Versions). */}
+      <h3>Historique</h3>
       {items.length === 0 ? (
         <p className="rail-empty">Aucun historique détaillé exposé.</p>
       ) : (

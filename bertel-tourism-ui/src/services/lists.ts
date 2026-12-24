@@ -667,12 +667,85 @@ export class ListEmailQuotaError extends Error {
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
+/** What the agent actually reviewed in the editor at the click: list language,
+ * title, intro and (static lists only) the ordered selection with the note in
+ * that language. Resolved with the same FR fallbacks as the e-mail renderer. */
+export interface ListEmailReviewedVersion {
+  lang: 'fr' | 'en';
+  name: string;
+  intro: string | null;
+  items: Array<{ objectId: string; note: string | null }> | null;
+}
+export interface ListEmailReviewDifference {
+  /** Item name when the difference concerns a note, `null` for list fields. */
+  objectId: string | null;
+  label: string;
+  reviewed: string | null;
+  saved: string | null;
+}
+export const LIST_EMAIL_REVIEW_CHANGED_MESSAGE = 'Envoi suspendu. Aucun e-mail n’a été envoyé.';
+/** Certain refusal before any link or transmission: the saved text differs from
+ * the reviewed one. Only an explicit reread then a new gesture may send. */
+export class ListEmailReviewChangedError extends Error {
+  readonly outcome = 'not_sent' as const;
+  readonly differences: ListEmailReviewDifference[];
+  readonly onlyNotes: boolean;
+  constructor(differences: ListEmailReviewDifference[]) {
+    super(LIST_EMAIL_REVIEW_CHANGED_MESSAGE);
+    this.name = 'ListEmailReviewChangedError';
+    this.differences = differences;
+    this.onlyNotes = differences.length > 0 && differences.every((difference) => difference.objectId !== null);
+  }
+}
+/** Same resolution as `/api/lists/send`: EN title falls back to FR title, EN intro to FR intro. */
+export function listEmailReviewedVersion(
+  saved: Pick<ObjectListDetail, 'kind' | 'lang' | 'name' | 'introFr'>,
+  draft: { name: string; intro: string; items: ObjectListItem[] },
+): ListEmailReviewedVersion {
+  const lang = saved.lang === 'en' ? 'en' : 'fr';
+  return {
+    lang,
+    name: lang === 'en' ? (draft.name || saved.name) : draft.name,
+    intro: (lang === 'en' ? draft.intro || saved.introFr : draft.intro) || null,
+    items: saved.kind === 'dynamic' ? null : draft.items.map((item) => ({
+      objectId: item.objectId, note: (lang === 'en' ? item.noteEn : item.noteFr) || null,
+    })),
+  };
+}
+function cloneReviewed(value: ListEmailReviewedVersion | undefined) {
+  if (!value) return undefined;
+  return Object.freeze({ lang: value.lang, name: value.name, intro: value.intro,
+    items: value.items ? value.items.map((item) => Object.freeze({ object_id: item.objectId, note: item.note })) : null });
+}
+const reviewText = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
+function reviewDifferences(saved: GenericRecord | null, reviewed: ListEmailReviewedVersion | undefined): ListEmailReviewDifference[] {
+  const differences: ListEmailReviewDifference[] = [];
+  if (!saved || !reviewed) return differences;
+  if (saved.lang === 'fr' || saved.lang === 'en') {
+    const label = (lang: string) => (lang === 'en' ? 'Anglais' : 'Français');
+    differences.push({ objectId: null, label: 'Langue de la liste', reviewed: label(reviewed.lang), saved: label(saved.lang) });
+  }
+  if (typeof saved.name === 'string') differences.push({ objectId: null, label: 'Titre', reviewed: reviewed.name || null, saved: reviewText(saved.name) });
+  if ('intro' in saved) differences.push({ objectId: null, label: "Mot d'introduction", reviewed: reviewed.intro, saved: reviewText(saved.intro) });
+  const items = Array.isArray(saved.items) ? saved.items : [];
+  const reviewedById = new Map(reviewed.items?.map(item => [item.objectId, item]));
+  for (const raw of items) {
+    const row = asRecord(raw);
+    const objectId = typeof row?.object_id === 'string' ? row.object_id : null;
+    const reviewedItem = objectId ? reviewedById.get(objectId) : undefined;
+    if (!row || !objectId || !reviewedItem) continue;
+    differences.push({ objectId, label: reviewText(row.name) ?? 'Lieu sans nom', reviewed: reviewedItem.note, saved: reviewText(row.note) });
+  }
+  return differences;
+}
 export interface ListEmailGenerationContext {
   generations: Readonly<Record<string, string>>;
 }
 export interface SendListEmailIntent {
   operationId: string;
   expectedObjectIds?: string[];
+  /** Captured synchronously at the click, never replaced by a flush or reload result. */
+  reviewed?: ListEmailReviewedVersion;
   /** Snapshot loaded with the view and copied synchronously at the gesture. */
   context: ListEmailGenerationContext;
   confirmResend?: boolean;
@@ -720,8 +793,11 @@ function mailQuotaRefusal(response: Response, body: GenericRecord | null, operat
     && body.operationId === operationId && typeof wait === 'number' && Number.isSafeInteger(wait) && wait >= 1
     ? new ListEmailQuotaError(wait) : null;
 }
-function mailRefusal(response: Response, body: GenericRecord | null, operationId: string, mayHaveEffect: boolean): Error {
+function mailRefusal(response: Response, body: GenericRecord | null, operationId: string, mayHaveEffect: boolean, reviewed?: ListEmailReviewedVersion): Error {
   const j = body ?? {};
+  if (response.status === 409 && j.error === 'list_review_changed' && operationId && j.operationId === operationId && j.outcome === 'not_sent') {
+    return new ListEmailReviewChangedError(reviewDifferences(asRecord(j.saved), reviewed));
+  }
   if (response.status === 409 && j.error === 'email_delivery_unknown') {
     const ids = Array.isArray(j.operationIds) ? j.operationIds.filter(mailUuid) : mailUuid(j.operationId) ? [j.operationId] : [];
     return new ListEmailUnknownError(ids);
@@ -766,6 +842,8 @@ export async function getListEmailContext(listId: string, scope?: MailScope): Pr
 export async function sendListByEmail(listId: string, toEmail: string, intent?: SendListEmailIntent): Promise<SendListEmailResult> {
   const context = generationSnapshot(intent?.context); // clone BEFORE the first await
   const expectedObjectIds = intent?.expectedObjectIds?.slice();
+  const reviewedInput = intent?.reviewed && { ...intent.reviewed, items: intent.reviewed.items?.map((item) => ({ ...item })) ?? null };
+  const reviewed = cloneReviewed(reviewedInput);
   const recipient = listEmailMailbox(toEmail);
   if (!recipient) throw new Error(API_ERROR_LABELS.invalid_email);
   const operationId = intent?.operationId ?? crypto.randomUUID();
@@ -787,10 +865,10 @@ export async function sendListByEmail(listId: string, toEmail: string, intent?: 
     headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}`, 'Idempotency-Key': operationId },
     body: JSON.stringify({ listId, ...body }), signal: intent?.signal });
   let prepare: Response;
-  try { prepare = await post({ phase: 'prepare', toEmail: recipient, expectedObjectIds, expectedGeneration, confirmResend, confirmedPreviousOperationIds: parents }); }
+  try { prepare = await post({ phase: 'prepare', toEmail: recipient, expectedObjectIds, reviewed, expectedGeneration, confirmResend, confirmedPreviousOperationIds: parents }); }
   catch { assertMailScope(intent); throw new Error(LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE); }
   let result = await mailJson(prepare); assertMailScope(intent);
-  if (!prepare.ok) throw mailRefusal(prepare, result, operationId, false);
+  if (!prepare.ok) throw mailRefusal(prepare, result, operationId, false, reviewedInput);
   const accepted = (body: GenericRecord | null) => body?.ok === true && body.phase === 'accepted'
     && body.operationId === operationId && mailProof(body.resultToken);
   if (!accepted(result)) {
@@ -799,10 +877,10 @@ export async function sendListByEmail(listId: string, toEmail: string, intent?: 
     }
     let dispatch: Response;
     assertMailScope(intent);
-    try { dispatch = await post({ phase: 'dispatch', toEmail: recipient, expectedObjectIds, dispatchToken: result.dispatchToken }); }
+    try { dispatch = await post({ phase: 'dispatch', toEmail: recipient, expectedObjectIds, reviewed, dispatchToken: result.dispatchToken }); }
     catch { assertMailScope(intent); throw new ListEmailUnknownError(operationId); }
     result = await mailJson(dispatch); assertMailScope(intent);
-    if (!dispatch.ok) throw mailQuotaRefusal(dispatch, result, operationId) ?? mailRefusal(dispatch, result, operationId, true);
+    if (!dispatch.ok) throw mailQuotaRefusal(dispatch, result, operationId) ?? mailRefusal(dispatch, result, operationId, true, reviewedInput);
     if (!accepted(result)) throw new ListEmailUnknownError(operationId);
   }
   // A result proof has a different type/value from the prepare permit. A missing

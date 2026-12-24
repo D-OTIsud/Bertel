@@ -34,7 +34,8 @@ function request(phase: string, changes: Record<string, unknown> = {}, headers: 
   return new Request('https://synthetic.invalid/api/lists/send', { method: 'POST',
     headers: { authorization: 'Bearer synthetic', 'content-type': 'application/json', 'Idempotency-Key': OPERATION, ...headers },
     body: JSON.stringify({ phase, listId: LIST, toEmail: 'recipient@example.invalid', expectedGeneration: '0',
-      dispatchToken: PERMIT, resultToken: 'a'.repeat(64), ...changes }),
+      dispatchToken: PERMIT, resultToken: 'a'.repeat(64),
+      reviewed: { lang: 'fr', name: 'Synthetic list', intro: null, items: [] }, ...changes }),
   }) as NextRequest;
 }
 function expectNoEmitterEffect() {
@@ -198,7 +199,7 @@ it('does not pretend closing the mode cancels a dispatch already admitted past t
   mockCallerRpc.mockImplementation(async (name: string) => {
     if (name === 'get_list') {
       if (firstRead) { firstRead = false; enter(); await pending; }
-      return reply({ id: LIST, name: 'Synthetic', lang: 'fr', items: [] });
+      return reply({ id: LIST, name: 'Synthetic list', lang: 'fr', items: [] });
     }
     return reply({ share_token: 'synthetic' });
   });

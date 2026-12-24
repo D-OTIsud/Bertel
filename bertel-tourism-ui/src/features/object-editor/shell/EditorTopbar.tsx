@@ -1,7 +1,9 @@
+import { useId } from 'react';
 import { ChevronLeft, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import type { EditorMode } from './EditorTopbar.types';
-import { buildEditTopSaveLabel } from './format-last-object-update';
+import { buildEditTopSaveLabel, hasKnownObjectUpdate } from './format-last-object-update';
 import { EditorPresenceRoster } from '../widgets/EditorPresenceRoster';
+import { publicationStatusLabel } from '../widgets/StatusChip';
 import type { RosterEntry } from '../presence/editor-presence';
 
 export type { EditorMode } from './EditorTopbar.types';
@@ -35,6 +37,8 @@ interface EditorTopbarProps {
   dirtyCount: number;
   lastSavedAt?: string | null;
   lastUpdatedSource?: string | null;
+  /** Statut de publication réel (draft, published, hidden, archived…) affiché dans la ligne d'état. */
+  publicationStatus?: string | null;
   blockerCount?: number;
   warningCount?: number;
   publishing?: boolean;
@@ -52,12 +56,21 @@ interface EditorTopbarProps {
   roster?: RosterEntry[];
   onModeChange: (mode: EditorMode) => void;
   onPreview: () => void;
+  /** Retour à l'Explorer : l'appelant conserve la confirmation de sortie des brouillons. */
   onCancel: () => void;
   onPublish: () => void;
   onSaveDraft?: () => void;
   onShowBlockers?: (button: HTMLButtonElement) => void;
 }
 
+/**
+ * En-tête de l'éditeur, en trois zones :
+ * - titre + retour (la flèche est le seul « quitter » : l'ancien « Annuler » la doublait sans rien annuler) ;
+ * - outils : mode Rapide/Complet, Aperçu, ligne d'état de publication (statut réel + blocages, ouvre la modale) ;
+ * - validation (`.edit-top__commit`) : état local + Publier (secondaire) + Enregistrer / Proposer (principal).
+ * Sous 760 px, la zone de validation devient une barre basse dans le flux (hauteur réservée, jamais
+ * par-dessus les derniers champs ni le clavier) — voir object-editor.css.
+ */
 export function EditorTopbar({
   objectName,
   archetypeCodeName,
@@ -65,6 +78,7 @@ export function EditorTopbar({
   dirtyCount,
   lastSavedAt,
   lastUpdatedSource,
+  publicationStatus = null,
   blockerCount = 0,
   warningCount = 0,
   publishing = false,
@@ -83,21 +97,68 @@ export function EditorTopbar({
   onSaveDraft,
   onShowBlockers,
 }: EditorTopbarProps) {
+  const uid = useId();
+  const saveStateId = `edit-top-save-${uid}`;
+  const pubStateId = `edit-top-pub-${uid}`;
   const saveLabel = buildEditTopSaveLabel({ statusMessage, dirtyCount, lastSavedAt });
+  const knownDate = hasKnownObjectUpdate(lastSavedAt);
+  const clean = dirtyCount === 0 && !statusMessage;
   const saveTitle =
-    lastSavedAt && lastUpdatedSource
+    knownDate && lastUpdatedSource
       ? `Dernière mise à jour enregistrée (${lastUpdatedSource})`
-      : lastSavedAt
+      : knownDate
         ? 'Dernière mise à jour enregistrée en base'
         : undefined;
+  const saveClass = [
+    'edit-top__save',
+    dirtyCount > 0 && !statusMessage ? 'is-dirty' : '',
+    statusMessage ? 'is-message' : '',
+    clean && !knownDate ? 'is-neutral' : '',
+  ].filter(Boolean).join(' ');
+
+  const busy = savingDraft || saving || publishing;
+  const statusText = publicationStatus ? publicationStatusLabel(publicationStatus) : null;
+  const hasBlockers = blockerCount > 0;
+  const blockerWord = `${blockerCount} blocage${blockerCount > 1 ? 's' : ''}`;
+  const warningWord = `${warningCount} conseil${warningCount > 1 ? 's' : ''}`;
+
+  const validationContent = (
+    <>
+      <span className={`edit-top__validation-dot ${hasBlockers ? 'req' : warningCount > 0 ? 'warn' : 'ok'}`} aria-hidden="true" />
+      {statusText && (
+        <>
+          <span className="edit-top__pubstatus">{statusText}</span>{' '}
+          <span className="edit-top__sep" aria-hidden="true">·</span>{' '}
+        </>
+      )}
+      {hasBlockers ? (
+        <span>
+          {blockerWord}
+          <span className="edit-top__long"> avant publication</span>
+        </span>
+      ) : warningCount > 0 ? (
+        <span>{warningWord}</span>
+      ) : (
+        <span>Publiable</span>
+      )}
+      {onShowBlockers && <>{' '}<span className="edit-top__chev" aria-hidden="true">›</span></>}
+    </>
+  );
+  const validationClass = `edit-top__validation${hasBlockers ? ' has-blockers' : warningCount > 0 ? ' has-warnings' : ''}`;
 
   return (
     <div className="edit-top">
       <div className="edit-top__left">
-        <button type="button" className="icbtn" aria-label="Retour à l'Explorer" onClick={onCancel}>
-          <ChevronLeft width={14} height={14} />
+        <button
+          type="button"
+          className="icbtn edit-top__back"
+          aria-label="Retour à l'Explorer"
+          title="Retour à l'Explorer"
+          onClick={onCancel}
+        >
+          <ChevronLeft width={16} height={16} aria-hidden="true" />
         </button>
-        <div>
+        <div className="edit-top__heading">
           <div className="edit-top__crumbs">
             <strong>{archetypeCodeName}</strong> <span className="sep">›</span>
             {objectName} <span className="sep">›</span>
@@ -108,7 +169,7 @@ export function EditorTopbar({
       </div>
       <div className="edit-top__right">
         <EditorPresenceRoster roster={roster} />
-        <div className="mode-tog">
+        <div className="mode-tog" role="group" aria-label="Mode d'édition">
           <button
             type="button"
             className={mode === 'rapide' ? 'is-on' : ''}
@@ -126,73 +187,76 @@ export function EditorTopbar({
             Complet
           </button>
         </div>
-        <span
-          className={`edit-top__save${dirtyCount > 0 ? ' is-dirty' : ''}`}
-          title={saveTitle}
-        >
-          {dirtyCount === 0 && !statusMessage && <span className="pulse" aria-hidden />}
-          {saveLabel}
-        </span>
-        {(() => {
-          const validationLabel =
-            blockerCount > 0
-              ? `${blockerCount} blocage${blockerCount > 1 ? 's' : ''}`
-              : `${warningCount} alerte${warningCount > 1 ? 's' : ''}`;
-          const validationClass = `edit-top__validation${blockerCount > 0 ? ' has-blockers' : ''}`;
-          return onShowBlockers ? (
-            <button type="button" className={validationClass} onClick={(event) => onShowBlockers(event.currentTarget)}>
-              {validationLabel}
+        <button type="button" className="btn sm edit-top__preview" onClick={onPreview}>
+          <span>Aperçu<span className="edit-top__long"> fiche</span></span>
+        </button>
+        {/* Ligne d'état de publication : statut réel + blocages ; annoncée (polite) quand elle change. */}
+        <div className="edit-top__state" role="status" aria-live="polite">
+          {onShowBlockers ? (
+            <button
+              type="button"
+              id={pubStateId}
+              className={validationClass}
+              onClick={(event) => onShowBlockers(event.currentTarget)}
+            >
+              {validationContent}
             </button>
           ) : (
-            <span className={validationClass}>{validationLabel}</span>
-          );
-        })()}
-        <button type="button" className="btn sm" onClick={onPreview}>
-          Aperçu fiche
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Annuler
-        </button>
-        {/* 6.1 : « Publier » devient un acte secondaire distinct (libellé occupé « Publication… »)… */}
-        <button
-          type="button"
-          className="btn"
-          disabled={publishDisabled || publishing || saving}
-          onClick={onPublish}
-        >
-          {(() => {
-            const { label, icon } = feedbackContent(
-              publishFeedback,
-              publishing ? 'Publication…' : 'Publier',
-              'Publication…',
-              'Publié',
-              'Échec — réessayer',
-            );
-            return icon ? <>{icon} {label}</> : label;
-          })()}
-        </button>
-        {/* …et « Enregistrer » redevient l'action primaire (teal + anneau de focus global). */}
-        {onSaveDraft && (
+            <span id={pubStateId} className={validationClass}>{validationContent}</span>
+          )}
+        </div>
+      </div>
+      <div className="edit-top__commit">
+        <span id={saveStateId} className={saveClass} title={saveTitle} role="status" aria-live="polite">
+          {clean && knownDate && <span className="pulse" aria-hidden />}
+          {saveLabel}
+        </span>
+        <div className="edit-top__commit-actions">
+          {/* 6.1 : « Publier » reste un acte secondaire distinct ; actif malgré les blocages (il ouvre la modale). */}
           <button
             type="button"
-            className="btn primary"
-            disabled={savingDraft || saving || publishing || dirtyCount === 0}
-            onClick={onSaveDraft}
+            className="btn edit-top__publish"
+            disabled={publishDisabled || busy}
+            aria-busy={publishing || publishFeedback === 'pending' || undefined}
+            aria-describedby={pubStateId}
+            onClick={onPublish}
           >
             {(() => {
-              const idleLabel = contributorMode ? 'Proposer une modification' : 'Enregistrer';
-              const pendingLabel = contributorMode ? 'Soumission…' : 'Enregistrement…';
               const { label, icon } = feedbackContent(
-                saveFeedback,
-                savingDraft ? pendingLabel : idleLabel,
-                pendingLabel,
-                'Enregistré',
+                publishFeedback,
+                publishing ? 'Publication…' : 'Publier',
+                'Publication…',
+                'Publié',
                 'Échec — réessayer',
               );
               return icon ? <>{icon} {label}</> : label;
             })()}
           </button>
-        )}
+          {/* …et « Enregistrer » (ou « Proposer une modification » en contributeur) reste l'action principale. */}
+          {onSaveDraft && (
+            <button
+              type="button"
+              className="btn primary edit-top__save-btn"
+              disabled={busy || dirtyCount === 0}
+              aria-busy={savingDraft || saveFeedback === 'pending' || undefined}
+              aria-describedby={saveStateId}
+              onClick={onSaveDraft}
+            >
+              {(() => {
+                const idleLabel = contributorMode ? 'Proposer une modification' : 'Enregistrer';
+                const pendingLabel = contributorMode ? 'Soumission…' : 'Enregistrement…';
+                const { label, icon } = feedbackContent(
+                  saveFeedback,
+                  savingDraft ? pendingLabel : idleLabel,
+                  pendingLabel,
+                  contributorMode ? 'Proposition envoyée' : 'Enregistré',
+                  'Échec — réessayer',
+                );
+                return icon ? <>{icon} {label}</> : label;
+              })()}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

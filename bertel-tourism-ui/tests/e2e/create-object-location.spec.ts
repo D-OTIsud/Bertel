@@ -16,6 +16,56 @@ for (const viewport of [
     await commune.focus();
     await page.keyboard.press('Tab');
     const radios = dialog.getByRole('radio');
+    if (viewport.width < 640) {
+      const category = dialog.getByRole('combobox', { name: 'Catégorie', exact: true });
+      const type = dialog.getByRole('combobox', { name: 'Type de fiche', exact: true });
+      const create = dialog.getByRole('button', { name: 'Créer la fiche', exact: true });
+      const optionValues = (select: Locator) => select.locator('option').evaluateAll(
+        (options) => options.map((option) => (option as HTMLOptionElement).value).filter(Boolean));
+      const expectVisibleFocus = async (select: Locator) => {
+        await expect(select).toBeFocused();
+        await expect(select).toHaveCSS('box-shadow', /0px 0px 0px 2px/);
+        await expect.poll(() => select.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          const container = element.closest('.overflow-y-auto')!;
+          const scroller = container.getBoundingClientRect();
+          const fade = container.nextElementSibling!;
+          const bottom = getComputedStyle(fade).opacity === '0' ? scroller.bottom : fade.getBoundingClientRect().top;
+          return rect.width > 30 && rect.height > 20 && rect.top - 2 >= scroller.top
+            && rect.bottom + 2 <= bottom && rect.left - 2 >= 0 && rect.right + 2 <= window.innerWidth;
+        })).toBe(true);
+        await expect(create).toBeInViewport({ ratio: 1 });
+      };
+
+      await expect(radios).toHaveCount(0);
+      await expectVisibleFocus(category);
+      await expect(type).toBeDisabled();
+      const categories = await optionValues(category);
+      expect(categories).toHaveLength(7);
+      expect(categories).toContain('HEB');
+      let plainTypes = 0;
+      for (const [categoryIndex, categoryValue] of categories.entries()) {
+        await page.keyboard.press('ArrowDown');
+        await expect(category).toHaveValue(categoryValue);
+        await expectVisibleFocus(category);
+        await expect(type).toBeEnabled();
+        const types = await optionValues(type);
+        expect(types.length).toBeGreaterThan(0);
+        if (categoryValue !== 'HEB') plainTypes += types.length;
+        await page.keyboard.press('Tab');
+        await expectVisibleFocus(type);
+        for (const typeValue of types) {
+          await page.keyboard.press('ArrowDown');
+          await expect(type).toHaveValue(typeValue);
+          await expectVisibleFocus(type);
+        }
+        if (categoryIndex === 0) await page.screenshot({ path: testInfo.outputPath('focused.png') });
+        await page.keyboard.press('Shift+Tab');
+        await expectVisibleFocus(category);
+      }
+      expect(plainTypes).toBe(13);
+      return;
+    }
     await expect(radios).toHaveCount(13);
     const first = radios.first();
     await expect(first).toBeFocused();

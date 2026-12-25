@@ -12,6 +12,8 @@ jest.mock('../widgets/MediaEditModal', () => ({
     <div role="dialog">
       <button type="button" onClick={onClose}>cancel-mock</button>
       <button type="button" onClick={() => onSave({ ...m, title: 'Sauvé' })}>save-mock</button>
+      <button type="button" onClick={() => onSave({ ...m, isMain: false })}>cover-off-mock</button>
+      <button type="button" onClick={() => onSave({ ...m, isMain: true })}>cover-on-mock</button>
     </div>
   ),
 }));
@@ -101,7 +103,7 @@ describe('SectionMedia', () => {
       hook.rerender({ userId });
       view.rerender(section());
     };
-    const click =(name: string) => {
+    const click = (name: string) => {
       act(() => { fireEvent.click(screen.getByRole('button', { name })); });
       view.rerender(section());
     };
@@ -363,6 +365,29 @@ describe('SectionMedia', () => {
     expect(mainId()).toBe(chosen);
   });
 
+  it('keeps a cover explicitly rechecked in the modal when undoing a removal', () => {
+    const { click, remove, mainId } = setupThree();
+    remove('Première');
+    expect(mainId()).toBe('m2');
+    click('Modifier le média Deuxième');
+    click('cover-off-mock');
+    expect(mainId()).toBeUndefined();
+    click('Modifier le média Deuxième');
+    click('cover-on-mock');
+    click('Annuler le retrait');
+    expect(mainId()).toBe('m2');
+  });
+
+  it('still restores the initial cover after a caption-only edit of the default one', () => {
+    const { click, remove, mainId } = setupThree();
+    remove('Première');
+    click('Modifier le média Deuxième');
+    click('save-mock'); // title changes, the default cover stays checked
+    expect(mainId()).toBe('m2');
+    click('Annuler le retrait');
+    expect(mainId()).toBe('m1');
+  });
+
   it('restores several removals in their original order, whatever the undo order', () => {
     const { remove, undoFirst, ids, mainId } = setupThree();
     remove('Deuxième');
@@ -372,6 +397,77 @@ describe('SectionMedia', () => {
     undoFirst();
     expect(ids()).toEqual(['m1', 'm2', 'm3']);
     expect(mainId()).toBe('m1');
+  });
+
+  describe.each([
+    ['video', 'Vidéo'],
+    ['brochure_pdf', 'Brochure PDF'],
+  ])('couverture dans une galerie avec %s', (typeCode, typeLabel) => {
+    function setupMixed() {
+      const modules = fullModulesFixture();
+      const base = { ...modules.media.objectItems[0], typeCode: 'photo', typeLabel: 'Photo' };
+      modules.media.typeOptions = [{ id: 'mt-photo', code: 'photo', label: 'Photo' }];
+      modules.media.objectItems = [
+        { ...base, id: 'x', title: 'Autre', typeCode, typeLabel, isMain: false, position: '0' },
+        { ...base, id: 'a', title: 'Principale', isMain: true, position: '1' },
+      ];
+      const { result } = renderHook(() => useObjectEditorState('o1', modules));
+      const section = () => <SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />;
+      const view = render(section());
+      const press = (element: HTMLElement) => {
+        act(() => { fireEvent.click(element); });
+        view.rerender(section());
+      };
+      const click = (name: string) => press(screen.getByRole('button', { name }));
+      const remove = (title: string) => {
+        click(`Plus d’options pour ${title}`);
+        click(`Retirer le média ${title}`);
+      };
+      const undo = (title: string) => {
+        const row = screen.getByText(`« ${title} » sera retiré à l’enregistrement.`).parentElement as HTMLElement;
+        press(row.querySelector('button') as HTMLButtonElement);
+      };
+      const state = () => result.current.draft.media.objectItems.map((m) => [m.id, m.position, m.isMain]);
+      const badges = () => view.container.querySelectorAll('.media-tile__cover');
+      return { click, remove, undo, state, badges };
+    }
+
+    it.each([
+      [['Autre', 'Principale'], ['Autre', 'Principale']],
+      [['Autre', 'Principale'], ['Principale', 'Autre']],
+      [['Principale', 'Autre'], ['Autre', 'Principale']],
+      [['Principale', 'Autre'], ['Principale', 'Autre']],
+    ])('retraits %j, annulations %j', (removals, undos) => {
+      const { remove, undo, state, badges } = setupMixed();
+      removals.forEach(remove);
+      undos.forEach((title, step) => {
+        undo(title);
+        const photoBack = undos.slice(0, step + 1).includes('Principale');
+        expect(badges()).toHaveLength(photoBack ? 1 : 0);
+        expect(state().filter(([, , isMain]) => isMain).map(([id]) => id)).toEqual(photoBack ? ['a'] : []);
+      });
+      expect(state()).toEqual([['x', '0', false], ['a', '1', true]]);
+    });
+
+    it('ne promeut pas le média non éligible et ne permet pas de le choisir', () => {
+      const { click, remove, state, badges } = setupMixed();
+      click('Plus d’options pour Autre');
+      expect(screen.getByRole('button', { name: 'Définir comme photo de couverture' })).toBeDisabled();
+      click('Plus d’options pour Autre');
+      remove('Principale');
+      expect(state()).toEqual([['x', '0', false]]);
+      expect(badges()).toHaveLength(0);
+    });
+
+    it('rend la couverture initiale après l’ajout d’une photo par défaut', () => {
+      const { click, remove, undo, state } = setupMixed();
+      remove('Principale');
+      click('+ Ajouter un média');
+      click('save-mock');
+      expect(state()[1][2]).toBe(true);
+      undo('Principale');
+      expect(state().filter(([, , isMain]) => isMain).map(([id]) => id)).toEqual(['a']);
+    });
   });
 
   it('closes the options with Escape and returns focus to "Plus"', () => {

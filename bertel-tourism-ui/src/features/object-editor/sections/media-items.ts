@@ -11,8 +11,17 @@ import type {
  */
 export const AUTHORABLE_MEDIA_TYPE_CODES: readonly string[] = ['photo', 'video'];
 
+/** Only a photo can be the cover: never a video or a document. */
+export function isCoverEligible(item: Pick<ObjectWorkspaceMediaItem, 'typeCode'>): boolean {
+  return item.typeCode.toLowerCase() === 'photo';
+}
+
+export function findCoverId(items: ObjectWorkspaceMediaItem[]): string | undefined {
+  return items.find((item) => item.isMain && isCoverEligible(item))?.id;
+}
+
 export function countObjectPhotos(media: ObjectWorkspaceMediaModule): number {
-  return media.objectItems.filter((item) => item.typeCode.toLowerCase() === 'photo').length;
+  return media.objectItems.filter(isCoverEligible).length;
 }
 
 function draftId(prefix: string) {
@@ -52,14 +61,23 @@ export function createObjectMediaItem(media: ObjectWorkspaceMediaModule): Object
     height: '',
     rightsExpiresAt: '',
     kind: '',
-    isMain: media.objectItems.length === 0,
+    isMain: isCoverEligible({ typeCode: firstType?.code ?? 'photo' }) && !media.objectItems.some(isCoverEligible),
     isPublished: true,
     tags: [],
   };
 }
 
 export function addObjectMediaItem(media: ObjectWorkspaceMediaModule): ObjectWorkspaceMediaModule {
-  return { ...media, objectItems: [...media.objectItems, createObjectMediaItem(media)] };
+  return appendObjectMediaItem(media, createObjectMediaItem(media));
+}
+
+/** Append a new item; if it is an eligible cover, it becomes the only one. */
+export function appendObjectMediaItem(
+  media: ObjectWorkspaceMediaModule,
+  item: ObjectWorkspaceMediaItem,
+): ObjectWorkspaceMediaModule {
+  const appended = { ...media, objectItems: [...media.objectItems, { ...item, isMain: false }] };
+  return item.isMain ? patchObjectMediaItem(appended, item.id, { isMain: true }) : appended;
 }
 
 export function patchObjectMediaItem(
@@ -70,24 +88,34 @@ export function patchObjectMediaItem(
   const selectedType = patch.typeCode
     ? media.typeOptions.find((option) => option.code === patch.typeCode)
     : null;
+  const target = media.objectItems.find((item) => item.id === id);
+  // An ineligible target must not uncheck the current cover.
+  const takesCover = Boolean(
+    patch.isMain && target && isCoverEligible({ typeCode: patch.typeCode ?? target.typeCode }),
+  );
   const nextItems = media.objectItems.map((item) => {
     if (item.id !== id) {
-      return patch.isMain ? { ...item, isMain: false } : item;
+      return takesCover ? { ...item, isMain: false } : item;
     }
-    return {
+    const patched = {
       ...item,
       ...patch,
       typeId: selectedType?.id ?? patch.typeId ?? item.typeId,
       typeLabel: selectedType?.label ?? patch.typeLabel ?? item.typeLabel,
     };
+    return patched.isMain && !isCoverEligible(patched) ? { ...patched, isMain: false } : patched;
   });
   return { ...media, objectItems: nextItems };
 }
 
 export function removeObjectMediaItem(media: ObjectWorkspaceMediaModule, id: string): ObjectWorkspaceMediaModule {
-  const nextItems = media.objectItems.filter((item) => item.id !== id);
-  if (nextItems.length > 0 && !nextItems.some((item) => item.isMain)) {
-    nextItems[0] = { ...nextItems[0], isMain: true };
+  let nextItems = media.objectItems.filter((item) => item.id !== id);
+  if (!findCoverId(nextItems)) {
+    const promoted = nextItems.findIndex(isCoverEligible);
+    nextItems = nextItems.map((item, index) => {
+      const isMain = index === promoted;
+      return item.isMain === isMain ? item : { ...item, isMain };
+    });
   }
   return { ...media, objectItems: reindexPositions(nextItems) };
 }

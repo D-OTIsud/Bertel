@@ -2,6 +2,7 @@ import type { ObjectWorkspaceMediaItem, ObjectWorkspaceMediaModule } from '../..
 import {
   AUTHORABLE_MEDIA_TYPE_CODES,
   addObjectMediaItem,
+  appendObjectMediaItem,
   createObjectMediaItem,
   patchObjectMediaItem,
   removeObjectMediaItem,
@@ -99,6 +100,40 @@ describe('removeObjectMediaItem', () => {
     const next = removeObjectMediaItem(module, 'b');
     expect(next.objectItems.map((m) => m.id)).toEqual(['a', 'c']);
     expect(next.objectItems.map((m) => m.position)).toEqual(['0', '1']);
+  });
+});
+
+describe('cover eligibility', () => {
+  const video = item({ id: 'v', typeCode: 'video', isMain: false });
+  const pdf = item({ id: 'd', typeCode: 'brochure_pdf', isMain: false });
+
+  it('promotes the first remaining photo without reordering', () => {
+    const next = removeObjectMediaItem(
+      moduleWith([video, pdf, item({ id: 'a' }), item({ id: 'b', isMain: false }), item({ id: 'c', isMain: false })]),
+      'a',
+    );
+    expect(next.objectItems.map((m) => m.id)).toEqual(['v', 'd', 'b', 'c']);
+    expect(next.objectItems.filter((m) => m.isMain).map((m) => m.id)).toEqual(['b']);
+  });
+
+  it('leaves a gallery without photos without a cover', () => {
+    const next = removeObjectMediaItem(moduleWith([item({ id: 'a' }), video, pdf]), 'a');
+    expect(next.objectItems.some((m) => m.isMain)).toBe(false);
+  });
+
+  it.each([video, pdf])('does not uncheck the photo when $typeCode is asked to be the cover', (other) => {
+    const next = patchObjectMediaItem(moduleWith([item({ id: 'a' }), other]), other.id, { isMain: true });
+    expect(next.objectItems.map((m) => m.isMain)).toEqual([true, false]);
+  });
+
+  it('creates a default cover only for the first photo, and appends a chosen cover exclusively', () => {
+    expect(createObjectMediaItem(moduleWith([video, pdf])).isMain).toBe(true);
+    const media = moduleWith([item({ id: 'a' })]);
+    expect(createObjectMediaItem(media).isMain).toBe(false);
+    const next = appendObjectMediaItem(media, item({ id: 'b' }));
+    expect(next.objectItems.map((m) => m.isMain)).toEqual([false, true]);
+    const withVideo = appendObjectMediaItem(media, item({ id: 'w', typeCode: 'video' }));
+    expect(withVideo.objectItems.map((m) => m.isMain)).toEqual([true, false]);
   });
 });
 

@@ -131,7 +131,41 @@ describe('MediaEditModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vidéo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
     expect(onSave.mock.calls[0][0]).toMatchObject({ typeCode: 'video', typeId: 'mt2', typeLabel: 'Vidéo',
-      visibility: 'public', isMain: true, isPublished: true, tags: ['existing'], rightsExpiresAt: '2027-12-31' });
+      visibility: 'public', isMain: false, isPublished: true, tags: ['existing'], rightsExpiresAt: '2027-12-31' });
+  });
+
+  it('disables the cover toggle for a video and restores it when switching back to photo', () => {
+    const onSave = jest.fn();
+    render(
+      <MediaEditModal
+        open media={media} languages={['fr']}
+        typeOptions={[{ id: 'mt1', code: 'photo', label: 'Photo' }, { id: 'mt2', code: 'video', label: 'Vidéo' }]}
+        objectId="m1" onClose={() => {}} onSave={onSave}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Vidéo' }));
+    const toggle = screen.getByRole('button', { name: 'Photo de couverture' });
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toHaveClass('is-on');
+    fireEvent.click(screen.getByRole('button', { name: 'Photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ typeCode: 'photo', isMain: true });
+  });
+
+  it('keeps a document from being chosen as cover', () => {
+    const onSave = jest.fn();
+    render(
+      <MediaEditModal
+        open media={{ ...media, typeCode: 'brochure_pdf', typeLabel: 'Brochure PDF', isMain: false }} languages={['fr']}
+        typeOptions={[{ id: 'mt1', code: 'photo', label: 'Photo' }]}
+        objectId="m1" onClose={() => {}} onSave={onSave}
+      />,
+    );
+    const toggle = screen.getByRole('button', { name: 'Photo de couverture' });
+    expect(toggle).toBeDisabled();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    expect(onSave.mock.calls[0][0].isMain).toBe(false);
   });
 
   it('shows and preserves an unknown audience until an explicit supported choice is made', () => {

@@ -6,8 +6,11 @@ import type { SectionProps } from './section-types';
 import type { ObjectWorkspaceMediaItem } from '../../../services/object-workspace-parser';
 import {
   AUTHORABLE_MEDIA_TYPE_CODES,
+  appendObjectMediaItem,
   countObjectPhotos,
   createObjectMediaItem,
+  findCoverId,
+  isCoverEligible,
   patchObjectMediaItem,
   removeObjectMediaItem,
   reorderObjectMediaItems,
@@ -165,7 +168,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
     setRemovals(synced);
   }
   const pendingRemovals = synced.filter((removal) => !media.objectItems.some((m) => m.id === removal.item.id));
-  const currentMain = media.objectItems.find((m) => m.isMain)?.id;
+  const currentMain = findCoverId(media.objectItems);
   // A main photo changed since a removal supersedes what that removal could restore.
   const coverAware = pendingRemovals.map((r) => (r.wasMain && r.mainAfter !== currentMain ? { ...r, wasMain: false } : r));
 
@@ -192,7 +195,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
   // Draft only: no file is ever deleted here.
   function handleDelete(item: ObjectWorkspaceMediaItem) {
     const next = removeObjectMediaItem(media, item.id);
-    const mainAfter = next.objectItems.find((m) => m.isMain)?.id;
+    const mainAfter = findCoverId(next.objectItems);
     // A cover inherited from an earlier pending removal still belongs to that one.
     const inherited = coverAware.some((r) => r.wasMain && r.mainAfter === item.id);
     const order = pendingRemovals.reduceRight(
@@ -208,7 +211,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
         revision: editor.mediaRemovalSignal?.revision ?? 0,
         item,
         order,
-        wasMain: item.isMain && !inherited,
+        wasMain: item.isMain && isCoverEligible(item) && !inherited,
         mainAfter,
       },
     ]);
@@ -219,8 +222,9 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
   // Re-inserts into the CURRENT draft, so later edits are kept.
   function handleUndo(removal: PendingRemoval) {
     const { id } = removal.item;
-    // Never leave the grid without a main photo.
-    const restoreMain = !currentMain || (removal.wasMain && currentMain === removal.mainAfter);
+    // A gallery with a restored photo gets a main photo again.
+    const restoreMain = isCoverEligible(removal.item)
+      && (!currentMain || (removal.wasMain && currentMain === removal.mainAfter));
     const restored = { ...removal.item, isMain: false };
     const items = insertAt(media.objectItems.map((m) => m.id), id, removal.order).map(
       (itemId) => media.objectItems.find((m) => m.id === itemId) ?? restored,
@@ -230,7 +234,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
       coverAware
         .filter((r) => r.item.id !== id)
         // The original main photo can still take over from this stand-in.
-        .map((r) => (!currentMain && r.wasMain ? { ...r, mainAfter: id } : r)),
+        .map((r) => (restoreMain && !currentMain && r.wasMain ? { ...r, mainAfter: id } : r)),
     );
     focusTarget.current = `more:${id}`;
     editor.replaceModule('media', restoreMain ? patchObjectMediaItem(next, id, { isMain: true }) : next);
@@ -304,8 +308,8 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
                 aria-pressed={item.isMain}
                 // The cover feeds object.cached_main_image_url (the card image):
                 // a video can never be the cover (the cache pick is photo-shaped).
-                disabled={item.isMain || item.typeCode === 'video'}
-                title={item.typeCode === 'video' ? 'La photo de couverture doit être une photo' : undefined}
+                disabled={item.isMain || !isCoverEligible(item)}
+                title={!isCoverEligible(item) ? 'La photo de couverture doit être une photo' : undefined}
                 onClick={() => handleSetCover(item.id)}
               >
                 <Star size={16} fill={item.isMain ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -349,12 +353,18 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
           onSave={(updated) => {
             if (draftNewItem && draftNewItem.id === updated.id) {
               // First save for a freshly created draft: append it now.
-              editor.replaceModule('media', {
-                ...media,
-                objectItems: [...media.objectItems, updated],
-              });
+              // A default cover (not an explicit choice) is only a stand-in for a removed one.
+              if (draftNewItem.isMain && updated.isMain && !currentMain) {
+                setRemovals(coverAware.map((r) => (r.wasMain ? { ...r, mainAfter: updated.id } : r)));
+              }
+              editor.replaceModule('media', appendObjectMediaItem(media, updated));
             } else {
               // Editing an existing saved item: patch in place.
+              // Checking the cover here is an explicit choice, like the grid button.
+              const previous = media.objectItems.find((m) => m.id === updated.id);
+              if (previous && !previous.isMain && updated.isMain && isCoverEligible(updated)) {
+                setRemovals(pendingRemovals.map((r) => ({ ...r, wasMain: false })));
+              }
               editor.replaceModule('media', patchObjectMediaItem(media, updated.id, updated));
             }
             setEditing(null);

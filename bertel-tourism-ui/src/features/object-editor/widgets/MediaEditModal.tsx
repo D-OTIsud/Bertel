@@ -16,6 +16,7 @@ import type {
   WorkspaceReferenceOption,
 } from '../../../services/object-workspace-parser';
 import { MediaUploadField } from './MediaUploadField';
+import { isCoverEligible } from '../sections/media-items';
 import { getSupabaseClient } from '../../../lib/supabase';
 import './geography-media-modals.css';
 
@@ -64,6 +65,10 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
     draft.rightsExpiresAt && draft.rightsExpiresAt < new Date().toISOString().slice(0, 10),
   );
 
+  // The draft keeps the flag so that switching back to photo restores it.
+  const coverEligible = isCoverEligible(draft);
+  const isCover = coverEligible && draft.isMain;
+
   const isPrimary = lang === primary;
   const titleValue = isPrimary ? draft.title : (draft.titleTranslations[lang] ?? '');
   const descValue = isPrimary ? draft.description : (draft.descriptionTranslations[lang] ?? '');
@@ -91,7 +96,7 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
       title={media.url ? 'Modifier le média' : 'Ajouter un média'}
       eyebrow="Médias · Légende et diffusion"
       onClose={onClose}
-      onSave={() => { if (!uploading) onSave(draft); }}
+      onSave={() => { if (!uploading) onSave({ ...draft, isMain: isCover }); }}
       // A media row without a file would fail the DB chk_media_url_* constraints at
       // global save — block here with a disabled action instead of a late raw error.
       saveDisabled={uploading || !draft.url.trim()}
@@ -229,7 +234,7 @@ export function MediaEditModal({ open, media, typeOptions, languages, objectId, 
           </p>
         )}
         <div className="ed-media-publication">
-          <Toggle label="Photo de couverture" on={draft.isMain} onChange={(isMain) => set({ isMain })} />
+          <Toggle label="Photo de couverture" on={isCover} disabled={!coverEligible} onChange={(isMain) => set({ isMain })} />
           <Toggle label="Publié" on={draft.isPublished} onChange={(isPublished) => set({ isPublished })} />
         </div>
       </section>

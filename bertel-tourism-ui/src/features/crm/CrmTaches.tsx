@@ -9,7 +9,7 @@ import { crmQueryKeys } from '../../lib/crm-query-keys';
 // établissement, et optionnellement à un acteur cliquable → fiche acteur.
 // Écritures via api.save_crm_task ; gating page-wide write_crm_notes (no-write-trap).
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, GripVertical, Link2, Paperclip, Pencil, Plus, ShieldCheck } from 'lucide-react';
@@ -30,11 +30,13 @@ import { CRM_READ_ONLY_REASON, dueBadgeClassOf, formatShort } from './crm-view-u
 import {
   ALL_ASSIGNEES,
   defaultTaskDateRange,
+  describeTaskPeriod,
   isRangeInverted,
   isTaskAssignedTo,
   isTaskInDateRange,
   TASK_DATE_BASIS_LABELS,
   taskDateKey,
+  taskDueDateKey,
   type TaskDateBasis,
   type TaskDateRange,
 } from './crm-task-filters';
@@ -92,6 +94,10 @@ export function CrmTaches({
   // L'échappement est COMPTÉ et affiché plus bas — une case à cocher qu'on ne remarque pas
   // ne suffit pas à expliquer pourquoi le filtre semble sans effet.
   const [includeUndated, setIncludeUndated] = useState(true);
+  // Vue temporaire des retards hors période : elle ne modifie AUCUN filtre, donc « Revenir à
+  // la période » la restaure telle quelle. Toucher à un filtre en sort.
+  const [showLate, setShowLate] = useState(false);
+  const basisSelectRef = useRef<HTMLSelectElement>(null);
   // « Nouvelle tâche » se fait dans le modal partagé (rectif PO point 3) — résolution
   // datalist conservée, erreurs visibles dans le modal.
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -162,7 +168,10 @@ export function CrmTaches({
 
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   // canceled/blocked hors colonnes : signalés par un chip, jamais masqués en silence.
-  const hiddenCount = tasks.filter((task) => task.status === 'canceled' || task.status === 'blocked').length;
+  // Le chip suit la personne filtrée (pas la période) : il ne lui attribue pas les lignes d'autrui.
+  const hiddenCount = tasks.filter(
+    (task) => (task.status === 'canceled' || task.status === 'blocked') && isTaskAssignedTo(task, assigneeFilter),
+  ).length;
   // L'id et non l'objet : après invalidation, le modal reçoit la tâche FRAÎCHE (documents
   // à jour en Task 9) sans réinitialiser la saisie en cours (les useState ne rejouent pas).
   const editTask = editTaskId ? tasks.find((task) => task.id === editTaskId) ?? null : null;
@@ -189,7 +198,7 @@ export function CrmTaches({
 
   const rangeInverted = isRangeInverted(dateRange);
 
-  const visibleTasks = useMemo(
+  const periodTasks = useMemo(
     () =>
       tasks.filter((task) => {
         if (task.status === 'canceled' || task.status === 'blocked') return false;
@@ -200,12 +209,31 @@ export function CrmTaches({
     [tasks, assigneeFilter, dateRange, includeUndated, dateBasis],
   );
 
+  // Tâches OUVERTES de la même personne que la période laisse hors écran. Le retard suit la
+  // même règle que le badge des cartes ; sans échéance, jamais de retard. Une échéance
+  // illisible rend le total inconnu : on ne l'annonce ni nul ni complet.
+  // Volontairement sans useMemo : « en retard » dépend du jour courant. Le même `now` sert au
+  // total et aux badges des cartes, pour qu'un écran resté ouvert la nuit ne les désaccorde pas.
+  const now = new Date();
+  const openOutside = tasks.filter(
+    (task) =>
+      (task.status === 'todo' || task.status === 'in_progress') &&
+      isTaskAssignedTo(task, assigneeFilter) &&
+      !isTaskInDateRange(task, dateRange, includeUndated, dateBasis),
+  );
+  const outside = {
+    late: openOutside.filter((task) => dueBadgeClassOf(task.dueAt, task.status, now) === 'late'),
+    unknown: openOutside.some((task) => Boolean(task.dueAt) && taskDueDateKey(task.dueAt) === null),
+  };
+
+  const visibleTasks = showLate ? outside.late : periodTasks;
+
   // Combien de tâches AFFICHÉES échappent à la période faute de date sur la base choisie.
   // Calculé sur `visibleTasks` (et non `tasks`) pour que le chiffre corresponde exactement
   // à ce qui est à l'écran ; il tombe naturellement à 0 quand la case est décochée.
   const undatedShown = useMemo(
-    () => visibleTasks.filter((task) => taskDateKey(task, dateBasis) === null).length,
-    [visibleTasks, dateBasis],
+    () => (showLate ? 0 : visibleTasks.filter((task) => taskDateKey(task, dateBasis) === null).length),
+    [visibleTasks, dateBasis, showLate],
   );
 
   // Objets distincts de l'annuaire → datalist du formulaire + résolution nom → id.
@@ -238,8 +266,30 @@ export function CrmTaches({
 
   const remaining = visibleTasks.filter((task) => task.status !== 'done').length;
 
+  const lateCount = outside.late.length;
+  const plural = lateCount > 1 ? 's' : '';
+  // En base Création, « période » seul se lirait comme une période de retard : on la nomme.
+  const periodName = dateBasis === 'created' ? 'période de création' : 'période';
+  const lateTitle = outside.unknown
+    ? `Retards hors ${periodName} : total indisponible`
+    : lateCount === 0
+      ? `Aucun retard hors ${periodName} à afficher`
+      : `${lateCount} retard${plural} hors ${periodName}`;
+  // En vue retards avec une échéance illisible, `remaining` n'est pas un total (même à 0).
+  const remainingLabel = !(showLate && outside.unknown)
+    ? `${remaining} à traiter`
+    : remaining > 0
+      ? `${remaining} identifié${remaining > 1 ? 's' : ''} · total indisponible`
+      : 'Total indisponible';
+
+  function toggleLateView() {
+    // Au retour sans retard connu, le bouton disparaît : le focus clavier ne doit pas se perdre.
+    if (showLate && lateCount === 0) basisSelectRef.current?.focus();
+    setShowLate(!showLate);
+  }
+
   function renderTicket(task: CrmTask) {
-    const dueCls = dueBadgeClassOf(task.dueAt, task.status);
+    const dueCls = dueBadgeClassOf(task.dueAt, task.status, now);
     // 16w — la pile d'avatars est décorative : l'information accessible est la LISTE
     // COMPLÈTE des noms, portée par un texte lisible aux lecteurs d'écran (le « +N » ne dit
     // pas qui manque). Les avatars restent aria-hidden côté AgAv.
@@ -426,7 +476,10 @@ export function CrmTaches({
             className="crm-select"
             aria-label="Filtrer par personne"
             value={assigneeFilter}
-            onChange={(event) => setAssigneeFilter(event.target.value)}
+            onChange={(event) => {
+              setAssigneeFilter(event.target.value);
+              setShowLate(false);
+            }}
           >
             <option value={ALL_ASSIGNEES}>Toutes les personnes</option>
             {assigneeOptions.map((assignee) => (
@@ -444,10 +497,14 @@ export function CrmTaches({
         <label className="crm-filter">
           <span className="crm-filter__label">La période porte sur</span>
           <select
+            ref={basisSelectRef}
             className="crm-select"
             aria-label="La période porte sur"
             value={dateBasis}
-            onChange={(event) => setDateBasis(event.target.value as TaskDateBasis)}
+            onChange={(event) => {
+              setDateBasis(event.target.value as TaskDateBasis);
+              setShowLate(false);
+            }}
           >
             <option value="due">{TASK_DATE_BASIS_LABELS.due.option}</option>
             <option value="created">{TASK_DATE_BASIS_LABELS.created.option}</option>
@@ -463,7 +520,10 @@ export function CrmTaches({
             className="crm-input-date"
             aria-label={TASK_DATE_BASIS_LABELS[dateBasis].from}
             value={dateRange.from}
-            onChange={(event) => setDateRange((range) => ({ ...range, from: event.target.value }))}
+            onChange={(event) => {
+              setDateRange((range) => ({ ...range, from: event.target.value }));
+              setShowLate(false);
+            }}
           />
         </label>
         <label className="crm-filter">
@@ -473,14 +533,20 @@ export function CrmTaches({
             className="crm-input-date"
             aria-label={TASK_DATE_BASIS_LABELS[dateBasis].to}
             value={dateRange.to}
-            onChange={(event) => setDateRange((range) => ({ ...range, to: event.target.value }))}
+            onChange={(event) => {
+              setDateRange((range) => ({ ...range, to: event.target.value }));
+              setShowLate(false);
+            }}
           />
         </label>
         <label className="crm-filter crm-filter--check">
           <input
             type="checkbox"
             checked={includeUndated}
-            onChange={(event) => setIncludeUndated(event.target.checked)}
+            onChange={(event) => {
+              setIncludeUndated(event.target.checked);
+              setShowLate(false);
+            }}
           />
           {TASK_DATE_BASIS_LABELS[dateBasis].undated}
         </label>
@@ -491,6 +557,7 @@ export function CrmTaches({
             setDateRange(defaultTaskDateRange());
             setIncludeUndated(true);
             setDateBasis('due');
+            setShowLate(false);
           }}
         >
           Réinitialiser
@@ -508,7 +575,7 @@ export function CrmTaches({
               {undatedShown} sans date, hors période
             </span>
           )}
-          <span>{remaining} à traiter</span>
+          <span>{remainingLabel}</span>
           <button
             type="button"
             className="crm-btn primary"
@@ -527,6 +594,36 @@ export function CrmTaches({
         <div className="inline-alert" role="alert">
           La date de début est postérieure à la date de fin : la plage n’est pas appliquée.
         </div>
+      )}
+
+      {(showLate || lateCount > 0 || outside.unknown) && (
+        <section className="crm-late-signal" aria-label="Retards hors période">
+          <div className="crm-late-signal__text" role="status">
+            <strong>{lateTitle}</strong>
+            {outside.unknown && (
+              <span>
+                Au moins une échéance est illisible.
+                {lateCount > 0 && ` ${lateCount} retard${plural} identifié${plural}.`}
+              </span>
+            )}
+            <span>
+              {showLate ? 'Vue temporaire des retards, filtres conservés. ' : ''}
+              {describeTaskPeriod(dateRange, dateBasis)}.
+              {dateBasis === 'created' && ' Le retard se calcule sur l’échéance dépassée à ce jour, pas sur la création.'}
+            </span>
+          </div>
+          {(showLate || lateCount > 0) && (
+            <button type="button" className="crm-btn" onClick={toggleLateView}>
+              {showLate
+                ? `Revenir à la ${periodName}`
+                : outside.unknown
+                  ? `Voir les retards identifiés (${lateCount})`
+                  : lateCount > 1
+                    ? `Voir les ${lateCount} retards hors ${periodName}`
+                    : `Voir le retard hors ${periodName}`}
+            </button>
+          )}
+        </section>
       )}
 
       {moveMutation.isError && (

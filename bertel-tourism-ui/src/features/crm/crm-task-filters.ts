@@ -131,6 +131,22 @@ export function isTaskInDateRange(
   return true;
 }
 
+/** `YYYY-MM-DD` lu à midi LOCAL : `new Date('YYYY-MM-DD')` serait interprété en UTC. */
+function formatDateKey(key: string): string {
+  return new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Période affichée en toutes lettres, avec la date sur laquelle elle porte. */
+export function describeTaskPeriod(range: TaskDateRange, basis: TaskDateBasis): string {
+  const name = basis === 'created' ? 'Période sur la date de création' : 'Période sur l’échéance';
+  if (isRangeInverted(range)) return `${name} : plage non appliquée`;
+  const { from, to } = range;
+  if (from && to) return `${name} : du ${formatDateKey(from)} au ${formatDateKey(to)}`;
+  if (from) return `${name} : à partir du ${formatDateKey(from)}`;
+  if (to) return `${name} : jusqu’au ${formatDateKey(to)}`;
+  return `${name} : sans borne`;
+}
+
 /** Valeur sentinelle du filtre « toutes les personnes » — jamais un uuid réel. */
 export const ALL_ASSIGNEES = '__all__';
 

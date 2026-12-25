@@ -440,6 +440,174 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
     });
   });
 
+  describe('retards hors période', () => {
+    const late = (id: string, over: Partial<CrmTask> = {}): CrmTask => ({
+      ...tasks[0],
+      id,
+      title: `Retard ${id}`,
+      dueAt: iso(-20),
+      ...over,
+    });
+    const signal = () => screen.queryByRole('region', { name: 'Retards hors période' });
+
+    it('compte les seules tâches ouvertes de la personne, jamais les sans-échéance', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([
+        ...tasks,
+        late('a'),
+        late('b', { status: 'in_progress' }),
+        late('fait', { status: 'done' }),
+        late('annule', { status: 'canceled' }),
+        late('bloque', { status: 'blocked' }),
+        late('luc', { assignees: [LUC] }),
+        late('sans', { dueAt: null }),
+      ]);
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      expect(within(signal()!).getByText('2 retards hors période')).toBeInTheDocument();
+      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
+    });
+
+    it('montre les retards à la demande puis restaure la période et le focus reste sur le bouton', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([...tasks, late('a'), late('b')]);
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      const from = (screen.getByLabelText('Échéance à partir du') as HTMLInputElement).value;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Voir les 2 retards hors période' }));
+      expect(screen.getByText('Retard a')).toBeInTheDocument();
+      expect(screen.queryByText('Rappeler le directeur')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Échéance à partir du')).toHaveValue(from);
+
+      const back = screen.getByRole('button', { name: 'Revenir à la période' });
+      expect(back).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
+      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Voir les 2 retards hors période' })).toHaveFocus();
+    });
+
+    it('aucun retard caché : aucun signal', async () => {
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      expect(signal()).not.toBeInTheDocument();
+    });
+
+    it('échéance illisible hors écran : total indisponible, jamais zéro', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([...tasks, late('x', { dueAt: 'illisible' })]);
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      fireEvent.click(screen.getByLabelText('Inclure sans échéance'));
+      expect(within(signal()!).getByText('Retards hors période : total indisponible')).toBeInTheDocument();
+      expect(within(signal()!).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('en mode Création : nomme les deux dates utilisées', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([late('a', { createdAt: iso(-60) })]);
+      renderTaches();
+      await screen.findByLabelText('La période porte sur');
+      await waitFor(() => expect(signal()).toBeInTheDocument());
+      setBasis('created');
+      expect(signal()).toHaveTextContent('Période sur la date de création');
+      expect(signal()).toHaveTextContent('Le retard se calcule sur l’échéance dépassée à ce jour');
+    });
+
+    it('dernier retard connu résolu avec une échéance illisible : jamais « 0 à traiter », focus sur la base', async () => {
+      const unreadable = late('x', { dueAt: 'illisible' });
+      const known = late('a', { status: 'in_progress', relatedInteractionId: null });
+      crmMock.listCrmTasks.mockResolvedValue([known, unreadable]);
+      renderTaches();
+      await screen.findByLabelText('La période porte sur');
+      fireEvent.click(screen.getByLabelText('Inclure sans échéance'));
+      await userEvent.click(await screen.findByRole('button', { name: 'Voir les retards identifiés (1)' }));
+      expect(screen.getByText('1 identifié · total indisponible')).toBeInTheDocument();
+
+      crmMock.listCrmTasks.mockResolvedValue([{ ...known, status: 'done' }, unreadable]);
+      await userEvent.click(screen.getByRole('button', { name: 'Avancer « Retard a »' }));
+
+      expect(await screen.findByText('Total indisponible')).toBeInTheDocument();
+      expect(screen.queryByText('0 à traiter')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Revenir à la période' }));
+      expect(screen.getByLabelText('La période porte sur')).toHaveFocus();
+      expect(signal()).toHaveTextContent('total indisponible');
+    });
+
+    it('autre personne : sort de la vue retards et ne compte que ses lignes', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([
+        ...tasks,
+        late('a'),
+        late('luc', { assignees: [LUC] }),
+        late('annule-luc', { status: 'canceled', assignees: [LUC] }),
+      ]);
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      expect(screen.queryByText(/annulée\(s\)/)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période' }));
+      fireEvent.change(screen.getByLabelText('Filtrer par personne'), { target: { value: LUC.userId } });
+
+      expect(screen.getByText('Tâche de Luc')).toBeInTheDocument();
+      expect(screen.queryByText('Retard luc')).not.toBeInTheDocument();
+      expect(screen.getByText('1 annulée(s)/bloquée(s)')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Voir le retard hors période' })).toBeInTheDocument();
+    });
+
+    it('lecture seule : consultation et retour possibles, écritures désactivées', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([...tasks, late('a')]);
+      renderTaches({ canWrite: false });
+      await screen.findByText('Rappeler le directeur');
+      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période' }));
+      expect(screen.getByRole('button', { name: 'Avancer « Retard a »' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Modifier « Retard a »' })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Revenir à la période' }));
+      expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
+    });
+
+    it('changement de base en vue retards : retour à la période, bornes et réinitialisation intactes', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([...tasks, late('a', { createdAt: iso(-60) })]);
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      const from = (screen.getByLabelText('Échéance à partir du') as HTMLInputElement).value;
+      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période' }));
+      setBasis('created');
+
+      expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
+      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Création à partir du')).toHaveValue(from);
+      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période de création' }));
+      expect(screen.getByRole('button', { name: 'Revenir à la période de création' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+      expect(screen.getByLabelText('Échéance à partir du')).toHaveValue(from);
+      expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
+    });
+
+    it('écran resté ouvert jusqu’au lendemain : le total suit le badge au rendu suivant', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-08-20T10:00:00'));
+      try {
+        const dueToday = late('a', { dueAt: '2026-08-20T12:00:00', createdAt: '2026-05-01T12:00:00' });
+        const inPeriod = late('b', { dueAt: null, createdAt: '2026-08-20T09:00:00' });
+        crmMock.listCrmTasks.mockResolvedValue([dueToday, inPeriod]);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const props = { canWrite: true, onOpenObject: jest.fn(), onOpenActor: jest.fn() };
+        const tree = () => (
+          <QueryClientProvider client={client}>
+            <CrmTaches {...props} />
+          </QueryClientProvider>
+        );
+        const { rerender } = render(tree());
+        await screen.findByLabelText('La période porte sur');
+        setBasis('created');
+        await screen.findByText('Retard b');
+        expect(signal()).not.toBeInTheDocument();
+
+        jest.setSystemTime(new Date('2026-08-21T10:00:00'));
+        // Un rendu sans changement de filtre ni de données, et sans modale qui masquerait la page.
+        rerender(tree());
+        expect(signal()).toHaveTextContent('1 retard hors période de création');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
   describe('16w — carte : assignés et créateur', () => {
     it('énumère TOUS les assignés dans le libellé accessible', async () => {
       renderTaches();

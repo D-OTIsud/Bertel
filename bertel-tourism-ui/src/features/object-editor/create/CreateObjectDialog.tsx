@@ -21,6 +21,7 @@ import {
   Loader2,
   Info,
   ChevronRight,
+  Plus,
   type LucideProps,
 } from 'lucide-react';
 import { getArchetypeMeta, type ArchetypeCode } from '../archetypes';
@@ -177,7 +178,7 @@ function InfoTooltipButton({ ariaLabel, tooltipId: explicitTooltipId, contentKey
         onMouseLeave={() => setTooltipOpen(false)}
         onFocus={() => setTooltipOpen(true)}
         onBlur={() => setTooltipOpen(false)}
-        className="mx-1 grid h-8 w-8 flex-none place-items-center rounded-lg text-current transition-colors hover:bg-ink/5"
+        className="mx-1 grid h-11 w-11 sm:h-8 sm:w-8 flex-none place-items-center rounded-lg text-current transition-colors hover:bg-ink/5"
       >
         <Info className="h-3.5 w-3.5" aria-hidden />
       </button>
@@ -194,7 +195,11 @@ interface CreateTypeTileProps {
   taxonomyLoading: boolean;
   taxonomyError: boolean;
   onSelect: () => void;
+  category: string;
+  errorProps: ChoiceErrorProps;
 }
+
+type ChoiceErrorProps = { 'aria-invalid'?: boolean; 'aria-describedby'?: string };
 
 /**
  * Type tile with a deliberately compact taxonomy preview. The preview is opened
@@ -209,6 +214,8 @@ function CreateTypeTile({
   taxonomyLoading,
   taxonomyError,
   onSelect,
+  category,
+  errorProps,
 }: CreateTypeTileProps) {
   const previewKey = `${taxonomyLoading}:${taxonomyError}:${subcategories.join('|')}`;
 
@@ -248,6 +255,8 @@ function CreateTypeTile({
             });
           }}
           aria-label={option.label}
+          data-type-choice={category}
+          {...errorProps}
           className="sr-only"
         />
         <span className="min-w-0 leading-5">{option.label}</span>
@@ -328,6 +337,24 @@ function useCreationCatalog<T>(load: () => Promise<T[]>) {
   return { items, failed, retry };
 }
 
+const COMPACT_QUERY = '(max-width: 639px)';
+
+/** Mobile uses two compact selects for the type; desktop keeps the tiles. */
+function useCompactLayout() {
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(COMPACT_QUERY)?.matches));
+  useEffect(() => {
+    const query = window.matchMedia?.(COMPACT_QUERY);
+    if (!query) return;
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+  return compact;
+}
+
+const COMPACT_SELECT = 'h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[14px] text-ink outline-none focus:border-ink-3 focus:ring-2 focus:ring-lineStrong';
+
 /**
  * Object-creation dialog: name and locate the fiche, pick a type, then create the
  * object and its INSEE-backed main location atomically through the live RPC. As the name is
@@ -345,22 +372,28 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   const groups = useMemo(() => buildCreateTypeOptions(), []);
   const [type, setType] = useState('');
   const [name, setName] = useState('');
-  const [nameTouched, setNameTouched] = useState(false);
   const [postcode, setPostcode] = useState('');
   const [communeCode, setCommuneCode] = useState('');
-  const [postcodeTouched, setPostcodeTouched] = useState(false);
-  const [communeTouched, setCommuneTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [postcodeEditing, setPostcodeEditing] = useState(false);
   const [communes, setCommunes] = useState<CreationCommune[] | null>(null);
   const [communesError, setCommunesError] = useState(false);
   const [communesRetry, setCommunesRetry] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const postcodeRef = useRef<HTMLInputElement>(null);
   const communeRef = useRef<HTMLSelectElement>(null);
-  const categoryRef = useRef<HTMLDivElement>(null);
+  const typeAreaRef = useRef<HTMLDivElement>(null);
+  const communesRetryRef = useRef<HTMLButtonElement>(null);
+  const compact = useCompactLayout();
+  const [pickedCategory, setPickedCategory] = useState('');
   const creationInFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  // The server message sits at the end of the scroll area: bring its beginning into view.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [error]);
   const sessionGeneration = useRef(0);
   useLayoutEffect(() => {
     // A logout and re-login can be batched in one render, including for the same user.
@@ -425,18 +458,17 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   const validation = validateCreateObjectInput({ type: effectiveType, name });
   // Chantier 2026-08-28 n°4, lot B — `validation.errors` n'était JAMAIS lu : les trois messages
   // français de `create-object-options.ts` étaient du code mort, et l'agent voyait un bouton
-  // grisé sans savoir quel champ manquait. On les rend, mais pas trop tôt :
-  //  · le NOM ne se reproche qu'une fois le champ quitté (sinon on accuse un formulaire vierge) ;
-  //  · le TYPE ne se reproche qu'une fois le nom saisi — c'est l'étape 2, il serait absurde de la
-  //    signaler avant que l'agent ne l'ait atteinte.
-  const nameError = nameTouched || submitted ? validation.errors.name : undefined;
-  const typeError = name.trim() || submitted ? validation.errors.type : undefined;
+  // grisé sans savoir quel champ manquait. On les rend, mais pas trop tôt : AUCUN champ
+  // n'est reproché avant une tentative de création, même après l'avoir quitté.
+  const nameError = submitted ? validation.errors.name : undefined;
+  const typeError = submitted ? validation.errors.type : undefined;
   const postcodeIssue = !postcode.trim() ? 'Le code postal est obligatoire.'
     : !/^\d{5}$/.test(postcode.trim()) ? 'Saisissez un code postal à 5 chiffres.'
       : communes && matchingCommunes.length === 0 ? 'Aucune commune disponible pour ce code postal.' : undefined;
   const communeIssue = communes && !selectedCommune ? 'Choisissez une commune correspondant au code postal.' : undefined;
-  const postcodeError = postcodeTouched || submitted ? postcodeIssue : undefined;
-  const communeError = communeTouched || submitted ? communeIssue : undefined;
+  // After an attempt, typing again hides only the postcode reproach until blur or resubmit.
+  const postcodeError = submitted && !postcodeEditing ? postcodeIssue : undefined;
+  const communeError = submitted ? communeIssue : undefined;
   const selectedArchetype = groups.find((g) => g.types.some((t) => t.code === effectiveType))?.archetype ?? null;
   const accent = selectedArchetype ? ARCHETYPE_VISUAL[selectedArchetype] : null;
 
@@ -447,12 +479,10 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   function reset() {
     setType('');
     setName('');
-    setNameTouched(false);
     setPostcode('');
     setCommuneCode('');
-    setPostcodeTouched(false);
-    setCommuneTouched(false);
     setSubmitted(false);
+    setPostcodeEditing(false);
     creationInFlight.current = false;
     setError(null);
     setJustCreated(false);
@@ -460,7 +490,53 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
     setGuided(false);
     setFamilyCode(null);
     setNatureSelection(null);
+    setPickedCategory('');
   }
+
+  const category: string = guided ? 'HEB' : selectedArchetype ?? pickedCategory;
+
+  function selectCategory(code: string) {
+    selectPlainType('');
+    setPickedCategory(code);
+  }
+
+  function selectFamily(code: string) {
+    setGuided(true);
+    setType('');
+    setFamilyCode(code);
+    setNatureSelection(null);
+    setPickedCategory('HEB');
+  }
+
+  /** Control answering the missing choice; a retry only counts for accommodation. */
+  function typeTarget(): HTMLElement | null {
+    const find = (selector: string) => typeAreaRef.current?.querySelector<HTMLElement>(selector) ?? null;
+    const needed = (category === 'HEB' ? find('[data-catalog-retry]') : null)
+      ?? (guided ? find('[data-nature-choice]') : null);
+    if (needed) return needed;
+    if (compact) return find('[data-type-select]:not(:disabled)') ?? find('[data-category-select]');
+    return (category ? find(`[data-type-choice="${category}"]`) : null) ?? find('[data-type-choice]');
+  }
+
+  const typeSelectDisabled = !category || (category === 'HEB' && accommodationFamilies.length === 0);
+  const typeErrorProps: ChoiceErrorProps = typeError
+    ? { 'aria-invalid': true, 'aria-describedby': 'create-object-type-error' }
+    : {};
+  const choiceError: ChoiceErrorProps = guided ? {} : typeErrorProps;
+  const natureError: ChoiceErrorProps = guided ? typeErrorProps : {};
+  const typeErrorMessage = typeError ? (
+    <p id="create-object-type-error" role="alert" className="mt-1.5 text-[12px] font-semibold text-red-600">
+      {typeError}
+    </p>
+  ) : null;
+  // Business help under the compact selects, the counterpart of the desktop tooltips.
+  const plainExamples = subcategoriesByType[type] ?? [];
+  const compactHelp = guided
+    ? (openFamily ? accommodationFamilyDescription(openFamily.code) ?? openFamily.description : null)
+    : !type ? null
+      : taxonomyError ? 'Catalogue momentanément indisponible.'
+        : !taxonomies ? 'Chargement du catalogue…'
+          : plainExamples.length > 0 ? `Ex. ${plainExamples.slice(0, TAXONOMY_PREVIEW_LIMIT).join(', ')}` : 'Aucune sous-catégorie active.';
 
   /** Choisir un type hors hébergement quitte le parcours guidé — jamais d'état mixte. */
   function selectPlainType(code: string) {
@@ -485,12 +561,14 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   async function handleCreate() {
     if (creationInFlight.current || busy) return;
     setSubmitted(true);
+    setPostcodeEditing(false);
     if (!validation.ok || postcodeIssue || communeIssue || !selectedCommune || !communes) {
-      const invalid = validation.errors.name ? nameRef.current
-        : postcodeIssue ? postcodeRef.current : communeIssue ? communeRef.current
-          : validation.errors.type ? categoryRef.current : communeRef.current;
+      const invalid = () => validation.errors.name ? nameRef.current
+        : postcodeIssue ? postcodeRef.current
+          : communesError ? communesRetryRef.current
+            : communeIssue || !communes || !selectedCommune ? communeRef.current : typeTarget();
       // Let React mount the associated error before moving screen-reader focus.
-      requestAnimationFrame(() => invalid?.focus());
+      requestAnimationFrame(() => invalid()?.focus());
       return;
     }
     creationInFlight.current = true;
@@ -536,19 +614,21 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose(); }}>
       <DialogContent showClose={!busy} className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="space-y-1 border-b border-line/70 px-6 pb-4 pt-6 text-left">
+        <DialogHeader className="shrink-0 space-y-1 border-b border-line/70 py-3 pl-4 pr-14 text-left sm:py-5 sm:pl-6">
+          <DialogDescription className="text-[12px] font-semibold text-teal">
+            Tous les champs sont obligatoires
+          </DialogDescription>
           <DialogTitle className="text-[19px] font-semibold tracking-tight text-ink">
             Créer une fiche
           </DialogTitle>
-          <DialogDescription className="text-[13px] text-ink-3">
-            Nommez et localisez la fiche, puis choisissez son type. Tous les champs sont obligatoires.
-          </DialogDescription>
         </DialogHeader>
 
-        <form method="post" noValidate aria-label="Créer une fiche" className="contents" onSubmit={(event) => { event.preventDefault(); void handleCreate(); }}>
+        <form method="post" noValidate aria-label="Créer une fiche" className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void handleCreate(); }}>
 
+        {/* Single scroll area for every field; header and actions stay outside it. */}
+        <div data-create-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* 1 · Name first */}
-        <div className="shrink-0 border-b border-line/70 px-6 py-4">
+        <div className="px-4 pt-4 sm:px-6">
           <label htmlFor="create-object-name" className="mb-1.5 block text-[13px] font-semibold text-ink">
             Nom de la fiche
           </label>
@@ -561,7 +641,6 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
             value={name}
             maxLength={MAX_OBJECT_NAME_LENGTH}
             onChange={(event) => setName(event.target.value)}
-            onBlur={() => setNameTouched(true)}
             aria-invalid={Boolean(nameError)}
             aria-describedby={nameError ? 'create-object-name-error' : undefined}
             placeholder="ex. Hôtel des Cimes"
@@ -578,7 +657,57 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
             </p>
           ) : null}
 
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {showMatches ? (
+            <details
+              className="mt-2.5 overflow-hidden rounded-xl border"
+              style={{ borderColor: '#ecd9ad', backgroundColor: '#fdf7ea' }}
+            >
+              <summary className="min-h-11 cursor-pointer px-3 py-3 text-[12.5px] font-semibold text-warn-ink [overflow-wrap:anywhere]">
+                {matches.length} fiche{matches.length > 1 ? 's' : ''} au nom proche · {matches[0].name}
+              </summary>
+              <p className="px-3 pb-1 text-[12px] text-warn-ink">même nom ailleurs = OK</p>
+              <ul className="px-1.5 pb-1.5">
+                {matches.map((match) => (
+                  <li key={match.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenExisting(match.id)}
+                      className="group/dup flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/70"
+                    >
+                      <span className="h-2 w-2 flex-none rounded-full" style={{ backgroundColor: typeColor(match.type) }} />
+                      <span className="flex-none text-[11.5px] font-medium text-warn-ink">
+                        {createTypeLabel(match.type)}
+                      </span>
+                      <span className="min-w-0 text-[13px] font-medium text-warn-ink [overflow-wrap:anywhere]">{match.name}</span>
+                      {match.exact ? (
+                        <span
+                          className="flex-none rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide"
+                          style={{ backgroundColor: '#f1e0ad', color: '#7a5e12' }}
+                        >
+                          identique
+                        </span>
+                      ) : null}
+                      {match.city ? (
+                        <span className="ml-auto min-w-0 text-[12px] text-warn-ink [overflow-wrap:anywhere]">{match.city}</span>
+                      ) : null}
+                      <ChevronRight className="h-3.5 w-3.5 flex-none text-warn-ink transition-transform group-hover/dup:translate-x-0.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : searching && name.trim().length >= 2 ? (
+            <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-3">
+              <Loader2 className="h-3 w-3 animate-spin" /> Vérification des fiches existantes…
+            </p>
+          ) : searchError ? (
+            <p className="mt-2 text-sm text-ink-3" role="status">
+              Vérification des fiches indisponible.{' '}
+              <button type="button" className="font-semibold text-teal underline" onClick={retrySearch}>Réessayer</button>
+            </p>
+          ) : null}
+
+          <div className="mt-3 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="create-object-postcode" className="mb-1.5 block text-[13px] font-semibold text-ink">Code postal</label>
               <input
@@ -595,8 +724,8 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                 maxLength={5}
                 required
                 value={postcode}
-                onChange={(event) => { setPostcode(event.target.value); setPostcodeTouched(false); setSubmitted(false); }}
-                onBlur={() => { if (postcode) setPostcodeTouched(true); }}
+                onChange={(event) => { setPostcode(event.target.value); setPostcodeEditing(true); }}
+                onBlur={() => setPostcodeEditing(false)}
                 aria-invalid={Boolean(postcodeError)}
                 aria-describedby={postcodeError ? 'create-object-postcode-error' : undefined}
                 className={'h-11 w-full rounded-xl border bg-surface px-3.5 text-[14px] text-ink outline-none transition-shadow focus:ring-2 focus:ring-lineStrong ' + (postcodeError ? 'border-red-500 focus:border-red-500' : 'border-line focus:border-ink-3')}
@@ -612,8 +741,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                 required
                 autoComplete="address-level2"
                 value={communeCode}
-                onChange={(event) => { setCommuneCode(event.target.value); setCommuneTouched(true); }}
-                onBlur={() => { if (communeCode) setCommuneTouched(true); }}
+                onChange={(event) => setCommuneCode(event.target.value)}
                 aria-invalid={Boolean(communeError)}
                 aria-describedby={communeError ? 'create-object-commune-error' : undefined}
                 aria-busy={communes === null && !communesError}
@@ -630,7 +758,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
           {communesError ? (
             <p role="alert" className="mt-2 text-[12px] text-red-600">
               Impossible de charger les communes.{' '}
-              <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setCommunesRetry((value) => value + 1)}>Réessayer</button>
+              <button ref={communesRetryRef} type="button" className="min-h-11 font-semibold underline underline-offset-2" onClick={() => setCommunesRetry((value) => value + 1)}>Réessayer</button>
             </p>
           ) : communes?.length === 0 ? (
             <p role="status" className="mt-2 text-[12px] text-ink-3">Aucune commune disponible. Contactez votre administrateur.</p>
@@ -638,77 +766,77 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
             <p role="status" className="mt-2 text-[12px] text-ink-3">Chargement du référentiel des communes…</p>
           ) : null}
 
-          {showMatches ? (
-            <div
-              className="mt-2.5 overflow-hidden rounded-xl border"
-              style={{ borderColor: '#ecd9ad', backgroundColor: '#fdf7ea' }}
-            >
-              <div className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-[12px] font-semibold text-warn-ink">
-                <Info className="h-3.5 w-3.5" strokeWidth={2.25} />
-                {matches.length} fiche{matches.length > 1 ? 's' : ''} au nom proche
-                <span className="ml-auto font-normal">
-                  même nom ailleurs = OK
-                </span>
-              </div>
-              <ul className="max-h-[136px] overflow-y-auto px-1.5 pb-1.5">
-                {matches.map((match) => (
-                  <li key={match.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenExisting(match.id)}
-                      className="group/dup flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/70"
-                    >
-                      <span className="h-2 w-2 flex-none rounded-full" style={{ backgroundColor: typeColor(match.type) }} />
-                      <span className="flex-none text-[11.5px] font-medium text-warn-ink">
-                        {createTypeLabel(match.type)}
-                      </span>
-                      <span className="truncate text-[13px] font-medium text-warn-ink">{match.name}</span>
-                      {match.exact ? (
-                        <span
-                          className="flex-none rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide"
-                          style={{ backgroundColor: '#f1e0ad', color: '#7a5e12' }}
-                        >
-                          identique
-                        </span>
-                      ) : null}
-                      {match.city ? (
-                        <span className="ml-auto flex-none truncate text-[12px] text-warn-ink">{match.city}</span>
-                      ) : null}
-                      <ChevronRight className="h-3.5 w-3.5 flex-none text-warn-ink transition-transform group-hover/dup:translate-x-0.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : searching && name.trim().length >= 2 ? (
-            <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-3">
-              <Loader2 className="h-3 w-3 animate-spin" /> Vérification des fiches existantes…
-            </p>
-          ) : searchError ? (
-            <p className="mt-2 text-sm text-ink-3" role="status">
-              Vérification des fiches indisponible.{' '}
-              <button type="button" className="font-semibold text-teal underline" onClick={retrySearch}>Réessayer</button>
-            </p>
-          ) : null}
         </div>
 
-        {/* 2 · Type — the scrollable region (clearly the main content) */}
-        <div ref={categoryRef} tabIndex={-1} role="group" aria-label="Catégorie de fiche" aria-describedby={typeError ? 'create-object-type-error' : undefined} className="flex shrink-0 items-baseline justify-between px-6 pb-1.5 pt-4">
-          <p className="text-[13px] font-semibold text-ink">Catégorie de fiche</p>
-          {typeError ? (
-            <p id="create-object-type-error" role="alert" className="text-[12px] font-semibold text-red-600">
-              {typeError}
-            </p>
-          ) : null}
-        </div>
-        <div className="group/types relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="min-h-0 max-h-[38vh] flex-1 space-y-5 overflow-y-auto px-6 pb-6 pt-1">
-            {groups.map((group) => {
+        {/* 2 · Type — selects below 640px, tiles above. Both drive the same state. */}
+        <div ref={typeAreaRef}>
+          {compact ? (
+            <div className="space-y-3 px-4 pt-3">
+              <div>
+                <label htmlFor="create-object-category" className="mb-1.5 block text-[13px] font-semibold text-ink">Catégorie</label>
+                <select
+                  id="create-object-category"
+                  data-category-select
+                  required
+                  value={category}
+                  onChange={(event) => selectCategory(event.target.value)}
+                  aria-invalid={Boolean(typeError && !category)}
+                  aria-describedby={typeError && (!category || typeSelectDisabled) ? 'create-object-type-error' : undefined}
+                  style={{ paddingBlock: 0, lineHeight: '20px' }}
+                  className={COMPACT_SELECT + (typeError && !category ? ' border-red-500' : '')}
+                >
+                  <option value="">Choisir une catégorie…</option>
+                  {groups.map((group) => <option key={group.archetype} value={group.archetype}>{group.codeName}</option>)}
+                </select>
+                {!category ? typeErrorMessage : null}
+              </div>
+              <div>
+                <label htmlFor="create-object-type" className="mb-1.5 block text-[13px] font-semibold text-ink">Type de fiche</label>
+                <select
+                  id="create-object-type"
+                  data-type-select
+                  required
+                  disabled={typeSelectDisabled}
+                  value={category === 'HEB' ? (guided ? familyCode ?? '' : '') : type}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (category !== 'HEB') {
+                      // Keep the category when the type goes back to the empty choice.
+                      setPickedCategory(category);
+                      selectPlainType(value);
+                    } else if (value) selectFamily(value);
+                    else selectCategory('HEB');
+                  }}
+                  aria-invalid={Boolean(typeError && category && !guided)}
+                  aria-describedby={typeError && category && !guided ? 'create-object-type-error' : undefined}
+                  aria-busy={category === 'HEB' && ((taxonomies === null && !taxonomyError) || (accommodationFamilyRefs === null && !familiesError))}
+                  style={{ paddingBlock: 0, lineHeight: '20px' }}
+                  className={COMPACT_SELECT + ' disabled:opacity-60' + (typeError && category && !guided ? ' border-red-500' : '')}
+                >
+                  <option value="">Choisir un type…</option>
+                  {category === 'HEB'
+                    ? accommodationFamilies.map((family) => <option key={family.code} value={family.code}>{family.name}</option>)
+                    : groups.find((group) => group.archetype === category)?.types
+                      .map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+                </select>
+                {category && !(guided && openFamily) ? typeErrorMessage : null}
+                {compactHelp ? <p className="mt-1.5 break-words text-[12px] text-ink-3">{compactHelp}</p> : null}
+                {guided && openFamily ? typeErrorMessage : null}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-6 pt-4">
+              <p className="text-[13px] font-semibold text-ink">Catégorie de fiche</p>
+              {typeErrorMessage}
+            </div>
+          )}
+          <div className={compact ? 'px-4 pb-4 pt-2' : 'space-y-5 px-6 pb-6 pt-2.5'}>
+            {groups.filter((group) => !compact || (group.archetype === 'HEB' && category === 'HEB')).map((group) => {
               const v = ARCHETYPE_VISUAL[group.archetype];
               const Icon = v.Icon;
               return (
                 <section key={group.archetype}>
-                  <div className="mb-2.5 flex items-center gap-2.5">
+                  <div className={compact ? 'hidden' : 'mb-2.5 flex items-center gap-2.5'}>
                     <span
                       className="grid h-7 w-7 flex-none place-items-center rounded-lg"
                       style={{ backgroundColor: `color-mix(in srgb, ${v.color} 12%, white)`, color: v.deep }}
@@ -731,21 +859,21 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                       {familiesError && (
                         <p role="alert" className="text-[12.5px] text-ink-2">
                           Libellés des familles indisponibles.{' '}
-                          <button type="button" className="font-semibold underline underline-offset-2" onClick={retryFamilies}
+                          <button type="button" className="min-h-11 font-semibold underline underline-offset-2" onClick={retryFamilies}
                             aria-label="Réessayer le chargement des familles">Réessayer</button>
                         </p>
                       )}
                       {taxonomyError ? (
                         <p role="alert" className="text-[12.5px] text-ink-2">
                           Natures d’hébergement indisponibles.{' '}
-                          <button type="button" className="font-semibold underline underline-offset-2" onClick={retryTaxonomies}
+                          <button type="button" data-catalog-retry className="min-h-11 font-semibold underline underline-offset-2" onClick={retryTaxonomies}
                             aria-label="Réessayer le chargement des natures">Réessayer</button>
                         </p>
                       ) : !taxonomies ? (
                         <p className="text-[12.5px] text-ink-3">Chargement des familles d&apos;hébergement…</p>
                       ) : accommodationFamilies.length === 0 ? (
                         <p className="text-[12.5px] text-ink-3">Aucune nature d’hébergement disponible.</p>
-                      ) : (
+                      ) : compact ? null : (
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Familles d'hébergement"
                           aria-busy={accommodationFamilyRefs === null && !familiesError}>
                           {accommodationFamilies.map((family) => {
@@ -764,12 +892,9 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                               >
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setGuided(true);
-                                    setType('');
-                                    setFamilyCode(family.code);
-                                    setNatureSelection(null);
-                                  }}
+                                  onClick={() => selectFamily(family.code)}
+                                  data-type-choice="HEB"
+                                  {...choiceError}
                                   aria-pressed={selected}
                                   className="flex min-w-0 flex-1 items-center self-stretch text-left"
                                 >
@@ -808,6 +933,8 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                                     <button
                                       type="button"
                                       onClick={() => setNatureSelection({ domain: nature.domain, code: nature.code })}
+                                      data-nature-choice
+                                      {...natureError}
                                       aria-pressed={natureSelected}
                                       className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left"
                                     >
@@ -870,7 +997,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                       ) : null}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={group.codeName}>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={group.codeName} {...choiceError}>
                       {group.types.map((option) => (
                         <CreateTypeTile
                           key={option.code}
@@ -881,6 +1008,8 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                           taxonomyLoading={!taxonomies && !taxonomyError}
                           taxonomyError={taxonomyError}
                           onSelect={() => selectPlainType(option.code)}
+                          category={group.archetype}
+                          errorProps={choiceError}
                         />
                       ))}
                     </div>
@@ -889,41 +1018,46 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
               );
             })}
           </div>
-          {/* scroll affordance: fade hints there is more below */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-background to-transparent group-focus-within/types:opacity-0" />
         </div>
-
-        {/* 3 · Footer */}
-        <div className="shrink-0 space-y-3 border-t border-line/70 px-6 pb-6 pt-4">
-          {error ? (
+        {/* Server error scrolls with the fields, so a long message never pushes the actions away. */}
+        {error ? (
+          <div className="px-4 pb-4 sm:px-6">
             <p
+              ref={errorRef}
               role="alert"
-              className="rounded-xl border px-3.5 py-2.5 text-[13px]"
+              className="rounded-xl border px-3.5 py-2.5 text-[13px] [overflow-wrap:anywhere]"
               style={{ borderColor: '#e6b8b0', backgroundColor: '#fbf1ef', color: '#9a3b2a' }}
             >
               {error}
             </p>
-          ) : null}
+          </div>
+        ) : null}
+        </div>
+
+        {/* 3 · Footer */}
+        <div className="shrink-0 border-t border-line/70 px-4 py-3 sm:px-6 sm:pb-6 sm:pt-4">
           <div className="flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={handleClose}
               disabled={busy}
-              className="h-10 rounded-xl border border-line bg-surface px-4 text-[13.5px] font-semibold text-ink-2 transition-colors hover:bg-surface2 hover:text-ink disabled:opacity-50"
+              className="h-11 flex-none rounded-xl px-3 text-[13.5px] font-semibold text-teal transition-colors hover:bg-surface2 disabled:opacity-50 sm:border sm:border-line sm:bg-surface sm:px-4 sm:text-ink-2 sm:hover:text-ink"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded-xl px-5 text-[13.5px] font-semibold text-white shadow-sm transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px hover:shadow-md active:scale-[0.98] active:translate-y-0 disabled:cursor-not-allowed"
+              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none rounded-xl px-2 sm:px-5 text-[13.5px] font-semibold text-white shadow-sm transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px hover:shadow-md active:scale-[0.98] active:translate-y-0 disabled:cursor-not-allowed"
               style={{ backgroundColor: accent?.deep ?? '#176b6a' }}
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : justCreated ? (
                 <Check className="h-4 w-4 motion-pop" aria-hidden />
-              ) : null}
+              ) : (
+                <Plus className="h-4 w-4" aria-hidden />
+              )}
               {busy ? 'Création…' : justCreated ? 'Créée' : 'Créer la fiche'}
             </button>
           </div>

@@ -429,11 +429,21 @@ it.each([
 it('surfaces a backend error and stays open (no onCreated)', async () => {
   mockCreateObject.mockRejectedValue(new Error('Pas la permission de créer'));
   const onCreated = jest.fn();
-  render(<CreateObjectDialog open onClose={() => {}} onCreated={onCreated} />);
-  await selectTypeAndName('X');
-  fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/permission de créer/i);
-  expect(onCreated).not.toHaveBeenCalled();
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  const scrolled: Element[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this); };
+  try {
+    render(<CreateObjectDialog open onClose={() => {}} onCreated={onCreated} />);
+    await selectTypeAndName('X');
+    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/permission de créer/i);
+    expect(alert.closest('[data-create-scroll]')).not.toBeNull();
+    await waitFor(() => expect(scrolled).toContain(alert));
+    expect(onCreated).not.toHaveBeenCalled();
+  } finally {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  }
 });
 
 it('warns about existing fiches with a close name and opens one on click', async () => {
@@ -766,29 +776,146 @@ describe('CreateObjectDialog — validation par champ (chantier 2026-08-28)', ()
     await screen.findByRole('option', { name: 'Choisir la commune' });
   });
 
-  it('dit QUEL champ manque une fois le champ Nom quitté', async () => {
+  it('ne dit QUEL champ manque qu’après la tentative, pas au blur', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
+    await screen.findByRole('option', { name: 'Choisir la commune' });
     const input = screen.getByLabelText(/nom de la fiche/i);
+    const postcode = screen.getByLabelText(/^Code postal$/);
     fireEvent.blur(input);
+    fireEvent.change(postcode, { target: { value: '123' } });
+    fireEvent.blur(postcode);
+    expect(screen.queryByText('Le nom est obligatoire.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Saisissez un code postal à 5 chiffres.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(postcode).toHaveAttribute('aria-invalid', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
     expect(screen.getByText('Le nom est obligatoire.')).toBeInTheDocument();
     // Le contrôle lui-même est marqué invalide et relié à son message (contrat de Field).
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAttribute('aria-describedby', 'create-object-name-error');
-    await screen.findByRole('option', { name: 'Choisir la commune' });
+    expect(postcode).toHaveAttribute('aria-describedby', 'create-object-postcode-error');
+    await waitFor(() => expect(input).toHaveFocus());
+
+    // Correction en cours : le reproche du code postal attend le blur.
+    fireEvent.change(postcode, { target: { value: '1234' } });
+    expect(postcode).toHaveAttribute('aria-invalid', 'false');
+    fireEvent.blur(postcode);
+    expect(postcode).toHaveAttribute('aria-invalid', 'true');
+    expect(mockCreateObject).not.toHaveBeenCalled();
   });
 
-  it('signale le type manquant seulement une fois le nom saisi (étape 2, pas avant)', async () => {
+  it('signale le type manquant seulement après une tentative de création', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
-    expect(screen.queryByText('Choisissez un type de fiche.')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Hôtel des Cimes' } });
+    expect(screen.queryByText('Choisissez un type de fiche.')).not.toBeInTheDocument();
+    await fillLocation();
+    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
     expect(screen.getByText('Choisissez un type de fiche.')).toBeInTheDocument();
+    const firstType = screen.getAllByRole('radio')[0];
+    expect(firstType).toHaveAttribute('aria-invalid', 'true');
+    expect(firstType).toHaveAttribute('aria-describedby', 'create-object-type-error');
+    await waitFor(() => expect(firstType).toHaveFocus());
+    expect(mockCreateObject).not.toHaveBeenCalled();
+  });
+
+  it('place le focus sur le nom, premier champ invalide', async () => {
+    render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
     await screen.findByRole('option', { name: 'Choisir la commune' });
+    screen.getByRole('button', { name: 'Annuler' }).focus();
+    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
+    await waitFor(() => expect(screen.getByLabelText(/nom de la fiche/i)).toHaveFocus());
+  });
+
+  it('sous 640px, choisit par les sélecteurs et garde les choix au changement de largeur', async () => {
+    const originalMatchMedia = window.matchMedia;
+    const listeners = new Set<() => void>();
+    const media = {
+      matches: true,
+      addEventListener: (_: string, listener: () => void) => { listeners.add(listener); },
+      removeEventListener: (_: string, listener: () => void) => { listeners.delete(listener); },
+      addListener: () => {},
+      removeListener: () => {},
+    };
+    const resize = (matches: boolean) => act(() => {
+      media.matches = matches;
+      listeners.forEach((listener) => listener());
+    });
+    window.matchMedia = (() => media) as unknown as typeof window.matchMedia;
+    try {
+      mockListTaxonomyReferences.mockResolvedValueOnce(V2_TAXONOMIES);
+      mockListAccommodationFamilies.mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
+      mockCreateObject.mockResolvedValue('HLORUN0000000777');
+      render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
+      fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Le Piton' } });
+      await fillLocation();
+      const category = screen.getByRole('combobox', { name: 'Catégorie' });
+      const type = screen.getByRole('combobox', { name: 'Type de fiche' });
+      const create = screen.getByRole('button', { name: 'Créer la fiche' });
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+
+      fireEvent.click(create);
+      await waitFor(() => expect(category).toHaveFocus());
+      expect(category).toHaveAttribute('aria-invalid', 'true');
+
+      fireEvent.change(category, { target: { value: 'HEB' } });
+      await within(type).findByRole('option', { name: 'Hébergement collectif' });
+      fireEvent.click(create);
+      await waitFor(() => expect(type).toHaveFocus());
+
+      fireEvent.change(type, { target: { value: 'collectif' } });
+      const nature = screen.getByRole('button', { name: 'Gîte' });
+      fireEvent.click(create);
+      await waitFor(() => expect(screen.getByRole('group', { name: /choix dans/i })
+        .querySelector('[data-nature-choice]')).toHaveFocus());
+      fireEvent.click(nature);
+
+      resize(false);
+      expect(screen.getByRole('button', { name: 'Hébergement collectif', pressed: true })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Gîte', pressed: true })).toBeInTheDocument();
+      resize(true);
+      expect(screen.getByRole('combobox', { name: 'Catégorie' })).toHaveValue('HEB');
+      expect(screen.getByRole('combobox', { name: 'Type de fiche' })).toHaveValue('collectif');
+      expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('Le Piton');
+
+      fireEvent.click(create);
+      await waitFor(() => expect(mockCreateObject).toHaveBeenCalledWith({
+        type: 'HLO', name: 'Le Piton', city: 'Entre-Deux', postcode: '97414',
+      }));
+      await waitFor(() => expect(mockAssignObjectTaxonomy).toHaveBeenCalledWith({
+        objectId: 'HLORUN0000000777', domain: 'taxonomy_hlo', code: 'gite_de_groupe',
+      }));
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it('déplie un nom proche sans perdre la saisie', async () => {
+    mockUseObjectSearch.mockReturnValue({
+      results: [{
+        id: 'HOTRUN0000000555', name: 'Hôtel Basalte & Lagon', type: 'HOT', status: 'published',
+        city: 'Le Tampon', code: 'HOTRUN0000000555',
+        card: { id: 'HOTRUN0000000555', type: 'HOT', name: 'Hôtel Basalte & Lagon' },
+      }],
+      loading: false,
+    });
+    render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
+    await selectTypeAndName('Hôtel Basalte & Lagon');
+    fireEvent.click(screen.getByText(/au nom proche/i));
+    expect(screen.getByRole('button', { name: /Hôtel Basalte/ })).toBeInTheDocument();
+    expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('Hôtel Basalte & Lagon');
+    expect(screen.getByLabelText(/^Code postal$/)).toHaveValue('97414');
+    expect(screen.getByLabelText(/^Commune$/)).toHaveValue('97403');
+    expect(screen.getByRole('radio', { name: 'Restaurant' })).toBeChecked();
+    expect(mockCreateObject).not.toHaveBeenCalled();
   });
 
   it('les deux reproches disparaissent quand la saisie devient valide', async () => {
     render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
-    fireEvent.blur(screen.getByLabelText(/nom de la fiche/i));
+    fireEvent.click(screen.getByRole('button', { name: /créer la fiche/i }));
     expect(screen.getByText('Le nom est obligatoire.')).toBeInTheDocument();
+    expect(screen.getByText('Choisissez un type de fiche.')).toBeInTheDocument();
     await selectTypeAndName('Hôtel des Cimes');
     expect(screen.queryByText('Le nom est obligatoire.')).not.toBeInTheDocument();
     expect(screen.queryByText('Choisissez un type de fiche.')).not.toBeInTheDocument();

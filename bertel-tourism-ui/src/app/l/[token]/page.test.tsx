@@ -54,6 +54,10 @@ describe('PublicListPage', () => {
     render(<PublicListPage />);
     expect(await screen.findByText('Lien indisponible')).toBeInTheDocument();
     expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
+    expect(screen.getByText('OTi du Sud')).toBeInTheDocument();
+    expect(screen.getByText(/Demandez un nouveau lien/)).toBeInTheDocument();
+    expect(screen.getByText('Link unavailable').closest('[lang="en"]')).not.toBeNull();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('ignores a stale resolution from a previous token', async () => {

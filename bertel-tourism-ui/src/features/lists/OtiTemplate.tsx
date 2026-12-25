@@ -5,10 +5,11 @@
 // la page publique et (à venir) le HTML email. Porté depuis le projet design 019e20ac
 // (oti-templates.jsx) et adapté aux données réelles (item.card + note de liste).
 // Style : features/lists/oti-template.css (scopé .oti). Aucune injection HTML (texte brut).
-import type { CSSProperties } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import {
   Bed,
   Building2,
+  ChevronDown,
   Compass,
   Globe,
   Landmark,
@@ -133,7 +134,56 @@ function TypeChip({ poi, labels }: { poi: OtiPoi; labels: LabelOptions }) {
   );
 }
 
-function CoupDeCoeur({ poi, lang, advisorFirst }: { poi: OtiPoi; lang: 'fr' | 'en'; advisorFirst: string }) {
+/** Sépare la première phrase d'un conseil long ; `rest` vide = conseil affiché en entier. */
+function splitNote(note: string): [first: string, rest: string] {
+  if (note.length <= 120) return [note, ''];
+  const end = /[.!?…]+["”')\]]*(?:\s»)?(?=\s+[A-ZÀ-ÖØ-Þ«"“])/g;
+  for (let m = end.exec(note); m; m = end.exec(note)) {
+    // « M. Payet », « St. Louis » : une abréviation ne termine pas la phrase.
+    if (/\b(?:M|Mme|Mlle|Dr|St|Ste|Mr|Mrs|Ms|Mt)$/.test(note.slice(0, m.index))) continue;
+    const cut = m.index + m[0].length;
+    return [note.slice(0, cut), note.slice(cut)];
+  }
+  return [note, ''];
+}
+
+/** Texte du conseil en public : le reste n'est replié que par le CSS écran ≤ 640px. */
+function FoldableNote({ note, lang }: { note: string; lang: 'fr' | 'en' }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const [first, rest] = splitNote(note);
+  if (!rest) return <p className="oti-note__text">{note}</p>;
+  return (
+    <>
+      <p className={`oti-note__text${open ? ' is-open' : ''}`} id={id}>
+        {first}
+        <span className="oti-note__rest">{rest}</span>
+      </p>
+      <button type="button" className="oti-note__toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+        {open ? t('Réduire le conseil', 'Show less', lang) : t('Lire tout le conseil', 'Read the full tip', lang)}
+        <ChevronDown aria-hidden />
+      </button>
+    </>
+  );
+}
+
+/** Repères mobiles de la page publique (masqués hors écran ≤ 640px). */
+function MobileHead({ poi, index, labels, route }: { poi: OtiPoi; index: number; labels: LabelOptions; route?: boolean }) {
+  const { label } = listTypeMeta(poi.typeCode, labels);
+  return (
+    <>
+      <span className="oti-m oti-m-step">
+        {route ? `${t('Étape', 'Stop', labels.lang)} ${index + 1}` : index + 1}
+      </span>
+      <div className="oti-m oti-m-meta">{[label, poi.city].filter(Boolean).join(' · ')}</div>
+    </>
+  );
+}
+
+const cardClass = (base: string, poi: OtiPoi, publicMobile?: boolean) =>
+  publicMobile ? `${base} oti-pcard${poi.image ? ' oti-pcard--img' : ''}` : base;
+
+function CoupDeCoeur({ poi, lang, advisorFirst, publicMobile }: { poi: OtiPoi; lang: 'fr' | 'en'; advisorFirst: string; publicMobile?: boolean }) {
   if (!poi.note) return null;
   return (
     <div className="oti-note">
@@ -143,7 +193,7 @@ function CoupDeCoeur({ poi, lang, advisorFirst }: { poi: OtiPoi; lang: 'fr' | 'e
           ? t(`Le coup de cœur de ${advisorFirst}`, `${advisorFirst}’s pick`, lang)
           : t('Le coup de cœur du conseiller', 'The advisor’s pick', lang)}
       </div>
-      <p className="oti-note__text">{poi.note}</p>
+      {publicMobile ? <FoldableNote note={poi.note} lang={lang} /> : <p className="oti-note__text">{poi.note}</p>}
     </div>
   );
 }
@@ -154,13 +204,13 @@ function CoupDeCoeur({ poi, lang, advisorFirst }: { poi: OtiPoi; lang: 'fr' | 'e
  * boutons ronds sans numéro, sans domaine, et sans nom accessible sur tel/web.
  * Le libellé est porté par `.oti-cbtn__t` (ellipsé) pour tenir dans la carte étroite (248px).
  */
-function Contacts({ poi, lang, solidMap }: { poi: OtiPoi; lang: 'fr' | 'en'; solidMap?: boolean }) {
+function Contacts({ poi, lang, solidMap, publicMobile }: { poi: OtiPoi; lang: 'fr' | 'en'; solidMap?: boolean; publicMobile?: boolean }) {
   const items = [];
   if (poi.lat != null && poi.lon != null) {
     items.push(
       <a
         key="map"
-        className={`oti-cbtn${solidMap ? ' oti-cbtn--solid' : ''}`}
+        className={`oti-cbtn${solidMap ? ' oti-cbtn--solid' : ''}${publicMobile ? ' oti-cbtn--map' : ''}`}
         href={`https://maps.google.com/?q=${poi.lat},${poi.lon}`}
         target="_blank"
         rel="noreferrer"
@@ -193,9 +243,11 @@ function Contacts({ poi, lang, solidMap }: { poi: OtiPoi; lang: 'fr' | 'en'; sol
 
 interface RenderCtx extends LabelOptions {
   advisorFirst: string;
+  publicMobile?: boolean;
 }
 
-function Hero({ name, recipient, cover, pois, lang, internalServiceLabels, logoUrl, brandName, headingLevel }: LabelOptions & {
+function Hero({ name, recipient, cover, pois, lang, internalServiceLabels, logoUrl, brandName, headingLevel, publicMobile }: LabelOptions & {
+  publicMobile?: boolean;
   name: string;
   recipient: string | null;
   cover: string | null;
@@ -221,6 +273,7 @@ function Hero({ name, recipient, cover, pois, lang, internalServiceLabels, logoU
             <span className="dot" />
             {t('Sélection personnalisée', 'Handpicked for you', lang)}
           </span>
+          {publicMobile && <span className="oti-m oti-m-region">{t('Sud Réunion', 'South Réunion', lang)}</span>}
         </div>
         <div className="oti-hero__script oti-script">
           {recipient ? `${t('Pour ', 'For ', lang)}${recipient},` : t('Rien que pour vous,', 'Just for you,', lang)}
@@ -282,12 +335,24 @@ function AgentWord({ intro, lang, advisorName, advisorEmail, advisorAvatarUrl, a
   );
 }
 
-function SectHead({ lang, count }: { lang: 'fr' | 'en'; count: number }) {
+function SectHead({ lang, count, publicMobile, route }: { lang: 'fr' | 'en'; count: number; publicMobile?: boolean; route?: boolean }) {
+  const legacy = `${count} ${t('étapes', 'stops', lang)}`;
+  const one = count === 1;
+  const unit = route
+    ? t(one ? 'étape' : 'étapes', one ? 'stop' : 'stops', lang)
+    : t(one ? 'lieu' : 'lieux', one ? 'place' : 'places', lang);
   return (
     <div className="oti-secthead">
       <span className="oti-secthead__script oti-script">{t('À découvrir', 'Discover', lang)}</span>
       <span className="oti-secthead__line" />
-      <span className="oti-secthead__count">{count} {t('étapes', 'stops', lang)}</span>
+      <span className="oti-secthead__count">
+        {publicMobile ? (
+          <>
+            <span className="oti-d">{legacy}</span>
+            <span className="oti-m">{`${count} ${unit}`}</span>
+          </>
+        ) : legacy}
+      </span>
     </div>
   );
 }
@@ -324,13 +389,14 @@ function Footer({ lang, brandName }: { lang: 'fr' | 'en'; brandName: string }) {
  * listes et l'impression de la sélection Explorer (SelectionBar) — une seule source de
  * vérité pour le rendu carte.
  */
-export function OtiCarnetCard({ poi, index, lang, advisorFirst, internalServiceLabels }: LabelOptions & {
+export function OtiCarnetCard({ poi, index, lang, advisorFirst, internalServiceLabels, publicMobile }: LabelOptions & {
   poi: OtiPoi;
   index: number;
   advisorFirst: string;
+  publicMobile?: boolean;
 }) {
   return (
-    <article className="oti-poi--carnet">
+    <article className={cardClass('oti-poi--carnet', poi, publicMobile)}>
       <div className="oti-poi__media" style={{ backgroundImage: poi.image ? `url("${poi.image}")` : undefined }}>
         <span className="oti-poi__num">{String(index + 1).padStart(2, '0')}</span>
         {poi.city && (
@@ -340,11 +406,12 @@ export function OtiCarnetCard({ poi, index, lang, advisorFirst, internalServiceL
         )}
       </div>
       <div className="oti-poi__body">
+        {publicMobile && <MobileHead poi={poi} index={index} labels={{ lang, internalServiceLabels }} />}
         <Eyebrow poi={poi} labels={{ lang, internalServiceLabels }} />
         <h3 className="oti-poi__title">{poi.name}</h3>
         {poi.subtitle && <div className="oti-poi__type">{poi.subtitle}</div>}
-        <CoupDeCoeur poi={poi} lang={lang} advisorFirst={advisorFirst} />
-        <Contacts poi={poi} lang={lang} solidMap />
+        <CoupDeCoeur poi={poi} lang={lang} advisorFirst={advisorFirst} publicMobile={publicMobile} />
+        <Contacts poi={poi} lang={lang} solidMap publicMobile={publicMobile} />
       </div>
     </article>
   );
@@ -353,7 +420,7 @@ export function OtiCarnetCard({ poi, index, lang, advisorFirst, internalServiceL
 function TplCarnet({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
   return (
     <div className="oti-body">
-      <SectHead lang={ctx.lang} count={pois.length} />
+      <SectHead lang={ctx.lang} count={pois.length} publicMobile={ctx.publicMobile} />
       <div className="oti-carnet">
         {pois.map((p, i) => (
           <OtiCarnetCard key={p.id} poi={p} index={i} {...ctx} />
@@ -366,10 +433,10 @@ function TplCarnet({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
 function TplGrille({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
   return (
     <div className="oti-body">
-      <SectHead lang={ctx.lang} count={pois.length} />
+      <SectHead lang={ctx.lang} count={pois.length} publicMobile={ctx.publicMobile} />
       <div className="oti-grid">
         {pois.map((p, i) => (
-          <article className="oti-card" key={p.id}>
+          <article className={cardClass('oti-card', p, ctx.publicMobile)} key={p.id}>
             <div className="oti-card__media" style={{ backgroundImage: p.image ? `url("${p.image}")` : undefined }}>
               <span className="oti-card__num">{String(i + 1).padStart(2, '0')}</span>
               <span className="oti-card__chip">
@@ -377,11 +444,12 @@ function TplGrille({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
               </span>
             </div>
             <div className="oti-card__body">
+              {ctx.publicMobile && <MobileHead poi={p} index={i} labels={ctx} />}
               <Eyebrow poi={p} labels={ctx} withCity />
               <h3 className="oti-poi__title">{p.name}</h3>
               {p.subtitle && <div className="oti-card__type">{p.subtitle}</div>}
-              <CoupDeCoeur poi={p} lang={ctx.lang} advisorFirst={ctx.advisorFirst} />
-              <Contacts poi={p} lang={ctx.lang} />
+              <CoupDeCoeur poi={p} lang={ctx.lang} advisorFirst={ctx.advisorFirst} publicMobile={ctx.publicMobile} />
+              <Contacts poi={p} lang={ctx.lang} publicMobile={ctx.publicMobile} />
             </div>
           </article>
         ))}
@@ -436,20 +504,21 @@ function MapRecap({
 function TplItineraire({ pois, ctx }: { pois: OtiPoi[]; ctx: RenderCtx }) {
   return (
     <div className="oti-body">
-      <SectHead lang={ctx.lang} count={pois.length} />
+      <SectHead lang={ctx.lang} count={pois.length} publicMobile={ctx.publicMobile} route />
       <div className="oti-route">
         <div className="oti-route__line" />
         {pois.map((p, i) => (
           <div className="oti-stop" key={p.id}>
             <span className="oti-stop__pin">{i + 1}</span>
-            <div className="oti-stop__card">
+            <div className={cardClass('oti-stop__card', p, ctx.publicMobile)}>
               <div className="oti-stop__media" style={{ backgroundImage: p.image ? `url("${p.image}")` : undefined }} />
               <div className="oti-stop__body">
+                {ctx.publicMobile && <MobileHead poi={p} index={i} labels={ctx} route />}
                 <Eyebrow poi={p} labels={ctx} withCity />
                 <h3 className="oti-poi__title">{p.name}</h3>
                 {p.subtitle && <div className="oti-stop__type">{p.subtitle}</div>}
-                <CoupDeCoeur poi={p} lang={ctx.lang} advisorFirst={ctx.advisorFirst} />
-                <Contacts poi={p} lang={ctx.lang} />
+                <CoupDeCoeur poi={p} lang={ctx.lang} advisorFirst={ctx.advisorFirst} publicMobile={ctx.publicMobile} />
+                <Contacts poi={p} lang={ctx.lang} publicMobile={ctx.publicMobile} />
               </div>
             </div>
           </div>
@@ -481,6 +550,8 @@ export interface OtiTemplateProps extends LabelOptions {
   advisorAvatarUrl?: string | null;
   brandName?: string;
   logoUrl?: string | null;
+  /** Page publique /l/[token] seulement : mise en page téléphone (écran ≤ 640px). */
+  publicMobile?: boolean;
 }
 
 function initials(name: string | null, brand: string): string {
@@ -509,6 +580,7 @@ export default function OtiTemplate({
   logoUrl = null,
   headingLevel = 1,
   internalServiceLabels = false,
+  publicMobile = false,
 }: OtiTemplateProps) {
   const acc = ACCENT[accent] ?? ACCENT.teal;
   const style = {
@@ -519,13 +591,14 @@ export default function OtiTemplate({
   // Prénom pour « Le coup de cœur de … » : uniquement si `advisorName` est un vrai nom
   // (au bootstrap sans nom enregistré, il retombe sur l'e-mail — à ne pas utiliser ici).
   const advisorFirst = advisorName && advisorName.trim() !== (advisorEmail ?? '').trim() ? advisorName.trim().split(' ')[0] : '';
-  const ctx: RenderCtx = { lang, advisorFirst, internalServiceLabels };
+  const ctx: RenderCtx = { lang, advisorFirst, internalServiceLabels, publicMobile };
   const withMap = showMap === undefined ? template === 'itineraire' : showMap;
   const Body = template === 'grille' ? TplGrille : template === 'itineraire' ? TplItineraire : TplCarnet;
 
   return (
-    <div className={`oti${narrow ? ' oti--narrow' : ''}`} style={style} lang={lang}>
+    <div className={`oti${narrow ? ' oti--narrow' : ''}${publicMobile ? ` oti--public oti--${template}` : ''}`} style={style} lang={lang}>
       <Hero
+        publicMobile={publicMobile}
         name={name}
         recipient={recipient}
         cover={coverUrl}

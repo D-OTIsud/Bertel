@@ -79,12 +79,21 @@ export default function PublicListPage() {
 
   if (status.kind === 'notFound') {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 bg-[#fbf9f4] px-6 text-center">
-        <Compass className="h-10 w-10 text-[#586770]" />
-        <h1 className="text-[20px] font-extrabold text-[#18313b]">Lien indisponible</h1>
-        <p className="max-w-sm text-[14px] text-[#586770]">
-          Cette sélection n'existe plus, a expiré, ou le lien de partage a été désactivé.
-        </p>
+      <main className="flex min-h-screen flex-col bg-[#fbf9f4] text-center [overflow-wrap:anywhere]">
+        <header className="bg-[#024053] px-5 py-4 text-left text-[1rem] font-extrabold text-white">OTi du Sud</header>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-8">
+          <Compass className="h-10 w-10 text-[#586770]" aria-hidden="true" />
+          <h1 className="text-[1.25rem] font-extrabold text-[#18313b]">Lien indisponible</h1>
+          <p className="max-w-sm text-[0.875rem] text-[#586770]">
+            Cette sélection n’est pas accessible avec ce lien. Demandez un nouveau lien à la personne qui vous l’a envoyé.
+          </p>
+          <div lang="en" className="mt-4 flex max-w-sm flex-col gap-2">
+            <h2 className="text-[1rem] font-extrabold text-[#18313b]">Link unavailable</h2>
+            <p className="text-[0.875rem] text-[#586770]">
+              This selection cannot be accessed with this link. Ask the person who sent it to you for a new link.
+            </p>
+          </div>
+        </div>
       </main>
     );
   }
@@ -102,6 +111,7 @@ export default function PublicListPage() {
         coverUrl={list.coverUrl}
         items={itemsToOtiPois(list.items, lang)}
         showMap={list.showMap}
+        publicMobile
       />
     </main>
   );

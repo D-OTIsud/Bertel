@@ -204,6 +204,102 @@
 .oti--narrow .oti-stop__pin { width: 34px; height: 34px; left: 4px; }
 .oti--narrow .oti-hop { padding-left: 60px; }
 
+/* ---------- Page publique /l/[token] ----------
+   Hors téléphone : repères mobiles et bouton masqués, conseil toujours intégral
+   (y compris en Grille, sans la coupe à 2 lignes). */
+.oti--public .oti-m, .oti--public .oti-note__toggle { display: none; }
+.oti.oti--public .oti-note__text { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: anywhere; }
+
+@media screen and (max-width: 640px) {
+  .oti.oti--public { font-size: 1rem; overflow-wrap: anywhere; }
+  .oti.oti--public * { min-width: 0; }
+
+  .oti--public .oti-hero__bg, .oti--public .oti-hero__meta, .oti--public .oti-hero__origin { display: none; }
+  .oti--public .oti-hero__inner { padding: 20px 18px 24px; }
+  .oti--public .oti-hero__top { flex-wrap: wrap; gap: 8px 14px; margin-bottom: 24px; }
+  .oti--public .oti-logochip { background: none; box-shadow: none; padding: 0; color: #fff; font-size: 1rem; }
+  .oti--public .oti-logochip:has(img) { background: #fff; padding: 4px 10px; }
+  .oti--public .oti-m-region { display: block; font-size: 0.875rem; color: rgba(255,255,255,0.8); }
+  .oti--public .oti-hero__script { font-size: 1.375rem; line-height: 1.3; }
+  .oti--public .oti-hero__title { font-size: 2rem; line-height: 1.12; text-transform: none; max-width: none; margin: 0; }
+  .oti--public .oti-hero .oti-wave { height: 24px !important; }
+
+  .oti--public .oti-word { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 18px 0; }
+  .oti--public .oti-body { padding: 16px 18px 8px; }
+  .oti--public .oti-secthead { flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 16px; }
+  .oti--public .oti-secthead__line { display: none; }
+  .oti--public .oti-map { aspect-ratio: 16 / 10; margin-bottom: 0; }
+
+  /* Compteur propre au modèle, en couleur soutenue ; tailles en rem pour suivre l'agrandissement. */
+  .oti--public .oti-secthead__count { color: var(--oti-accent-d); font-size: 0.8125rem; }
+  .oti--public .oti-secthead__count .oti-d { display: none; }
+  .oti--public .oti-secthead__count .oti-m { display: inline; }
+  .oti--public .oti-secthead__script { font-size: 1.375rem; }
+  .oti--public .oti-word__lbl { font-size: 1.375rem; }
+  .oti--public .oti-word__text { font-size: 1rem; }
+  .oti--public .oti-word__sign { font-size: 0.8125rem; }
+  .oti--public :is(.oti-word__mail, .oti-word__sign small) { color: var(--oti-ink-2); }
+  .oti--public .oti-foot__brand .n { font-size: 0.9375rem; }
+  .oti--public :is(.oti-foot__brand .n small, .oti-foot__legal) { font-size: 0.75rem; color: rgba(255,255,255,0.75); }
+
+  /* Une seule colonne pour les trois modèles. */
+  .oti--public .oti-carnet, .oti--public .oti-grid, .oti--public .oti-route { display: flex; flex-direction: column; gap: 24px; }
+  .oti--public .oti-route__line, .oti--public .oti-stop__pin { display: none; }
+  .oti--public .oti-stop { padding: 0; margin: 0; }
+  .oti--public .oti-pcard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0;
+    background: #fff; border: 1px solid var(--oti-line); border-radius: 16px; overflow: visible; }
+  .oti--public .oti-stop ~ .oti-stop::before { content: ''; position: absolute; left: 32px; top: -25px; height: 24px;
+    border-left: 2px dashed var(--oti-accent); opacity: 0.5; }
+
+  .oti.oti--public .oti-pcard .oti-poi__media,
+  .oti.oti--public .oti-pcard .oti-card__media,
+  .oti.oti--public .oti-pcard .oti-stop__media { display: none; }
+  .oti.oti--public .oti-pcard--img .oti-poi__media,
+  .oti.oti--public .oti-pcard--img .oti-card__media,
+  .oti.oti--public .oti-pcard--img .oti-stop__media { display: block; order: -1; width: 100%; min-height: 0;
+    aspect-ratio: auto; height: clamp(160px, 46vw, 180px); border-radius: 15px 15px 0 0; box-shadow: none; }
+  .oti--public .oti-poi__num, .oti--public .oti-poi__citychip, .oti--public .oti-card__num,
+  .oti--public .oti-card__chip, .oti--public .oti-pcard .oti-eyebrow { display: none; }
+
+  .oti.oti--public .oti-poi__body,
+  .oti.oti--public .oti-card__body,
+  .oti.oti--public .oti-stop__body { display: block; padding: 16px; }
+  .oti--public .oti-m-step { display: inline-block; min-width: 2rem; padding: 4px 10px; margin-bottom: 8px; border-radius: 999px;
+    background: var(--oti-accent); color: #fff; font-size: 0.8125rem; font-weight: 800; text-align: center; }
+  .oti--public .oti-pcard--img .oti-m-step { position: absolute; top: 12px; left: 12px; background: #fff; color: var(--oti-teal-d); box-shadow: 0 4px 12px rgba(0,0,0,0.16); }
+  .oti--public .oti-m-meta { display: block; color: var(--oti-accent); font-size: 0.875rem; font-weight: 700; }
+  .oti.oti--public .oti-pcard .oti-poi__title { font-size: 1.375rem; line-height: 1.25; margin: 4px 0 0; }
+  .oti.oti--public .oti-pcard :is(.oti-poi__type, .oti-card__type, .oti-stop__type) { font-size: 0.875rem; color: var(--oti-ink-2); margin-top: 4px; }
+
+  .oti.oti--public .oti-note { margin-top: 14px; padding: 12px 14px; background: #f5f1e6; border-left-color: #a87d12; }
+  .oti.oti--public .oti-note__lbl { font-family: var(--oti-body); font-size: 0.875rem; font-weight: 800; color: #755300; margin-bottom: 6px; }
+  .oti--public .oti-note__lbl svg { flex: none; }
+  .oti.oti--public .oti-note__text { font-size: 1rem; line-height: 1.5; }
+  .oti--public .oti-note__text:not(.is-open) .oti-note__rest { display: none; }
+  .oti--public .oti-note__toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0;
+    background: none; color: var(--oti-accent-d); font: inherit; font-size: 0.9375rem; font-weight: 800; text-align: left; cursor: pointer; }
+  .oti--public .oti-note__toggle svg { width: 18px; height: 18px; flex: none; }
+  .oti--public .oti-note__toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+  .oti.oti--public .oti-contacts { flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 0; }
+  .oti.oti--public .oti-cbtn { display: flex; justify-content: center; width: 100%; height: auto; min-height: 48px;
+    padding: 10px 12px; border: 0; border-radius: 10px; background: #ecf4f3; color: var(--oti-accent-d); font-size: 0.9375rem; font-weight: 800; text-align: center; }
+  .oti.oti--public .oti-cbtn svg { width: 18px; height: 18px; color: currentColor; }
+  .oti.oti--public .oti-cbtn--map { background: var(--oti-accent); color: #fff; }
+  .oti--public .oti-cbtn__t { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+
+  .oti--public .oti-foot { padding: 24px 18px; }
+
+  /* Signes propres à la Grille et au Carnet (sans frise). */
+  .oti.oti--public .oti-grid { gap: 16px; }
+  .oti.oti--public .oti-pcard--img .oti-card__media { height: clamp(152px, 45vw, 176px); }
+  .oti.oti--public .oti-carnet { gap: 40px; }
+  .oti.oti--public .oti-poi--carnet.oti-pcard { border: 0; border-radius: 0; background: transparent; }
+  .oti.oti--public .oti-poi--carnet.oti-pcard--img .oti-poi__media { height: clamp(180px, 54vw, 210px); border-radius: 16px; }
+  .oti.oti--public .oti-poi--carnet .oti-poi__body { padding: 16px 0 0; }
+  .oti.oti--public .oti-poi--carnet.oti-pcard .oti-poi__title { font-family: Georgia, serif; font-size: 1.56rem; line-height: 1.2; }
+}
+
 /* ---------- Impression (PDF) : n'imprimer QUE le template ----------
    Un portail rendu directement sous <body> porte un OtiTemplate pleine largeur ;
    à l'impression on masque tout le reste (shell app, éditeur, aperçu à l'échelle). */

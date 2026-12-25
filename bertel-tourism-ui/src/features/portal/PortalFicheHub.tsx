@@ -43,7 +43,7 @@ import { useServiceAvailability } from '@/hooks/useServiceAvailability';
 import { PhotosRubric, PORTAL_PHOTO_TARGET, countPortalPhotos } from './rubrics/PhotosRubric';
 import { formatPortalDate, portalProgressLabel } from './portal-format';
 import type { PortalFormCache } from './rubrics/rubric-kit';
-import type { BuiltPortalRubric, PortalRubricId, RubricState } from './portal-rubrics';
+import { isPortalRubricCorrected, isPortalRubricSendable, type BuiltPortalRubric, type PortalRubricId, type RubricState } from './portal-rubrics';
 import type { PortalSentSnapshot } from './usePortalDraft';
 import type { ArchetypeCode } from '../object-editor/archetypes';
 import type { ObjectEditorState } from '../object-editor/useObjectEditorState';
@@ -67,6 +67,9 @@ const STATE_BADGE: Record<RubricState, { label: string; className: string; Icon:
  * rouvre sa rubrique, y retrouve son ancienne valeur avec « Rempli », et ressaisit.
  */
 const APPROVED_BADGE = { label: 'Accepté — en cours de report', className: 'badge--info', Icon: Check };
+
+/** Refus corrigé et validé : la décision de l'office reste, la correction attend son envoi. */
+const CORRECTED_BADGE = { label: 'Corrigé, à envoyer', className: 'badge--info', Icon: Pencil };
 
 /** Le geste attendu, à l'impératif : « Indiquez vos horaires », pas « Horaires ». */
 const TODO_LABEL: Record<PortalRubricId, string> = {
@@ -219,7 +222,7 @@ export function PortalFicheHub({
     [leaveTarget, onNavigate],
   );
 
-  const dirty = rubrics.filter((rubric) => rubric.state === 'dirty');
+  const dirty = rubrics.filter(isPortalRubricSendable);
   // Une rubrique DÉJÀ partie en vérification et remodifiée depuis : sa saisie est au chaud
   // mais rien ne peut partir tant que l'office n'a pas répondu. Sans ce comptage, « Valider »
   // n'a AUCUN effet visible et la phrase prévue pour ce cas est inatteignable.
@@ -392,7 +395,9 @@ export function PortalFicheHub({
             // donnée publiée peut être VIDE — c'est le cas où le partenaire ressaisit le plus.
             const approvedPending =
               approvedModules.has(rubric.module) && (rubric.state === 'filled' || rubric.state === 'todo');
-            const badge = approvedPending ? APPROVED_BADGE : STATE_BADGE[rubric.state];
+            const badge = approvedPending
+              ? APPROVED_BADGE
+              : isPortalRubricCorrected(rubric) ? CORRECTED_BADGE : STATE_BADGE[rubric.state];
             const summary = rubric.summary(editor.draft, archetype);
             const heldHere = rubric.state === 'pending' && (rubric.hasChanges ?? editor.dirtySections[rubric.module]);
             const body = (
@@ -441,6 +446,7 @@ export function PortalFicheHub({
               sentLines={sentSnapshot?.lines[active.module] ?? []}
               sentAt={sentSnapshot?.submittedAt ?? fiche.openSubmission?.submittedAt ?? null}
               approved={approvedModules.has(active.module)}
+              rejectionNote={rejections.find((rejection) => rejection.module === active.module)?.note ?? null}
               hubHref={hubHref}
               formCache={formCache}
               leaveRequested={leaveTarget !== null}
@@ -477,6 +483,7 @@ export function PortalFicheHub({
 
       <PortalSendBar
         dirtyCount={dirty.length}
+        hasCorrection={rubrics.some(isPortalRubricCorrected)}
         heldCount={held.length}
         savedAt={savedAt}
         verificationOpen={Boolean(fiche.openSubmission)}

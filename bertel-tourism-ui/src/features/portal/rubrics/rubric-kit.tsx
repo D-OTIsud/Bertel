@@ -193,7 +193,9 @@ export function focusPortalField(id: string): void {
 
 function serialize(value: unknown): string {
   try {
-    return JSON.stringify(value) ?? '';
+    // Les messages d'erreur ne sont pas une saisie : revenu aux valeurs initiales, le
+    // formulaire ne doit pas rester « modifié » à cause d'une erreur encore affichée.
+    return JSON.stringify(value, (key, entry) => (key === 'error' || key.endsWith('Error') ? undefined : entry)) ?? '';
   } catch {
     // Un formulaire non sérialisable serait déclaré modifié par prudence : mieux vaut une
     // confirmation de trop qu'une saisie jetée en silence.

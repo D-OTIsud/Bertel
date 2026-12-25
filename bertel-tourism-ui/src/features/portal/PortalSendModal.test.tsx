@@ -272,6 +272,51 @@ describe('PortalSendModal', () => {
     }
   });
 
+  it('après un refus sans rechargement, l’ancienne valeur transmise est celle affichée, pas celle refusée', async () => {
+    const phone = (value: string) =>
+      modules({
+        contacts: {
+          objectItems: [
+            { id: 'c1', kindCode: 'phone', kindLabel: 'Téléphone', value, isPublic: true, isPrimary: true },
+          ],
+          webItems: [],
+          kindOptions: [],
+          roleOptions: [],
+        },
+      });
+    const server = phone('0262 00 00 01');
+    const refused = phone('0262 00 00 02');
+    const next = phone('0262 00 00 03');
+    const editor = { ...fakeEditor(), baseline: refused, draft: next, dirtySections: { contacts: true } } as ObjectEditorState;
+    render(
+      <PortalSendModal
+        open
+        onOpenChange={jest.fn()}
+        objectId={OBJ}
+        userId={USER}
+        archetype="RES"
+        editor={editor}
+        serverModules={server}
+        rubrics={rubrics({ draft: next, dirty: { contacts: true } })}
+        note=""
+        onNoteChange={jest.fn()}
+        onSent={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Téléphone : 0262 00 00 01')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+
+    await waitFor(() => expect(mockedPortal.submitActorFiche).toHaveBeenCalledTimes(1));
+    const [, envelopes] = mockedPortal.submitActorFiche.mock.calls[0];
+    expect(envelopes[0].metadata).toMatchObject({
+      before: 'Téléphone : 0262 00 00 01',
+      after: 'Téléphone : 0262 00 00 03',
+    });
+    // Le payload technique reste construit depuis la baseline de l'éditeur.
+    expect(envelopes[0].payload).toEqual(buildContributorSubmission(OBJ, 'contacts', refused, next).payload);
+  });
+
   it('une rubrique INDISPONIBLE mais modifiée n’est JAMAIS envoyée', async () => {
     // Le filtrage de rubrique écarte d'abord les lectures dégradées visibles dans l'UI.
     const degraded = rubrics({

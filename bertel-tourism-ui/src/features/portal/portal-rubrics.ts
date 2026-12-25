@@ -488,6 +488,16 @@ export function isPortalRubricChanged(rubric: PortalRubric, baseline: ObjectWork
   return !rubric.readFields || JSON.stringify(rubric.readFields(baseline, archetype)) !== JSON.stringify(rubric.readFields(draft, archetype));
 }
 
+/** Un refus de l'office corrigé ET validé sur l'appareil : il reste à renvoyer. */
+export function isPortalRubricCorrected(rubric: BuiltPortalRubric): boolean {
+  return rubric.state === 'rejected' && Boolean(rubric.hasChanges);
+}
+
+/** LA règle « envoyable », commune à la barre, au récapitulatif et à l'annulation. */
+export function isPortalRubricSendable(rubric: BuiltPortalRubric): boolean {
+  return rubric.state === 'dirty' || isPortalRubricCorrected(rubric);
+}
+
 /**
  * Les rubriques à afficher, dans l'ordre, avec leur état.
  *

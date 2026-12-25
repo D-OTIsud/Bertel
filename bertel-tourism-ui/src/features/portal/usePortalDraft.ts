@@ -549,7 +549,8 @@ export function usePortalDraft({
     const empty = Object.keys(dirtySlices).length === 0 && note.trim() === '';
     const write = (): string | null => {
       if (empty) {
-        clearPortalDraft(userId, objectId);
+        // Le brouillon VALIDÉ seul : une saisie en cours dans une autre rubrique reste.
+        removeRaw(portalDraftKey(userId, objectId));
         return null;
       }
       const written = writePortalDraft(userId, objectId, serverRef.current, dirtySlices, note);

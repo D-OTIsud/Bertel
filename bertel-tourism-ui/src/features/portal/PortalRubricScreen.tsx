@@ -25,7 +25,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, Clock } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Clock } from 'lucide-react';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ActivityRubric } from './rubrics/ActivityRubric';
 import { AmenitiesRubric } from './rubrics/AmenitiesRubric';
@@ -81,6 +81,8 @@ export interface PortalRubricScreenProps {
   sentAt: string | null;
   /** L'office a ACCEPTÉ cette modification mais ne l'a pas encore reportée sur la fiche. */
   approved: boolean;
+  /** Le motif du refus de l'office, s'il en a donné un. */
+  rejectionNote?: string | null;
   /** Retour au hub (navigation DOUCE — la page ne se démonte pas). */
   hubHref: string;
   /** La saisie en cours, tenue par le hub : elle survit au démontage de cet écran. */
@@ -100,6 +102,7 @@ export function PortalRubricScreen({
   sentLines,
   sentAt,
   approved,
+  rejectionNote = null,
   hubHref,
   formCache,
   leaveRequested = false,
@@ -107,7 +110,10 @@ export function PortalRubricScreen({
   onBack,
   onDirtyChange,
 }: PortalRubricScreenProps) {
-  const [formDirty, setFormDirty] = useState(false);
+  // La rubrique qui s'est déclarée modifiée, et non un booléen remis à zéro par un effet :
+  // celui-ci passerait APRÈS le signal du formulaire retrouvé et l'effacerait.
+  const [dirtyRubric, setDirtyRubric] = useState<string | null>(null);
+  const formDirty = dirtyRubric === rubric.id;
   const [formBusy, setFormBusy] = useState(false);
   const [askLeave, setAskLeave] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -116,7 +122,6 @@ export function PortalRubricScreen({
     // Le titre du panneau prend le focus à l'ouverture : sur téléphone, la liste vient de
     // disparaître, et un lecteur d'écran doit savoir où il a atterri.
     headingRef.current?.focus();
-    setFormDirty(false);
   }, [rubric.id]);
 
   // Le hub a intercepté un lien : il ne connaît pas l'état du formulaire, c'est ici qu'on
@@ -129,8 +134,11 @@ export function PortalRubricScreen({
   }, [leaveRequested, formDirty, formBusy, onLeaveResolved]);
 
   function reportDirty(dirty: boolean) {
-    setFormDirty(dirty);
+    setDirtyRubric(dirty ? rubric.id : null);
     onDirtyChange(dirty);
+    // Revenue à sa valeur d'ouverture, la saisie n'a plus rien à retenir : la garder
+    // bloquerait l'envoi sans qu'il y ait quoi que ce soit à valider ou annuler.
+    if (!dirty && formCache.get(rubric.id) !== undefined) formCache.delete(rubric.id);
   }
 
   function requestLeave() {
@@ -159,7 +167,8 @@ export function PortalRubricScreen({
   }
 
   const Form = FORMS[rubric.id];
-  const waiting = rubric.state === 'pending' || rubric.state === 'rejected';
+  const waiting = rubric.state === 'pending';
+  const rejected = rubric.state === 'rejected';
 
   return (
     <section
@@ -192,6 +201,20 @@ export function PortalRubricScreen({
       </h2>
       {rubric.id !== 'photos' ? <p className="portal-lead">{RUBRIC_HELP[rubric.id]}</p> : null}
 
+      {rejected && rubric.id !== 'photos' ? (
+        <div className="notice notice--warn">
+          <AlertTriangle size={18} aria-hidden />
+          {rejectionNote ? (
+            <span className="portal-office-note">
+              <strong>Message de l’office</strong>
+              <span className="portal-office-note__text">{rejectionNote}</span>
+            </span>
+          ) : (
+            <span>L’office a refusé cette modification, sans motif précisé.</span>
+          )}
+        </div>
+      ) : null}
+
       {waiting && rubric.id !== 'photos' ? (
         <div className="notice">
           <Clock size={18} aria-hidden />
@@ -204,7 +227,7 @@ export function PortalRubricScreen({
         </div>
       ) : null}
 
-      {approved && !waiting && rubric.id !== 'photos' ? (
+      {approved && !waiting && !rejected && rubric.id !== 'photos' ? (
         // `approved` est la forme DOMINANTE (5 rubriques sur 7) : l'office accepte, puis
         // recopie À LA MAIN. Entre les deux, la rubrique montre l'ANCIENNE valeur publiée —
         // sans cette phrase, le partenaire croit son envoi perdu et ressaisit.

@@ -30,7 +30,7 @@ import { clearPortalDraft, writePortalSent } from './usePortalDraft';
 import { submitActorFiche } from '../../services/portal';
 import type { ArchetypeCode } from '../object-editor/archetypes';
 import type { ObjectEditorState } from '../object-editor/useObjectEditorState';
-import type { BuiltPortalRubric } from './portal-rubrics';
+import { isPortalRubricSendable, type BuiltPortalRubric } from './portal-rubrics';
 import type { WorkspaceModuleId } from '../../services/object-workspace';
 import type { SubmitPendingChangeInput } from '../../services/moderation';
 import { readWriteCompatibility } from '../../services/write-compatibility';
@@ -70,6 +70,13 @@ export interface PortalSendModalProps {
   onNoteChange: (value: string) => void;
   onSent: (result: { submissionId: string; modules: WorkspaceModuleId[] }) => void;
   recoveryConflicts?: WorkspaceModuleId[];
+  /** Rubriques portant une saisie NON validée : l'envoi attend, sans quoi elle serait purgée. */
+  unvalidated?: BuiltPortalRubric[];
+  onOpenRubric?: (id: BuiltPortalRubric['id']) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+  /** La fiche telle que le serveur la rend : après un envoi, `editor.baseline` porte les
+   *  valeurs ENVOYÉES, peut-être refusées depuis. */
+  serverModules?: ObjectEditorState['baseline'];
 }
 
 export function PortalSendModal({
@@ -84,6 +91,10 @@ export function PortalSendModal({
   onNoteChange,
   onSent,
   recoveryConflicts = [],
+  unvalidated = [],
+  onOpenRubric,
+  onCloseAutoFocus,
+  serverModules,
 }: PortalSendModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,15 +120,38 @@ export function PortalSendModal({
 
   // Une seule ligne et une seule exclusion par module : ces deux vues sont envoyées
   // ensemble, avec le payload complet qui préserve leurs données respectives.
-  const modified = Array.from(rubrics.filter((rubric) => rubric.state === 'dirty').reduce((groups, rubric) => {
+  const modified = Array.from(rubrics.filter(isPortalRubricSendable).reduce((groups, rubric) => {
     const previous = groups.get(rubric.module);
     groups.set(rubric.module, previous ? { ...previous, title: `${previous.title} · ${rubric.title}` } : rubric);
     return groups;
   }, new Map<WorkspaceModuleId, BuiltPortalRubric>()).values());
   const sending = modified.filter((rubric) => !excluded.has(rubric.module));
 
+  /** La relecture avant/après. Une tranche illisible n'affiche rien ici : `handleSend` le dira. */
+  function review(module: WorkspaceModuleId) {
+    if (!open) return null;
+    try {
+      const { before, after } = describePortalChange(module, serverModules ?? editor.baseline, editor.draft, archetype);
+      if (!before && !after) return null;
+      return (
+        <dl className="portal-review">
+          <div>
+            <dt>Ancienne valeur de la fiche</dt>
+            <dd>{before || 'Pas renseigné'}</dd>
+          </div>
+          <div className="portal-review__new">
+            <dt>Nouvelle valeur</dt>
+            <dd>{after || 'Pas renseigné'}</dd>
+          </div>
+        </dl>
+      );
+    } catch {
+      return null;
+    }
+  }
+
   async function handleSend() {
-    if (busy || sending.length === 0) return;
+    if (busy || sending.length === 0 || unvalidated.length > 0) return;
     if (recoveryConflicts.length > 0) {
       setError('Votre brouillon a été conservé, mais certaines rubriques ont aussi changé côté office. Vérifiez ou abandonnez ces rubriques avant l’envoi.');
       return;
@@ -150,7 +184,8 @@ export function PortalSendModal({
         const base = rubric.module === 'media'
           ? buildPortalPhotoSubmission(objectId, editor.baseline.media, editor.draft.media)
           : buildContributorSubmission(objectId, rubric.module, editor.baseline, editor.draft);
-        const readable = describePortalChange(rubric.module, editor.baseline, editor.draft, archetype);
+        // Même référence que la relecture : `editor.baseline` peut porter un envoi refusé.
+        const readable = describePortalChange(rubric.module, serverModules ?? editor.baseline, editor.draft, archetype);
         envelopes.push({ ...base, metadata: { ...base.metadata, ...readable } });
       }
     } catch {
@@ -191,6 +226,7 @@ export function PortalSendModal({
       open={open}
       onOpenChange={onOpenChange}
       className="portal-modal"
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <>
           <button type="button" className="ghost-button" onClick={() => onOpenChange(false)} disabled={busy}>
@@ -200,7 +236,8 @@ export function PortalSendModal({
             type="button"
             className="primary-button"
             aria-busy={busy || undefined}
-            aria-disabled={busy || sending.length === 0 || recoveryConflicts.length > 0 || undefined}
+            aria-disabled={busy || sending.length === 0 || recoveryConflicts.length > 0 || unvalidated.length > 0 || undefined}
+            aria-describedby={unvalidated.length > 0 ? 'portal-send-unvalidated' : undefined}
             onClick={() => void handleSend()}
           >
             {busy ? 'Envoi…' : 'Envoyer'}
@@ -208,6 +245,22 @@ export function PortalSendModal({
         </>
       }
     >
+      {unvalidated.length > 0 ? (
+        <div className="notice notice--warn portal-send-pending">
+          <p id="portal-send-unvalidated">
+            <strong>Une saisie n’est pas encore validée</strong>
+            <span>
+              Elle n’est pas comprise dans cet envoi et reste sur cet appareil. Validez-la ou annulez-la dans sa
+              rubrique avant d’envoyer.
+            </span>
+          </p>
+          {unvalidated.map((rubric) => (
+            <button key={rubric.id} type="button" className="ghost-button" onClick={() => onOpenRubric?.(rubric.id)}>
+              Reprendre « {rubric.title} »
+            </button>
+          ))}
+        </div>
+      ) : null}
       <p>Vous envoyez :</p>
       <ul className="portal-send-list">
         {modified.map((rubric) => {
@@ -215,6 +268,7 @@ export function PortalSendModal({
           return (
             <li key={rubric.id} data-excluded={off || undefined}>
               <span className="portal-send-list__title">{rubric.title}</span>
+              {review(rubric.module)}
               <span className="muted">
                 {off
                   ? 'ne partira pas cette fois'

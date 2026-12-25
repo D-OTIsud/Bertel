@@ -46,7 +46,10 @@ export function PortalSendBar({
   verificationOpen,
   onSend,
   onDiscard,
+  hasCorrection = false,
 }: {
+  /** Une correction d'un refus est validée : on propose d'abord de la relire. */
+  hasCorrection?: boolean;
   dirtyCount: number;
   /**
    * Rubriques DÉJÀ parties en vérification et remodifiées depuis. Elles ne peuvent pas
@@ -97,7 +100,7 @@ export function PortalSendBar({
             onSend();
           }}
         >
-          Envoyer à l’office
+          {hasCorrection ? 'Relire et envoyer' : 'Envoyer à l’office'}
         </button>
         <button type="button" className="ghost-button" onClick={() => setAskDiscard(true)}>
           Annuler mes modifications

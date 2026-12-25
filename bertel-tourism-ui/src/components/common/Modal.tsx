@@ -25,6 +25,7 @@ export function Modal({
   variant = 'modal',
   size = 'default',
   className,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   title: string;
@@ -35,6 +36,8 @@ export function Modal({
   /** The wide selector remains 720px; the default centered card remains 520px. */
   size?: 'default' | 'wide';
   className?: string;
+  /** Appelé après la vraie fermeture. `preventDefault()` remplace le retour au bouton d'ouverture. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { shouldRender, phase } = usePresence(open, MODAL_EXIT_MS_BY_VARIANT[variant]);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -57,7 +60,10 @@ export function Modal({
                 openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 focusDialogControl(event, cardRef.current, 'app-modal__close');
               }}
-              onCloseAutoFocus={(event) => restoreDialogOpener(event, openerRef.current)}>
+              onCloseAutoFocus={(event) => {
+                onCloseAutoFocus?.(event);
+                if (!event.defaultPrevented) restoreDialogOpener(event, openerRef.current);
+              }}>
               <div className={cn(
                 variant === 'drawer' ? 'app-modal app-modal--drawer' : 'app-modal',
                 size === 'wide' && 'app-modal--wide',

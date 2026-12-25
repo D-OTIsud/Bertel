@@ -427,15 +427,35 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
 /* ---- La fenêtre d'envoi (hors `.portal-shell` : createPortal vers document.body). ---- */
 .portal-modal .portal-send-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
 .portal-modal .portal-send-list > li {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   gap: 10px;
-  flex-wrap: wrap;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
 }
-.portal-modal .portal-send-list__title { font-weight: 700; flex: 1; min-width: 0; }
+.portal-modal .portal-send-list__title { font-weight: 700; min-width: 0; }
+/* Récapitulatif VERTICAL : les sauts de ligne sont gardés, un mot insécable se coupe. */
+.portal-modal .portal-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-self: stretch; margin: 0; }
+.portal-modal .portal-review dt { font-size: 0.9rem; color: var(--ink-2); }
+.portal-modal .portal-review dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.portal-modal .portal-review__new dd { font-weight: 700; }
+/* La saisie à reprendre : texte puis bouton, chacun sur toute la largeur. */
+.portal-modal .portal-send-pending {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.portal-modal .portal-send-pending p { display: grid; gap: 4px; margin: 0; }
+.portal-modal .portal-send-list .ghost-button,
+.portal-modal .portal-send-pending .ghost-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.portal-modal .portal-send-list .ghost-button:focus-visible,
+.portal-modal .portal-send-pending .ghost-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.portal-shell .portal-office-note { display: grid; gap: 4px; min-width: 0; }
+.portal-shell .portal-office-note__text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .portal-modal .portal-input { width: 100%; }
 
 @media (min-width: 1024px) {

@@ -10,11 +10,11 @@
  * rubrique, avec les vraies requêtes React Query et le vrai état d'édition.
  */
 import { useState } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PortalFichePage } from './PortalFichePage';
-import { portalDraftKey, portalFormKey, writePortalDraft, writePortalSent } from './usePortalDraft';
+import { portalDraftKey, portalFormKey, writePortalDraft, writePortalForms, writePortalSent } from './usePortalDraft';
 import { actorPortalPermissions, KIND_OPTIONS, portalModules } from './__fixtures__/portal-fixtures';
 import { PORTAL_RUBRICS } from './portal-rubrics';
 import { MODULE_KEY_MAP } from '../object-editor/editor-state';
@@ -586,6 +586,135 @@ describe('parcours — l’historique tient au plus UNE entrée de rubrique', ()
     // Aucune entrée n'a été poussée par cette page : `back()` ferait SORTIR du site.
     expect(routerBack).not.toHaveBeenCalled();
     expect(routerPush).toHaveBeenCalledWith(`/espace/fiches/${OBJ}`, { scroll: false });
+  });
+});
+
+describe('parcours — corriger un refus puis le renvoyer', () => {
+  function primeRejected(reviewNote: string | null = 'Le numéro ne répond plus.') {
+    primeServices();
+    mockedPortal.listMySubmissions.mockResolvedValue([
+      submission({
+        status: 'rejected',
+        changes: [
+          { id: 'c1', section: 'contacts', field: 'Vos coordonnées', status: 'rejected', reviewNote, reviewerLabel: null },
+        ],
+      }),
+    ]);
+    searchParams = new URLSearchParams('rubrique=contacts');
+  }
+
+  async function correct() {
+    await userEvent.type(await screen.findByLabelText('Téléphone'), '0692 45 12 30');
+    await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
+  }
+
+  const contactsRow = () =>
+    within(screen.getByRole('list', { name: 'Les rubriques de votre fiche' })).getByText('Vos coordonnées').closest('a');
+
+  it('motif affiché, une seule ligne à relire, « En vérification » après confirmation', async () => {
+    primeRejected();
+    mockedPortal.submitActorFiche.mockResolvedValue({ submissionId: 's2', taskId: 't', changeCount: 1, assigneeCount: 1 });
+    renderPage();
+
+    expect(
+      await screen.findByText('Le numéro ne répond plus.', { selector: '.portal-office-note__text' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Vous avez envoyé une mise à jour/)).not.toBeInTheDocument();
+    await correct();
+    // La navigation est simulée sans rendu : la rubrique reste montée, la liste aussi.
+    expect(contactsRow()).toHaveTextContent('Corrigé, à envoyer');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Relire et envoyer' }));
+    expect(screen.getAllByRole('button', { name: 'Retirer de l’envoi' })).toHaveLength(1);
+    expect(screen.getByText('Ancienne valeur de la fiche').nextElementSibling).toHaveTextContent('Pas renseigné');
+    expect(screen.getByText('Nouvelle valeur').nextElementSibling).toHaveTextContent('0692 45 12 30');
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+
+    await waitFor(() => expect(contactsRow()).toHaveTextContent('Envoyé — en vérification'));
+    expect(mockedPortal.submitActorFiche).toHaveBeenCalledTimes(1);
+  });
+
+  it('envoi en échec : la correction reste validée et enregistrée', async () => {
+    primeRejected();
+    mockedPortal.submitActorFiche.mockRejectedValue(new Error('réseau'));
+    renderPage();
+    await correct();
+    await userEvent.click(screen.getByRole('button', { name: 'Relire et envoyer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rien n’est perdu');
+    await waitFor(() => expect(window.localStorage.getItem(portalDraftKey(USER, OBJ))).toContain('0692 45 12 30'));
+  });
+
+  it('sans motif, et valider sans rien changer ne rend rien envoyable', async () => {
+    primeRejected(null);
+    renderPage();
+
+    expect(await screen.findByText('L’office a refusé cette modification, sans motif précisé.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
+
+    expect(contactsRow()).toHaveTextContent('À reprendre');
+    expect(screen.queryByRole('button', { name: /envoyer/i })).not.toBeInTheDocument();
+  });
+
+  it('une saisie non validée bloque l’envoi et n’est pas effacée', async () => {
+    primeRejected();
+    renderPage();
+    await correct();
+    await userEvent.type(screen.getByLabelText('Téléphone'), ' 99');
+    await userEvent.click(screen.getByRole('button', { name: 'Relire et envoyer' }));
+
+    expect(screen.getByText(/Une saisie n’est pas encore validée/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reprendre « Vos coordonnées »' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+
+    expect(mockedPortal.submitActorFiche).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(window.localStorage.getItem(portalFormKey(USER, OBJ))).toContain('99');
+
+    // Au clavier : le focus reste sur le titre APRÈS la fermeture réelle de la fenêtre.
+    screen.getByRole('button', { name: 'Reprendre « Vos coordonnées »' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // Laisse Radix jouer son retour de focus différé.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(document.getElementById('portal-rubric-title')).toHaveFocus();
+  });
+});
+
+describe('parcours — les saisies non validées', () => {
+  it('restent enregistrées quand aucun brouillon n’est validé', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    primeServices();
+    writePortalForms(USER, OBJ, fixture(), {
+      contacts: { phone: '0692', email: '', website: '', emailError: null, writeError: null },
+    });
+    renderPage();
+    await screen.findByRole('list', { name: 'Les rubriques de votre fiche' });
+
+    // Passé la temporisation d'écriture du brouillon (vide ici).
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(window.localStorage.getItem(portalFormKey(USER, OBJ))).toContain('0692');
+    jest.useRealTimers();
+  });
+
+  it('ne bloquent plus l’envoi après un retour aux valeurs initiales', async () => {
+    primeServices();
+    renderRouted('rubrique=contacts');
+    await userEvent.type(await screen.findByLabelText('Téléphone'), '0692 45 12 30');
+    await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
+    await userEvent.click(
+      within(screen.getByRole('list', { name: 'Les rubriques de votre fiche' })).getByText('Vos coordonnées'),
+    );
+
+    await userEvent.type(screen.getByLabelText('Téléphone'), ' 99{Backspace}{Backspace}{Backspace}');
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer à l’office' }));
+
+    expect(screen.queryByText(/pas encore validée/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Envoyer' })).not.toHaveAttribute('aria-disabled');
   });
 });
 

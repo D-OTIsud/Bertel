@@ -18,7 +18,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PortalFicheHub, type PortalRejection } from './PortalFicheHub';
 import { PortalSendModal } from './PortalSendModal';
-import { buildPortalRubrics, portalTypeLabel, PORTAL_RUBRICS } from './portal-rubrics';
+import { buildPortalRubrics, isPortalRubricSendable, portalTypeLabel, PORTAL_RUBRICS } from './portal-rubrics';
 import {
   clearPortalSent,
   readPortalSent,
@@ -140,13 +140,19 @@ export function PortalFicheEditor({
     [submissions, fiche?.openSubmission?.id],
   );
 
+  /** L'envoi confirmé par le serveur, tant que l'historique relu ne le porte pas encore. */
+  const [confirmed, setConfirmed] = useState<{ submissionId: string; modules: WorkspaceModuleId[] } | null>(null);
+
   const pendingModules = useMemo(() => {
     const set = new Set<WorkspaceModuleId>();
     for (const change of open?.changes ?? []) {
       if (change.status === 'pending' && change.section) set.add(change.section as WorkspaceModuleId);
     }
+    if (confirmed && !submissions.some((entry) => entry.id === confirmed.submissionId)) {
+      for (const module of confirmed.modules) set.add(module);
+    }
     return set;
-  }, [open]);
+  }, [open, confirmed, submissions]);
 
   const rejectedModules = useMemo(() => {
     const set = new Set<WorkspaceModuleId>();
@@ -306,13 +312,40 @@ export function PortalFicheEditor({
 
   const handleDiscard = useCallback(() => {
     for (const rubric of rubrics) {
-      if (rubric.state === 'dirty') editor.resetModule(MODULE_KEY_MAP[rubric.module]);
+      if (isPortalRubricSendable(rubric)) editor.resetModule(MODULE_KEY_MAP[rubric.module]);
+    }
+    // La copie EN MÉMOIRE des saisies non validées part aussi : « Effacer » dit « tout ».
+    for (const rubric of rubrics) {
+      if (formCache.get(rubric.id) !== undefined) formCache.delete(rubric.id);
     }
     draft.clear();
-  }, [rubrics, editor, draft]);
+  }, [rubrics, editor, draft, formCache]);
+
+  // Lu à l'ouverture de la fenêtre d'envoi seulement : un envoi réussi purge ces saisies.
+  const unvalidated = sendOpen
+    ? rubrics.filter((rubric) => rubric.state !== 'unavailable' && !rubric.readOnlyReason && formCache.get(rubric.id) !== undefined)
+    : [];
+
+  /** « Reprendre » : à la vraie fermeture de la fenêtre, le focus va au titre de la
+   *  rubrique demandée au lieu de revenir au bouton d'envoi. */
+  const resumeRubricRef = useRef<string | null>(null);
+  const [focusRubric, setFocusRubric] = useState<string | null>(null);
+  const handleSendCloseAutoFocus = useCallback((event: Event) => {
+    if (!resumeRubricRef.current) return;
+    event.preventDefault();
+    setFocusRubric(resumeRubricRef.current);
+    resumeRubricRef.current = null;
+  }, []);
+  // La navigation peut aboutir après la fermeture : on attend que la rubrique soit affichée.
+  useEffect(() => {
+    if (!focusRubric || focusRubric !== activeRubricId) return;
+    document.getElementById('portal-rubric-title')?.focus();
+    setFocusRubric(null);
+  }, [focusRubric, activeRubricId]);
 
   const handleSent = useCallback(
-    ({ submissionId }: { submissionId: string }) => {
+    ({ submissionId, modules }: { submissionId: string; modules: WorkspaceModuleId[] }) => {
+      setConfirmed({ submissionId, modules });
       // Sous 1024 px, l'en-tête de fiche — donc la carte « Merci ! » — est masqué en vue
       // rubrique : envoyer depuis un écran de rubrique ne changeait RIEN à l'écran, et le
       // focus tombait dans le vide sur un élément `display:none`. On revient à la fiche.
@@ -376,7 +409,11 @@ export function PortalFicheEditor({
         draftDiscarded={draft.discarded}
         sentSnapshot={sentSnapshot}
         justSent={justSent}
-        onSend={() => setSendOpen(true)}
+        onSend={() => {
+          resumeRubricRef.current = null;
+          setFocusRubric(null);
+          setSendOpen(true);
+        }}
         onDiscard={handleDiscard}
         onBackToHub={handleBackToHub}
         onNavigate={handleNavigate}
@@ -392,7 +429,15 @@ export function PortalFicheEditor({
         note={draft.note}
         onNoteChange={draft.setNote}
         onSent={handleSent}
-      recoveryConflicts={draft.discardedModules}
+        recoveryConflicts={draft.discardedModules}
+        serverModules={resource.modules}
+        unvalidated={unvalidated}
+        onCloseAutoFocus={handleSendCloseAutoFocus}
+        onOpenRubric={(id) => {
+          resumeRubricRef.current = id;
+          setSendOpen(false);
+          if (id !== activeRubricId) handleNavigate(`${hubHref}?rubrique=${id}`);
+        }}
       />
     </>
   );

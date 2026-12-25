@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Download } from 'lucide-react';
+import { CircleAlert, Download, ListChecks, TriangleAlert } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
 import { FilterColumnGroup } from '../../../components/common/FilterColumnGroup';
 import { useExplorerStore } from '../../../store/explorer-store';
@@ -43,6 +43,39 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [caps, setCaps] = useState(CLOSED_ACTOR_CAPS);
   const abortRef = useRef<AbortController | null>(null);
+  // Bilan d'un fichier incomplet : reste affiché jusqu'à fermeture. `traced` fige le
+  // choix de colonnes de CET export.
+  const [report, setReport] = useState<{ exported: number; requested: number; traced: boolean } | null>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
+  // Contrôle guidé déplié sous le bilan (aucune requête, aucune relance).
+  const [checking, setChecking] = useState(false);
+  const guideRef = useRef<HTMLDivElement>(null);
+  const checkButtonRef = useRef<HTMLButtonElement>(null);
+  // Identité de l'ouverture en cours (null : fermée ou démontée). Un export ne pilote
+  // la fenêtre que si l'ouverture qui l'a lancé est toujours celle-ci.
+  const openingRef = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    openingRef.current = open ? {} : null;
+    return () => { openingRef.current = null; };
+  }, [open]);
+  // Ajusté pendant le rendu (pas dans un effet) : aucun ancien bilan visible à la
+  // réouverture, et le contenu ne change pas pendant la fermeture.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setReport(null);
+      setChecking(false);
+    }
+  }
+  // Le bouton « Télécharger » disparaît : le focus va sur le bilan, sans action au clavier.
+  useEffect(() => {
+    if (report) reportRef.current?.focus();
+  }, [report]);
+  useEffect(() => {
+    if (checking) guideRef.current?.focus();
+  }, [checking]);
+  const missing = report ? report.requested - report.exported : 0;
 
   // R2 — préflight serveur à l'ouverture : l'offre de colonnes acteur suit la
   // consultation RÉELLE de la sélection (mêmes prédicats que les gates). Échec
@@ -148,6 +181,7 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
     if (!canDownload) return;
     const controller = new AbortController();
     abortRef.current = controller;
+    const opening = openingRef.current;
     setProgress({ done: 0, total: selectedObjectIds.length });
     try {
       const { exported, requested } = await runSelectionXlsxExport({
@@ -158,8 +192,19 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
         onProgress: (done, total) => setProgress({ done, total }),
         signal: controller.signal,
       });
-      toast.success(`Export terminé — ${exported} fiche${exported > 1 ? 's' : ''} sur ${requested}.`);
-      onOpenChange(false);
+      const sameOpening = opening !== null && openingRef.current === opening;
+      if (exported === requested) {
+        toast.success(`Export terminé — ${exported} fiche${exported > 1 ? 's' : ''} sur ${requested}.`);
+        if (sameOpening) onOpenChange(false);
+      } else if (sameOpening) {
+        setReport({ exported, requested, traced: needsPurpose });
+      } else {
+        // Ouverture d'origine quittée : avertir sans toucher à la fenêtre ni au focus.
+        toast.warning(
+          `Fichier incomplet — ${exported} fiche${exported > 1 ? 's écrites' : ' écrite'} sur ${requested} après dédoublonnage. À vérifier avant diffusion.`,
+          { duration: Infinity, closeButton: true },
+        );
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         toast.error(strictErrorMessage(error, "L'export a échoué."));
@@ -175,8 +220,19 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
   }
 
   return (
-    <Modal open={open} title="Exporter en Excel" onOpenChange={onOpenChange} size="wide" className="export-modal"
-      footer={
+    <Modal open={open} title={report ? 'Fichier incomplet' : 'Exporter en Excel'} onOpenChange={onOpenChange} size="wide" className={cn('export-modal', report && 'export-modal--report')}
+      footer={report ? (
+        // Aucune relance ici : un export tracé ne se rejoue que sur demande explicite.
+        // Les `key` évitent que React réutilise les boutons de la configuration.
+        <>
+          <button key="report-close" type="button" className="ghost-button" onClick={() => onOpenChange(false)}>Fermer</button>
+          <button key="report-check" ref={checkButtonRef} type="button" className="primary-button"
+            aria-expanded={checking} aria-controls={checking ? 'export-report-guide' : undefined}
+            onClick={() => setChecking((value) => !value)}>
+            <ListChecks className="flex-none" size={18} aria-hidden /> Vérifier la sélection
+          </button>
+        </>
+      ) : (
         <>
           <span className="export-modal__summary">
             {exporting
@@ -199,8 +255,54 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
             <Download size={14} aria-hidden /> Télécharger .xlsx
           </button>
         </>
-      }
+      )}
     >
+      {report ? (
+        <div ref={reportRef} tabIndex={-1} role="group" aria-label="Bilan de l'export" className="export-modal__report">
+          <div className="export-modal__score">
+            <div className="export-modal__score-head">
+              <strong className="export-modal__count">{report.exported} / {report.requested}</strong>
+              <span className="export-modal__missing">
+                <CircleAlert size={18} aria-hidden /> {missing} absente{missing > 1 ? 's' : ''}
+              </span>
+            </div>
+            <p>Fiches écrites sur les fiches demandées après dédoublonnage.</p>
+          </div>
+          <div className="export-modal__warning">
+            <TriangleAlert size={20} aria-hidden />
+            <div>
+              <h4>À vérifier avant diffusion</h4>
+              <p>
+                {missing > 1
+                  ? `${missing} fiches manquent au fichier. Le bilan ne permet pas de les identifier.`
+                  : "1 fiche manque au fichier. Le bilan ne permet pas de l'identifier."}
+              </p>
+            </div>
+          </div>
+          <div className="export-modal__explain">
+            <h4>Colonnes du fichier</h4>
+            <p>
+              {report.traced
+                ? 'Pour les colonnes à accès tracé, la feuille «\u00A0Lisez-moi\u00A0» peut indiquer le nombre d’autorisations et de refus d’accès aux données d’acteur. Ces données peuvent manquer sur une fiche présente. Le bilan ci-dessus compte uniquement les fiches.'
+                : "Aucune colonne de coordonnées à accès tracé n'a été choisie. Le choix des colonnes ne retire aucune fiche."}
+            </p>
+          </div>
+          {checking ? (
+            <div ref={guideRef} id="export-report-guide" tabIndex={-1} role="region" aria-label="Contrôle de la sélection" className="export-modal__guide">
+              <h4>Contrôle de la sélection</h4>
+              <ol>
+                <li>Notez ce bilan : {report.exported} / {report.requested}. Il disparaît à la fermeture.</li>
+                <li>Ouvrez le fichier Excel, feuille «&nbsp;Fiches&nbsp;».</li>
+                <li>Fermez cette fenêtre, puis comparez le fichier avec la sélection dans l'Explorateur.</li>
+              </ol>
+              <button type="button" className="ghost-button" onClick={() => { setChecking(false); checkButtonRef.current?.focus(); }}>
+                Revenir au bilan
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <>
       <p className="export-modal__intro">
         {selectedObjectIds.length} fiche{selectedObjectIds.length > 1 ? 's' : ''} sélectionnée{selectedObjectIds.length > 1 ? 's' : ''} — une ligne par fiche, valeurs en clair.
       </p>
@@ -232,6 +334,8 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
           </p>
         </div>
       ) : null}
+        </>
+      )}
     </Modal>
   );
 }

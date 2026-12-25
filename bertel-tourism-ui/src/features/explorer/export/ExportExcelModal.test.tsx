@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { ExportExcelModal } from './ExportExcelModal';
 import { useExplorerStore } from '../../../store/explorer-store';
 import { useSessionStore } from '../../../store/session-store';
@@ -7,7 +8,8 @@ import { useExplorerExportStore } from '../../../store/explorer-export-store';
 import { runSelectionXlsxExport } from '../../../services/export/export-workbook';
 import { getExportActorCapabilitiesResult } from '../../../services/rpc';
 
-jest.mock('../../../services/export/export-workbook', () => ({ runSelectionXlsxExport: jest.fn() }));
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
+jest.mock('../../../services/export/export-workbook',() => ({ runSelectionXlsxExport: jest.fn() }));
 // R2 (revue 4e vague) — le découpage par lots (`fetchActorExportCapabilities`) consomme
 // la variante BAS NIVEAU `getExportActorCapabilitiesResult`, pas le wrapper single-call
 // `getExportActorCapabilities` : c'est elle qu'il faut mocker pour exercer le VRAI chemin
@@ -36,7 +38,7 @@ function setup(
 ) {
   // role: as const — sinon le littéral s'élargit en `string`, incompatible avec le type
   // UserRole strict de SessionState une fois fusionné avec `...session` (Partial<SessionState>).
-  const merged = { orgId: 'ORG', orgName: 'OTI du Sud', canEditObjects: true, role: 'tourism_agent' as const, langPrefs: ['fr'], ...session };
+  const merged = { orgId: 'ORG', orgName: 'OTi du Sud', canEditObjects: true, role: 'tourism_agent' as const, langPrefs: ['fr'], ...session };
   useExplorerStore.setState({ selectedObjectIds });
   useSessionStore.setState(merged);
   useExplorerExportStore.setState({ presetId: 'essentiel', columnIds: [] });
@@ -238,7 +240,7 @@ describe('ExportExcelModal (§208)', () => {
     // atteignable (bascule vers une fiche dont le préflight refuse l'identité).
     mockCaps.mockResolvedValue(capsOk({ actorIdentityAvailable: false, actorContactsAvailable: false }));
     useExplorerStore.setState({ selectedObjectIds: ['a', 'b', 'c'] });
-    useSessionStore.setState({ orgId: 'ORG', orgName: 'OTI du Sud', canEditObjects: true, role: 'tourism_agent', langPrefs: ['fr'] });
+    useSessionStore.setState({ orgId: 'ORG', orgName: 'OTi du Sud', canEditObjects: true, role: 'tourism_agent', langPrefs: ['fr'] });
     useExplorerExportStore.setState({ presetId: 'custom', columnIds: ['actor_names'] });
 
     render(<ExportExcelModal open onOpenChange={jest.fn()} />);
@@ -248,6 +250,162 @@ describe('ExportExcelModal (§208)', () => {
     expect(screen.getByRole('button', { name: /Télécharger/ })).toBeDisabled();
     // Le groupe acteur, seul détenteur de la sélection invisible, ne s'affiche pas non plus.
     expect(screen.queryByLabelText(/Acteur — nom/)).toBeNull();
+  });
+
+  describe('point 09 — bilan Excel', () => {
+    beforeEach(() => jest.mocked(toast.success).mockClear());
+    beforeEach(() => jest.mocked(toast.error).mockClear());
+    beforeEach(() => jest.mocked(toast.warning).mockClear());
+
+    const download = () => user.click(screen.getByRole('button', { name: /Télécharger/ }));
+    const modal = (open: boolean, onOpenChange = jest.fn()) => <ExportExcelModal open={open} onOpenChange={onOpenChange} />;
+
+    it('46 sur 48 : bilan visible et focalisé, sans succès, fermeture ni relance au clavier', async () => {
+      mockRun.mockResolvedValue({ exported: 46, requested: 48 });
+      const onOpenChange = jest.fn();
+      const { rerender } = setup();
+      rerender(modal(true, onOpenChange));
+      await download();
+
+      expect(await screen.findByRole('dialog', { name: /Fichier incomplet/ })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: "Bilan de l'export" })).toHaveFocus();
+      expect(screen.getByText('46 / 48')).toBeInTheDocument();
+      expect(screen.getByText(/2 absentes/)).toBeInTheDocument();
+      expect(screen.getByText(/ne permet pas de les identifier/)).toBeInTheDocument();
+      expect(screen.getByText(/Le choix des colonnes ne retire aucune fiche/)).toBeInTheDocument();
+      await user.keyboard('{Enter}');
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(onOpenChange).not.toHaveBeenCalled();
+
+      // Vérifier déplie le contrôle guidé : bilan conservé, fenêtre ouverte, aucune requête.
+      const check = screen.getByRole('button', { name: 'Vérifier la sélection' });
+      const capsCalls = mockCaps.mock.calls.length;
+      expect(check).toHaveAttribute('aria-expanded', 'false');
+      check.focus();
+      await user.keyboard('{Enter}');
+      expect(check).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('region', { name: 'Contrôle de la sélection' })).toHaveFocus();
+      expect(screen.getByText('46 / 48')).toBeInTheDocument();
+
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Revenir au bilan' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(screen.queryByRole('region', { name: 'Contrôle de la sélection' })).toBeNull();
+      expect(check).toHaveFocus();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(mockCaps).toHaveBeenCalledTimes(capsCalls);
+
+      await user.keyboard('{Escape}');
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      rerender(modal(false));
+      rerender(modal(true));
+      expect(await screen.findByRole('dialog', { name: /Exporter en Excel/ })).toBeInTheDocument();
+      expect(screen.queryByText('46 / 48')).toBeNull();
+    });
+
+    it.each([
+      ['coordonnées', /Acteur — mobile/],
+      ['note seule', /Acteur — note/],
+    ])('export tracé partiel (%s) : annonce des nombres, sans affirmer une demande de coordonnées', async (_cas, column) => {
+      mockRun.mockResolvedValue({ exported: 2, requested: 3 });
+      setup();
+      await user.click(await screen.findByLabelText(column));
+      await user.type(screen.getByLabelText(/Finalité/), 'Campagne relance');
+      await download();
+
+      expect(await screen.findByText(/1 fiche manque au fichier/)).toBeInTheDocument();
+      expect(screen.getByText(/le nombre d’autorisations et de refus d’accès aux données d’acteur/)).toBeInTheDocument();
+      expect(screen.queryByText(/coordonnées à accès tracé/)).toBeNull();
+      expect(mockRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('48 sur 48 : succès et fermeture', async () => {
+      mockRun.mockResolvedValue({ exported: 48, requested: 48 });
+      const onOpenChange = jest.fn();
+      const { rerender } = setup();
+      rerender(modal(true, onOpenChange));
+      await download();
+
+      expect(toast.success).toHaveBeenCalledWith('Export terminé — 48 fiches sur 48.');
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('échec : erreur sans succès, bilan ni relance', async () => {
+      mockRun.mockRejectedValue(new Error('panne'));
+      setup();
+      await download();
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.queryByRole('group', { name: "Bilan de l'export" })).toBeNull();
+      expect(mockRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('fenêtre fermée avant le résultat partiel : avertissement persistant', async () => {
+      let resolve!: (value: { exported: number; requested: number }) => void;
+      mockRun.mockReturnValue(new Promise((r) => { resolve = r; }));
+      const { rerender } = setup();
+      await download();
+      rerender(modal(false));
+      await act(async () => resolve({ exported: 46, requested: 48 }));
+
+      expect(toast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('46 fiches écrites sur 48'),
+        expect.objectContaining({ duration: Infinity }),
+      );
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['partiel', 46],
+      ['complet', 48],
+    ])('réouverture avant un résultat %s : la nouvelle configuration reste intacte', async (_label, exported) => {
+      let resolve!: (value: { exported: number; requested: number }) => void;
+      mockRun.mockReturnValue(new Promise((r) => { resolve = r; }));
+      const onOpenChange = jest.fn();
+      const { rerender } = setup();
+      rerender(modal(true, onOpenChange));
+      await download();
+      rerender(modal(false, onOpenChange));
+      rerender(modal(true, onOpenChange));
+      const preset = await screen.findByRole('button', { name: /^Essentiel$/ });
+      preset.focus();
+      await act(async () => resolve({ exported, requested: 48 }));
+
+      expect(screen.getByRole('dialog', { name: /Exporter en Excel/ })).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: "Bilan de l'export" })).toBeNull();
+      expect(preset).toHaveFocus();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      if (exported === 48) {
+        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.warning).not.toHaveBeenCalled();
+      } else {
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(toast.warning).toHaveBeenCalledWith(
+          expect.stringContaining('46 fiches écrites sur 48'),
+          expect.objectContaining({ duration: Infinity }),
+        );
+      }
+    });
+
+    it('démontage avant le résultat partiel : avertissement persistant', async () => {
+      let resolve!: (value: { exported: number; requested: number }) => void;
+      mockRun.mockReturnValue(new Promise((r) => { resolve = r; }));
+      const { unmount } = setup();
+      await download();
+      unmount();
+      await act(async () => resolve({ exported: 46, requested: 48 }));
+
+      expect(toast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('46 fiches écrites sur 48'),
+        expect.objectContaining({ duration: Infinity }),
+      );
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(mockRun).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('Finding 3 (revue tâche 10) — le préréglage actif est signalé par aria-pressed, pas seulement par la couleur', async () => {

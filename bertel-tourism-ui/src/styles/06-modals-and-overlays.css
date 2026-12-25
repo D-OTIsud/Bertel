@@ -184,6 +184,93 @@
   outline: 0;
 }
 .export-modal__notice .pref__hint { display: block; margin-top: 6px; }
+
+/* Bilan d'un fichier incomplet. La carte entière défile : en texte agrandi,
+   l'en-tête et le pied ne doivent pas écraser le corps. */
+.app-modal.export-modal--report { max-width: 26rem; overflow-y: auto; overflow-wrap: anywhere; }
+.export-modal--report .app-modal__head,
+.export-modal--report .app-modal__foot { flex: none; }
+.export-modal--report .app-modal__head { padding-block: 1.25rem; }
+.export-modal--report .app-modal__head h3 { font-size: 1.25rem; }
+.export-modal--report .app-modal__head h3::before {
+  content: 'Explorateur · Excel';
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--theme-primary);
+  font-size: 0.8125rem;
+}
+.export-modal--report .app-modal__body { flex: none; overflow: visible; background: var(--surface-2); }
+.export-modal__report { display: flex; flex-direction: column; gap: 0.875rem; }
+.export-modal__report h4,
+.export-modal__report p { margin: 0; }
+.export-modal__report h4 { font-family: var(--font-display); font-size: 0.9375rem; font-weight: 700; }
+.export-modal__report p,
+.export-modal__report ol { font-size: 0.8125rem; line-height: 1.5; }
+.export-modal__score {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink-3);
+  padding: 1rem;
+}
+.export-modal__score-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.export-modal__count {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  line-height: 1.1;
+}
+.export-modal__missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  background: var(--danger-bg, #fae3d8);
+  color: var(--danger-ink, #8e3020);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.export-modal__warning {
+  display: flex;
+  gap: 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--warn-bg, #fdf1da);
+  color: var(--warn-ink, #764006);
+  padding: 1rem;
+}
+.export-modal__warning svg { flex: none; }
+.export-modal__warning > div { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.export-modal__explain p { color: var(--ink-3); }
+.export-modal__guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0.875rem;
+}
+.export-modal__guide ol { margin: 0; padding-left: 1.25rem; list-style: decimal; }
+.export-modal--report .app-modal__foot { flex-wrap: wrap; gap: 0.75rem; }
+.export-modal--report .app-modal__foot > button,
+.export-modal__guide > button { min-height: max(44px, 2.75rem); min-width: 44px; }
+.export-modal--report .app-modal__foot > .ghost-button {
+  flex: 1 0 auto;
+  border-color: transparent;
+  color: var(--theme-primary);
+}
+.export-modal--report .app-modal__foot > .primary-button { flex: 100 1 12rem; }
 .copy-emails-modal__content {
   display: flex;
   flex-direction: column;

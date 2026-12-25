@@ -18,8 +18,6 @@ import {
   Award,
   CalendarDays,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   CornerDownRight,
   FileText,
@@ -95,7 +93,6 @@ import {
   type MembershipItem,
   type MeetingRoomItem,
   type OpeningItem,
-  getOpeningYearTimelineSegment,
   type OrganizationItem,
   parseWebChannels,
   type PetPolicyItem,
@@ -2233,16 +2230,14 @@ function MeetingRoomList({ rooms }: { rooms: MeetingRoomItem[] }) {
   );
 }
 
-type OpeningViewMode = 'compact' | 'week' | 'all';
-
 const OPENING_WEEKDAYS = [
-  { key: 'monday', short: 'Lun', letter: 'L' },
-  { key: 'tuesday', short: 'Mar', letter: 'M' },
-  { key: 'wednesday', short: 'Mer', letter: 'M' },
-  { key: 'thursday', short: 'Jeu', letter: 'J' },
-  { key: 'friday', short: 'Ven', letter: 'V' },
-  { key: 'saturday', short: 'Sam', letter: 'S' },
-  { key: 'sunday', short: 'Dim', letter: 'D' },
+  { key: 'monday', short: 'Lun' },
+  { key: 'tuesday', short: 'Mar' },
+  { key: 'wednesday', short: 'Mer' },
+  { key: 'thursday', short: 'Jeu' },
+  { key: 'friday', short: 'Ven' },
+  { key: 'saturday', short: 'Sam' },
+  { key: 'sunday', short: 'Dim' },
 ] as const;
 
 type OpeningWeekdayKey = (typeof OPENING_WEEKDAYS)[number]['key'];
@@ -2295,9 +2290,31 @@ function normalizeWeekdayKey(value: string): OpeningWeekdayKey | null {
   return map[normalized] ?? null;
 }
 
-function getTodayWeekdayKey(): OpeningWeekdayKey {
-  const index = new Date().getDay();
-  return index === 0 ? 'sunday' : OPENING_WEEKDAYS[index - 1].key;
+/** Date courante à La Réunion, indépendante du fuseau du navigateur. */
+function getReunionNow(): { isoDate: string; weekday: OpeningWeekdayKey; dateLabel: string } {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Indian/Reunion',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
+  const isoDate = `${part('year')}-${part('month')}-${part('day')}`;
+  const dayIndex = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
+  const dateLabel = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Indian/Reunion',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(now);
+
+  return {
+    isoDate,
+    weekday: OPENING_WEEKDAYS[(dayIndex + 6) % 7].key,
+    dateLabel: `${dateLabel.charAt(0).toUpperCase()}${dateLabel.slice(1)}`,
+  };
 }
 
 function normalizeSlotLabel(slot: string): string {
@@ -2307,51 +2324,14 @@ function normalizeSlotLabel(slot: string): string {
     .replace(/(\d{1,2}:\d{2})(?::\d{2})?\s*[-–]\s*(\d{1,2}:\d{2})(?::\d{2})?/g, (_, start, end) => `${start}–${end}`);
 }
 
-function getSlotTimes(slot: string): string[] {
-  return [...slot.matchAll(/\d{1,2}:\d{2}(?::\d{2})?/g)].map((match) => match[0]);
-}
-
-function getTimeMinutes(time: string): number | null {
-  const [hour, minute] = time.split(':').map((part) => Number.parseInt(part, 10));
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
-    return null;
-  }
-
-  return hour * 60 + minute;
-}
-
-function formatSlotTimeLabel(time: string): string {
-  const match = time.match(/^(\d{1,2}):(\d{2})/);
-  return match ? `${match[1]}:${match[2]}` : time;
-}
-
-function getSlotRanges(slot: string): Array<{ start: number; end: number; startLabel: string; endLabel: string }> {
-  const times = getSlotTimes(slot);
-  const ranges: Array<{ start: number; end: number; startLabel: string; endLabel: string }> = [];
-
-  for (let index = 0; index < times.length - 1; index += 2) {
-    const start = getTimeMinutes(times[index]);
-    const end = getTimeMinutes(times[index + 1]);
-
-    if (start !== null && end !== null) {
-      ranges.push({
-        start,
-        end,
-        startLabel: formatSlotTimeLabel(times[index]),
-        endLabel: formatSlotTimeLabel(times[index + 1]),
-      });
-    }
-  }
-
-  return ranges;
-}
-
-function isMinuteInRange(minute: number, range: { start: number; end: number }): boolean {
-  if (range.end < range.start) {
-    return minute >= range.start || minute <= range.end;
-  }
-
-  return minute >= range.start && minute <= range.end;
+function formatSlots(slots: string[]): string {
+  return slots
+    .map((slot) => normalizeSlotLabel(slot)
+      .replace(/(\d{1,2}):(\d{2})(?::\d{2})?/g, (_, hour: string, minute: string) => (
+        `${hour.replace(/^0(?=[1-9])/, '')} h${minute === '00' ? '' : ` ${minute}`}`
+      ))
+      .replace(/\s*–\s*/g, ' – '))
+    .join(' · ');
 }
 
 function dedupeStrings(values: string[]): string[] {
@@ -2371,16 +2351,12 @@ function getOpeningRows(opening: OpeningItem): OpeningWeekRow[] {
         addSlots(key, entry.slots);
       }
     }
-  } else if (opening.weekdays.length > 0) {
+  } else {
     for (const weekday of opening.weekdays) {
       const key = normalizeWeekdayKey(weekday);
       if (key) {
         addSlots(key, opening.slots);
       }
-    }
-  } else if (opening.slots.length > 0) {
-    for (const weekday of OPENING_WEEKDAYS) {
-      addSlots(weekday.key, opening.slots);
     }
   }
 
@@ -2391,143 +2367,68 @@ function getOpeningRows(opening: OpeningItem): OpeningWeekRow[] {
   }));
 }
 
-function getCombinedWeekRows(openings: OpeningItem[]): OpeningWeekRow[] {
-  const merged = new globalThis.Map<OpeningWeekdayKey, string[]>();
-
-  for (const opening of openings) {
-    for (const row of getOpeningRows(opening)) {
-      if (row.slots.length > 0) {
-        merged.set(row.key, dedupeStrings([...(merged.get(row.key) ?? []), ...row.slots]));
-      }
-    }
+function parseOpeningDate(value: string): string | null {
+  const day = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(value ?? '')?.[1];
+  if (!day) {
+    return null;
   }
 
-  return OPENING_WEEKDAYS.map((weekday) => ({
-    key: weekday.key,
-    label: weekday.short,
-    slots: merged.get(weekday.key) ?? [],
-  }));
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day) ? day : null;
 }
 
-/** Single source of truth for the opening card: the pulse dot and the label must never disagree. */
-function getOpeningStatus(openNow: boolean | null, todaySlots: string[]): { open: boolean; label: string } {
-  const now = new Date();
-  const currentMinute = now.getHours() * 60 + now.getMinutes();
-  const ranges = todaySlots.flatMap(getSlotRanges);
-  const activeRange = ranges
-    .filter((range) => isMinuteInRange(currentMinute, range))
-    .sort((left, right) => right.end - left.end)[0];
-  const nextRange = ranges
-    .filter((range) => range.start > currentMinute)
-    .sort((left, right) => left.start - right.start)[0];
+/** `allYears` est ignoré : il vaut `true` même sans aucune date. */
+function getOpeningValidity(opening: OpeningItem, today: string) {
+  const start = parseOpeningDate(opening.startDate);
+  const end = parseOpeningDate(opening.endDate);
+  const inverted = start !== null && end !== null && start > end;
+  const invalid = Boolean((opening.startDate && !start) || (opening.endDate && !end));
+  const dated = start !== null && end !== null && !inverted;
+  const outside = !invalid && !inverted && ((start !== null && today < start) || (end !== null && today > end));
+  const format = (day: string) => new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(`${day}T00:00:00Z`));
 
-  if (openNow === true) {
-    return { open: true, label: activeRange ? `Ouvert · ferme à ${activeRange.endLabel}` : 'Ouvert aujourd’hui' };
+  let label = '';
+  if (dated) {
+    label = `Du ${format(start)} au ${format(end)}`;
+  } else if (!inverted && start) {
+    label = `À partir du ${format(start)}`;
+  } else if (!inverted && end) {
+    label = `Jusqu’au ${format(end)}`;
   }
 
-  if (openNow === false) {
-    return { open: false, label: nextRange ? `Fermé · ouvre à ${nextRange.startLabel}` : 'Fermé aujourd’hui' };
-  }
-
-  if (activeRange) {
-    return { open: true, label: `Ouvert · ferme à ${activeRange.endLabel}` };
-  }
-
-  if (nextRange) {
-    return { open: false, label: `Fermé · ouvre à ${nextRange.startLabel}` };
-  }
-
-  return { open: false, label: 'Fermé aujourd’hui' };
+  return { start, end, dated, outside, label };
 }
 
-function getOpeningMeta(opening: OpeningItem): string {
-  const dateRange = opening.allYears
-    ? 'Toute l\'annee'
-    : opening.details.find((detail) => /\d{4}|\d{1,2}[/\-.]\d{1,2}/.test(detail) || detail === 'Toute l\'annee');
-  return [dateRange, opening.season && opening.season !== opening.label ? opening.season : ''].filter(Boolean).join(' · ');
+function validitiesOverlap(left: ReturnType<typeof getOpeningValidity>, right: ReturnType<typeof getOpeningValidity>): boolean {
+  return left.dated && right.dated && left.start! <= right.end! && right.start! <= left.end!;
 }
 
-// Bar covers 08:00–22:00 (840 min span, start at 480 min)
-const BAR_START_MINUTES = 8 * 60;
-const BAR_SPAN_MINUTES = 14 * 60;
-
-function OpeningWeekGrid({
-  rows,
-  todayKey,
-  compact = false,
-}: {
-  rows: OpeningWeekRow[];
-  todayKey: OpeningWeekdayKey;
-  compact?: boolean;
-}) {
+function OpeningWeekTable({ rows, todayKey, label }: { rows: OpeningWeekRow[]; todayKey: OpeningWeekdayKey; label: string }) {
   return (
-    <div className={cn('detail-opening-week', compact && 'detail-opening-week--compact')}>
-      {rows.map((row) => {
-        const isToday = row.key === todayKey;
-        const closed = row.slots.length === 0;
-        const ranges = row.slots.flatMap(getSlotRanges);
-
-        return (
-          <div key={row.key} className={cn('detail-opening-day', isToday && 'detail-opening-day--today', closed && 'detail-opening-day--closed')}>
-            <span className="detail-opening-day__name">{row.label}</span>
-            <span className="detail-opening-day__bar" aria-hidden="true">
-              {ranges.map((range, index) => {
-                const left = Math.max(0, Math.min(100, ((range.start - BAR_START_MINUTES) / BAR_SPAN_MINUTES) * 100));
-                const width = Math.max(0, Math.min(100 - left, ((range.end - range.start) / BAR_SPAN_MINUTES) * 100));
-                return (
-                  <span
-                    key={`${row.key}-${index}`}
-                    className="detail-opening-day__segment"
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                  />
-                );
-              })}
-            </span>
-            <span className="detail-opening-day__slots">{closed ? 'Fermé' : row.slots.join(' · ')}</span>
-          </div>
-        );
-      })}
-    </div>
+    <table className="detail-opening-week" aria-label={`Horaires de la semaine · ${label}`}>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className={cn('detail-opening-day', row.key === todayKey && 'detail-opening-day--today')}>
+            <th scope="row">{row.label}</th>
+            <td>{row.slots.length ? formatSlots(row.slots) : 'Pas de créneau'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
-function OpeningTimeline({
-  openings,
-  selectedIndex,
-  onSelect,
-}: {
-  openings: OpeningItem[];
-  selectedIndex: number;
-  onSelect: (index: number) => void;
-}) {
-  const segments = openings.slice(0, 4);
-
+function OpeningStatusLine({ status }: { status: { open: boolean; label: string } }) {
   return (
-    <div className="detail-opening-timeline" aria-label="Ruban annuel des périodes">
-      <div className="detail-opening-timeline__months" aria-hidden="true">
-        {['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'].map((month, index) => (
-          <span key={`${month}-${index}`}>{month}</span>
-        ))}
-      </div>
-      <div className="detail-opening-timeline__track">
-        {segments.map((opening, index) => {
-          const segment = getOpeningYearTimelineSegment(opening);
-          return (
-            <button
-              key={`${opening.label}-${index}`}
-              type="button"
-              className={cn('detail-opening-timeline__segment', index === selectedIndex && 'detail-opening-timeline__segment--active')}
-              style={{
-                left: `${segment.left}%`,
-                width: `${segment.width}%`,
-              }}
-              title={opening.label}
-              onClick={() => onSelect(index)}
-            />
-          );
-        })}
-      </div>
-    </div>
+    <p className="detail-opening-hero">
+      <span className={cn('detail-opening-hero__pulse', !status.open && 'detail-opening-hero__pulse--closed')} aria-hidden="true" />
+      <span className="detail-opening-hero__status">{status.label}</span>
+    </p>
   );
 }
 
@@ -2554,94 +2455,74 @@ function OpeningsAsideSection({
 }
 
 function OpeningPeriodsCard({ openings, openNow }: { openings: OpeningItem[]; openNow: boolean | null }) {
-  const [mode, setMode] = useState<OpeningViewMode>('compact');
-  const [selectedPeriodIndex, setSelectedPeriodIndex] = useState(0);
-  const todayKey = getTodayWeekdayKey();
-  const weekRows = useMemo(() => getCombinedWeekRows(openings), [openings]);
-  const todaySlots = weekRows.find((row) => row.key === todayKey)?.slots ?? [];
-  const primaryOpening = openings[0];
-  const status = getOpeningStatus(openNow, todaySlots);
-  const todayLabel = todaySlots.length > 0 ? todaySlots.join(' · ') : 'Fermé';
-  const periodLabel = primaryOpening?.season || primaryOpening?.label || 'Semaine en cours';
-
-  if (openings.length === 0) {
-    return null;
-  }
+  const now = getReunionNow();
+  const plages = openings.map((opening) => ({
+    opening,
+    rows: getOpeningRows(opening),
+    validity: getOpeningValidity(opening, now.isoDate),
+  }));
+  const hasUnknown = plages.some(({ validity }) => !validity.dated);
+  const hasOverlap = plages.some(({ validity }, index) => plages.some(
+    (other, otherIndex) => otherIndex !== index && validitiesOverlap(validity, other.validity),
+  ));
+  // Courante seulement si elle est datée et seule à pouvoir s'appliquer aujourd'hui.
+  const applicable = plages.filter(({ validity }) => !validity.outside);
+  const currentIndex = applicable.length === 1 && applicable[0].validity.dated ? plages.indexOf(applicable[0]) : -1;
 
   return (
-    <div className={cn('detail-opening-card', mode !== 'compact' && 'detail-opening-card--expanded')}>
-      <button
-        type="button"
-        className="detail-opening-hero"
-        onClick={() => setMode((current) => current === 'compact' ? 'week' : 'compact')}
-        aria-expanded={mode !== 'compact'}
-      >
-        <span className={cn('detail-opening-hero__pulse', !status.open && 'detail-opening-hero__pulse--closed')} aria-hidden="true" />
-        <span className="detail-opening-hero__copy">
-          <span className="detail-opening-hero__status">{status.label}</span>
-          <span className="detail-opening-hero__today">Aujourd'hui · <strong>{todayLabel}</strong></span>
-        </span>
-        <ChevronDown className={cn('detail-opening-hero__chevron', mode !== 'compact' && 'detail-opening-hero__chevron--open')} size={15} aria-hidden />
-      </button>
-
-      {mode === 'compact' ? (
-        <div className="detail-opening-card__compact-row">
-          <span className="detail-opening-season-chip">
-            <span aria-hidden="true" />
-            {periodLabel}
-          </span>
-          <button type="button" className="detail-opening-card__link" onClick={() => setMode('week')}>
-            Voir la semaine
-          </button>
-        </div>
+    <div className="detail-opening-card">
+      <p className="detail-opening-date">
+        <CalendarDays size={16} aria-hidden />
+        <span>{now.dateLabel}</span>
+      </p>
+      {/* `open_now` porte sur le lieu : aucune heure d'une plage ne lui est attribuée. */}
+      {openNow !== null ? (
+        <OpeningStatusLine status={{ open: openNow, label: openNow ? 'Ouvert actuellement' : 'Fermé actuellement' }} />
       ) : null}
+      {hasUnknown ? (
+        <p className="detail-opening-info">
+          Dates de validité non précisées pour {plages.every(({ validity }) => !validity.dated) ? 'ces' : 'certains'} horaires.
+        </p>
+      ) : null}
+      {hasOverlap ? <p className="detail-opening-info">Certaines plages de validité se chevauchent.</p> : null}
 
-      {mode === 'week' ? (
-        <>
-          <OpeningWeekGrid rows={weekRows} todayKey={todayKey} />
-          {openings.length > 1 ? (
-            <div className="detail-opening-alert">
-              <AlertTriangle size={14} aria-hidden />
-              <span>{openings.length - 1} autre{openings.length > 2 ? 's' : ''} période{openings.length > 2 ? 's' : ''} configurée{openings.length > 2 ? 's' : ''}</span>
+      {plages.map(({ opening, rows, validity }, index) => {
+        const label = opening.label || opening.season || `Plage ${index + 1}`;
+        const days = rows.filter((row) => row.slots.length > 0);
+        const todaySlots = rows.find((row) => row.key === now.weekday)?.slots ?? [];
+        // Créneaux sans aucun jour renseigné : on les montre sans les attribuer à un jour.
+        const undatedSlots = !opening.weekdays.length && !opening.weekdaySlots?.length ? opening.slots : [];
+        let today = 'Pas de créneau ce jour';
+        if (validity.outside) {
+          today = 'Hors période';
+        } else if (todaySlots.length) {
+          today = formatSlots(todaySlots);
+        } else if (undatedSlots.length) {
+          today = formatSlots(undatedSlots);
+        }
+
+        return (
+          <article key={`${label}-${index}`} className="detail-opening-period">
+            <div className="detail-opening-period__header">
+              <strong>{label}</strong>
+              {index === currentIndex ? <span>Période en cours</span> : null}
             </div>
-          ) : null}
-          <button type="button" className="detail-opening-card__all" onClick={() => setMode('all')}>
-            Toutes les périodes
-            <ChevronRight size={14} aria-hidden />
-          </button>
-        </>
-      ) : null}
-
-      {mode === 'all' ? (
-        <div className="detail-opening-all">
-          <button type="button" className="detail-opening-card__back" onClick={() => setMode('week')}>
-            <ChevronLeft size={14} aria-hidden />
-            Semaine en cours
-          </button>
-          <OpeningTimeline
-            openings={openings}
-            selectedIndex={selectedPeriodIndex}
-            onSelect={setSelectedPeriodIndex}
-          />
-          {(() => {
-            const opening = openings[selectedPeriodIndex] ?? openings[0];
-            const rows = getOpeningRows(opening);
-            const meta = getOpeningMeta(opening);
-            return (
-              <section className="detail-opening-period">
-                <div className="detail-opening-period__header">
-                  <div>
-                    <strong>{opening.label || `Période ${selectedPeriodIndex + 1}`}</strong>
-                    {meta ? <p>{meta}</p> : null}
-                  </div>
-                  {selectedPeriodIndex === 0 ? <span>En cours</span> : null}
-                </div>
-                <OpeningWeekGrid rows={rows} todayKey={todayKey} compact />
-              </section>
-            );
-          })()}
-        </div>
-      ) : null}
+            {validity.label ? <p className="detail-opening-period__meta">{validity.label}</p> : null}
+            <p className="detail-opening-period__today">{today}</p>
+            <p className="detail-opening-period__meta">
+              {days.length === 7
+                ? 'Tous les jours'
+                : days.map((row) => `${row.label}.`).join(' · ') || 'Jours non précisés'}
+            </p>
+            {days.length ? (
+              <details className="detail-opening-period__week">
+                <summary>{`Semaine · ${label}`}</summary>
+                <OpeningWeekTable rows={rows} todayKey={now.weekday} label={label} />
+              </details>
+            ) : null}
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -2683,29 +2564,23 @@ function PricingAndOpeningsSection({
 
 function WeekScheduleSection({ openings }: { openings: OpeningItem[] }) {
   const periodColumns = openings
-    .filter((opening) => opening.weekdaySlots?.length || opening.weekdays.length || opening.slots.length)
-    .slice(0, 3);
+    .map((opening) => ({ opening, rows: getOpeningRows(opening) }))
+    .filter(({ rows }) => rows.some((row) => row.slots.length > 0));
 
   if (periodColumns.length < 2) {
     return null;
   }
 
-  const todayKey = getTodayWeekdayKey();
-  const rowsByPeriod = periodColumns.map((opening) => getOpeningRows(opening));
-  const headers = periodColumns.map((opening, index) => {
-    const explicit = opening.label || opening.season;
-    if (explicit) return explicit;
-    return `Période ${index + 1}`;
-  });
-  const gridTemplate = `72px repeat(${periodColumns.length}, minmax(0, 1fr))`;
+  const todayKey = getReunionNow().weekday;
+  const gridTemplate = `72px repeat(${periodColumns.length}, minmax(7rem, 1fr))`;
 
   return (
     <Section title="Horaires par période">
-      <div className="detail-week-grid" style={{ gridTemplateColumns: gridTemplate }}>
+      <div className="detail-week-grid" style={{ gridTemplateColumns: gridTemplate, overflowX: 'auto' }}>
         <div className="detail-week-grid__head">Jour</div>
-        {headers.map((header, index) => (
+        {periodColumns.map(({ opening }, index) => (
           <div key={`head-${index}`} className="detail-week-grid__head">
-            {header}
+            {opening.label || opening.season || `Période ${index + 1}`}
           </div>
         ))}
         {OPENING_WEEKDAYS.map((weekday) => (
@@ -2714,22 +2589,16 @@ function WeekScheduleSection({ openings }: { openings: OpeningItem[] }) {
               className={cn('detail-week-grid__day', weekday.key === todayKey && 'detail-week-grid__day--today')}
             >
               {weekday.short}
-              <small>{`${weekday.key.charAt(0).toUpperCase()}${weekday.key.slice(1)}`}</small>
             </div>
-            {rowsByPeriod.map((rows, periodIdx) => {
+            {periodColumns.map(({ rows }, periodIdx) => {
               const slots = rows.find((r) => r.key === weekday.key)?.slots ?? [];
-              const isToday = weekday.key === todayKey && periodIdx === 0;
               const isClosed = slots.length === 0;
               return (
                 <div
                   key={`${weekday.key}-${periodIdx}`}
-                  className={cn(
-                    'detail-week-grid__slot',
-                    isClosed && 'detail-week-grid__slot--closed',
-                    isToday && !isClosed && 'detail-week-grid__slot--now',
-                  )}
+                  className={cn('detail-week-grid__slot', isClosed && 'detail-week-grid__slot--closed')}
                 >
-                  {isClosed ? 'Fermé' : slots.join(' · ')}
+                  {isClosed ? 'Pas de créneau' : slots.join(' · ')}
                 </div>
               );
             })}

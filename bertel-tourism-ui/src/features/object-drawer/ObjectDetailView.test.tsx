@@ -869,11 +869,9 @@ describe('ObjectDetailView', () => {
     expect(screen.getByRole('button', { name: /Horaires/ })).toBeInTheDocument();
     expect(screen.getAllByText('Tarifs').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Horaires').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /voir la semaine/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /voir la semaine/i }));
-    expect(screen.getAllByText(/07:00/).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: /toutes les périodes/i }));
-    expect(screen.getByRole('button', { name: /semaine en cours/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /voir la semaine/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByText(/^Semaine · /)[0]);
+    expect(screen.getAllByText(/7 h/).length).toBeGreaterThan(0);
     expect(screen.getByText('Contact')).toBeInTheDocument();
     expect(screen.getByText('resa@horizon.re')).toBeInTheDocument();
     expect(screen.getByText('Equipe interne')).toBeInTheDocument();
@@ -1539,17 +1537,18 @@ describe('ObjectDetailView', () => {
     expect(screen.queryByText('## Titre vedette')).not.toBeInTheDocument();
   });
 
-  it('horaires : la pastille est rouge quand le statut affiché est « Fermé » (open_now NULL, hors créneaux)', () => {
-    // 2026-07-02 est un jeudi ; 23:30 est après le dernier créneau → libellé « Fermé aujourd'hui ».
+  it('horaires : la pastille est rouge quand le statut affiché est « Fermé » (open_now false)', () => {
+    // 2026-07-02 est un jeudi ; 23:30 à La Réunion est après le dernier créneau.
     jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-02T23:30:00'));
+    jest.setSystemTime(new Date('2026-07-02T23:30:00+04:00'));
     try {
       const data: ObjectDetail = {
         id: 'res-pulse',
         name: 'Table du soir',
         type: 'RES',
         raw: {
-          // open_now absent → tri-state null : le libellé retombe sur le calcul local, la pastille doit suivre.
+          // Statut officiel explicite : la pastille doit le suivre.
+          open_now: false,
           opening_periods: [
             {
               label: 'Année en cours',
@@ -1576,10 +1575,206 @@ describe('ObjectDetailView', () => {
 
       const { container } = renderDetail(data);
 
-      expect(screen.getByText(/Fermé aujourd/)).toBeInTheDocument();
+      expect(screen.getByText('Fermé actuellement')).toBeInTheDocument();
+      expect(screen.getByText('Période en cours')).toBeInTheDocument();
       expect(container.querySelector('.detail-opening-hero__pulse')).toHaveClass(
         'detail-opening-hero__pulse--closed',
       );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  const highSeason = {
+    label: 'Haute saison',
+    slots: ['00:00-23:59'],
+    weekdays: ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'],
+  };
+  const shuttle = { label: 'Navette aeroport', slots: ['07:00-21:00'], weekdays: ['lun', 'mer', 'ven'] };
+
+  function renderHours(openingTimes: unknown, instant: string) {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(instant));
+    return renderDetail({
+      id: 'hot-hours',
+      name: 'Hôtel Basalte',
+      type: 'HOT',
+      raw: { opening_times: openingTimes },
+    } as unknown as ObjectDetail);
+  }
+
+  function readCards(container: HTMLElement) {
+    return Array.from(container.querySelectorAll('article.detail-opening-period')).map((card) => ({
+      label: card.querySelector('strong')?.textContent,
+      today: card.querySelector('.detail-opening-period__today')?.textContent,
+      summary: card.querySelector('summary')?.textContent,
+    }));
+  }
+
+  it.each([
+    ['ordre initial', [highSeason, shuttle]],
+    ['ordre inversé', [shuttle, highSeason]],
+  ])('horaires : chaque plage reste autonome (%s), sans dates ni statut déduit', (_, openings) => {
+    try {
+      const { container } = renderHours(openings, '2026-12-25T12:00:00+04:00');
+      const cards = readCards(container);
+
+      expect(cards.map((card) => card.label)).toEqual(openings.map((opening) => opening.label));
+      expect(cards).toEqual(expect.arrayContaining([
+        { label: 'Haute saison', today: '00 h – 23 h 59', summary: 'Semaine · Haute saison' },
+        { label: 'Navette aeroport', today: '7 h – 21 h', summary: 'Semaine · Navette aeroport' },
+      ]));
+      expect(screen.getByText('Vendredi 25 décembre 2026')).toBeInTheDocument();
+      expect(screen.getByText(/Dates de validité non précisées pour ces horaires/)).toBeInTheDocument();
+      expect(screen.queryByText('Période en cours')).not.toBeInTheDocument();
+      expect(container.querySelector('.detail-opening-hero')).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('horaires : un jour sans navette à La Réunion n’annonce pas le lieu fermé', () => {
+    try {
+      // Encore mercredi en UTC, déjà jeudi à La Réunion.
+      const { container } = renderHours([highSeason, shuttle], '2026-12-23T21:00:00Z');
+
+      expect(readCards(container).map((card) => card.today)).toEqual(['00 h – 23 h 59', 'Pas de créneau ce jour']);
+      expect(screen.queryByText(/Fermé/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  const period = (label: string, dateStart: string, dateEnd: string) => ({
+    label,
+    date_start: dateStart,
+    date_end: dateEnd,
+    weekday_slots: { monday: [{ start: '07:00', end: '22:00' }] },
+  });
+
+  it('horaires : des plages qui se chevauchent sont signalées, aucune n’est « En cours »', () => {
+    try {
+      renderHours(
+        { periods_current: [period('Haute saison', '2026-01-01', '2026-12-31'), period('Fêtes', '2026-12-28', '2027-01-03')] },
+        '2026-12-28T12:00:00+04:00',
+      );
+
+      expect(screen.getByText(/se chevauchent/)).toBeInTheDocument();
+      expect(screen.queryByText('Période en cours')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Ouvert|Fermé|ferme à|ouvre à/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['2026-01-05', true],
+    ['2026-01-12', true],
+    ['2026-01-19', false],
+  ])('horaires : bornes de validité incluses (%s)', (day, current) => {
+    try {
+      const { container } = renderHours(
+        { periods_current: [period('Été austral', '2026-01-05', '2026-01-12')] },
+        `${day}T12:00:00+04:00`,
+      );
+
+      expect(screen.queryByText('Période en cours') !== null).toBe(current);
+      expect(readCards(container)[0].today).toBe(current ? '7 h – 22 h' : 'Hors période');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  const friday = (label: string, dateStart: string, dateEnd: string, start = '07:00', end = '21:00') => ({
+    label,
+    date_start: dateStart,
+    date_end: dateEnd,
+    weekday_slots: { friday: [{ start, end }] },
+  });
+  const past = friday('Haute saison', '2025-01-01', '2025-12-31');
+  const active = friday('Navette', '2026-01-01', '2026-12-31');
+
+  it.each([
+    ['active en second', [past, active]],
+    ['active en premier', [active, past]],
+  ])('horaires : la navette seule datée courante n’affirme ni ouvert ni fermé (%s)', (_, periods) => {
+    try {
+      const { container } = renderHours({ periods_current: periods }, '2026-12-25T10:00:00+04:00');
+
+      expect(readCards(container)).toHaveLength(2);
+      expect(screen.getByText(/Du .*2025 au .*2025/)).toBeInTheDocument();
+      expect(screen.getByText(/Du .*2026 au .*2026/)).toBeInTheDocument();
+      expect(screen.getByText('Période en cours').closest('article')).toHaveTextContent('Navette');
+      expect(container.querySelector('.detail-opening-hero')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Ouvert|Fermé|ferme à|ouvre à/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    [true, 'Ouvert actuellement'],
+    [false, 'Fermé actuellement'],
+  ])('horaires : open_now=%s prime sur plusieurs plages, sans fin de service', (openNow, label) => {
+    try {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-25T10:00:00+04:00'));
+      const { container } = renderDetail({
+        id: 'hot-open-now',
+        name: 'Hôtel Basalte',
+        type: 'HOT',
+        raw: { open_now: openNow, opening_times: { periods_current: [past, active] } },
+      } as unknown as ObjectDetail);
+
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(container.querySelectorAll('.detail-opening-hero')).toHaveLength(1);
+      expect(container.querySelector('.detail-opening-card > .detail-opening-hero')).toBeInTheDocument();
+      expect(
+        container.querySelector('.detail-opening-hero__pulse')?.classList.contains('detail-opening-hero__pulse--closed'),
+      ).toBe(!openNow);
+      expect(screen.queryByText(/ferme à|ouvre à/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['passé', [friday('A', '2025-01-01', '2025-12-31'), friday('B', '2025-06-01', '2026-12-31')]],
+    ['futur', [friday('B', '2026-01-01', '2027-12-31'), friday('A', '2027-01-01', '2027-12-31')]],
+  ])('horaires : un chevauchement uniquement %s n’empêche pas d’identifier la période en cours', (_, periods) => {
+    try {
+      const { container } = renderHours({ periods_current: periods }, '2026-12-25T10:00:00+04:00');
+
+      expect(screen.getByText('Période en cours').closest('article')).toHaveTextContent('B');
+      expect(container.querySelector('.detail-opening-hero')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Ouvert|Fermé|ferme à|ouvre à/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  const year = (start: string, end: string) => friday('Nuit', '2026-01-01', '2026-12-31', start, end);
+
+  it.each([
+    ['nuit à venir, le matin', year('18:00', '11:00'), '10:00'],
+    ['nuit à venir, le soir', year('18:00', '11:00'), '19:00'],
+    ['nuit commencée la veille', {
+      ...year('07:00', '21:00'),
+      weekday_slots: {
+        thursday: [{ start: '18:00', end: '02:00' }],
+        friday: [{ start: '07:00', end: '21:00' }],
+      },
+    }, '01:00'],
+    ['heure invalide', year('07:00', '29:00'), '10:00'],
+    ['jour non renseigné', { ...year('07:00', '21:00'), weekday_slots: { monday: [{ start: '07:00', end: '21:00' }] } }, '10:00'],
+    ['bornes inversées', friday('Inversée', '2026-12-31', '2026-01-01'), '10:00'],
+    ['borne invalide', friday('Invalide', '2026-02-30', '2026-12-31'), '10:00'],
+  ])('horaires : aucun statut calculé (%s)', (_, openingPeriod, time) => {
+    try {
+      const { container } = renderHours({ periods_current: [openingPeriod] }, `2026-12-25T${time}:00+04:00`);
+
+      expect(readCards(container)).toHaveLength(1);
+      expect(container.querySelector('.detail-opening-hero')).not.toBeInTheDocument();
     } finally {
       jest.useRealTimers();
     }

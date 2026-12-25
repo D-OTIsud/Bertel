@@ -1,30 +1,43 @@
-.detail-opening-card__link,
-.detail-opening-card__all,
-.detail-opening-card__back {
-  display: inline-flex;
+.detail-opening-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail-opening-date,
+.detail-opening-info,
+.detail-opening-period__meta,
+.detail-opening-period__today {
+  margin: 0;
+}
+
+.detail-opening-date {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  width: auto;
-  border: 0;
-  background: transparent;
-  color: var(--theme-primary);
-  font-size: 0.72rem;
-  font-weight: 800;
-  padding: 0;
+  gap: 0.6rem;
+  color: var(--ink-3);
+  font-size: 0.86rem;
+}
+
+.detail-opening-date > svg {
+  flex: none;
+}
+
+.detail-opening-info {
+  color: var(--ink-3);
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 .detail-opening-hero {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.6rem;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
+  margin: 0;
+  padding: 0 0 0 0.25rem;
 }
 
 @keyframes opening-indicator-pulse {
@@ -53,228 +66,35 @@
   animation: opening-indicator-pulse--closed 2s ease-in-out infinite;
 }
 
-.detail-opening-hero__copy {
-  display: grid;
-  min-width: 0;
-  gap: 0.12rem;
-}
-
 .detail-opening-hero__status {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--font-display), sans-serif;
   font-size: 1rem;
   font-weight: 800;
-  color: #17393e;
-}
-
-.detail-opening-hero__today {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--ink-3);
-}
-
-.detail-opening-hero__chevron {
-  color: var(--ink-3);
-  transition: transform 180ms ease;
-}
-
-.detail-opening-hero__chevron--open {
-  transform: rotate(180deg);
-}
-
-.detail-opening-season-chip {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.4rem;
-  border-radius: 6px;
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-  font-size: 0.72rem;
-  font-weight: 800;
-  line-height: 1.2;
-  padding: 0.45rem 0.55rem;
-}
-
-.detail-opening-season-chip > span {
-  width: 0.42rem;
-  height: 0.42rem;
-  flex: none;
-  border-radius: 2px;
-  background: var(--warn-ink);
-}
-
-.detail-opening-week {
-  display: grid;
-  gap: 0.62rem;
-}
-
-.detail-opening-week--compact {
-  gap: 0.48rem;
-}
-
-.detail-opening-day {
-  display: grid;
-  grid-template-columns: 2.25rem minmax(4rem, 1fr) minmax(8rem, auto);
-  align-items: center;
-  gap: 0.55rem;
-  min-width: 0;
-  font-size: 0.74rem;
-}
-
-.detail-opening-day__name {
-  color: var(--ink-3);
-  font-weight: 700;
-}
-
-.detail-opening-day--today .detail-opening-day__name {
-  color: var(--theme-primary);
-  font-weight: 900;
-}
-
-.detail-opening-day__bar {
-  position: relative;
-  align-self: center;
-  min-width: 0;
-  height: 0.34rem;
-  border-radius: 999px;
-  background: var(--bg-tint);
-  overflow: hidden;
-}
-
-.detail-opening-day__segment {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: var(--theme-primary);
-}
-
-.detail-opening-day--closed .detail-opening-day__segment {
-  background: transparent;
-}
-
-.detail-opening-day__slots {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.68rem;
-  color: #31535d;
-}
-
-.detail-opening-day--closed .detail-opening-day__slots {
-  font-family: inherit;
-  font-style: italic;
-  color: var(--ink-4);
-}
-
-.detail-opening-alert {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  border-radius: 8px;
-  background: #fde7df;
-  color: #b54d3c;
-  font-size: 0.76rem;
-  font-weight: 800;
-  line-height: 1.3;
-  padding: 0.75rem 0.85rem;
-}
-
-.detail-opening-card__all {
-  width: 100%;
-  border-radius: 8px;
-  background: var(--bg-tint);
-  padding: 0.62rem 0.8rem;
-}
-
-.detail-opening-card__back {
-  justify-self: start;
-}
-
-.detail-opening-all {
-  display: grid;
-  gap: 0.82rem;
-}
-
-.detail-opening-timeline {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.detail-opening-timeline__months {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  color: var(--ink-4);
-  font-size: 0.58rem;
-  font-weight: 800;
-  text-align: center;
-}
-
-.detail-opening-timeline__track {
-  position: relative;
-  height: 1.1rem;
-  border-radius: 2px;
-  background: #a7a39a;
-  overflow: hidden;
-}
-
-.detail-opening-timeline__segment {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  border-radius: 2px;
-  border: 0;
-  padding: 0;
-  background: #d1903d;
-  cursor: pointer;
-  transition: filter 0.12s;
-}
-
-.detail-opening-timeline__segment:hover {
-  filter: brightness(1.1);
-}
-
-.detail-opening-timeline__segment--active {
-  outline: 2px solid var(--ink, #17393e);
-  outline-offset: 2px;
-}
-
-.detail-opening-timeline__segment--active::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -9px;
-  width: 0.38rem;
-  height: 0.38rem;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: var(--accent-brand);
+  color: var(--ink, #17393e);
 }
 
 .detail-opening-period {
   display: grid;
-  gap: 0.7rem;
-  padding: 0.78rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.85rem 0.85rem 0.25rem;
+  border: 1px solid var(--bg-tint);
   border-radius: 12px;
-  background: var(--bg-tint);
+}
+
+.detail-opening-period__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
 }
 
 .detail-opening-period__header strong {
-  color: #17393e;
-}
-
-.detail-opening-period__header p {
-  margin: 0.12rem 0 0;
-  color: var(--ink-3);
-  font-size: 0.72rem;
+  min-width: 0;
+  font-family: var(--font-display), sans-serif;
+  color: var(--ink, #17393e);
 }
 
 .detail-opening-period__header > span {
@@ -287,6 +107,68 @@
   letter-spacing: 0.04em;
   padding: 0.28rem 0.42rem;
   text-transform: uppercase;
+}
+
+.detail-opening-period__today {
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--ink, #17393e);
+}
+
+.detail-opening-period__meta {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+}
+
+.detail-opening-period__week {
+  min-width: 0;
+  border-top: 1px solid var(--bg-tint);
+}
+
+.detail-opening-period__week > summary {
+  min-height: 44px;
+  padding: 0.75rem 0;
+  color: var(--theme-primary);
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.detail-opening-period__week > summary:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
+}
+
+.detail-opening-week {
+  width: 100%;
+  margin-bottom: 0.6rem;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.detail-opening-day th,
+.detail-opening-day td {
+  padding: 0.3rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.detail-opening-day th {
+  width: 3rem;
+  color: var(--ink-3);
+  font-weight: 700;
+}
+
+.detail-opening-day td {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+.detail-opening-day--today th,
+.detail-opening-day--today td {
+  color: var(--theme-primary);
+  font-weight: 900;
 }
 
 .detail-list-row {

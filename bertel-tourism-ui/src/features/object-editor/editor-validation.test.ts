@@ -35,6 +35,7 @@ describe('editor publication validation', () => {
 
     expect(result.blockers).toContainEqual({
       section: '01',
+      field: 'name',
       message: expect.stringContaining('nom commercial'),
       tone: 'req',
     });
@@ -48,6 +49,7 @@ describe('editor publication validation', () => {
 
     expect(result.blockers).toContainEqual({
       section: '04',
+      field: 'description',
       message: expect.stringContaining('descriptif'),
       tone: 'req',
     });
@@ -70,6 +72,7 @@ describe('editor publication validation', () => {
 
     expect(result.blockers).toContainEqual({
       section: '04',
+      field: 'chapo',
       message: expect.stringContaining('accroche'),
       tone: 'req',
     });
@@ -197,6 +200,7 @@ describe('editor publication validation', () => {
 
     expect(result.blockers).toContainEqual({
       section: '02',
+      field: 'commune',
       message: expect.stringContaining('commune'),
       tone: 'req',
     });

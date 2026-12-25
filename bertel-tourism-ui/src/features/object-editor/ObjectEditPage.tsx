@@ -29,7 +29,8 @@ import {
 } from './editor-completion';
 import { evaluateEssentialCompletion } from './editor-essential-completion';
 import { visitScope } from './section-applicability';
-import { COMMERCIAL_NAME_REQUIRED, validateForPublication, type Issue } from './editor-validation';
+import { validateForPublication, type Issue } from './editor-validation';
+import { focusCorrection } from './correction-focus';
 import { moduleSectionNums, saveResultToIssues, publishErrorToIssue } from './save-issues';
 import { moderationVisit } from '../moderation/moderation-visit';
 import { rubricLabel } from '../moderation/moderation-queue';
@@ -570,14 +571,18 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     pendingEssentialSection.current = null;
     goToEssentialSection(destination);
   }, [mode, goToEssentialSection]);
-  // Only the commercial-name publication error in section 01 gets a
-  // field target. Keep the section navigator and other corrections scroll-only.
-  function commercialNameTarget(issue: Issue) {
-    if (issue.section !== '01' || issue.tone !== 'req' || issue.message !== COMMERCIAL_NAME_REQUIRED ||
-        meta.archetype === 'ITI' || String(editor.draft.generalInfo.name ?? '').trim()) return null;
-    return mainRef.current?.querySelector<HTMLInputElement>(
-      '#section-01 [data-identity-name] input[aria-required="true"][aria-invalid="true"]:enabled',
-    ) ?? null;
+  // Only publication blockers carrying a field get a field target. The section
+  // navigator and other corrections stay scroll-only.
+  const [correcting, setCorrecting] = useState(false);
+  const cancelCorrection = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelCorrection.current?.(), [objectId, userId]);
+  function correctField(issue: Issue) {
+    cancelCorrection.current?.();
+    if (!issue.field || !mainRef.current) return;
+    const editable = issue.field === 'chapo' || issue.field === 'description'
+      ? resource.permissions.descriptions?.canEditCanonical ?? false
+      : true;
+    cancelCorrection.current = focusCorrection(mainRef.current, issue.section, issue.field, editable);
   }
 
   function reviewNature() {
@@ -738,10 +743,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       && useSessionStore.getState().userId === userId;
     if (!isCurrent()) return;
     if (validation.blockers.length > 0) {
-      setSaveErrors([]);
-      setModalContext('publish');
-      setBlockersModalOpen(true);
-      setStatusMessage(`${validation.blockers.length} blocage(s) empêchent la publication.`);
+      // The review carries the only count: no second, soon stale, status message.
+      showBlockers(document.activeElement instanceof HTMLButtonElement ? document.activeElement : null);
+      setStatusMessage(null);
       return;
     }
 
@@ -783,7 +787,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   }
 
   /** Open the explanatory modal from the topbar validation chip. */
-  function showBlockers(button: HTMLButtonElement) {
+  function showBlockers(button: HTMLButtonElement | null) {
+    cancelCorrection.current?.();
     setReviewButton(button);
     setSaveErrors([]);
     setModalContext('publish');
@@ -857,9 +862,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         onCancel={navigation.back}
         onPublish={() => void handlePublish()}
         onSaveDraft={() => void handleSaveDraft()}
-        onShowBlockers={
-          validation.blockers.length > 0 || validation.warnings.length > 0 ? showBlockers : undefined
-        }
+        onShowBlockers={showBlockers}
+        reviewLabel={correcting ? 'Retour au bilan' : 'Ouvrir le bilan'}
       />
       {/* D14 : le mode contributeur était invisible (seul un message transitoire au save
           le trahissait) — bandeau persistant expliquant le circuit de validation. */}
@@ -967,8 +971,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           historyItems={historyItems}
           onGoToSection={scrollToSection}
           onGoToIssue={(issue) => {
-            commercialNameTarget(issue)?.focus({ preventScroll: true });
             scrollToSection(issue.section);
+            correctField(issue);
           }}
           onGoToEssentialSection={followEssentialCriterion}
         />
@@ -1016,7 +1020,16 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         reviewButton={reviewButton}
         context={modalContext}
         requiredBlockers={validation.blockers}
-        getCorrectionTarget={commercialNameTarget}
+        objectName={editor.draft.generalInfo.name || resource.name}
+        onCorrect={(issue) => {
+          setCorrecting(true);
+          return issue.field ? () => correctField(issue) : null;
+        }}
+        onPublish={() => {
+          closeBlockers();
+          void handlePublish();
+        }}
+        publishDisabled={workspaceReadFailed || saving || savingDraft || restoring || publishObject.isPending}
         saveErrors={saveErrors}
         warnings={validation.warnings}
         sectionLabels={sectionLabels}

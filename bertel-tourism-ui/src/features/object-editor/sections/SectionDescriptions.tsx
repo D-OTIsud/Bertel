@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { SHOW_DEFAULT_DESCRIPTIONS } from '../correction-focus';
 import { Fs, Field, LangTabs, ScopeTabs } from '../primitives';
 import { MarkdownEditorLazy } from '../../../components/markdown/MarkdownEditorLazy';
 import { AiTranslateButton } from '../../../components/ai/AiTranslateButton';
@@ -34,6 +35,12 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
     canEditOrg && !canEditCanonical ? 'org' : 'canonical',
   );
   const onOrg = scope === 'org';
+  // A publication correction targets the default layer (read-only notice if not permitted).
+  useEffect(() => {
+    const showDefault = () => setScope('canonical');
+    document.addEventListener(SHOW_DEFAULT_DESCRIPTIONS, showDefault);
+    return () => document.removeEventListener(SHOW_DEFAULT_DESCRIPTIONS, showDefault);
+  }, []);
   const activeScopeData: ObjectWorkspaceDescriptionScope = onOrg
     ? descriptions.orgOverlay ?? emptyOverlay()
     : descriptions.object;
@@ -144,13 +151,15 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
       )}
 
       <Field label="Accroche" required={!onOrg} hint={hint('≤ 160 caractères — accroche courte affichée en tête de la fiche', 'chapo')}>
-        <MarkdownEditorLazy
-          value={readTranslatableField(activeScopeData.chapo, active, BASE_LANGUAGE)}
-          onChange={(md) => patchField('chapo', md)}
-          disabled={readOnly}
-          ariaLabel={`Accroche — ${resolveLanguageLabel(active, characteristics.languageOptions)}`}
-          variant="inline"
-        />
+        <div data-correction-field={onOrg ? undefined : 'chapo'}>
+          <MarkdownEditorLazy
+            value={readTranslatableField(activeScopeData.chapo, active, BASE_LANGUAGE)}
+            onChange={(md) => patchField('chapo', md)}
+            disabled={readOnly}
+            ariaLabel={`Accroche — ${resolveLanguageLabel(active, characteristics.languageOptions)}`}
+            variant="inline"
+          />
+        </div>
         {(() => {
           const len = readTranslatableField(activeScopeData.chapo, active, BASE_LANGUAGE).length;
           return <div className={`char-count${len > 160 ? ' over' : ''}`}>{len} / 160 caractères</div>;
@@ -158,13 +167,15 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
       </Field>
 
       <Field label="Descriptif" required={!onOrg} hint={hint('Texte principal de la fiche détail', 'description')}>
-        <MarkdownEditorLazy
-          value={readTranslatableField(activeScopeData.description, active, BASE_LANGUAGE)}
-          onChange={(md) => patchField('description', md)}
-          disabled={readOnly}
-          ariaLabel={`Descriptif — ${resolveLanguageLabel(active, characteristics.languageOptions)}`}
-          variant="block"
-        />
+        <div data-correction-field={onOrg ? undefined : 'description'}>
+          <MarkdownEditorLazy
+            value={readTranslatableField(activeScopeData.description, active, BASE_LANGUAGE)}
+            onChange={(md) => patchField('description', md)}
+            disabled={readOnly}
+            ariaLabel={`Descriptif — ${resolveLanguageLabel(active, characteristics.languageOptions)}`}
+            variant="block"
+          />
+        </div>
         {(() => {
           const len = readTranslatableField(activeScopeData.description, active, BASE_LANGUAGE).length;
           return <div className={`char-count${len > 2000 ? ' over' : ''}`}>{len} / 2000 caractères</div>;

@@ -215,8 +215,8 @@ it('focuses the missing commercial name from the sidebar and after the publicati
   focus.mockClear();
   const review = within(container.querySelector('.edit-top') as HTMLElement).getByRole('button', { name: /blocage/ });
   await user.click(review);
-  const dialog = screen.getByRole('dialog', { name: 'Publication impossible' });
-  const correction = within(dialog).getByRole('button', { name: message });
+  const dialog = screen.getByRole('dialog', { name: /avant publication/ });
+  const correction = within(dialog).getByRole('button', { name: /Nom commercial manquant/ });
   correction.focus();
   await user.keyboard('[Enter]');
   expect(scroll).toHaveBeenCalledTimes(2);
@@ -227,6 +227,9 @@ it('focuses the missing commercial name from the sidebar and after the publicati
   focus.mockRestore();
   expect(field).toHaveAttribute('aria-invalid', 'true');
   expect(field).toHaveValue('');
+  // The status chip is the single way back: no duplicate banner.
+  expect(screen.getByRole('button', { name: /Retour au bilan/ })).toBe(review);
+  expect(review).toHaveAccessibleName(/blocage.*Retour au bilan/);
 
   const nav = within(container.querySelector('nav.edit-nav') as HTMLElement);
   const identityLink = nav.getByRole('button', { name: /Identité & catégories/ });
@@ -248,7 +251,7 @@ it.each(['keyboard', 'pointer'])('returns focus to the same review button after 
   } else {
     await user.click(review);
   }
-  const dialog = screen.getByRole('dialog', { name: 'Publication impossible' });
+  const dialog = screen.getByRole('dialog', { name: /avant publication/ });
   expect(dialog).toContainElement(document.activeElement as HTMLElement);
   await user.keyboard('[Escape]');
   await waitFor(() => expect(review).toHaveFocus());
@@ -263,7 +266,7 @@ it('does not focus the review button when it becomes disabled before Escape', as
   const { container } = openEditor('HOT', allowAll, modules);
   const review = within(container.querySelector('.edit-top') as HTMLElement).getByRole('button', { name: /blocage/ });
   await user.click(review);
-  const dialog = screen.getByRole('dialog', { name: 'Publication impossible' });
+  const dialog = screen.getByRole('dialog', { name: /avant publication/ });
   review.setAttribute('disabled', '');
   const focus = jest.spyOn(review, 'focus');
   await user.keyboard('[Escape]');

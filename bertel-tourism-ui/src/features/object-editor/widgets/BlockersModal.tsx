@@ -1,7 +1,8 @@
 import { useRef } from 'react';
+import { ChevronRight, CircleAlert } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogPrimitiveDescription } from '../../../components/ui/dialog';
-import type { Issue } from '../editor-validation';
-import { groupIssuesBySection } from '../save-issues';
+import { COMMERCIAL_NAME_REQUIRED, type Issue } from '../editor-validation';
+import './BlockersModal.css';
 
 interface BlockersModalProps {
   open: boolean;
@@ -17,14 +18,31 @@ interface BlockersModalProps {
   /** num → human section label. */
   sectionLabels: Record<string, string>;
   onGoToSection: (num: string) => void;
-  getCorrectionTarget?: (issue: Issue) => HTMLInputElement | null;
+  objectName?: string;
+  /** Called when a blocker is chosen; the returned task runs once the dialog has closed. */
+  onCorrect?: (issue: Issue) => (() => void) | null;
+  /** Explicit publication from the review; never triggered automatically. */
+  onPublish?: () => void;
+  publishDisabled?: boolean;
   reviewButton?: HTMLButtonElement | null;
 }
 
+function actionLabel(issue: Issue): string {
+  switch (issue.field) {
+    case 'name':
+      return issue.message === COMMERCIAL_NAME_REQUIRED ? 'Nom commercial manquant' : 'Nom de l’itinéraire manquant';
+    case 'commune': return 'Commune manquante';
+    case 'description': return 'Descriptif manquant';
+    case 'chapo': return 'Accroche manquante';
+    default: return issue.message;
+  }
+}
+
+const points = (count: number) => `${count} point${count > 1 ? 's' : ''}`;
+
 /**
- * Explains, on a blocked save/publish attempt, which information in which section
- * blocks and why — grouped by section with a jump action — and lists non-blocking
- * alerts separately. Complements the always-on IssuesRail; does not replace it.
+ * Publication review (and failed/partial save report): one action per blocking
+ * point, optional advice folded apart. Complements the always-on IssuesRail.
  */
 export function BlockersModal({
   open,
@@ -35,49 +53,60 @@ export function BlockersModal({
   warnings,
   sectionLabels,
   onGoToSection,
-  getCorrectionTarget,
+  objectName,
+  onCorrect,
+  onPublish,
+  publishDisabled,
   reviewButton,
 }: BlockersModalProps) {
-  const correctionTarget = useRef<HTMLInputElement | null>(null);
-  const escapeTarget = useRef<HTMLButtonElement | null>(null);
+  const correction = useRef<(() => void) | null>(null);
+  const returnTarget = useRef<HTMLButtonElement | null>(null);
   const deferred = context === 'publish-deferred';
-  const title = deferred ? 'Publication reportée' : context === 'publish' ? 'Publication impossible' : 'Enregistrement incomplet';
-  const intro =
-    deferred
-      ? 'Une modification a été saisie pendant l’enregistrement. Elle est conservée. Relancez la publication pour enregistrer et publier la dernière version.'
-      : context === 'publish'
-      ? 'Corrigez les points suivants avant de publier la fiche.'
-      : "Certaines sections n'ont pas pu être enregistrées.";
+  const review = context === 'publish';
+  const blockers = deferred ? [] : requiredBlockers;
   const displayedErrors = deferred ? [] : saveErrors;
-  const blockerGroups = groupIssuesBySection(deferred ? [] : requiredBlockers, sectionLabels);
-  const warningGroups = groupIssuesBySection(deferred ? [] : warnings, sectionLabels);
+  const tips = deferred ? [] : warnings;
+  const count = blockers.length;
+  const title = deferred
+    ? 'Publication reportée'
+    : !review ? 'Enregistrement incomplet' : count ? `${points(count)} avant publication` : 'Aucun point bloquant';
+  const intro = deferred
+    ? 'Une modification a été saisie pendant l’enregistrement. Elle est conservée. Relancez la publication pour enregistrer et publier la dernière version.'
+    : !review
+      ? "Certaines sections n'ont pas pu être enregistrées."
+      : count ? 'Sélectionnez un champ pour le corriger.' : 'La publication reste à lancer avec le bouton « Publier ».';
+  const where = (issue: Issue) =>
+    sectionLabels[issue.section] ? `${issue.section} · ${sectionLabels[issue.section]}` : `Section ${issue.section}`;
 
   return (
-    <Dialog open={open} onOpenChange={(next: boolean) => { if (!next) onClose(); }}>
+    <Dialog open={open} onOpenChange={(next: boolean) => {
+      if (next) return;
+      // Capture the exact opener before the parent clears it on close.
+      returnTarget.current = review ? reviewButton ?? null : null;
+      onClose();
+    }}>
       <DialogContent
-        className="object-editor"
-        onEscapeKeyDown={() => {
-          // Capture the exact opener before the parent clears it on close.
-          escapeTarget.current = context === 'publish' ? reviewButton ?? null : null;
-        }}
+        className="object-editor blockers-modal"
         onCloseAutoFocus={(event) => {
           // Restore focus only after the dialog's focus trap releases.
-          const field = correctionTarget.current;
-          const button = escapeTarget.current;
-          correctionTarget.current = null;
-          escapeTarget.current = null;
-          if (!field && button?.isConnected && button.matches(':enabled') &&
+          const task = correction.current;
+          const button = returnTarget.current;
+          correction.current = null;
+          returnTarget.current = null;
+          if (task) {
+            event.preventDefault();
+            task();
+            return;
+          }
+          if (button?.isConnected && button.matches(':enabled') &&
               !button.closest('[hidden], [inert], [aria-disabled="true"]')) {
             button.focus({ preventScroll: true });
             if (button.ownerDocument.activeElement === button) event.preventDefault();
-            return;
           }
-          if (!field?.isConnected || !field.matches(':enabled[aria-invalid="true"]')) return;
-          field.focus({ preventScroll: true });
-          if (field.ownerDocument.activeElement === field) event.preventDefault();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="blockers-modal__header">
+          {objectName && <p className="blockers-modal__name">{objectName}</p>}
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="blockers-modal__body">
@@ -88,93 +117,89 @@ export function BlockersModal({
           {displayedErrors.length > 0 && (
             <section className="blockers-group">
               <h3 className="blockers-group__head">Erreurs d'enregistrement</h3>
-              {/* Chantier 2026-08-28 n°4, lot C — ce bloc était STATIQUE, sans bouton « Aller › »,
-                  faute de numéro de section exploitable : `issue.section` y est un LIBELLÉ de
-                  module. `issue.nums` fournit désormais la cible ; on saute à la première section
-                  du module (plusieurs modules en couvrent légitimement plusieurs). Une erreur sans
-                  numéro reste rendue en statique — lisible, simplement sans action. */}
-              {displayedErrors.map((issue) => {
-                const target = issue.nums?.[0];
-                if (!target) {
-                  return (
-                    <div key={`${issue.section}-${issue.message}`} className="issue issue--static">
+              {/* `issue.section` is a module LABEL here; `nums` gives the jump target.
+                  An error without one stays readable, without an action. */}
+              <div className="blockers-list">
+                {displayedErrors.map((issue) => {
+                  const target = issue.nums?.[0];
+                  const content = (
+                    <>
                       <span className="issue__dot req" />
                       <span className="issue__body">
                         <strong>{issue.section}</strong>
                         <small>{issue.message}</small>
                       </span>
+                    </>
+                  );
+                  return target ? (
+                    <button type="button" key={`${issue.section}-${issue.message}`} className="issue blockers-action"
+                      onClick={() => onGoToSection(target)}>
+                      {content}
+                      <span className="issue__go">Aller ›</span>
+                    </button>
+                  ) : (
+                    <div key={`${issue.section}-${issue.message}`} className="issue issue--static blockers-action">
+                      {content}
                     </div>
                   );
-                }
-                return (
-                  <button
-                    type="button"
-                    key={`${issue.section}-${issue.message}`}
-                    className="issue"
-                    onClick={() => onGoToSection(target)}
-                  >
-                    <span className="issue__dot req" />
-                    <span className="issue__body">
-                      <strong>{issue.section}</strong>
-                      <small>{issue.message}</small>
-                    </span>
-                    <span className="issue__go">Aller ›</span>
-                  </button>
-                );
-              })}
+                })}
+              </div>
             </section>
           )}
 
-          {blockerGroups.map((group) => (
-            <section key={group.num} className="blockers-group">
-              <h3 className="blockers-group__head">
-                Section {group.num}{group.label ? ` — ${group.label}` : ''}
-              </h3>
-              {group.issues.map((issue, idx) => (
+          {count > 0 && (
+            <div className="blockers-list">
+              {blockers.map((issue) => (
                 <button
                   type="button"
-                  key={`${group.num}-${issue.message}-${idx}`}
-                  className="issue"
+                  key={`${issue.section}-${issue.message}`}
+                  className="issue blockers-action"
+                  data-blocker={issue.field ?? 'section'}
                   onClick={() => {
-                    correctionTarget.current = context === 'publish' ? getCorrectionTarget?.(issue) ?? null : null;
-                    onGoToSection(group.num);
+                    correction.current = onCorrect?.(issue) ?? null;
+                    onGoToSection(issue.section);
                   }}
                 >
-                  <span className="issue__dot req" />
-                  <span className="issue__body"><small>{issue.message}</small></span>
-                  <span className="issue__go">Aller ›</span>
+                  <span className="blockers-action__icon" aria-hidden="true"><CircleAlert size={20} /></span>
+                  <span className="issue__body">
+                    <strong>{actionLabel(issue)}</strong>
+                    <small>{where(issue)}</small>
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
                 </button>
-              ))}
-            </section>
-          ))}
-
-          {warningGroups.length > 0 && (
-            <div className="blockers-modal__warn">
-              <h3 className="blockers-modal__warn-head">Alertes non bloquantes</h3>
-              {warningGroups.map((group) => (
-                <section key={group.num} className="blockers-group">
-                  <h4 className="blockers-group__head">
-                    Section {group.num}{group.label ? ` — ${group.label}` : ''}
-                  </h4>
-                  {group.issues.map((issue, idx) => (
-                    <button
-                      type="button"
-                      key={`${group.num}-${issue.message}-${idx}`}
-                      className="issue"
-                      onClick={() => onGoToSection(group.num)}
-                    >
-                      <span className="issue__dot warn" />
-                      <span className="issue__body"><small>{issue.message}</small></span>
-                      <span className="issue__go">Aller ›</span>
-                    </button>
-                  ))}
-                </section>
               ))}
             </div>
           )}
+
+          {tips.length > 0 && (
+            <details className="blockers-tips">
+              <summary>{tips.length} conseil{tips.length > 1 ? 's' : ''} facultatif{tips.length > 1 ? 's' : ''}</summary>
+              {tips.map((issue) => (
+                <button type="button" key={`${issue.section}-${issue.message}`} className="issue blockers-action"
+                  onClick={() => onGoToSection(issue.section)}>
+                  <span className="issue__dot warn" />
+                  <span className="issue__body">
+                    <strong>{issue.message}</strong>
+                    <small>{where(issue)}</small>
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              ))}
+            </details>
+          )}
         </div>
-        <DialogFooter>
-          <button type="button" className="btn primary" onClick={onClose}>Fermer</button>
+        <DialogFooter className="blockers-modal__footer">
+          {review ? (
+            <>
+              <span id="blockers-modal-count">{count ? `${points(count)} à corriger` : 'Prête à publier'}</span>
+              <button type="button" className="btn primary" aria-describedby="blockers-modal-count"
+                disabled={count > 0 || publishDisabled || !onPublish} onClick={onPublish}>
+                Publier
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn primary" onClick={onClose}>Fermer</button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

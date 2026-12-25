@@ -17,23 +17,26 @@ const baseProps = {
 describe('BlockersModal', () => {
   it('titles the modal from the context', () => {
     const { rerender } = render(<BlockersModal {...baseProps} context="publish" />);
-    expect(screen.getByText('Publication impossible')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Aucun point bloquant' })).toBeInTheDocument();
     rerender(<BlockersModal {...baseProps} context="save" />);
     expect(screen.getByText('Enregistrement incomplet')).toBeInTheDocument();
   });
 
-  it('groups required blockers by section with their label and navigates on click', () => {
+  it('offers one clearly named action per blocker, with its section, and keeps publication disabled', () => {
     const onGoToSection = jest.fn();
+    const onCorrect = jest.fn(() => null);
+    const onPublish = jest.fn();
+    const issue = { section: '02', field: 'commune' as const, message: 'La commune est obligatoire.', tone: 'req' as const };
     render(
-      <BlockersModal
-        {...baseProps}
-        requiredBlockers={[{ section: '02', message: 'La commune est obligatoire.', tone: 'req' }]}
-        onGoToSection={onGoToSection}
-      />,
+      <BlockersModal {...baseProps} requiredBlockers={[issue]} onGoToSection={onGoToSection}
+        onCorrect={onCorrect} onPublish={onPublish} />,
     );
-    expect(screen.getByText(/Section 02 — Localisation/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('La commune est obligatoire.'));
+    expect(screen.getByRole('heading', { name: '1 point avant publication' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publier' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Commune manquante.*02 · Localisation/ }));
+    expect(onCorrect).toHaveBeenCalledWith(issue);
     expect(onGoToSection).toHaveBeenCalledWith('02');
+    expect(onPublish).not.toHaveBeenCalled();
   });
 
   it('renders save errors under their own group, labelled by module', () => {
@@ -49,26 +52,34 @@ describe('BlockersModal', () => {
     expect(screen.getByText('Remise invalide.')).toBeInTheDocument();
   });
 
-  it('lists warnings under a separate non-blocking heading', () => {
+  it('folds warnings apart as optional advice', () => {
     render(
       <BlockersModal
         {...baseProps}
         warnings={[{ section: '04', message: 'Descriptif court.', tone: 'warn' }]}
       />,
     );
-    expect(screen.getByText('Alertes non bloquantes')).toBeInTheDocument();
+    expect(screen.getByText('1 conseil facultatif').closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('Descriptif court.')).toBeInTheDocument();
   });
 
   it('does not render empty groups', () => {
     render(<BlockersModal {...baseProps} />);
     expect(screen.queryByText("Erreurs d'enregistrement")).not.toBeInTheDocument();
-    expect(screen.queryByText('Alertes non bloquantes')).not.toBeInTheDocument();
+    expect(screen.queryByText(/conseil/)).not.toBeInTheDocument();
+  });
+
+  it('publishes only on an explicit click when nothing blocks', () => {
+    const onPublish = jest.fn();
+    render(<BlockersModal {...baseProps} onPublish={onPublish} />);
+    expect(onPublish).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Publier' }));
+    expect(onPublish).toHaveBeenCalledTimes(1);
   });
 
   it('fires onClose from the footer button', () => {
     const onClose = jest.fn();
-    render(<BlockersModal {...baseProps} onClose={onClose} />);
+    render(<BlockersModal {...baseProps} context="save" onClose={onClose} />);
     const footerButton = screen.getByText('Fermer', { selector: 'button.btn.primary' });
     expect(footerButton).toHaveAccessibleName('Fermer');
     fireEvent.click(footerButton);

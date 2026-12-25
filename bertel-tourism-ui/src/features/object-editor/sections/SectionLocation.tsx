@@ -191,19 +191,21 @@ export function SectionLocation({ editor, typeCode, archetype, folded }: Section
         <Field label="Code postal" required={!isItinerary && !noStreetAddress}>
           <Input value={main.postcode} onChange={(v) => patch({ postcode: v })} mono />
         </Field>
-        <Field label="Commune" required error={communeMissing ? 'À compléter avant publication.' : undefined}>
-          {communeOptions.length > 0 ? (
-            <ReferenceSelect
-              value={communeCode}
-              options={communeOptions}
-              placeholder="Choisir une commune…"
-              aria-label="Commune"
-              onChange={(code, option) => patch({ codeInsee: code, city: option?.label ?? main.city })}
-            />
-          ) : (
-            <Input value={main.city} onChange={(v) => patch({ city: v })} aria-label="Commune" />
-          )}
-        </Field>
+        <div data-correction-field="commune">
+          <Field label="Commune" required error={communeMissing ? 'À compléter avant publication.' : undefined}>
+            {communeOptions.length > 0 ? (
+              <ReferenceSelect
+                value={communeCode}
+                options={communeOptions}
+                placeholder="Choisir une commune…"
+                aria-label="Commune"
+                onChange={(code, option) => patch({ codeInsee: code, city: option?.label ?? main.city })}
+              />
+            ) : (
+              <Input value={main.city} onChange={(v) => patch({ city: v })} aria-label="Commune" />
+            )}
+          </Field>
+        </div>
       </div>
 
       {/* Plan d'accès — object_location.direction (moved from §04, where it wrongly

@@ -11,7 +11,11 @@ import { countObjectPhotos } from './sections/media-items';
 
 export type ValidationTone = 'req' | 'warn';
 
+export type CorrectionField = 'name' | 'commune' | 'description' | 'chapo';
+
 export interface Issue {
+  /** Stable correction target for the publication blockers that map to one field. */
+  field?: CorrectionField;
   /**
    * ⚠️ CHAMP SURCHARGÉ, et c'est délibéré : il porte un NUMÉRO de section pour les blocages de
    * publication et les alertes (regroupés par `groupIssuesBySection`), mais un LIBELLÉ DE MODULE
@@ -62,7 +66,7 @@ const VALIDATION_RULES: ValidationRule[] = [
   ({ draft, archetype }) =>
     hasText(draft.generalInfo.name)
       ? null
-      : { section: '01', message: archetype === 'ITI' ? 'Le nom de l’itinéraire est obligatoire avant publication.' : COMMERCIAL_NAME_REQUIRED, tone: 'req' },
+      : { section: '01', field: 'name', message: archetype === 'ITI' ? 'Le nom de l’itinéraire est obligatoire avant publication.' : COMMERCIAL_NAME_REQUIRED, tone: 'req' },
   ({ permissions }) =>
     canUsePublicationGate(permissions)
       ? null
@@ -70,7 +74,7 @@ const VALIDATION_RULES: ValidationRule[] = [
   ({ draft }) =>
     hasPublicationCommune(draft.location.main)
       ? null
-      : { section: '02', message: 'La commune de localisation est obligatoire avant publication.', tone: 'req' },
+      : { section: '02', field: 'commune', message: 'La commune de localisation est obligatoire avant publication.', tone: 'req' },
   ({ draft }) => {
     const { main, legacyMissingGpsAllowed } = draft.location;
     const gps = parseMainGpsPair(main.latitude, main.longitude);
@@ -90,14 +94,14 @@ const VALIDATION_RULES: ValidationRule[] = [
     const description = draft.descriptions.object.description;
     return [description.baseValue, ...Object.values(description.values)].some(hasText)
       ? null
-      : { section: '04', message: 'Le descriptif principal est obligatoire avant publication.', tone: 'req' };
+      : { section: '04', field: 'description', message: 'Le descriptif principal est obligatoire avant publication.', tone: 'req' };
   },
   ({ draft }) => {
     // Same contract for the accroche: the public card/drawer leads with it.
     const chapo = draft.descriptions.object.chapo;
     return [chapo.baseValue, ...Object.values(chapo.values)].some(hasText)
       ? null
-      : { section: '04', message: "L'accroche est obligatoire avant publication.", tone: 'req' };
+      : { section: '04', field: 'chapo', message: "L'accroche est obligatoire avant publication.", tone: 'req' };
   },
   ({ draft, archetype }) => {
     // Each spoken language should have a complete translation (accroche + descriptif).

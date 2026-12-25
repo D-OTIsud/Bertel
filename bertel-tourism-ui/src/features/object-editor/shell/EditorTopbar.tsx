@@ -62,6 +62,8 @@ interface EditorTopbarProps {
   onPublish: () => void;
   onSaveDraft?: () => void;
   onShowBlockers?: (button: HTMLButtonElement) => void;
+  /** Action annoncée par la puce d'état, seul accès au bilan. */
+  reviewLabel?: 'Ouvrir le bilan' | 'Retour au bilan';
 }
 
 /**
@@ -98,6 +100,7 @@ export function EditorTopbar({
   onPublish,
   onSaveDraft,
   onShowBlockers,
+  reviewLabel = 'Ouvrir le bilan',
 }: EditorTopbarProps) {
   const uid = useId();
   const saveStateId = `edit-top-save-${uid}`;
@@ -141,9 +144,8 @@ export function EditorTopbar({
       ) : warningCount > 0 ? (
         <span>{warningWord}</span>
       ) : (
-        <span>Publiable</span>
+        <span>Aucun blocage</span>
       )}
-      {onShowBlockers && <>{' '}<span className="edit-top__chev" aria-hidden="true">›</span></>}
     </>
   );
   const validationClass = `edit-top__validation${hasBlockers ? ' has-blockers' : warningCount > 0 ? ' has-warnings' : ''}`;
@@ -197,11 +199,13 @@ export function EditorTopbar({
           {onShowBlockers ? (
             <button
               type="button"
-              id={pubStateId}
               className={validationClass}
               onClick={(event) => onShowBlockers(event.currentTarget)}
             >
-              {validationContent}
+              {/* La description de « Publier » se limite à l'état, sans l'action de la puce. */}
+              <span id={pubStateId} style={{ display: 'contents' }}>{validationContent}</span>
+              {' '}<span className="sr-only">— {reviewLabel}</span>
+              {' '}<span className="edit-top__chev" aria-hidden="true">›</span>
             </button>
           ) : (
             <span id={pubStateId} className={validationClass}>{validationContent}</span>

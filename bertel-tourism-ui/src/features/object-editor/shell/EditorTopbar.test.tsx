@@ -140,22 +140,28 @@ describe('EditorTopbar — design validé (état local, publication, actions)', 
   it('ligne d’état : statut réel + même compteur de blocages, ouvre la modale avec le bouton déclencheur', () => {
     const onShowBlockers = jest.fn();
     render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={3} onShowBlockers={onShowBlockers} />);
-    const line = screen.getByRole('button', { name: 'Brouillon 3 blocages avant publication' });
+    const line = screen.getByRole('button', { name: 'Brouillon 3 blocages avant publication — Ouvrir le bilan' });
     fireEvent.click(line);
     expect(onShowBlockers).toHaveBeenCalledWith(line);
   });
 
-  it('ligne d’état sans blocage : « Publiable », sans faux lien quand rien n’est ouvrable', () => {
+  it('ligne d’état sans blocage : « Aucun blocage », sans faux lien quand rien n’est ouvrable', () => {
     render(<EditorTopbar {...baseProps} publicationStatus="published" blockerCount={0} warningCount={0} />);
     expect(screen.getByText('Publié — en ligne')).toBeInTheDocument();
-    expect(screen.getByText('Publiable')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Publiable/ })).toBeNull();
+    expect(screen.getByText('Aucun blocage')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Aucun blocage/ })).toBeNull();
     expect(document.querySelector('.edit-top__chev')).toBeNull();
   });
 
   it('distingue les conseils des blocages', () => {
     render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={0} warningCount={2} onShowBlockers={jest.fn()} />);
-    expect(screen.getByRole('button', { name: 'Brouillon 2 conseils' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Brouillon 2 conseils — Ouvrir le bilan' })).toBeInTheDocument();
+  });
+
+  it('garde l’accès au bilan sans aucune correction restante', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="draft" blockerCount={0} warningCount={0}
+      onShowBlockers={jest.fn()} reviewLabel="Retour au bilan" />);
+    expect(screen.getByRole('button', { name: 'Brouillon Aucun blocage — Retour au bilan' })).toBeInTheDocument();
   });
 
   it('un seul « quitter » : la flèche de retour, sans bouton « Annuler » doublon', () => {

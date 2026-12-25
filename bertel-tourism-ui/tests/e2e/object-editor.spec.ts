@@ -52,9 +52,9 @@ test('the commercial name error focuses the missing field from both correction a
   await expect(field).toBeInViewport();
 
   const review = page.locator('.edit-top').getByRole('button', { name: /blocage/i });
-  const dialog = page.getByRole('dialog', { name: 'Publication impossible' });
+  const dialog = page.getByRole('dialog', { name: /avant publication/ });
   await review.click();
-  const correction = dialog.getByRole('button', { name: error });
+  const correction = dialog.getByRole('button', { name: /Nom commercial manquant/ });
   await correction.focus();
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);

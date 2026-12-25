@@ -29,9 +29,11 @@ for (const width of [320, 390]) {
       expect((await bounds(review)).height).toBeGreaterThanOrEqual(44);
 
       await review.press('Enter');
-      const dialog = page.getByRole('dialog', { name: 'Publication impossible' });
-      await expect(dialog.getByRole('button', { name: /obligatoire avant publication/i })).toHaveCount(3);
-      await expect(dialog.getByRole('heading', { name: /non bloquantes|conseils?/i })).toBeVisible();
+      const dialog = page.getByRole('dialog', { name: '3 points avant publication' });
+      await expect(dialog.locator('[data-blocker]')).toHaveCount(3);
+      const advice = dialog.getByText(/conseils? facultatifs?/);
+      await expect(dialog.getByRole('button', { name: /descriptif est court/i })).toBeHidden();
+      await advice.click();
       await expect(dialog.getByRole('button', { name: /descriptif est court/i })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(review).toBeFocused();
@@ -60,6 +62,54 @@ for (const width of [320, 390]) {
       await publish.press('Tab');
       await expect(save).toBeFocused();
       await expect(name).toHaveValue(/ Test$/);
+    });
+
+    test('targets the three missing fields and updates the single counter without publishing', async ({ page }) => {
+      const writes: string[] = [];
+      page.on('request', request => {
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method()) && /\/rest\/v1\/|\/rpc\//.test(request.url())) {
+          writes.push(request.method() + ' ' + request.url());
+        }
+      });
+      const header = page.locator('.edit-top');
+      // The same element throughout, whatever its current count and action.
+      const review = header.locator('.edit-top__validation');
+      const description = page.getByRole('textbox', { name: 'Descriptif — Français' });
+      const targets = [
+        ['Commune manquante', page.locator('#section-02 [data-correction-field="commune"] input:not([type="hidden"])')],
+        ['Accroche manquante', page.getByRole('textbox', { name: 'Accroche — Français' })],
+        ['Descriptif manquant', description],
+      ] as const;
+
+      for (const [action, field] of targets) {
+        await review.press('Enter');
+        await page.getByRole('dialog').getByRole('button', { name: new RegExp(action) }).press('Enter');
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(field).toBeFocused();
+        await expect(field).toHaveAccessibleName(/Commune|Accroche — Français|Descriptif — Français/);
+      }
+
+      await page.keyboard.type('Un descriptif saisi sans publier.');
+      await expect(review).toHaveAccessibleName(/2 blocages.*Retour au bilan/);
+      await expect(header.getByRole('button', { name: /bilan/ })).toHaveCount(1);
+      await expect(description).toContainText('Un descriptif saisi sans publier.');
+      await review.press('Enter');
+      await expect(page.getByRole('dialog', { name: '2 points avant publication' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(review).toBeFocused();
+      expect(writes).toEqual([]);
+    });
+
+    test('keeps every blocker reachable on a short screen', async ({ page }) => {
+      await page.setViewportSize({ width, height: 510 });
+      await page.locator('.edit-top__validation').press('Enter');
+      const rows = page.getByRole('dialog').locator('[data-blocker]');
+      await expect(rows).toHaveCount(3);
+      for (const row of await rows.all()) {
+        await row.scrollIntoViewIfNeeded();
+        expect((await bounds(row)).height).toBeGreaterThanOrEqual(44);
+        expect(await row.evaluate(el => el.parentElement!.scrollHeight - el.parentElement!.clientHeight)).toBeLessThanOrEqual(1);
+      }
     });
 
     test('keeps the active field clear of the footer when the viewport shrinks', async ({ page }) => {

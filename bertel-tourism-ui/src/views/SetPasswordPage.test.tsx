@@ -12,10 +12,13 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => ({ get: (key: string) => mockSearchParams.get(key) ?? null }),
 }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+const mockTheme: { brandName: string; logoUrl: string | null } = {
+  brandName: 'OTi du Sud',
+  logoUrl: null,
+};
 jest.mock('../store/theme-store', () => ({
-  useThemeStore: (
-    selector: (state: { theme: { brandName: string; logoUrl: string | null } }) => unknown,
-  ) => selector({ theme: { brandName: 'OTI du Sud', logoUrl: null } }),
+  useThemeStore: (selector: (state: { theme: typeof mockTheme }) => unknown) =>
+    selector({ theme: mockTheme }),
 }));
 jest.mock('../lib/supabase', () => ({
   getSupabaseClient: jest.fn(),
@@ -46,7 +49,46 @@ function mockSupabaseAuth() {
 function resetMocks() {
   jest.clearAllMocks();
   mockSearchParams.clear();
+  mockTheme.logoUrl = null;
 }
+
+describe('SetPasswordPage — variante mobile sans session', () => {
+  beforeEach(resetMocks);
+
+  it.each([
+    ['1', 'Espace partenaire'],
+    [null, 'Compte d’équipe'],
+  ])('ligne compacte (espace=%s) : %s, logo runtime et nom de marque conservé', (espace, label) => {
+    if (espace) mockSearchParams.set('espace', espace);
+    mockTheme.logoUrl = '/logo-runtime.png';
+    jest.mocked(getSupabaseClient).mockReturnValue(null as never);
+    const { container } = render(<SetPasswordPage />);
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(container.querySelector('.setpw-brand img')).toHaveAttribute('src', '/logo-runtime.png');
+    expect(container.querySelector('.setpw--no-session')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'OTi du Sud' })).toBeInTheDocument();
+  });
+
+  it('sans logo configuré : aucune image inventée', () => {
+    jest.mocked(getSupabaseClient).mockReturnValue(null as never);
+    const { container } = render(<SetPasswordPage />);
+
+    expect(container.querySelector('.setpw-brand')).toBeInTheDocument();
+    expect(container.querySelector('.setpw-brand img')).not.toBeInTheDocument();
+  });
+
+  it('attente puis formulaire : pas de variante, zone de statut conservée', () => {
+    const { fireAuthEvent } = mockSupabaseAuth();
+    const { container } = render(<SetPasswordPage />);
+    const status = screen.getByRole('status');
+
+    expect(container.querySelector('.setpw--no-session, .setpw-brand')).not.toBeInTheDocument();
+    fireAuthEvent('SIGNED_IN');
+    expect(container.querySelector('.setpw--no-session, .setpw-brand')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toBe(status);
+  });
+});
 
 describe('SetPasswordPage — copie invitation vs réinitialisation', () => {
   beforeEach(resetMocks);
@@ -79,14 +121,48 @@ describe('SetPasswordPage — copie invitation vs réinitialisation', () => {
     ).toBeInTheDocument();
   });
 
-  it('lien invalide : copie neutre, valable pour une invitation comme une réinitialisation', () => {
+  it('lien non vérifié : explication unique, sans affirmer l’expiration', () => {
     jest.mocked(getSupabaseClient).mockReturnValue(null as never);
     render(<SetPasswordPage />);
 
-    expect(screen.getByText(/Ce lien est invalide ou a expiré/)).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Aller à la page de connexion' }),
+      screen.getByRole('heading', { name: 'Nous n’avons pas pu vérifier ce lien' }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Mot de passe oublié \?/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Demandez une nouvelle invitation à votre administrateur.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/expiré|Bienvenue|Choisissez/)).not.toBeInTheDocument();
+
+    const button = screen.getByRole('button', { name: 'Aller à la connexion' });
+    // Flèche décorative liée au mot « connexion » par une espace insécable.
+    expect(button.textContent).toBe('Aller à la connexion\u00a0→');
+    fireEvent.click(button);
+    expect(mockReplace).toHaveBeenCalledWith('/login');
+  });
+
+  it('délai : aucun appel à choisir un mot de passe sans formulaire, puis lien tardif valide', () => {
+    jest.useFakeTimers();
+    try {
+      const { fireAuthEvent } = mockSupabaseAuth();
+      render(<SetPasswordPage />);
+
+      expect(screen.getByRole('status')).toHaveTextContent('Vérification de votre lien…');
+      expect(screen.queryByText(/Bienvenue|Choisissez/)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Nouveau mot de passe')).not.toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent('Nous n’avons pas pu vérifier ce lien');
+      expect(screen.queryByText(/Choisissez/)).not.toBeInTheDocument();
+
+      fireAuthEvent('SIGNED_IN');
+      expect(screen.getByLabelText('Nouveau mot de passe')).toBeInTheDocument();
+      expect(screen.queryByText('Première connexion ?')).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('en réinitialisation, le succès n’affiche pas la copie « bienvenue » de l’invitation', async () => {
@@ -135,10 +211,16 @@ describe('SetPasswordPage — premier contact partenaire (?espace=1)', () => {
 
     expect(
       screen.getByText(
-        'Ce lien ne fonctionne plus. Demandez à votre office de tourisme de vous renvoyer une invitation.',
+        'Si vous avez déjà un mot de passe, connectez-vous à votre espace partenaire.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Mot de passe oublié \?/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Demandez une nouvelle invitation à votre office de tourisme.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Mot de passe oublié \?|administrateur|expiré/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aller à la connexion' }));
+    expect(mockReplace).toHaveBeenCalledWith('/login?espace=1');
   });
 
   it('réinitialisation : la copie « mot de passe oublié » reprend la main sur ?espace=1', () => {

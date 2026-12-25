@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabaseClient } from '../lib/supabase';
+import { useThemeStore } from '../store/theme-store';
 import { toFriendlyAuthError } from '../services/auth';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ export default function SetPasswordPage() {
   // refait son mot de passe n'est pas en train d'être accueilli.
   const isPartner = searchParams?.get('espace') === '1';
 
-  // 'waiting' = session pas encore détectée ; 'ready' = formulaire ; 'no-session' = lien invalide/expiré.
+  // 'waiting' = session pas encore détectée ; 'ready' = formulaire ; 'no-session' = lien non vérifié (pas forcément expiré).
   const [phase, setPhase] = useState<'waiting' | 'ready' | 'no-session'>('waiting');
   // PASSWORD_RECOVERY (flux « mot de passe oublié ») adapte la copie ; défaut = invitation.
   const [isRecovery, setIsRecovery] = useState(false);
@@ -44,7 +45,7 @@ export default function SetPasswordPage() {
     let cancelled = false;
 
     // Les tokens du hash sont consommés de façon asynchrone : on tente tout de suite,
-    // on écoute SIGNED_IN, et on tranche « lien invalide » après un court délai.
+    // on écoute SIGNED_IN, et on tranche « lien non vérifié » après un court délai.
     void client.auth.getSession().then(({ data }) => {
       if (!cancelled && data.session) setPhase('ready');
     });
@@ -91,90 +92,118 @@ export default function SetPasswordPage() {
   }
 
   const isPartnerWelcome = isPartner && !isRecovery;
+  const logoUrl = useThemeStore((state) => state.theme.logoUrl);
 
   return (
     <AuthShell>
-      <div className="auth-panel__head">
-        <h2>
-          {isRecovery
-            ? 'Réinitialisez votre mot de passe'
-            : isPartnerWelcome
-              ? 'Bienvenue'
-              : 'Bienvenue dans l’équipe'}
-        </h2>
-        <p>
-          {isRecovery
-            ? 'Choisissez un nouveau mot de passe pour votre compte.'
-            : isPartnerWelcome
-              ? 'Choisissez un mot de passe pour accéder à votre fiche.'
-              : 'Choisissez votre mot de passe pour activer votre compte.'}
-        </p>
+      {/* Conteneur stable (display: contents) ; la classe --no-session active la variante mobile. */}
+      <div className={phase === 'no-session' ? 'setpw setpw--no-session' : 'setpw'}>
+        {/* Visible sur mobile seulement ; le nom de marque reste porté par le h1 de la coquille. */}
+        {phase === 'no-session' && (
+          <div className="setpw-brand">
+            {logoUrl ? <img src={logoUrl} alt="" /> : null}
+            <span>{isPartner ? 'Espace partenaire' : 'Compte d’équipe'}</span>
+          </div>
+        )}
+        {/* Zone de statut persistante : l'attente puis l'échec sont annoncés. Aucun appel
+            à choisir un mot de passe tant que le formulaire n'est pas affiché. */}
+        <div className="auth-panel__head" role="status">
+          <h2>
+            {phase === 'waiting'
+              ? 'Vérification de votre lien…'
+              : phase === 'no-session'
+                ? 'Nous n’avons pas pu vérifier ce lien'
+                : isRecovery
+                  ? 'Réinitialisez votre mot de passe'
+                  : isPartnerWelcome
+                    ? 'Bienvenue'
+                    : 'Bienvenue dans l’équipe'}
+          </h2>
+          {phase === 'no-session' && (
+            <p>
+              {isPartner
+                ? 'Si vous avez déjà un mot de passe, connectez-vous à votre espace partenaire.'
+                : 'Si vous avez déjà un mot de passe, connectez-vous à votre compte. En cas d’oubli, utilisez « Mot de passe oublié ? » sur la page de connexion.'}
+            </p>
+          )}
+          {phase === 'ready' && (
+            <p>
+              {isRecovery
+                ? 'Choisissez un nouveau mot de passe pour votre compte.'
+                : isPartnerWelcome
+                  ? 'Choisissez un mot de passe pour accéder à votre fiche.'
+                  : 'Choisissez votre mot de passe pour activer votre compte.'}
+            </p>
+          )}
+        </div>
+
+        {phase === 'no-session' && (
+          <>
+            {/* Le signal est reconduit : sans lui, /login rebasculerait en copie interne. */}
+            <Button
+              type="button"
+              className="w-full"
+              onClick={() => router.replace(isPartner ? '/login?espace=1' : '/login')}
+            >
+              {/* Un seul bloc de texte : l'espace insécable garde la flèche avec « connexion ». */}
+              <span>
+                Aller à la connexion
+                <span aria-hidden="true" className="ml-1">&nbsp;→</span>
+              </span>
+            </Button>
+            <div className="notice auth-help">
+              <h3>Première connexion ?</h3>
+              <p>
+                {isPartner
+                  ? 'Demandez une nouvelle invitation à votre office de tourisme.'
+                  : 'Demandez une nouvelle invitation à votre administrateur.'}
+              </p>
+            </div>
+          </>
+        )}
+
+        {phase === 'ready' && (
+          <form onSubmit={(e) => void submit(e)} className="auth-form" noValidate>
+            <div className="auth-field">
+              <label htmlFor="set-password">Nouveau mot de passe</label>
+              <Input
+                id="set-password"
+                type="password"
+                placeholder="••••••••"
+                autoComplete="new-password"
+                disabled={submitting}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <p className="auth-field__hint">Au moins {MIN_PASSWORD_LENGTH} caractères.</p>
+            </div>
+            <div className="auth-field">
+              <label htmlFor="set-password-confirm">Confirmer le mot de passe</label>
+              <Input
+                id="set-password-confirm"
+                type="password"
+                placeholder="••••••••"
+                autoComplete="new-password"
+                disabled={submitting}
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+              {fieldError && <p role="alert" className="text-sm text-destructive">{fieldError}</p>}
+            </div>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={submitting || password === '' || confirm === ''}
+            >
+              {submitting
+                ? 'Enregistrement…'
+                : isPartnerWelcome
+                  ? 'C’est parti'
+                  : 'Enregistrer et accéder à la plateforme'}
+            </Button>
+          </form>
+        )}
       </div>
-
-      {phase === 'waiting' && <p className="auth-field__hint">Vérification de votre lien…</p>}
-
-      {phase === 'no-session' && (
-        <>
-          {/* Hors portail : copie neutre, on ne sait pas si le lien mort venait d'une
-              invitation ou d'une réinitialisation. Pour un partenaire, une seule
-              consigne, et l'interlocuteur qu'il connaît : son office de tourisme. */}
-          <div className="notice notice--warn">
-            {isPartner
-              ? 'Ce lien ne fonctionne plus. Demandez à votre office de tourisme de vous renvoyer une invitation.'
-              : 'Ce lien est invalide ou a expiré. Refaites une demande via « Mot de passe oublié ? » sur la page de connexion, ou demandez à votre administrateur de renvoyer une invitation.'}
-          </div>
-          {/* Le signal est reconduit : sans lui, /login rebasculerait en copie interne. */}
-          <Button
-            type="button"
-            className="w-full"
-            onClick={() => router.replace(isPartner ? '/login?espace=1' : '/login')}
-          >
-            Aller à la page de connexion
-          </Button>
-        </>
-      )}
-
-      {phase === 'ready' && (
-        <form onSubmit={(e) => void submit(e)} className="auth-form" noValidate>
-          <div className="auth-field">
-            <label htmlFor="set-password">Nouveau mot de passe</label>
-            <Input
-              id="set-password"
-              type="password"
-              placeholder="••••••••"
-              autoComplete="new-password"
-              disabled={submitting}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <p className="auth-field__hint">Au moins {MIN_PASSWORD_LENGTH} caractères.</p>
-          </div>
-          <div className="auth-field">
-            <label htmlFor="set-password-confirm">Confirmer le mot de passe</label>
-            <Input
-              id="set-password-confirm"
-              type="password"
-              placeholder="••••••••"
-              autoComplete="new-password"
-              disabled={submitting}
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
-            {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
-          </div>
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={submitting || password === '' || confirm === ''}
-          >
-            {submitting
-              ? 'Enregistrement…'
-              : isPartnerWelcome
-                ? 'C’est parti'
-                : 'Enregistrer et accéder à la plateforme'}
-          </Button>
-        </form>
-      )}
     </AuthShell>
   );
 }

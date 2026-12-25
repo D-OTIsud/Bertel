@@ -392,6 +392,203 @@
   .auth-panel {
     padding: 2rem 1.5rem;
   }
+
+  /* En flux : sur plusieurs lignes, l'attribution ne recouvre plus le titre. */
+  .auth-hero {
+    padding-bottom: 2rem;
+  }
+
+  .auth-hero__operator {
+    position: static;
+    margin-top: 1.25rem;
+  }
+}
+
+/* Zoom 200 % / 320 px : tout se replie, rien n'est rogné par .auth-frame. */
+.auth-frame > * {
+  min-width: 0;
+}
+
+.auth-page .auth-hero,
+.auth-page .auth-panel,
+.auth-page .auth-legal {
+  overflow-wrap: anywhere;
+}
+
+.auth-hero__brandrow,
+.auth-legal {
+  flex-wrap: wrap;
+}
+
+.auth-hero__logo,
+.auth-hero__logo img {
+  max-width: 100%;
+}
+
+/* /set-password : le bouton passe sur plusieurs lignes au lieu de couper son libellé.
+   Limité à .setpw pour ne pas redimensionner les boutons de /login. */
+.setpw {
+  display: contents;
+}
+
+.setpw-brand {
+  display: none;
+}
+
+.setpw button {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding-block: 0.6rem;
+  white-space: normal;
+}
+
+.auth-help {
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--teal) 9%, var(--surface));
+}
+
+.auth-help h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.auth-help p {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 420px) {
+  .auth-page {
+    padding: 0.75rem;
+  }
+
+  .auth-hero,
+  .auth-panel {
+    padding-inline: 1.1rem;
+  }
+
+  /* Texte zoomé : le nom de marque rétrécit au lieu d'être coupé. */
+  .auth-hero__title {
+    font-size: min(2.5rem, 18vw);
+  }
+}
+
+/* /set-password sans session, mobile : écran sobre, sans panneau institutionnel.
+   Marges en px pour qu'elles ne grossissent pas avec le texte. */
+@media (max-width: 600px) {
+  .auth-page:has(.setpw--no-session) {
+    justify-content: flex-start;
+    gap: 0;
+    padding: 24px;
+    background: var(--surface);
+  }
+
+  .auth-page:has(.setpw--no-session) .auth-frame {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  /* Masqué à l'écran seulement : le nom de marque reste lu par les lecteurs d'écran. */
+  .auth-page:has(.setpw--no-session) .auth-hero {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .auth-page:has(.setpw--no-session) .auth-panel {
+    justify-content: flex-start;
+    gap: 20px;
+    padding: 0;
+  }
+
+  .auth-page:has(.setpw--no-session) .auth-legal {
+    margin-top: auto;
+    padding-top: 24px;
+  }
+
+  .setpw--no-session .setpw-brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    color: var(--teal);
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .setpw--no-session .setpw-brand img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+  }
+
+  .setpw--no-session .setpw-brand span {
+    min-width: 0;
+  }
+
+  .setpw--no-session h2,
+  .setpw--no-session h3,
+  .setpw--no-session button {
+    overflow-wrap: break-word;
+  }
+
+  .setpw--no-session .auth-panel__head h2 {
+    margin: 0;
+    font-size: 1.625rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+
+  .setpw--no-session .auth-panel__head p {
+    margin-top: 0.75rem;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .setpw--no-session button {
+    min-height: 48px;
+    padding: 12px;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .setpw--no-session .auth-help {
+    padding: 16px;
+  }
+
+  .setpw--no-session .auth-help h3 {
+    font-size: 1rem;
+  }
+
+  .setpw--no-session .auth-help p {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-page:has(.setpw--no-session) {
+    padding: 16px;
+  }
+
+  .setpw--no-session .auth-help {
+    padding: 16px 12px;
+  }
 }
 
 

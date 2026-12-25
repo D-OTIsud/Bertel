@@ -3,22 +3,17 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import type {
-  AccessibilityDisabilityTypeCode,
-  ExplorerBucketKey,
-  ExplorerFilters,
-  ExplorerStatusFilter,
-} from '../../types/domain';
+import type { ExplorerFilters } from '../../types/domain';
 import { DEFAULT_EXPLORER_FILTERS, EXPLORER_STATUS_OPTIONS } from '../../utils/facets';
 import { useExplorerStore } from '../../store/explorer-store';
-import { useProviderScopeStore } from '../../store/provider-scope-store';
+import { removeExplorerChip } from './remove-explorer-chip';
 import { useSessionStore } from '../../store/session-store';
 import { canCreateLists } from '../../store/session-selectors';
 import { buildSearchParams } from '../../lib/explorer-search-params';
 import { deriveExplorerFilterContext } from '../../lib/explorer-filter-context';
 import type { DashboardPeriod } from '../../lib/dashboard-stats-params';
 import { buildDynamicListFilters, createDynamicList, listsQueryKeys } from '../../services/lists';
-import { buildExplorerActiveChips, type ActiveChip } from './explorer-active-chips';
+import { buildExplorerActiveChips } from './explorer-active-chips';
 import { cn } from '@/lib/utils';
 import { queryClient } from '@/app/query-client';
 import { ExplorerBridgeButton } from '../dashboard/ExplorerBridgeButton';
@@ -46,6 +41,8 @@ interface ExplorerActiveFiltersProps {
   onClearPeriod?: () => void;
   onReset?: () => void;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  /** Explorateur compact : pastilles tronquées dans une zone de hauteur plafonnée. */
+  compact?: boolean;
   dashboardDisclosure?: {
     expanded: boolean;
     panelId: string;
@@ -62,6 +59,7 @@ export function ExplorerActiveFilters({
   onClearPeriod,
   onReset,
   returnFocusRef,
+  compact = false,
   dashboardDisclosure,
 }: ExplorerActiveFiltersProps = {}) {
   const common = useStore((s) => s.common);
@@ -75,19 +73,6 @@ export function ExplorerActiveFilters({
   const vis = useStore((s) => s.vis);
   const srv = useStore((s) => s.srv);
   const evt = useStore((s) => s.evt);
-  const setSearch = useStore((s) => s.setSearch);
-  const toggleBucket = useStore((s) => s.toggleBucket);
-  const setCities = useStore((s) => s.setCities);
-  const setLieuDit = useStore((s) => s.setLieuDit);
-  const setPmr = useStore((s) => s.setPmr);
-  const setPetsAccepted = useStore((s) => s.setPetsAccepted);
-  const setOpenNow = useStore((s) => s.setOpenNow);
-  const setSustainable = useStore((s) => s.setSustainable);
-  const toggleTag = useStore((s) => s.toggleTag);
-  const toggleStatus = useStore((s) => s.toggleStatus);
-  const setRankedLabelScheme = useStore((s) => s.setRankedLabelScheme);
-  const setRankedLabelIncludeEquivalents = useStore((s) => s.setRankedLabelIncludeEquivalents);
-  const setRankedLabelValueCodes = useStore((s) => s.setRankedLabelValueCodes);
   const resetAll = useStore((s) => s.resetAll);
   const router = useRouter();
   const [savingDynamic, setSavingDynamic] = useState(false);
@@ -140,159 +125,6 @@ export function ExplorerActiveFilters({
     }
   };
 
-  const remove = (chip: ActiveChip) => {
-    switch (chip.group) {
-      case 'providerOnly':
-        void useProviderScopeStore.getState().setEnabled(false);
-        break;
-      case 'search':
-        setSearch('');
-        break;
-      case 'bucket':
-        toggleBucket(chip.value as ExplorerBucketKey);
-        break;
-      case 'city':
-        setCities((common.cities ?? []).filter((city) => city !== chip.value));
-        break;
-      case 'lieuDit':
-        setLieuDit('');
-        break;
-      case 'pmr':
-        setPmr(false);
-        break;
-      case 'pets':
-        setPetsAccepted(false);
-        break;
-      case 'openNow':
-        setOpenNow(false);
-        break;
-      case 'sustainable':
-        setSustainable(false);
-        break;
-      case 'tag':
-        toggleTag({ slug: chip.value, name: chip.value });
-        break;
-      case 'status':
-        toggleStatus(chip.value as ExplorerStatusFilter);
-        break;
-      // §204 — retrait UNITAIRE : on enlève la seule valeur cliquée, pas tout
-      // le groupe. Une puce qui viderait ses voisines serait un piège.
-      case 'missingEssentialsBuckets': {
-        const state = useStore.getState();
-        state.setMissingEssentialsBuckets(
-          state.common.missingEssentialsBuckets.filter((code) => code !== chip.value),
-        );
-        break;
-      }
-      case 'missingEssentialsAny': {
-        const state = useStore.getState();
-        state.setMissingEssentialsAny(
-          state.common.missingEssentialsAny.filter((code) => code !== chip.value),
-        );
-        break;
-      }
-      case 'rankedLabel':
-        setRankedLabelScheme(null);
-        break;
-      case 'rankedLabelExact':
-        setRankedLabelIncludeEquivalents(true);
-        break;
-      case 'rankedLabelValues':
-        setRankedLabelValueCodes([]);
-        break;
-      // D23 — retraits des filtres jusqu'ici invisibles. Les chips « compteur »
-      // (valeur '*') retirent l'ensemble de leur groupe via les toggles unitaires.
-      case 'zone':
-        useStore.getState().resetSpatialFilter();
-        break;
-      case 'environment':
-        useStore.getState().setEnvironmentTags([]);
-        break;
-      case 'accommodationUnitTypes':
-        useStore.getState().setAccommodationUnitTypes([]);
-        break;
-      case 'accommodationPositionings':
-        useStore.getState().setAccommodationPositionings([]);
-        break;
-      case 'openAt':
-        useStore.getState().setOpenAt(null);
-        break;
-      case 'amenityFamilies':
-        useStore.getState().setAmenityFamilies([]);
-        break;
-      case 'resCuisine':
-        useStore.getState().setResCuisineTypes([]);
-        break;
-      case 'evtDates':
-        useStore.getState().setEvtEventRange(null, null);
-        break;
-      case 'accessDisability':
-        useStore.getState().toggleAccessibilityDisabilityType(chip.value as AccessibilityDisabilityTypeCode);
-        break;
-      case 'accessAmenities':
-        for (const code of useStore.getState().common.accessibilityAmenityCodesAny ?? []) {
-          useStore.getState().toggleAccessibilityAmenity(code);
-        }
-        break;
-      case 'sustCategories':
-        for (const code of useStore.getState().common.sustainabilityCategoryCodesAny ?? []) {
-          useStore.getState().toggleSustainabilityCategory(code);
-        }
-        break;
-      case 'sustActions':
-        for (const code of useStore.getState().common.sustainabilityActionCodesAny ?? []) {
-          useStore.getState().toggleSustainabilityAction(code);
-        }
-        break;
-      case 'taxonomy':
-        for (const item of useStore.getState().common.taxonomyAny ?? []) {
-          useStore.getState().toggleTaxonomy(item.domain, item.code);
-        }
-        break;
-      // Un set vide remet le bucket sur « tous ses types » (cf. setXxxSubtypes).
-      case 'hotSubtypes':
-        useStore.getState().setHotSubtypes([]);
-        break;
-      case 'visSubtypes':
-        useStore.getState().setVisSubtypes([]);
-        break;
-      case 'srvSubtypes':
-        useStore.getState().setSrvSubtypes([]);
-        break;
-      case 'meetingRoom':
-        useStore.getState().setHotMeetingRoom({
-          minCount: undefined,
-          minAreaM2: undefined,
-          minCapTheatre: undefined,
-          minCapClassroom: undefined,
-        });
-        break;
-      case 'hotCapacity':
-        useStore.getState().setHotCapacityFilter(chip.value, undefined, undefined);
-        break;
-      case 'resCapacity':
-        useStore.getState().setResCapacityFilter(chip.value, undefined, undefined);
-        break;
-      case 'itiLoop':
-        useStore.getState().setItiIsLoop(null);
-        break;
-      case 'itiDifficulty':
-        useStore.getState().setItiDifficulty(undefined, undefined);
-        break;
-      case 'itiDistance':
-        useStore.getState().setItiDistance(undefined, undefined);
-        break;
-      case 'itiDuration':
-        useStore.getState().setItiDuration(undefined, undefined);
-        break;
-      case 'itiPractices':
-        for (const code of useStore.getState().iti.practicesAny ?? []) {
-          useStore.getState().toggleItiPractice(code);
-        }
-        break;
-    }
-  };
-
   const renderChip = (chip: (typeof displayedChips)[number]) => {
     const partialNote = chip.application === 'partial'
       ? `partiellement appliqué · valeurs : ${chip.appliedValues.length} appliquée${chip.appliedValues.length > 1 ? 's' : ''}, ${chip.memorizedValues.length} mémorisée${chip.memorizedValues.length > 1 ? 's' : ''}`
@@ -310,15 +142,19 @@ export function ExplorerActiveFilters({
         type="button"
         className={cn('active-filter-chip', 'motion-pop',
           chip.application === 'memorized' && 'active-filter-chip--memorized',
-          chip.application === 'partial' && 'active-filter-chip--partial')}
+          chip.application === 'partial' && 'active-filter-chip--partial',
+          compact && '!h-auto !min-h-[44px] min-w-0 !max-w-full')}
         onClick={() => {
           pendingFocus.current = displayedChips.findIndex((entry) => entry.key === chip.key);
-          remove(chip);
+          removeExplorerChip(useStore, chip);
         }}
-        title={chip.reason}
+        title={compact ? [`${chip.label}${scopeNote}`, chip.reason].filter(Boolean).join(' — ') : chip.reason}
         aria-label={`Retirer le filtre : ${chip.label}${scopeNote}${chip.removalScope === 'group' ? ' — retire tout le groupe' : ''}`}
       >
-        {chip.label}{partialNote ? ` · ${partialNote}` : ''} ✕
+        {compact ? <>
+          <span className="min-w-0 truncate">{chip.label}{partialNote ? ` · ${partialNote}` : ''}</span>
+          {' '}<span className="flex-none" aria-hidden="true">✕</span>
+        </> : <>{chip.label}{partialNote ? ` · ${partialNote}` : ''} ✕</>}
       </button>
     );
   };
@@ -381,9 +217,9 @@ export function ExplorerActiveFilters({
   );
   if (dashboardDisclosure && !dashboardDisclosure.expanded) return disclosure;
   const strip = (
-    <div ref={stripRef} tabIndex={-1} className="active-filter-strip explorer-active-filters" role="region" aria-label="Filtres actifs">
-      <div className="explorer-active-filters__scroll" role="group" aria-label="Résumé des critères" tabIndex={0}>
-        <div className="explorer-active-filters__applied">
+    <div ref={stripRef} tabIndex={-1} className={cn('active-filter-strip explorer-active-filters', compact && '!h-auto flex-none !flex-wrap')} role="region" aria-label="Filtres actifs">
+      <div className={cn('explorer-active-filters__scroll', compact && 'max-h-[26dvh] min-h-0 min-w-0 !flex-col !items-stretch !overflow-x-auto !overflow-y-auto !basis-[min(10rem,100%)]')} role="group" aria-label="Résumé des critères" tabIndex={0}>
+        <div className={cn('explorer-active-filters__applied', compact && 'w-full shrink-0 !flex-wrap')}>
           {!defaultScope && <span className="explorer-active-filters__label">
             Critères<span className="sr-only"> appliqués</span> · {count}
           </span>}
@@ -397,13 +233,13 @@ export function ExplorerActiveFilters({
             Fiches mises à jour · {period?.updatedAtFrom ?? 'début'} → {period?.updatedAtTo ?? 'aujourd’hui'} ✕
           </button>}
         </div>
-        {context.memorized.length > 0 && <div className="explorer-active-filters__memorized">
+        {context.memorized.length > 0 && <div className={cn('explorer-active-filters__memorized', compact && 'w-full shrink-0 !flex-wrap !border-l-0 !pl-0')}>
           <span className="explorer-active-filters__label" title="Valeurs mémorisées — non appliquées à cette vue">Mémorisés · {context.memorized.length}</span>
           {context.memorized.map(renderChip)}
         </div>}
       </div>
       {hasDynamicAction && <span id={scopeId} className="sr-only">{dynamicScope}</span>}
-      <div className="explorer-active-filters__actions">
+      <div className={cn('explorer-active-filters__actions', compact && 'ml-auto')}>
         {compactActions
           ? <ExplorerFilterPopover label="Actions sur les critères" actions>{actionButtons}</ExplorerFilterPopover>
           : actionButtons}

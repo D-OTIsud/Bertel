@@ -117,6 +117,8 @@ interface FiltersPanelProps {
   selectionScope?: 'common' | 'branch';
   lockedCommonGroups?: readonly string[];
   visibleSelectionGroups?: readonly string[];
+  /** Vue compacte Explorer : coche décorative sur les catégories sélectionnées. */
+  compact?: boolean;
 }
 
 function readCapacityValue(filters: Array<{ code: string; min?: number; max?: number }>, code: string, key: 'min' | 'max'): number | undefined {
@@ -191,7 +193,7 @@ function filterSustainabilityActions(
   );
 }
 
-export function FiltersPanel({ references, completionV4 = false, useStore = useExplorerStore, typeSpecificFacets = true, includeArchivedStatus = true, contextPage = 'explorer', onReset, periodActive = false, resetButtonRef, selectionScope, lockedCommonGroups = [], visibleSelectionGroups }: FiltersPanelProps) {
+export function FiltersPanel({ references, completionV4 = false, useStore = useExplorerStore, typeSpecificFacets = true, includeArchivedStatus = true, contextPage = 'explorer', onReset, periodActive = false, resetButtonRef, selectionScope, lockedCommonGroups = [], visibleSelectionGroups, compact = false }: FiltersPanelProps) {
   const sharedVisible = (group: string) => (!selectionScope || !visibleSelectionGroups || visibleSelectionGroups.includes(group)) && (selectionScope !== 'branch' || !lockedCommonGroups.includes(group));
   const [accommodationQuery, setAccommodationQuery] = useState('');
   const [openAccommodationFamily, setOpenAccommodationFamily] = useState<string | null>('locatif');
@@ -971,18 +973,30 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-1">
+      <div
+        data-filters-scroll
+        className={cn(
+          'flex-1 overflow-y-auto px-4 pb-6 pt-1',
+          // Texte agrandi : les mots longs se replient ; badges et flèches des entêtes gardent leur largeur.
+          compact && '[overflow-wrap:anywhere] [&_.filter-column-group>div>span+span]:shrink-0 [&_.filter-column-group>button>span+span]:shrink-0',
+        )}
+      >
         <FilterColumnGroup label="Catégorie" hidden={!!selectionScope}>
           <div className="flex flex-wrap gap-2">
             {EXPLORER_BUCKET_OPTIONS.map((option) => (
               <button
                 key={option.code}
                 type="button"
-                className={bucketChipClass(selectedBuckets.includes(option.code))}
+                className={cn(bucketChipClass(selectedBuckets.includes(option.code)), compact && 'min-w-0 max-w-full !px-[4px]')}
                 onClick={() => toggleBucket(option.code)}
                 aria-pressed={selectedBuckets.includes(option.code)}
               >
-                {option.label}
+                {compact && selectedBuckets.includes(option.code) && (
+                  <Check aria-hidden="true" className="mr-[2px] h-[16px] w-[16px] shrink-0" />
+                )}
+                {compact ? (
+                  <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{option.label}</span>
+                ) : option.label}
               </button>
             ))}
           </div>

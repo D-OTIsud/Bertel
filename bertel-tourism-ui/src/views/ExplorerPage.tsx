@@ -3,6 +3,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { parseSearchParams } from '../lib/explorer-search-params';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
+import { CompactFiltersView } from '../components/explorer/CompactFiltersView';
 import { ResultsList } from '../components/explorer/ResultsList';
 import { NameMatchBand } from '../components/explorer/NameMatchBand';
 import { ResultsTableView } from '../components/explorer/ResultsTableView';
@@ -88,6 +89,9 @@ export default function ExplorerPage() {
   const compactReturnFocusRef = useRef<(() => boolean) | null>(null);
   const resetButtonRef = useRef<HTMLButtonElement>(null);
   const [activeMobilePanel, setActiveMobilePanel] = useState<ExplorerPanelKey>('results');
+  const resultsTabRef = useRef<HTMLButtonElement>(null);
+  // Une fois ouverts, les filtres compacts restent montés pour garder leur position.
+  const [filtersVisited, setFiltersVisited] = useState(false);
   // D16 : mode de vue (Liste / Table / Carte / Split) — préférence persistée.
   // Le mobile garde ses onglets (la table est un outil desktop, repli D17 <960px).
   const viewMode = useExplorerViewStore((state) => state.viewMode);
@@ -182,10 +186,20 @@ export default function ExplorerPage() {
     if (referencesQuery.isError) void referencesQuery.refetch();
   };
 
+  // Total de la requête courante seulement : jamais un ancien total, ni la page, ni la carte.
+  // La zone dessinée est affinée localement : exact seulement quand tout est chargé.
+  const countIsCurrent = ready !== null && Boolean(cardsQuery.readyScope);
+  const resultsCount = !countIsCurrent ? null
+    : !cardsQuery.hasLocalPolygon ? totalCount
+      : cardsQuery.hasNextPage ? null : cards.length;
+  const showCompactResults = () => {
+    setActiveMobilePanel('results');
+    // Le workspace compact peut avoir défilé : laisser le navigateur montrer l'onglet.
+    resultsTabRef.current?.focus();
+  };
+
   const renderMobilePanel = (panel: ExplorerPanelKey) => {
-    if (panel === 'filters') {
-      return <FiltersPanel references={filtersReferences} completionV4={cardsQuery.completionV4} />;
-    }
+    if (panel === 'filters') return null;
     if (panel === 'results') {
       return (
         <ResultsList
@@ -212,7 +226,7 @@ export default function ExplorerPage() {
   };
 
   return (
-    <section className="explorer-workspace flex h-full min-h-0 w-full min-w-0 flex-col">
+    <section className={cn('explorer-workspace flex h-full min-h-0 w-full min-w-0 flex-col', isCompactExplorer && 'overflow-y-auto')}>
       {errorBanner ? (
         <div className="flex-none px-4 pt-3">
           <EmptyState
@@ -223,7 +237,7 @@ export default function ExplorerPage() {
           />
         </div>
       ) : null}
-      <ExplorerActiveFilters returnFocusRef={isCompactExplorer ? filtersTabRef : resetButtonRef} />
+      <ExplorerActiveFilters compact={isCompactExplorer} returnFocusRef={isCompactExplorer ? filtersTabRef : resetButtonRef} />
       <Sheet
         open={mobileSheetOpen}
         onOpenChange={(open) => {
@@ -283,21 +297,36 @@ export default function ExplorerPage() {
         </SheetContent>
       </Sheet>
       {isCompactExplorer ? (
-        <section className="explorer-layout explorer-layout--mobile grid min-h-0 w-full min-w-0 gap-3">
-          <nav className="explorer-mobile-tabs flex flex-wrap gap-2" aria-label="Panneaux mobile explorateur">
+        <section className="explorer-layout explorer-layout--mobile grid !min-h-[16rem] w-full min-w-0 gap-3">
+          <nav className="explorer-mobile-tabs !flex min-w-0 flex-wrap !gap-[4px]" aria-label="Panneaux mobile explorateur">
             {(['filters', 'results', 'map'] as ExplorerPanelKey[]).map((panel) => (
               <button
                 key={panel}
-                ref={panel === 'filters' ? filtersTabRef : panel === 'map' ? mapTabRef : undefined}
+                ref={panel === 'filters' ? filtersTabRef : panel === 'map' ? mapTabRef : resultsTabRef}
                 type="button"
-                className={activeMobilePanel === panel ? 'chip chip--active explorer-mobile-tab' : 'chip explorer-mobile-tab'}
-                onClick={() => setActiveMobilePanel(panel)}
+                className={cn('chip explorer-mobile-tab min-h-[44px] flex-[1_0_auto] whitespace-nowrap !px-[4px]',activeMobilePanel === panel && 'chip--active')}
+                aria-pressed={activeMobilePanel === panel}
+                onClick={() => {
+                  if (panel === 'filters') setFiltersVisited(true);
+                  setActiveMobilePanel(panel);
+                }}
               >
                 {panelLabels[panel]}
               </button>
             ))}
           </nav>
           <div className="explorer-layout__mobile-panel min-h-0 flex-1 overflow-hidden">
+            {filtersVisited || activeMobilePanel === 'filters' ? (
+              <CompactFiltersView
+                active={activeMobilePanel === 'filters'}
+                count={resultsCount}
+                calculating={!countIsCurrent && !cardsQuery.isError}
+                error={cardsQuery.isError}
+                onShowResults={showCompactResults}
+              >
+                <FiltersPanel references={filtersReferences} completionV4={cardsQuery.completionV4} compact />
+              </CompactFiltersView>
+            ) : null}
             {renderMobilePanel(activeMobilePanel)}
           </div>
         </section>

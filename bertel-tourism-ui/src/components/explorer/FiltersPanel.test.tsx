@@ -115,6 +115,25 @@ describe('FiltersPanel — portée de l’éditeur de sélections partenaires', 
   });
 });
 
+describe('FiltersPanel — coche de catégorie en vue compacte', () => {
+  beforeEach(resetStore);
+
+  it('coche la seule catégorie sélectionnée sans changer son nom accessible', () => {
+    const { rerender } = render(<FiltersPanel compact />);
+    const button = screen.getByRole('button', { name: 'Hébergements' });
+    expect(button.querySelector('svg')).toBeNull();
+
+    fireEvent.click(button);
+    expect(button).toHaveAccessibleName('Hébergements');
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('button', { name: 'Restaurants' }).querySelector('svg')).toBeNull();
+
+    rerender(<FiltersPanel />);
+    expect(screen.getByRole('button', { name: 'Hébergements', pressed: true }).querySelector('svg')).toBeNull();
+  });
+});
+
 describe('FiltersPanel — réinitialisation du lieu-dit', () => {
   beforeEach(resetStore);
 

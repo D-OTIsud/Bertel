@@ -47,6 +47,14 @@ test('superadmin : changer de sélection recharge le roster de l’autre ORG', a
   await waitFor(() => expect(listOrgMembers).toHaveBeenCalledWith('ORGB'));
 });
 
+test('superadmin : l’invitation nomme l’ORG choisie', async () => {
+  window.history.replaceState(null, '', '/settings?section=team&org=ORGB');
+  setSession({});
+  render(<TeamAdminPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Inviter' }));
+  expect(await screen.findByText(/^Organisation : OTI Beta · Rôle métier : /)).toBeInTheDocument();
+});
+
 test('superadmin : ?org= cible l’ORG demandée', async () => {
   window.history.replaceState(null, '', '/settings?section=team&org=ORGB');
   setSession({});

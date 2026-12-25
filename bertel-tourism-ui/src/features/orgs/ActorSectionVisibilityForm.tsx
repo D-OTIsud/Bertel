@@ -120,6 +120,14 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
         </div>
       )}
 
+      {/* La portée se lit au point de décision : chaque case enregistre aussitôt, pour un type. */}
+      <div>
+        <h3 className="perm-group__head">Rubriques · {TYPE_LABEL[objectType] ?? objectType}</h3>
+        <span className="muted">
+          Chaque changement s’applique immédiatement à tous les prestataires de ce type de fiche.
+        </span>
+      </div>
+
       {!matrixQuery.isLoading && !matrixQuery.isError && (
         // Vocabulaire de liste MAISON (`perm-list` / `perm-row` / `perm-check`), celui du
         // tiroir de droits d'un membre : même geste (une case, un libellé, une note en
@@ -157,28 +165,30 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
         </ul>
       )}
 
-      {/* Le reste de la fiche. Il ne s'agit pas d'un réglage laissé « à faire » : c'est le
-          plancher, verrouillé côté serveur, et l'agent doit savoir qu'il existe — sinon il
-          cherchera où ouvrir les photos ou la publication. */}
+      {/* Le reste de la fiche. L'agent doit savoir qu'il existe — sinon il cherchera où ouvrir
+          les photos ou la publication. La gestion interne n'est jamais visible ; les photos, elles,
+          ne se règlent pas ICI mais le portail peut les montrer ou les faire gérer. */}
       <div className="field-block">
-        <span>
-          <Lock size={12} aria-hidden /> Jamais visible par les prestataires
-        </span>
+        <h3 className="perm-group__head">Hors de ces réglages</h3>
         {/* Même vocabulaire de liste que les interrupteurs ci-dessus (`perm-list`) : un <ul>
             nu rendrait des puces de navigateur au milieu d'un volet de réglages. */}
         <ul className="perm-list">
           <li>
-            Gestion interne — informations juridiques, publication, suivi, identifiants de
-            synchronisation, diffusion, relations et sous-lieux.
+            <strong>
+              <Lock size={12} aria-hidden /> Gestion interne
+            </strong>
+            <br />
+            <span className="muted">
+              Jamais visible par les prestataires : informations juridiques, publication, suivi,
+              identifiants de synchronisation, diffusion, relations et sous-lieux.
+            </span>
           </li>
           <li>
-            Photos — le prestataire voit les photos de sa fiche, mais il ne peut ni en ajouter ni
-            en retirer (lecture seule en v1).
+            <strong>Photos</strong>
+            <br />
+            <span className="muted">La consultation ou la gestion des photos est définie séparément.</span>
           </li>
         </ul>
-        <span className="muted">
-          Ces rubriques ne sont pas paramétrables : le serveur refuse de les ouvrir.
-        </span>
       </div>
     </div>
   );

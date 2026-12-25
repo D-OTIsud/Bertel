@@ -11,7 +11,7 @@ import {
   type PartnerKey,
 } from '../../services/partner-keys';
 import { IssuePartnerKeyModal } from './IssuePartnerKeyModal';
-import { isIdle, lastUseLabel, splitKeys, summarize } from './partner-keys-view';
+import { isIdle, isNeverUsed, lastUseLabel, splitKeys, summarize } from './partner-keys-view';
 import './settings-panels.css';
 
 function formatDate(iso: string | null): string {
@@ -177,11 +177,19 @@ export function PartnerKeysSettings() {
                   <span className="badge badge--ok badge--xs">{summary.activeCount} active{summary.activeCount > 1 ? 's' : ''}</span>
                   <span className="partner-keys__separator" aria-hidden>·</span>
                   <span>{summary.usedLast7Days} utilisée{summary.usedLast7Days > 1 ? 's' : ''} ces 7 derniers jours</span>
+                  {summary.neverUsedCount > 0 && (
+                    <>
+                      <span className="partner-keys__separator" aria-hidden>·</span>
+                      <span className="badge badge--info badge--xs">
+                        {summary.neverUsedCount} jamais utilisée{summary.neverUsedCount > 1 ? 's' : ''}
+                      </span>
+                    </>
+                  )}
                   {summary.idleCount > 0 && (
                     <>
                       <span className="partner-keys__separator" aria-hidden>·</span>
-                      <span className="badge badge--warn badge--xs" title="Aucun appel depuis plus de 30 jours ou jamais utilisée">
-                        {summary.idleCount} inactive{summary.idleCount > 1 ? 's' : ''} &gt; 30 j
+                      <span className="badge badge--warn badge--xs">
+                        {summary.idleCount} sans usage depuis plus de 30 j
                       </span>
                     </>
                   )}
@@ -206,11 +214,17 @@ export function PartnerKeysSettings() {
                       const recent = age >= 0 && age <= 7 * 24 * 60 * 60 * 1000;
                       return (
                         <tr key={key.id}>
-                          <td className="partner-keys__name" title={`Clé ${key.keyPrefix}…`}>{key.label}</td>
+                          <td className="partner-keys__name">
+                            <span>{key.label}</span>
+                            <code className="partner-keys__prefix">{key.keyPrefix}…</code>
+                          </td>
                           <td className="partner-keys__usage">
-                            {idle ? (
+                            <span className="partner-keys__cell-label">Dernier usage : </span>
+                            {isNeverUsed(key) ? (
+                              <span className="badge badge--info badge--xs">{lastUse}</span>
+                            ) : idle ? (
                               <span className="badge badge--warn badge--xs">
-                                {lastUse.startsWith('il y a ') ? `Inactive depuis ${lastUse.slice(7)}` : lastUse}
+                                {lastUse.startsWith('il y a ') ? `Sans usage depuis ${lastUse.slice(7)}` : lastUse}
                               </span>
                             ) : (
                               <span className="partner-keys__last-use">
@@ -219,8 +233,12 @@ export function PartnerKeysSettings() {
                               </span>
                             )}
                           </td>
-                          <td className="partner-keys__created">{formatDate(key.createdAt)}</td>
-                          <td className="partner-keys__expires">{key.expiresAt ? formatDate(key.expiresAt) : 'Sans'}</td>
+                          <td className="partner-keys__created">
+                            <span className="partner-keys__cell-label">Créée le : </span>{formatDate(key.createdAt)}
+                          </td>
+                          <td className="partner-keys__expires">
+                            <span className="partner-keys__cell-label">Expiration : </span>{key.expiresAt ? formatDate(key.expiresAt) : 'Sans'}
+                          </td>
                           <td className="partner-keys__actions">
                             <button
                               type="button"
@@ -238,6 +256,7 @@ export function PartnerKeysSettings() {
                               aria-busy={revokingId === key.id}
                             >
                               <Ban size={16} aria-hidden />
+                              <span className="partner-keys__revoke-text">Révoquer</span>
                             </button>
                           </td>
                         </tr>
@@ -269,11 +288,15 @@ export function PartnerKeysSettings() {
                   <tbody>
                     {revoked.map((key) => (
                       <tr key={key.id}>
-                        <td className="partner-keys__name" title={`Clé ${key.keyPrefix}…`}>{key.label}</td>
+                        <td className="partner-keys__name">
+                          <span>{key.label}</span>
+                          <code className="partner-keys__prefix">{key.keyPrefix}…</code>
+                        </td>
                         <td className="partner-keys__history-use">
                           {key.expiresAt && Date.parse(key.expiresAt) <= now.getTime()
-                            ? 'Expirée'
+                            ? `Expirée le ${formatDate(key.expiresAt)}`
                             : key.lastUsedAt ? `Dernier usage ${lastUseLabel(key.lastUsedAt, now)}` : 'Jamais utilisée'}
+                          <span className="partner-keys__history-created">Créée le {formatDate(key.createdAt)}</span>
                         </td>
                         <td>Révoquée le {formatDate(key.revokedAt)}</td>
                       </tr>

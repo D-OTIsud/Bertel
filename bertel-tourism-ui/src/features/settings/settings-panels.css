@@ -300,16 +300,27 @@ label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-
   user-select: text;
 }
 
+.partner-keys__prefix { display: block; color: var(--text-muted); font-family: var(--font-mono), monospace; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.partner-keys__cell-label,
+.partner-keys__revoke-text { display: none; }
+.partner-keys__history-created { display: block; }
+
 @container (max-width: 680px) {
   .partner-keys__table thead { display: none; }
-  .partner-keys__table tbody { display: block; }
-  .partner-keys__table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .partner-keys__table td { min-width: 0; padding: 0 !important; border: 0; text-align: left !important; }
+  .partner-keys__table,
+  .partner-keys__table tbody,
+  .partner-keys__history-table,
+  .partner-keys__history-table tbody { display: block; }
+  .partner-keys__table tbody tr,
+  .partner-keys__history-table tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .partner-keys__table td,
+  .partner-keys__history-table td { min-width: 0; padding: 0 !important; border: 0; text-align: left !important; overflow-wrap: anywhere; }
   .partner-keys__table .partner-keys__name { width: auto; }
-  .partner-keys__table :is(.partner-keys__created, .partner-keys__expires) { display: none; }
-  .partner-keys__actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
-  .partner-keys__history-use { display: none; }
-  .partner-keys__history-table td:first-child { padding-left: 16px; }
+  .partner-keys__table :is(.partner-keys__created, .partner-keys__expires) { white-space: normal; }
+  .partner-keys__cell-label { display: inline; }
+  .partner-keys .badge { white-space: normal; }
+  .partner-keys__revoke { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: auto; min-height: 44px; padding: 8px 12px; border-color: var(--danger-border); color: var(--danger-ink); }
+  .partner-keys__revoke-text { display: inline; }
   .partner-keys__history-foot { padding-left: 16px; }
 }
 

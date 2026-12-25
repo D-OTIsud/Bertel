@@ -41,18 +41,24 @@ export function lastUseLabel(iso: string | null, now: Date | number): string {
   return `il y a ${Math.floor(days / 30)} mois`;
 }
 
+export function isNeverUsed(key: PartnerKey): boolean {
+  return key.isActive && timestamp(key.lastUsedAt) === null;
+}
+
+/** Une clé déjà utilisée, mais plus depuis 30 jours. Les jamais utilisées sont comptées à part. */
 export function isIdle(key: PartnerKey, now: Date | number): boolean {
   if (!key.isActive) return false;
   const usedAt = timestamp(key.lastUsedAt);
-  return usedAt === null || Number(now) - usedAt > IDLE_AFTER_DAYS * DAY_MS;
+  return usedAt !== null && Number(now) - usedAt > IDLE_AFTER_DAYS * DAY_MS;
 }
 
 export function summarize(active: readonly PartnerKey[], now: Date | number): {
   activeCount: number;
   usedLast7Days: number;
   idleCount: number;
+  neverUsedCount: number;
 } {
-  const summary = { activeCount: 0, usedLast7Days: 0, idleCount: 0 };
+  const summary = { activeCount: 0, usedLast7Days: 0, idleCount: 0, neverUsedCount: 0 };
   for (const key of active) {
     if (!key.isActive) continue;
     summary.activeCount += 1;
@@ -60,6 +66,7 @@ export function summarize(active: readonly PartnerKey[], now: Date | number): {
     const age = usedAt === null ? null : Number(now) - usedAt;
     if (age !== null && age >= 0 && age <= 7 * DAY_MS) summary.usedLast7Days += 1;
     if (isIdle(key, now)) summary.idleCount += 1;
+    if (isNeverUsed(key)) summary.neverUsedCount += 1;
   }
   return summary;
 }

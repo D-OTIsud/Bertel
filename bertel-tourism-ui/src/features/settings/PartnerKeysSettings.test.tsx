@@ -53,17 +53,26 @@ async function openRevoke() {
 }
 
 describe('PartnerKeysSettings', () => {
-  it('renders a compact semantic table and keeps the prefix in the name tooltip only', async () => {
+  it('renders a compact semantic table with the public prefix and dates', async () => {
     render(<PartnerKeysSettings />);
-    const name = await screen.findByRole('cell', { name: 'Portail régional' });
-    expect(name).toHaveAttribute('title', 'Clé bk_live_ab12cd34…');
-    expect(screen.queryByText(/bk_live_ab12cd34/)).not.toBeInTheDocument();
+    expect(await screen.findByText('bk_live_ab12cd34…')).toBeVisible();
+    expect(screen.getByRole('cell', { name: /Créée le : 01\/07\/2026/ })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: /Expiration : Sans/ })).toBeInTheDocument();
     expect(screen.getByText('1 active')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Partenaire', 'Dernier usage', 'Créée le', 'Expiration', 'Actions',
     ]);
     expect(screen.getByRole('button', { name: 'Révoquer la clé Portail régional' })).toHaveAttribute('title', 'Révoquer');
     expect(screen.queryByText(/Historique —/)).not.toBeInTheDocument();
+  });
+
+  it('distinguishes never-used keys from keys unused for more than 30 days', async () => {
+    listMock.mockResolvedValue([activeKey, { ...activeKey, id: 'old', label: 'Ancien usage', lastUsedAt: '2020-01-01T00:00:00Z' }]);
+    render(<PartnerKeysSettings />);
+    expect(await screen.findByText('1 jamais utilisée')).toBeInTheDocument();
+    expect(screen.getByText('1 sans usage depuis plus de 30 j')).toBeInTheDocument();
+    expect(screen.getByText('Jamais utilisée')).toBeInTheDocument();
+    expect(screen.getByText(/^Sans usage depuis \d+ mois$/)).toBeInTheDocument();
   });
 
   it('shows an empty state with an action opening the issue modal', async () => {

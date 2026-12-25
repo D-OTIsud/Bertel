@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, Clock, XCircle, UserCheck } from 'lucide-react';
 import { Modal } from '@/components/common/Modal';
@@ -12,6 +12,8 @@ import { parseInviteEmails } from '@/features/team/parse-invite-emails';
 
 interface InviteMemberDialogProps {
   orgId: string;
+  /** Absent quand la page ne connaît pas le nom (administrateur de sa seule organisation). */
+  orgName?: string;
   onDone: () => void;
 }
 
@@ -21,18 +23,39 @@ interface InviteRow { email: string; status: InviteStatus; detail?: string }
 
 const STATUS_META: Record<InviteStatus, { icon: typeof CheckCircle2; className: string; label: string }> = {
   sent: { icon: CheckCircle2, className: 'invite-row--sent', label: 'Invitation envoyée' },
-  attached: { icon: UserCheck, className: 'invite-row--attached', label: 'Déjà membre — rattaché' },
+  attached: { icon: UserCheck, className: 'invite-row--attached', label: 'Compte existant rattaché' },
   pending: { icon: Clock, className: 'invite-row--pending', label: 'Déjà invité, jamais connecté' },
   error: { icon: XCircle, className: 'invite-row--error', label: 'Échec' },
 };
 
-export function InviteMemberDialog({ orgId, onDone }: InviteMemberDialogProps) {
+// Synthèse du bilan, dans l'ordre d'affichage : [statut, singulier, pluriel].
+const SUMMARY: [InviteStatus, string, string][] = [
+  ['sent', 'invitation envoyée', 'invitations envoyées'],
+  ['attached', 'compte existant rattaché', 'comptes existants rattachés'],
+  ['pending', 'en attente de connexion', 'en attente de connexion'],
+  ['error', 'échec', 'échecs'],
+];
+
+function summarize(rows: InviteRow[]): string {
+  return SUMMARY.flatMap(([status, one, many]) => {
+    const count = rows.filter((r) => r.status === status).length;
+    return count > 0 ? [`${count} ${count > 1 ? many : one}`] : [];
+  }).join(' · ');
+}
+
+export function InviteMemberDialog({ orgId, orgName, onDone }: InviteMemberDialogProps) {
   const [open, setOpen] = useState(false);
   const [emails, setEmails] = useState('');
   const [roleCode, setRoleCode] = useState('contributor');
   const [busy, setBusy] = useState(false);
   // null = form view ; non-null = récap de la dernière passe (par adresse).
   const [results, setResults] = useState<InviteRow[] | null>(null);
+
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  // Le bouton actionné disparaît ou se désactive : le focus rejoint le bilan.
+  useEffect(() => { summaryRef.current?.focus(); }, [results]);
+
+  const context = `Organisation : ${orgName ?? 'votre organisation'} · Rôle métier : ${businessRoleLabel(roleCode)}`;
 
   function resetState() {
     setResults(null);
@@ -138,19 +161,26 @@ export function InviteMemberDialog({ orgId, onDone }: InviteMemberDialogProps) {
         footer={footer}
       >
         {results !== null ? (
-          <ul className="invite-results">
-            {results.map((row) => {
-              const meta = STATUS_META[row.status];
-              const Icon = meta.icon;
-              return (
-                <li key={row.email} className={`invite-row ${meta.className} motion-status-enter`}>
-                  <Icon size={15} aria-hidden />
-                  <span className="invite-row__email">{row.email}</span>
-                  <span className="invite-row__label">{row.detail ?? meta.label}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <p ref={summaryRef} tabIndex={-1}>
+              <strong>{summarize(results)}</strong>
+              <br />
+              <span className="muted">{context}</span>
+            </p>
+            <ul className="invite-results">
+              {results.map((row) => {
+                const meta = STATUS_META[row.status];
+                const Icon = meta.icon;
+                return (
+                  <li key={row.email} className={`invite-row ${meta.className} motion-status-enter`}>
+                    <Icon size={15} aria-hidden />
+                    <span className="invite-row__email">{row.email}</span>
+                    <span className="invite-row__label">{row.detail ? `${meta.label} : ${row.detail}` : meta.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         ) : (
           <>
             <label className="field-block" htmlFor="invite-emails">
@@ -182,6 +212,8 @@ export function InviteMemberDialog({ orgId, onDone }: InviteMemberDialogProps) {
               </select>
               <span className="pref__hint">Le préréglage de permissions du rôle est appliqué automatiquement (additif).</span>
             </label>
+
+            <p><strong>{context}</strong></p>
           </>
         )}
       </Modal>

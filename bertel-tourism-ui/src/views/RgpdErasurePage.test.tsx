@@ -940,6 +940,165 @@ describe('RgpdErasurePage', () => {
     });
   });
 
+  describe('priorité à la reprise', () => {
+    const submitButton = () => screen.getByRole('button', { name: 'Anonymiser le sujet' });
+    const precedes = (first: Node, second: Node) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('affiche la reprise avant le formulaire et bloque la demande sans reprise automatique', async () => {
+      window.localStorage.setItem(KEY_A, REFERENCE_A);
+      render(<RgpdErasurePage />);
+      const resume = await screen.findByRole('button', { name: RESUME_BUTTON });
+      setUuidSubject();
+
+      expect(precedes(resume, screen.getByText('Type de sujet'))).toBe(true);
+      expect(screen.getByRole('note', { name: 'Nouvelle demande bloquée' })).toBeInTheDocument();
+      expect(submitButton()).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(submitButton());
+      await flush();
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.activeElement).toContainElement(screen.getByRole('button', { name: RESUME_BUTTON }));
+      expect(document.activeElement).not.toBe(screen.getByRole('button', { name: RESUME_BUTTON }));
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('signale une référence invalide dès le montage, sans reprise ni réécriture', async () => {
+      window.localStorage.setItem(KEY_A, '{"version":1}');
+      render(<RgpdErasurePage />);
+      expect(await screen.findByText('Référence de reprise inutilisable')).toBeInTheDocument();
+      setUuidSubject();
+
+      expect(submitButton()).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.queryByRole('button', { name: RESUME_BUTTON })).not.toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem(KEY_A)).toBe('{"version":1}');
+    });
+
+    it('débloque la demande après une reprise confirmée, avec confirmation toujours requise', async () => {
+      window.localStorage.setItem(KEY_A, REFERENCE_A);
+      handlers.lookup = async () => reply({ requestId: REQUEST_ID, operationId: OPERATION_ID });
+      handlers.resume = async () => reply(completedFor(REQUEST_ID));
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      fireEvent.click(await screen.findByRole('button', { name: RESUME_BUTTON }));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Nettoyage repris et terminé.'));
+
+      expect(submitButton()).not.toHaveAttribute('aria-disabled');
+      expect(screen.queryByRole('note', { name: 'Nouvelle demande bloquée' })).not.toBeInTheDocument();
+      expect(await openAnonymizeDialog()).toBeInTheDocument();
+      expect(calls('start')).toHaveLength(0);
+    });
+
+    it("n'affiche pas la référence d'un autre compte comme blocage", async () => {
+      window.localStorage.setItem(KEY_A, '{"version":1}');
+      render(<RgpdErasurePage />);
+      expect(await screen.findByText('Référence de reprise inutilisable')).toBeInTheDocument();
+
+      act(() => identity(USER_B, 2));
+
+      expect(screen.queryByText('Référence de reprise inutilisable')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('focus vers le rapport déplacé', () => {
+    const report = () => screen.getByRole('region', { name: "Rapport d'effacement" });
+
+    async function startResume() {
+      window.localStorage.setItem(KEY_A, REFERENCE_A);
+      const resume = deferred<Reply>();
+      handlers.lookup = async () => reply({ requestId: REQUEST_ID, operationId: OPERATION_ID });
+      handlers.resume = () => resume.promise;
+      render(<RgpdErasurePage />);
+      fireEvent.click(await screen.findByRole('button', { name: RESUME_BUTTON }));
+      await waitFor(() => expect(calls('resume')).toHaveLength(1));
+      return async () => {
+        await act(async () => resume.resolve(reply(completedFor(REQUEST_ID))));
+        await flush();
+        await flush();
+      };
+    }
+
+    it('après un START incomplet, focalise la région et non la reprise', async () => {
+      handlers.start = async (body) => reply(partialFor(body.requestId as string), 207);
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      await confirmAnonymize();
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(report()).toHaveFocus());
+      expect(report()).toHaveAttribute('tabindex', '-1');
+      expect(within(report()).getByRole('status')).toBeInTheDocument();
+      expect(toast.warning).toHaveBeenCalledWith('Effacement enregistré, nettoyage incomplet — consultez le rapport.');
+      expect(calls('resume')).toEqual([]);
+    });
+
+    it('après une reprise libérée, focalise le rapport replacé sous le formulaire', async () => {
+      const finish = await startResume();
+      await finish();
+      await waitFor(() => expect(report()).toHaveFocus());
+    });
+
+    it('ne prend pas le focus au montage', async () => {
+      window.localStorage.setItem(KEY_A, REFERENCE_A);
+      render(<RgpdErasurePage />);
+      await screen.findByRole('button', { name: RESUME_BUTTON });
+      await flush();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('ne prend pas le focus pendant une saisie', async () => {
+      const finish = await startResume();
+      act(() => reasonField().focus());
+      await finish();
+      expect(reasonField()).toHaveFocus();
+    });
+
+    it('ne prend pas le focus quand un dialogue reste ouvert', async () => {
+      const finish = await startResume();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      document.body.appendChild(dialog);
+      try {
+        await finish();
+        expect(report()).not.toHaveFocus();
+      } finally {
+        dialog.remove();
+      }
+    });
+
+    it('après un START, abandonne devant un autre dialogue sans différer le focus', async () => {
+      const start = deferred<Reply>();
+      handlers.start = () => start.promise;
+      render(<RgpdErasurePage />);
+      setUuidSubject();
+      await confirmAnonymize();
+      await waitFor(() => expect(calls('start')).toHaveLength(1));
+      const other = document.createElement('div');
+      other.setAttribute('role', 'dialog');
+      document.body.appendChild(other);
+      try {
+        await act(async () => start.resolve(reply(partialFor(calls('start')[0].requestId as string), 207)));
+        await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+      } finally {
+        other.remove();
+      }
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      expect(report()).not.toHaveFocus();
+    });
+
+    it('ne prend pas le focus après un changement de compte', async () => {
+      window.localStorage.setItem(KEY_B, REFERENCE_B);
+      const finish = await startResume();
+      act(() => identity(USER_B, 2));
+      await finish();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(report()).not.toHaveFocus();
+    });
+  });
+
   describe('résultat lié mais hors contrat', () => {
     it.each([
       ['operationId non UUID', { operationId: 'not-an-operation-uuid' }],

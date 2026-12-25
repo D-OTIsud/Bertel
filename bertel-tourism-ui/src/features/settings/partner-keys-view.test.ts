@@ -1,5 +1,5 @@
 import type { PartnerKey } from '../../services/partner-keys';
-import { IDLE_AFTER_DAYS, isIdle, lastUseLabel, splitKeys, summarize } from './partner-keys-view';
+import { IDLE_AFTER_DAYS, isIdle, isNeverUsed, lastUseLabel, splitKeys, summarize } from './partner-keys-view';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date('2026-11-11T12:00:00Z');
@@ -79,10 +79,14 @@ describe('lastUseLabel', () => {
 });
 
 describe('isIdle', () => {
-  it('only considers active keys idle and treats never-used keys as idle', () => {
+  it('only considers active keys idle and keeps never-used keys apart', () => {
     expect(IDLE_AFTER_DAYS).toBe(30);
-    expect(isIdle(key(), now)).toBe(true);
-    expect(isIdle(key({ lastUsedAt: 'invalid' }), now)).toBe(true);
+    expect(isIdle(key(), now)).toBe(false);
+    expect(isIdle(key({ lastUsedAt: 'invalid' }), now)).toBe(false);
+    expect(isNeverUsed(key())).toBe(true);
+    expect(isNeverUsed(key({ lastUsedAt: 'invalid' }))).toBe(true);
+    expect(isNeverUsed(key({ isActive: false }))).toBe(false);
+    expect(isNeverUsed(key({ lastUsedAt: daysAgo(100) }))).toBe(false);
     expect(isIdle(key({ isActive: false }), now)).toBe(false);
     expect(isIdle(key({ isActive: false, lastUsedAt: daysAgo(100) }), now)).toBe(false);
   });
@@ -107,10 +111,10 @@ describe('summarize', () => {
       key({ id: 'future', lastUsedAt: daysAgo(-1) }),
       key({ id: 'revoked', isActive: false, lastUsedAt: daysAgo(0) }),
     ];
-    expect(summarize(active, now)).toEqual({ activeCount: 7, usedLast7Days: 2, idleCount: 2 });
+    expect(summarize(active, now)).toEqual({ activeCount: 7, usedLast7Days: 2, idleCount: 1, neverUsedCount: 1 });
   });
 
   it('returns zeros for an empty list', () => {
-    expect(summarize([], now)).toEqual({ activeCount: 0, usedLast7Days: 0, idleCount: 0 });
+    expect(summarize([], now)).toEqual({ activeCount: 0, usedLast7Days: 0, idleCount: 0, neverUsedCount: 0 });
   });
 });

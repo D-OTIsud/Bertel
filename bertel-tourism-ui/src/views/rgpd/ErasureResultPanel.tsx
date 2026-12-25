@@ -111,9 +111,9 @@ export function ErasureResultPanel({
         </div>
       </div>
 
-      <dl className="grid grid-cols-4 gap-2">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-shellLg border border-line bg-bgTint p-2 text-center">
+          <div key={stat.label} className="min-w-0 rounded-shellLg border border-line bg-bgTint p-2 text-center [overflow-wrap:anywhere]">
             <dt className="text-xs text-ink-2">{stat.label}</dt>
             <dd className="text-base font-semibold text-ink">{stat.value}</dd>
           </div>

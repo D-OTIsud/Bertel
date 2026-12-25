@@ -27,6 +27,7 @@ import { ActorSectionVisibilityForm } from '../features/orgs/ActorSectionVisibil
 import { ProfileEditModal } from '../features/settings/ProfileEditModal';
 import { MfaSettings } from '../features/settings/MfaSettings';
 import { SettingsRail } from './SettingsRail';
+import { SettingsMobileNav } from './SettingsMobileNav';
 import { buildSettingsNav, resolveSettingsSection } from './settings-nav';
 import TeamAdminPage from './TeamAdminPage';
 import { RefCatalogAdmin } from './RefCatalogAdmin';
@@ -314,7 +315,9 @@ export default function SettingsPage() {
   return (
     <section className="page-grid p-4">
       <div className="settings-console">
-        <SettingsRail groups={settingsNav} activeSection={activeSection} onSelect={selectSection} />
+        <SettingsMobileNav activeSection={activeSection}>
+          <SettingsRail groups={settingsNav} activeSection={activeSection} onSelect={selectSection} />
+        </SettingsMobileNav>
         <div className="settings-panel">
 
       {activeSection === 'session' && (

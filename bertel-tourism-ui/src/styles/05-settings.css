@@ -145,9 +145,44 @@
 .diag__line { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
 .diag__line .mono { font-family: var(--font-mono); color: var(--ink-2); }
 
+/* Sommaire mobile : inexistant sur bureau (le rail reste l'enfant direct de la grille). */
+.settings-mobile-nav,
+.settings-mobile-nav__panel { display: contents; }
+.settings-mobile-nav__toggle { display: none; }
+
 @media (max-width: 860px) {
-  .settings-console { grid-template-columns: 1fr; }
+  .settings-console { grid-template-columns: minmax(0, 1fr); }
   .settings-rail { border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings-mobile-nav { display: block; min-width: 0; }
+  .settings-mobile-nav__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-soft);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .settings-mobile-nav__toggle:focus-visible { outline: 2px solid var(--theme-primary); outline-offset: -2px; }
+  .settings-mobile-nav__toggle > svg { flex: none; }
+  .settings-mobile-nav.is-open .settings-mobile-nav__toggle > svg { transform: rotate(180deg); }
+  .settings-mobile-nav__current { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+  .settings-mobile-nav__scope { color: var(--text-muted); font-size: 12px; }
+  .settings-mobile-nav__panel { display: none; }
+  .settings-mobile-nav.is-open .settings-mobile-nav__panel { display: block; }
+  .settings-rail__item { min-height: 44px; }
+  .settings-rail__item-label { overflow-wrap: anywhere; }
+  .settings-panel { padding: 16px 12px; }
+  .settings-pane__head { flex-wrap: wrap; }
+  .settings-pane__actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .settings-pane__actions > button { flex: 1 1 auto; max-width: 100%; min-height: 44px; white-space: normal; }
 }
 
 /* §211 — administration generee des catalogues : familles / catalogue / valeurs. */

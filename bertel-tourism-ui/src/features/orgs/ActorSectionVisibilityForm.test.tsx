@@ -149,11 +149,24 @@ describe('plancher dur — l’écran ne propose jamais un geste que le serveur 
     expect(mocked.setActorSectionVisibility).not.toHaveBeenCalled();
   });
 
-  it('dit ce qui reste interne quoi qu’il arrive, photos comprises', async () => {
+  it('distingue la gestion interne, jamais visible, des photos réglées séparément', async () => {
     renderForm();
-    expect(await screen.findByText(/jamais visible/i)).toBeInTheDocument();
-    expect(screen.getByText(/Gestion interne/i)).toBeInTheDocument();
-    expect(screen.getByText(/Photos/)).toBeInTheDocument();
-    expect(screen.getByText(/Lecture seule/i)).toBeInTheDocument();
+    const interne = (await screen.findByText(/Gestion interne/i)).closest('li');
+    expect(interne).toHaveTextContent(/jamais visible par les prestataires/i);
+    const photos = screen.getByText('Photos').closest('li');
+    expect(photos).toHaveTextContent('La consultation ou la gestion des photos est définie séparément.');
+    expect(photos).not.toHaveTextContent(/jamais visible|lecture seule/i);
+  });
+});
+
+describe('portée d’un changement', () => {
+  it('annonce l’effet immédiat et nomme le type de fiche affiché', async () => {
+    renderForm();
+    const select = screen.getByLabelText('Type de fiche') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'RES' } });
+    const label = select.options[select.selectedIndex].text;
+    expect(screen.getByRole('heading', { name: `Rubriques · ${label}` })).toBeInTheDocument();
+    expect(screen.getByText(/s’applique immédiatement à tous les prestataires de ce type de fiche/)).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: /Vos horaires/ })).toBeInTheDocument();
   });
 });

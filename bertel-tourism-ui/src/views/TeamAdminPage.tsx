@@ -315,7 +315,7 @@ function ScopedTeam({ live }: { live: () => boolean }) {
           )}
           {canManageOrgDefaults ? (
             effectiveOrgId && (businessReady || data.refreshingInvite) && (
-              <InviteMemberDialog key={selection.version} orgId={effectiveOrgId} onDone={() => { if (current()) reload(true); }} />
+              <InviteMemberDialog key={selection.version} orgId={effectiveOrgId} orgName={orgs.find(o => o.id === effectiveOrgId)?.name} onDone={() => { if (current()) reload(true); }} />
             )
           ) : (
             <>

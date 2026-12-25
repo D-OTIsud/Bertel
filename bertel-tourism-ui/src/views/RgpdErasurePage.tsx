@@ -122,6 +122,71 @@ function AccountErasurePage() {
   const [done, setDone] = useState<DoneState | null>(null);
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
   const [resolverKey, setResolverKey] = useState(0);
+  // Compte dont la référence enregistrée ne peut pas être exploitée (invalide ou illisible).
+  const [unusableOwnerKey, setUnusableOwnerKey] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const recoveryZoneRef = useRef<HTMLDivElement>(null);
+
+  // Le focus va sur la zone, jamais sur le bouton : une touche Entrée répétée ne lance pas de reprise.
+  useEffect(() => {
+    if (focusRequest) recoveryZoneRef.current?.focus();
+  }, [focusRequest]);
+
+  // Rapport déplacé par le retour d'une action explicite : y guider l'utilisateur, une seule fois.
+  const [reportFocus, setReportFocus] = useState<{
+    owner: Owner;
+    /** Notre confirmation encore en fermeture (START) ; null pour une reprise. */
+    dialog: Element | null;
+    /** Élément auquel la fermeture de la confirmation rend le focus. */
+    opener: Element | null;
+  } | null>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
+  const confirmContentRef = useRef<HTMLSpanElement>(null);
+  const openerRef = useRef<Element | null>(null);
+
+  // Attente bornée de la seule fermeture de notre confirmation. Un autre dialogue ou une saisie
+  // fait abandonner définitivement : le focus n'est jamais différé au-delà.
+  useEffect(() => {
+    if (!reportFocus || busy || resuming) return;
+    const { owner, dialog, opener } = reportFocus;
+    let timer: number | undefined;
+    let attempts = 20; // 1 s au plus, pour un fondu de sortie de 220 ms.
+    let closed = false;
+    const outside = (node: Node | null) => !dialog?.contains(node);
+    const interrupted = () => {
+      const otherDialog = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')]
+        .some((element) => element !== dialog);
+      const active = document.activeElement;
+      const typing = active !== opener && outside(active) &&
+        active?.matches('input, textarea, select, [contenteditable="true"]');
+      return otherDialog || typing || !ownerIsCurrent(owner);
+    };
+    const stop = () => {
+      window.clearTimeout(timer);
+      for (const type of ['keydown', 'pointerdown', 'input']) document.removeEventListener(type, onUserInput, true);
+    };
+    const abandon = () => {
+      stop();
+      setReportFocus(null);
+    };
+    function onUserInput(event: Event) {
+      if (outside(event.target as Node)) abandon();
+    }
+    function check() {
+      if (interrupted() || attempts-- <= 0) return abandon();
+      // Un tour de plus après la disparition : la restauration de focus Radix passe avant.
+      if (closed) {
+        reportRef.current?.focus({ preventScroll: true });
+        reportRef.current?.scrollIntoView?.({ block: 'start' });
+        return abandon();
+      }
+      closed = !dialog?.isConnected;
+      timer = window.setTimeout(check, 50);
+    }
+    for (const type of ['keydown', 'pointerdown', 'input']) document.addEventListener(type, onUserInput, true);
+    check();
+    return stop;
+  }, [reportFocus, busy, resuming]);
 
   const currentSnapshot: ErasureSnapshot = {
     subjectKind,
@@ -157,9 +222,11 @@ function AccountErasurePage() {
     const owner = ownerOf(useSessionStore.getState());
     if (!allowed || !owner || owner.key !== ownerKey) {
       setRecovery(null);
+      setUnusableOwnerKey(null);
       return;
     }
     const stored = readStartReference(owner.userId);
+    setUnusableOwnerKey(stored.kind === 'present' || stored.kind === 'absent' ? null : owner.key);
     setRecovery(stored.kind === 'present' ? { ownerKey: owner.key, reference: stored.reference } : null);
   }, [ownerKey, allowed]);
 
@@ -196,6 +263,7 @@ function AccountErasurePage() {
 
   function openConfirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setReportFocus(null);
     if (!hasSubject) {
       toast.error('Sélectionnez ou saisissez un sujet valide.');
       return;
@@ -206,11 +274,19 @@ function AccountErasurePage() {
       return;
     }
     const stored = readStartReference(owner.userId);
+    setUnusableOwnerKey(stored.kind === 'present' || stored.kind === 'absent' ? null : owner.key);
     if (stored.kind !== 'absent') {
       if (stored.kind === 'present') showBlockedReference(owner, stored.reference);
+      setFocusRequest((count) => count + 1);
       toast.error("Échec de l'effacement.");
       return;
     }
+    // Référence résolue ailleurs (autre onglet) : l'ancien rapport et sa reprise sont périmés.
+    if (recovery) {
+      setRecovery(null);
+      setDone(null);
+    }
+    openerRef.current = document.activeElement;
     setConfirmation({ owner, snapshot: currentSnapshot });
   }
 
@@ -301,7 +377,9 @@ function AccountErasurePage() {
           setResolverKey((key) => key + 1);
         }
       } else {
-        toast.warning("Effacement enregistré, nettoyage incomplet — voir le rapport ci-dessous.");
+        toast.warning('Effacement enregistré, nettoyage incomplet — consultez le rapport.');
+        const dialog = confirmContentRef.current?.closest('[role="dialog"]') ?? null;
+        setReportFocus({ owner, dialog, opener: openerRef.current });
       }
     } catch (err) {
       if (ownerIsCurrent(owner)) toast.error(strictErrorMessage(err, "Échec de l'effacement."));
@@ -320,7 +398,9 @@ function AccountErasurePage() {
     if (!owner || runRef.current || resumeRef.current) return;
     const run = {};
     resumeRef.current = run;
+    setReportFocus(null);
     setResuming(true);
+    let reportMoved = false;
     const live = () => resumeRef.current === run && ownerIsCurrent(owner);
     try {
       const token = await readOwnerToken(owner);
@@ -360,8 +440,10 @@ function AccountErasurePage() {
           isCurrent: () => ownerIsCurrent(owner),
         });
         if (!live()) return;
-        if (released) setRecovery(null);
-        else if (!referenceIsCurrent(owner, reference)) return;
+        if (released) {
+          setRecovery(null);
+          reportMoved = true;
+        } else if (!referenceIsCurrent(owner, reference)) return;
       }
 
       setDone((previous) => ({
@@ -379,6 +461,7 @@ function AccountErasurePage() {
       } else {
         toast.warning('Nettoyage repris — toujours incomplet, voir le rapport.');
       }
+      if (reportMoved) setReportFocus({ owner, dialog: null, opener: null });
     } catch (err) {
       if (live()) toast.error(strictErrorMessage(err, 'Échec de la reprise.'));
     } finally {
@@ -396,6 +479,41 @@ function AccountErasurePage() {
   const visibleConfirmation = confirmation?.owner.key === ownerKey ? confirmation : null;
   const dialogSnapshot = visibleConfirmation?.snapshot ?? currentSnapshot;
   const dialogIsDelete = dialogSnapshot.mode === 'delete';
+  const unusableReference = !visibleRecovery && ownerKey !== null && unusableOwnerKey === ownerKey;
+  // Pendant un START, la référence présente est celle de la demande en cours.
+  const blocked = !busy && (visibleRecovery !== null || unusableReference);
+
+  const panel = visibleDone ? (
+    <ErasureResultPanel
+      result={visibleDone.result}
+      mode={visibleDone.subject?.mode}
+      subjectLabel={visibleDone.subject ? ERASURE_KIND_LABELS[visibleDone.subject.kind] : undefined}
+      subjectId={visibleDone.subject?.id}
+      reference={visibleRecovery?.reference.requestId}
+      onResume={visibleRecovery ? () => resumeCleanup(visibleRecovery.reference) : undefined}
+      resuming={resuming}
+    />
+  ) : (
+    visibleRecovery &&
+    !busy && (
+      <ErasureResultPanel
+        reference={visibleRecovery.reference.requestId}
+        onResume={() => resumeCleanup(visibleRecovery.reference)}
+        resuming={resuming}
+      />
+    )
+  );
+  const resultPanel = panel ? (
+    <div
+      ref={reportRef}
+      role="region"
+      aria-label="Rapport d'effacement"
+      tabIndex={-1}
+      className="scroll-mt-4 rounded-shellXl focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-teal"
+    >
+      {panel}
+    </div>
+  ) : null;
 
   return (
     <section aria-labelledby="rgpd-title" className="mx-auto w-full max-w-2xl space-y-5 p-6">
@@ -428,6 +546,24 @@ function AccountErasurePage() {
         personnelles d&apos;un sujet précis (acteur, contacts privés, CRM, déclarant, avis…) — jamais sur le
         référentiel public. L&apos;anonymisation conserve la structure ; la suppression dure cascade.
       </Callout>
+
+      {(visibleRecovery || unusableReference) && (
+        <div ref={recoveryZoneRef} tabIndex={-1} className="space-y-3">
+          {blocked && (
+            <Callout
+              variant="warn"
+              ariaLabel="Nouvelle demande bloquée"
+              icon={<Info size={16} />}
+              title={visibleRecovery ? 'Reprise à traiter avant toute nouvelle demande' : 'Référence de reprise inutilisable'}
+            >
+              {visibleRecovery
+                ? "La référence de reprise désigne la demande déjà lancée : ce n'est pas l'identifiant du sujet."
+                : "La référence enregistrée dans ce navigateur est invalide ou illisible. La reprise et toute nouvelle demande sont bloquées ici. Conservez les données du navigateur et contactez votre administrateur ou le DPO."}
+            </Callout>
+          )}
+          {visibleRecovery && resultPanel}
+        </div>
+      )}
 
       <form onSubmit={openConfirm} className="space-y-4">
         <fieldset disabled={busy} className="space-y-4 border-0 p-0">
@@ -475,40 +611,26 @@ function AccountErasurePage() {
           <button
             type="submit"
             disabled={busy || !hasSubject}
+            // aria-disabled : le bouton reste focalisable et le clic relit le stockage avant de refuser.
+            aria-disabled={blocked || undefined}
+            aria-describedby="rgpd-submit-help"
             className={`inline-flex min-h-[44px] items-center justify-center rounded-shellLg px-4 text-sm font-medium text-white transition-colors disabled:opacity-50 ${
               isDelete ? 'bg-danger-strong hover:opacity-90' : 'bg-teal hover:bg-teal-2'
-            }`}
+            } ${blocked ? 'cursor-not-allowed opacity-50' : ''}`}
           >
             {busy ? 'Traitement…' : isDelete ? 'Supprimer le sujet' : 'Anonymiser le sujet'}
           </button>
-          <p className={isDelete ? 'text-xs text-danger-ink' : 'text-xs text-ink-2'}>
-            {isDelete
-              ? 'Irréversible — confirmation par saisie requise.'
+          <p id="rgpd-submit-help" className={isDelete ? 'text-xs text-danger-ink' : 'text-xs text-ink-2'}>
+            {blocked
+              ? 'Nouvelle demande bloquée — voir l’avertissement ci-dessus.'
+              : isDelete
+              ?'Irréversible — confirmation par saisie requise.'
               : 'Action journalisée. Une confirmation sera demandée.'}
           </p>
         </div>
       </form>
 
-      {visibleDone ? (
-        <ErasureResultPanel
-          result={visibleDone.result}
-          mode={visibleDone.subject?.mode}
-          subjectLabel={visibleDone.subject ? ERASURE_KIND_LABELS[visibleDone.subject.kind] : undefined}
-          subjectId={visibleDone.subject?.id}
-          reference={visibleRecovery?.reference.requestId}
-          onResume={visibleRecovery ? () => resumeCleanup(visibleRecovery.reference) : undefined}
-          resuming={resuming}
-        />
-      ) : (
-        visibleRecovery &&
-        !busy && (
-          <ErasureResultPanel
-            reference={visibleRecovery.reference.requestId}
-            onResume={() => resumeCleanup(visibleRecovery.reference)}
-            resuming={resuming}
-          />
-        )
-      )}
+      {!visibleRecovery && resultPanel}
 
       <ConfirmDialog
         open={visibleConfirmation !== null}
@@ -529,7 +651,7 @@ function AccountErasurePage() {
             : undefined
         }
         message={
-          <span className="block space-y-2">
+          <span ref={confirmContentRef} className="block space-y-2">
             <span className="block">
               Vous allez {dialogIsDelete ? <strong>supprimer définitivement</strong> : 'anonymiser'} le sujet
               ci-dessous. Cette action est journalisée{dialogIsDelete ? ' et irréversible' : ''}.

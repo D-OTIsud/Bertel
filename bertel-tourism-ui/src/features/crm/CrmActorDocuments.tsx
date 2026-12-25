@@ -2,9 +2,9 @@
 import { crmQueryKeys } from '../../lib/crm-query-keys';
 
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ExternalLink, FileText, Trash2, Upload } from 'lucide-react';
+import { ArrowRight, Check, ExternalLink, FileText, Trash2, Upload } from 'lucide-react';
 import {
   listActorSupport,
   listObjectDocumentTypes,
@@ -29,6 +29,7 @@ interface LinkedObjectOption {
 }
 
 interface PromotionDraft {
+  actorId: string;
   document: ActorSupportDocument;
   objectId: string;
   roleCode: string;
@@ -37,6 +38,36 @@ interface PromotionDraft {
 
 function errorMessage(error: unknown): string {
   return strictErrorMessage(error, 'Une erreur est survenue.');
+}
+
+/** Raison qui interdit le transfert, ou `null` si la saisie est valide. */
+function getPromotionBlocker(draft: PromotionDraft, context: {
+  actorId: string;
+  canWrite: boolean;
+  accessToken: string | null;
+  objects: LinkedObjectOption[];
+  documents: ActorSupportDocument[];
+  types: { code: string }[];
+  typesError: boolean;
+  typesLoading: boolean;
+}): string | null {
+  if (!context.canWrite) return CRM_READ_ONLY_REASON;
+  if (!context.accessToken) return 'Session expirée. Reconnectez-vous pour transférer ce document.';
+  if (context.actorId !== draft.actorId
+    || !context.documents.some((document) => document.documentId === draft.document.documentId && document.status === 'active')) {
+    return 'Ce document n’est plus disponible pour le transfert. Fermez cette fenêtre et actualisez la liste.';
+  }
+  if (context.objects.length === 0) return 'Aucun établissement n’est rattaché à cet acteur.';
+  if (!context.objects.some((object) => object.objectId === draft.objectId)) {
+    return draft.objectId
+      ? 'L’établissement choisi n’est plus disponible. Choisissez-en un autre.'
+      : 'Choisissez un établissement pour continuer.';
+  }
+  if (context.typesLoading) return 'Chargement des types de document…';
+  if (context.typesError || context.types.length === 0) return 'Le transfert nécessite un type de document disponible.';
+  if (!context.types.some((type) => type.code === draft.roleCode)) return 'Choisissez un type de document disponible.';
+  if (!draft.title.trim()) return 'Saisissez un titre pour continuer.';
+  return null;
 }
 
 /** Zone d'ajout dédiée au rail droit de l'onglet Documents. */
@@ -135,6 +166,20 @@ export function CrmActorDocuments({
   const queryClient = useQueryClient();
   const accessToken = useSupabaseAccessToken();
   const [promotion, setPromotion] = useState<PromotionDraft | null>(null);
+  const [step, setStep] = useState<'choose' | 'review'>('choose');
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [finalError, setFinalError] = useState<string | null>(null);
+  const promotionInFlight = useRef(false);
+  const pendingFocus = useRef<'title' | 'review' | 'choose' | null>(null);
+  const retryRequested = useRef(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const chooseRef = useRef<HTMLDivElement>(null);
+  const destinationRef = useRef<HTMLInputElement>(null);
+  const typeRef = useRef<HTMLInputElement & HTMLSelectElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const fieldId = useId();
+  const statusId = `${fieldId}-status`;
   const [openingDocumentId, setOpeningDocumentId] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const [deletion, setDeletion] = useState<{
@@ -154,8 +199,6 @@ export function CrmActorDocuments({
     queryFn: listObjectDocumentTypes,
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: crmQueryKeys.actorSupport(actorId) });
-
   const deleteMutation = useMutation({
     mutationFn: async (input: { actorId: string; documentId: string; accessToken: string }) => {
       await deleteActorDocument(input);
@@ -169,22 +212,21 @@ export function CrmActorDocuments({
   });
 
   const promoteMutation = useMutation({
-    mutationFn: async (draft: PromotionDraft) => {
-      if (!accessToken) throw new Error('Session expirée.');
-      const firstTypeCode = documentTypesQuery.data?.[0]?.code ?? '';
+    mutationFn: async (draft: PromotionDraft & { accessToken: string }) => {
       await promoteActorDocument({
-        actorId,
+        actorId: draft.actorId,
         documentId: draft.document.documentId,
         objectId: draft.objectId,
-        roleCode: draft.roleCode || firstTypeCode,
+        roleCode: draft.roleCode,
         title: draft.title.trim(),
-        accessToken,
+        accessToken: draft.accessToken,
       });
     },
-    onSuccess: () => {
+    onSuccess: (_result, draft) => {
       setPromotion(null);
-      void refresh();
+      void queryClient.invalidateQueries({ queryKey: crmQueryKeys.actorSupport(draft.actorId) });
     },
+    onSettled: () => { promotionInFlight.current = false; },
   });
 
   async function openDocument(documentId: string) {
@@ -242,11 +284,106 @@ export function CrmActorDocuments({
     return () => window.clearTimeout(timer);
   }, [deletion, documents, actorId, canWrite, accessToken]);
   const documentTypes = documentTypesQuery.data ?? [];
-  const selectedPromotionType = promotion?.roleCode || documentTypes[0]?.code || '';
-  const canPromote = Boolean(
-    promotion && promotion.objectId && selectedPromotionType && promotion.title.trim() && !promoteMutation.isPending,
-  );
+  // La saisie survit aux rafraîchissements : on revalide donc chaque choix contre les listes courantes.
+  const destination = objects.find((object) => object.objectId === promotion?.objectId);
+  const promotionType = documentTypesQuery.isError
+    ? undefined
+    : documentTypes.find((type) => type.code === promotion?.roleCode);
+  const promotionBlocker = promotion
+    ? getPromotionBlocker(promotion, {
+      actorId, canWrite, accessToken, objects, documents, types: documentTypes,
+      typesError: documentTypesQuery.isError, typesLoading: documentTypesQuery.isLoading,
+    })
+    : null;
   const mutationError = deleteError ?? promoteMutation.error;
+
+  // Le type par défaut n'est fixé qu'une fois : un choix disparu n'est jamais remplacé.
+  const firstTypeCode = documentTypesQuery.isError ? undefined : documentTypes[0]?.code;
+  useEffect(() => {
+    if (!firstTypeCode) return;
+    setPromotion((current) => current && !current.roleCode ? { ...current, roleCode: firstTypeCode } : current);
+  }, [firstTypeCode, promotion?.roleCode]);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    if (target === 'title') titleRef.current?.focus();
+    else if (target === 'review') reviewRef.current?.focus();
+    else (destinationRef.current ?? chooseRef.current?.querySelector<HTMLElement>('input, button'))?.focus();
+  }, [step, editingTitle]);
+
+  // Après « Réessayer », replacer le focus sur le choix retrouvé (ou de nouveau sur le bouton).
+  useEffect(() => {
+    if (!retryRequested.current || documentTypesQuery.isFetching) return;
+    retryRequested.current = false;
+    const active = document.activeElement;
+    if (active !== document.body && active !== retryRef.current && !active?.matches('[role="dialog"]')) return;
+    (typeRef.current ?? retryRef.current)?.focus();
+  }, [documentTypesQuery.isFetching, documentTypesQuery.dataUpdatedAt, documentTypesQuery.errorUpdatedAt]);
+
+  function openPromotion(source: ActorSupportDocument) {
+    promoteMutation.reset();
+    setStep('choose');
+    setEditingTitle(false);
+    setFinalError(null);
+    pendingFocus.current = null;
+    retryRequested.current = false;
+    setPromotion({
+      actorId,
+      document: source,
+      objectId: objects.length === 1 ? objects[0].objectId : '',
+      roleCode: source.intendedRoleCode ?? firstTypeCode ?? '',
+      title: source.title,
+    });
+  }
+
+  function closePromotion() {
+    if (!promotionInFlight.current) setPromotion(null);
+  }
+
+  function retryTypes() {
+    if (documentTypesQuery.isFetching) return;
+    retryRequested.current = true;
+    void documentTypesQuery.refetch();
+  }
+
+  function reviewPromotion() {
+    if (!promotion || promotionBlocker) return;
+    setFinalError(null);
+    pendingFocus.current = 'review';
+    setStep('review');
+  }
+
+  function backToChoices() {
+    if (promotionInFlight.current) return;
+    promoteMutation.reset();
+    setFinalError(null);
+    pendingFocus.current = 'choose';
+    setStep('choose');
+  }
+
+  function confirmPromotion(event: MouseEvent<HTMLButtonElement>) {
+    // Le second clic d'un double-clic sur « Vérifier » ne vaut pas confirmation.
+    if (event.detail > 1 || step !== 'review' || !promotion || promotionInFlight.current) return;
+    // Lire le cache au moment du clic : il peut précéder le prochain rendu.
+    const support = queryClient.getQueryData<{ documents: ActorSupportDocument[] }>(crmQueryKeys.actorSupport(actorId));
+    const types = queryClient.getQueryState<Awaited<ReturnType<typeof listObjectDocumentTypes>>>(crmQueryKeys.objectDocumentTypes);
+    const blocker = getPromotionBlocker(promotion, {
+      actorId, canWrite, accessToken, objects,
+      documents: support?.documents ?? [],
+      types: types?.data ?? [],
+      typesError: types?.status === 'error',
+      typesLoading: types?.status === 'pending',
+    });
+    if (blocker || !accessToken) {
+      setFinalError(blocker);
+      return;
+    }
+    promotionInFlight.current = true;
+    setFinalError(null);
+    promoteMutation.mutate({ ...promotion, accessToken });
+  }
 
   return (
     <>
@@ -309,12 +446,7 @@ export function CrmActorDocuments({
                           className="crm-btn sm"
                           disabled={!canWrite || objects.length === 0}
                           title={objects.length === 0 ? 'Rattachez d’abord un établissement pour transférer ce document.' : undefined}
-                          onClick={() => setPromotion({
-                            document,
-                            objectId: objects[0]?.objectId ?? '',
-                            roleCode: document.intendedRoleCode ?? documentTypes[0]?.code ?? '',
-                            title: document.title,
-                          })}
+                          onClick={() => openPromotion(document)}
                         >
                           <ArrowRight size={11} aria-hidden /> Transférer
                         </button>
@@ -338,6 +470,9 @@ export function CrmActorDocuments({
                 </li>
               ))}
             </ul>
+          )}
+          {canWrite && objects.length === 0 && documents.some((document) => document.status === 'active') && (
+            <p className="crm-rail__note">Rattachez d’abord un établissement pour transférer un document.</p>
           )}
           {(openError || mutationError) && (
             <div className="inline-alert" role="alert">{openError ?? deleteError ?? errorMessage(mutationError)}</div>
@@ -366,68 +501,168 @@ export function CrmActorDocuments({
 
       {promotion && (
         <CrmModal
-          title="Transférer vers un établissement"
-          onClose={() => !promoteMutation.isPending && setPromotion(null)}
-          footer={
+          title={step === 'review' ? 'Vérifiez la destination' : 'Transférer un document'}
+          onClose={closePromotion}
+          footer={step === 'choose' ? (
             <>
-              <button type="button" className="crm-btn" disabled={promoteMutation.isPending} onClick={() => setPromotion(null)}>
+              <button key="cancel" type="button" className="crm-btn crm-transfer__secondary" onClick={closePromotion}>
                 Annuler
               </button>
               <button
+                key="verify"
                 type="button"
-                className="crm-btn primary"
-                disabled={!canPromote}
-                onClick={() => promoteMutation.mutate({ ...promotion, roleCode: selectedPromotionType })}
+                className="crm-btn primary crm-transfer__main"
+                disabled={Boolean(promotionBlocker)}
+                aria-describedby={statusId}
+                onClick={reviewPromotion}
+              >
+                Vérifier
+              </button>
+            </>
+          ) : (
+            <>
+              <button key="back" type="button" className="crm-btn crm-transfer__secondary" disabled={promoteMutation.isPending} onClick={backToChoices}>
+                Retour
+              </button>
+              <button
+                key="transfer"
+                type="button"
+                className="crm-btn primary crm-transfer__main"
+                disabled={!promoteMutation.isPending && Boolean(promotionBlocker)}
+                aria-disabled={promoteMutation.isPending || undefined}
+                aria-describedby={statusId}
+                onClick={confirmPromotion}
               >
                 {promoteMutation.isPending ? 'Transfert…' : 'Transférer'}
               </button>
             </>
-          }
+          )}
         >
-          <p className="crm-rail__note">
-            Le document sera déplacé dans la bibliothèque de l&apos;établissement et restera visible dans l&apos;historique de l&apos;acteur, sans dupliquer le fichier stocké.
-          </p>
-          <label className="crm-field">
-            Établissement
-            <select
-              aria-label="Établissement destinataire"
-              value={promotion.objectId}
-              onChange={(event) => setPromotion({ ...promotion, objectId: event.target.value })}
-            >
-              {objects.map((object) => <option key={object.objectId} value={object.objectId}>{object.objectName}</option>)}
-            </select>
-          </label>
-          <label className="crm-field">
-            Type de document
-            <select
-              className="crm-select"
-              aria-label="Type du document transféré"
-              value={selectedPromotionType}
-              disabled={documentTypesQuery.isLoading || documentTypesQuery.isError || documentTypes.length === 0}
-              onChange={(event) => setPromotion({ ...promotion, roleCode: event.target.value })}
-            >
-              {documentTypesQuery.isLoading && <option value="">Chargement des types…</option>}
-              {documentTypesQuery.isError && <option value="">Types indisponibles</option>}
-              {!documentTypesQuery.isLoading && !documentTypesQuery.isError && documentTypes.length === 0 && (
-                <option value="">Aucun type disponible</option>
+          {step === 'choose' ? (
+            <div ref={chooseRef} className="crm-transfer">
+              <div className="crm-transfer__card">
+                <p className="crm-transfer__file">
+                  <FileText size={18} aria-hidden />
+                  <strong>{promotion.document.title}</strong>
+                </p>
+                {editingTitle ? (
+                  <label className="crm-field">
+                    Titre
+                    <input
+                      ref={titleRef}
+                      aria-label="Titre du document transféré"
+                      value={promotion.title}
+                      onChange={(event) => setPromotion({ ...promotion, title: event.target.value })}
+                    />
+                  </label>
+                ) : (
+                  <button
+                    type="button"
+                    className="crm-transfer__link"
+                    onClick={() => { pendingFocus.current = 'title'; setEditingTitle(true); }}
+                  >
+                    Modifier le titre
+                  </button>
+                )}
+              </div>
+
+              <fieldset className="crm-transfer__group">
+                <legend>Établissement destinataire</legend>
+                {objects.map((object) => (
+                  <label key={object.objectId} className="crm-transfer__destination">
+                    <input
+                      ref={promotion.objectId === object.objectId ? destinationRef : undefined}
+                      type="radio"
+                      name={`${fieldId}-destination`}
+                      value={object.objectId}
+                      checked={promotion.objectId === object.objectId}
+                      onChange={() => setPromotion({ ...promotion, objectId: object.objectId })}
+                    />
+                    <span>{object.objectName}</span>
+                  </label>
+                ))}
+              </fieldset>
+
+              {documentTypesQuery.isError || (!documentTypesQuery.isLoading && documentTypes.length === 0) ? (
+                <div className="crm-transfer__group">
+                  <p className="crm-transfer__heading">Type de document</p>
+                  <div className="inline-alert" role="alert">
+                    {documentTypesQuery.isError
+                      ? 'Impossible de charger les types de document. Votre saisie est conservée.'
+                      : 'Aucun type de document disponible.'}
+                  </div>
+                  <button
+                    ref={retryRef}
+                    type="button"
+                    className="crm-transfer__link"
+                    aria-disabled={documentTypesQuery.isFetching || undefined}
+                    onClick={retryTypes}
+                  >
+                    {documentTypesQuery.isFetching ? 'Nouvel essai…' : 'Réessayer'}
+                  </button>
+                </div>
+              ) : documentTypesQuery.isLoading ? null : documentTypes.length <= 3 ? (
+                <fieldset className="crm-transfer__group">
+                  <legend>Type de document</legend>
+                  <div className="crm-transfer__types">
+                    {documentTypes.map((type, index) => (
+                      <label key={type.code} className="crm-transfer__type">
+                        <input
+                          ref={(promotionType ? promotionType.code === type.code : index === 0) ? typeRef : undefined}
+                          type="radio"
+                          name={`${fieldId}-type`}
+                          value={type.code}
+                          checked={promotion.roleCode === type.code}
+                          onChange={() => setPromotion({ ...promotion, roleCode: type.code })}
+                        />
+                        {promotion.roleCode === type.code && <Check size={16} aria-hidden />}
+                        <span>{type.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : (
+                <label className="crm-transfer__group">
+                  <span className="crm-transfer__heading">Type de document</span>
+                  <select
+                    ref={typeRef}
+                    className="crm-select"
+                    value={promotionType?.code ?? ''}
+                    onChange={(event) => setPromotion({ ...promotion, roleCode: event.target.value })}
+                  >
+                    {!promotionType && <option value="" disabled>Choisir un type</option>}
+                    {documentTypes.map((type) => <option key={type.code} value={type.code}>{type.name}</option>)}
+                  </select>
+                </label>
               )}
-              {documentTypes.map((type) => <option key={type.code} value={type.code}>{type.name}</option>)}
-            </select>
-            {documentTypesQuery.isError && (
-              <span className="crm-field__hint" role="alert">
-                Impossible de charger les types de document. Fermez puis rouvrez cette fenêtre pour réessayer.
-              </span>
-            )}
-          </label>
-          <label className="crm-field">
-            Titre
-            <input
-              aria-label="Titre du document transféré"
-              value={promotion.title}
-              onChange={(event) => setPromotion({ ...promotion, title: event.target.value })}
-            />
-          </label>
-          {promoteMutation.isError && <div className="inline-alert">{errorMessage(promoteMutation.error)}</div>}
+
+              <p id={statusId} className="crm-transfer__status" role="status">{promotionBlocker}</p>
+            </div>
+          ) : (
+            <div className="crm-transfer">
+              <div ref={reviewRef} tabIndex={-1} className="crm-transfer__card" role="group" aria-label="Récapitulatif du transfert">
+                <dl className="crm-transfer__recap">
+                  <dt>Document d’origine</dt>
+                  <dd>{promotion.document.title}</dd>
+                  {promotion.title.trim() !== promotion.document.title && (
+                    <>
+                      <dt>Titre après transfert</dt>
+                      <dd>{promotion.title.trim()}</dd>
+                    </>
+                  )}
+                  <dt>Établissement destinataire</dt>
+                  <dd>{destination?.objectName ?? 'Indisponible'}</dd>
+                  <dt>Type de document</dt>
+                  <dd>{promotionType?.name ?? 'Indisponible'}</dd>
+                </dl>
+              </div>
+              <p className="crm-transfer__status">
+                Le document sera déplacé dans la bibliothèque de l&apos;établissement et restera visible dans l&apos;historique de l&apos;acteur, sans dupliquer le fichier stocké.
+              </p>
+              <p id={statusId} className="crm-transfer__status" role="status">{promotionBlocker ?? finalError}</p>
+              {promoteMutation.isError && <div className="inline-alert" role="alert">{errorMessage(promoteMutation.error)}</div>}
+            </div>
+          )}
         </CrmModal>
       )}
     </>

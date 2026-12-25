@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CrmActorDocuments } from './CrmActorDocuments';
 import { CrmModal } from './CrmModal';
+import { crmQueryKeys } from '../../lib/crm-query-keys';
 import { Sheet, SheetContent, SheetTitle } from '../../components/ui/sheet';
-import { deleteActorDocument } from '../../services/actor-documents';
-import { listActorSupport, type ActorSupportDocument } from '../../services/crm';
+import { deleteActorDocument, promoteActorDocument } from '../../services/actor-documents';
+import { listActorSupport, listObjectDocumentTypes, type ActorSupportDocument } from '../../services/crm';
 
 jest.mock('../../services/crm', () => ({
   listActorSupport: jest.fn(),
@@ -53,6 +54,8 @@ function renderDocuments({ nested = false, crmOnly = false, canWrite = true } = 
 }
 
 beforeEach(() => {
+  jest.mocked(promoteActorDocument).mockClear();
+  jest.mocked(listObjectDocumentTypes).mockReset().mockResolvedValue([{ code: 'devis', name: 'Devis' }]);
   jest.mocked(deleteActorDocument).mockReset().mockResolvedValue(undefined);
   jest.mocked(listActorSupport).mockReset().mockResolvedValue(snapshot());
   mockAccessToken.mockReturnValue('token-test');
@@ -64,6 +67,158 @@ async function requestDeletion(title = 'Devis.pdf') {
   const confirmation = screen.getByRole('dialog', { name: 'Supprimer le document' });
   return { opener, confirmation, confirm: within(confirmation).getByRole('button', { name: 'Supprimer' }) };
 }
+
+const hotel = { objectId: 'obj-1', objectName: 'Hôtel des Fougères' };
+const gite = { objectId: 'obj-2', objectName: 'Gîte des Fougères' };
+
+async function openTransfer(objects = [hotel, gite], document: ActorSupportDocument = firstDocument) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['crm-actor-support', 'actor-1'], snapshot([document]));
+  const content = (list: typeof objects, actorId = 'actor-1', canWrite = true) => <QueryClientProvider client={client}>
+    <CrmActorDocuments actorId={actorId} canWrite={canWrite} objects={list} />
+  </QueryClientProvider>;
+  const result = render(content(objects));
+  await userEvent.click(screen.getByRole('button', { name: 'Transférer' }));
+  const dialog = screen.getByRole('dialog', { name: 'Transférer un document' });
+  return {
+    client,
+    dialog,
+    verify: within(dialog).getByRole('button', { name: 'Vérifier' }),
+    radio: (name: string) => within(dialog).getByRole('radio', { name }),
+    rerender: (list: typeof objects, actorId?: string, canWrite?: boolean) => result.rerender(content(list, actorId, canWrite)),
+  };
+}
+
+async function openReview(objects = [hotel]) {
+  const transfer = await openTransfer(objects);
+  await waitFor(() => expect(transfer.verify).toBeEnabled());
+  await userEvent.click(transfer.verify);
+  return { ...transfer, submit: within(transfer.dialog).getByRole('button', { name: 'Transférer' }) };
+}
+
+it('exige un choix entre deux établissements puis transfère seulement après vérification', async () => {
+  const { dialog, verify, radio } = await openTransfer();
+  expect(radio(hotel.objectName)).not.toBeChecked();
+  expect(radio(gite.objectName)).not.toBeChecked();
+  expect(verify).toBeDisabled();
+  expect(within(dialog).queryByRole('button', { name: 'Transférer' })).not.toBeInTheDocument();
+  expect(dialog).toHaveTextContent('Choisissez un établissement pour continuer.');
+  await userEvent.click(radio(gite.objectName));
+  await waitFor(() => expect(verify).toBeEnabled());
+  await userEvent.click(verify);
+  expect(promoteActorDocument).not.toHaveBeenCalled();
+  expect(dialog).toHaveAccessibleName('Vérifiez la destination');
+  const recap = within(dialog).getByRole('group', { name: 'Récapitulatif du transfert' });
+  expect(recap).toHaveFocus();
+  expect(recap).toHaveTextContent('Gîte des Fougères');
+  expect(recap).toHaveTextContent('Devis');
+  expect(recap).not.toHaveTextContent('Titre après transfert');
+  expect(dialog).toHaveTextContent('historique de l\'acteur, sans dupliquer');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Transférer' }));
+  await waitFor(() => expect(promoteActorDocument).toHaveBeenCalledWith({
+    actorId: 'actor-1', documentId: 'doc-1', objectId: 'obj-2', roleCode: 'devis', title: 'Devis.pdf', accessToken: 'token-test',
+  }));
+  expect(promoteActorDocument).toHaveBeenCalledTimes(1);
+});
+
+it('présélectionne l’unique établissement', async () => {
+  const { verify, radio } = await openTransfer([hotel]);
+  expect(radio(hotel.objectName)).toBeChecked();
+  await waitFor(() => expect(verify).toBeEnabled());
+});
+
+it('valide le titre, le montre au récapitulatif et le conserve au retour', async () => {
+  const { dialog, verify, radio } = await openTransfer();
+  await userEvent.click(radio(gite.objectName));
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Modifier le titre' }));
+  const title = within(dialog).getByRole('textbox', { name: 'Titre du document transféré' });
+  expect(title).toHaveFocus();
+  expect(title).toHaveValue('Devis.pdf');
+  await userEvent.clear(title);
+  expect(verify).toBeDisabled();
+  await userEvent.type(title, 'Assurance 2026');
+  await userEvent.click(verify);
+  expect(dialog).toHaveTextContent('Titre après transfertAssurance 2026');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Retour' }));
+  expect(radio(gite.objectName)).toBeChecked();
+  expect(radio(gite.objectName)).toHaveFocus();
+  expect(within(dialog).getByRole('textbox', { name: 'Titre du document transféré' })).toHaveValue('Assurance 2026');
+  expect(promoteActorDocument).not.toHaveBeenCalled();
+});
+
+it('ignore le second clic d’un double-clic pour le transfert', async () => {
+  const { submit } = await openReview();
+  fireEvent.click(submit, { detail: 2 });
+  expect(promoteActorDocument).not.toHaveBeenCalled();
+});
+
+it('bloque sans remplacer le destinataire disparu', async () => {
+  const { dialog, verify, radio, rerender } = await openTransfer();
+  await userEvent.click(radio(gite.objectName));
+  rerender([hotel]);
+  expect(radio(hotel.objectName)).not.toBeChecked();
+  expect(verify).toBeDisabled();
+  expect(dialog).toHaveTextContent('L’établissement choisi n’est plus disponible.');
+  rerender([]);
+  expect(dialog).toHaveTextContent('Aucun établissement n’est rattaché à cet acteur.');
+  expect(verify).toBeDisabled();
+});
+
+it.each(['object', 'permission', 'token', 'actor', 'document', 'type'] as const)('bloque le transfert vérifié si %s change', async (change) => {
+  const { client, submit, rerender } = await openReview();
+  if (change === 'token') mockAccessToken.mockReturnValue(null);
+  if (change === 'actor') client.setQueryData(['crm-actor-support', 'actor-2'], snapshot());
+  if (change === 'document') act(() => { client.setQueryData(['crm-actor-support', 'actor-1'], snapshot([])); });
+  if (change === 'type') act(() => { client.setQueryData(crmQueryKeys.objectDocumentTypes, [{ code: 'autre', name: 'Autre' }]); });
+  rerender(change === 'object' ? [gite] : [hotel], change === 'actor' ? 'actor-2' : 'actor-1', change !== 'permission');
+  await waitFor(() => expect(submit).toBeDisabled());
+  fireEvent.click(submit);
+  expect(promoteActorDocument).not.toHaveBeenCalled();
+});
+
+it('propose une liste native au-delà de trois types', async () => {
+  jest.mocked(listObjectDocumentTypes).mockResolvedValue(['a', 'b', 'c', 'd'].map((code) => ({ code, name: `Type ${code}` })));
+  const { dialog } = await openTransfer([hotel]);
+  const select = await within(dialog).findByRole('combobox', { name: 'Type de document' });
+  expect(select).toHaveValue('a');
+});
+
+it('reprend après des types indisponibles sans perdre la saisie', async () => {
+  jest.mocked(listObjectDocumentTypes)
+    .mockRejectedValueOnce(new Error('indisponible'))
+    .mockRejectedValueOnce(new Error('toujours indisponible'));
+  const { dialog, verify, radio } = await openTransfer([hotel, gite], { ...firstDocument, intendedRoleCode: 'devis' });
+  await within(dialog).findByText(/Impossible de charger les types de document/);
+  await userEvent.click(radio(gite.objectName));
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Modifier le titre' }));
+  const title = within(dialog).getByRole('textbox', { name: 'Titre du document transféré' });
+  await userEvent.type(title, ' signé');
+  expect(verify).toBeDisabled();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Réessayer' }));
+  await waitFor(() => expect(listObjectDocumentTypes).toHaveBeenCalledTimes(2));
+  await userEvent.click(await within(dialog).findByRole('button', { name: 'Réessayer' }));
+  expect(await within(dialog).findByRole('radio', { name: 'Devis' })).toBeChecked();
+  expect(radio(gite.objectName)).toBeChecked();
+  expect(title).toHaveValue('Devis.pdf signé');
+  expect(verify).toBeEnabled();
+});
+
+it('bloque après un échec de rafraîchissement des types puis reprend', async () => {
+  const { client, dialog, verify } = await openTransfer([hotel]);
+  await waitFor(() => expect(verify).toBeEnabled());
+  jest.mocked(listObjectDocumentTypes).mockRejectedValueOnce(new Error('réseau'));
+  await act(async () => { await client.refetchQueries({ queryKey: crmQueryKeys.objectDocumentTypes }); });
+  await waitFor(() => expect(verify).toBeDisabled());
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Réessayer' }));
+  await waitFor(() => expect(verify).toBeEnabled());
+  expect(within(dialog).getByRole('radio', { name: 'Devis' })).toBeChecked();
+});
+
+it('explique pourquoi le transfert est impossible sans établissement', () => {
+  renderDocuments();
+  expect(screen.getByText('Rattachez d’abord un établissement pour transférer un document.')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Transférer' })[0]).toBeDisabled();
+});
 
 it('rend la confirmation partagée avec le nom, la conséquence et Annuler initialement ciblé', async () => {
   renderDocuments();

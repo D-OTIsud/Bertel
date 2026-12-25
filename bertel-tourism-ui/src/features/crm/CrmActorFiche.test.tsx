@@ -178,11 +178,12 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     const documentRow = (await screen.findByText('accessibilite.png')).closest('.crm-actor-docs__row') as HTMLElement;
     fireEvent.click(within(documentRow).getByRole('button', { name: 'Transférer' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Transférer vers un établissement' });
-    const typeSelect = within(dialog).getByLabelText('Type du document transféré');
-    expect(within(typeSelect).getByRole('option', { name: 'Brochure' })).toHaveValue('brochure');
-    expect(within(typeSelect).getByRole('option', { name: 'Certificat' })).toHaveValue('certificat');
-    expect(typeSelect).toHaveValue('brochure');
+    const dialog = await screen.findByRole('dialog', { name: 'Transférer un document' });
+    const typeGroup = await within(dialog).findByRole('group', { name: 'Type de document' });
+    const brochure = within(typeGroup).getByRole('radio', { name: 'Brochure' });
+    expect(brochure).toHaveAttribute('value', 'brochure');
+    expect(within(typeGroup).getByRole('radio', { name: 'Certificat' })).toHaveAttribute('value', 'certificat');
+    await waitFor(() => expect(brochure).toBeChecked());
   });
 
   // Taille de pièce jointe — `formatDocumentSize` est désormais PARTAGÉE avec CrmTaskModal :

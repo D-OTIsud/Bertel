@@ -56,6 +56,7 @@ describe('SectionMedia', () => {
     ];
     const { result } = renderHook(() => useObjectEditorState('o1', modules));
     const view = render(<SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />);
+    screen.getAllByRole('button', { name: /Plus d’options/ }).forEach((more) => fireEvent.click(more));
     const stars = screen.getAllByRole('button', { name: /photo de couverture/i });
     expect(stars).toHaveLength(2);
     act(() => { fireEvent.click(stars[1]); });
@@ -77,8 +78,162 @@ describe('SectionMedia', () => {
     ];
     const { result } = renderHook(() => useObjectEditorState('o1', modules));
     render(<SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />);
+    screen.getAllByRole('button', { name: /Plus d’options/ }).forEach((more) => fireEvent.click(more));
     const stars = screen.getAllByRole('button', { name: /photo de couverture/i });
     expect(stars[1]).toBeDisabled();
+  });
+
+  function setupThree() {
+    const modules = fullModulesFixture();
+    const base = modules.media.objectItems[0];
+    modules.media.objectItems = [
+      { ...base, id: 'm1', title: 'Première', isMain: true, position: '0' },
+      { ...base, id: 'm2', title: 'Deuxième', isMain: false, position: '1' },
+      { ...base, id: 'm3', title: 'Troisième', isMain: false, position: '2' },
+    ];
+    const { result } = renderHook(() => useObjectEditorState('o1', modules));
+    const section = () => <SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />;
+    const view = render(section());
+    const click = (name: string) => {
+      act(() => { fireEvent.click(screen.getByRole('button', { name })); });
+      view.rerender(section());
+    };
+    const remove = (title: string) => {
+      click(`Plus d’options pour ${title}`);
+      click(`Retirer le média ${title}`);
+    };
+    const undoFirst = () => {
+      act(() => { fireEvent.click(screen.getAllByRole('button', { name: 'Annuler le retrait' })[0]); });
+      view.rerender(section());
+    };
+    const ids = () => result.current.draft.media.objectItems.map((m) => m.id);
+    const mainId = () => result.current.draft.media.objectItems.find((m) => m.isMain)?.id;
+    const commit = (...args: Parameters<typeof result.current.commitModules>) => {
+      act(() => { result.current.commitModules(...args); });
+      view.rerender(section());
+    };
+    const rerender = () => view.rerender(section());
+    return { click, remove, undoFirst, ids, mainId, commit, result, rerender };
+  }
+
+  const undoButtons = () => screen.queryAllByRole('button', { name: 'Annuler le retrait' });
+
+  it('drops the undo once the removal is saved', () => {
+    const { remove, commit } = setupThree();
+    remove('Deuxième');
+    commit(['media']);
+    expect(undoButtons()).toHaveLength(0);
+  });
+
+  it('keeps the undo after a save of another module', () => {
+    const { remove, commit } = setupThree();
+    remove('Deuxième');
+    commit(['generalInfo']);
+    expect(undoButtons()).toHaveLength(1);
+  });
+
+  it('keeps a removal made after the save left, until the next save', () => {
+    const { remove, commit, result } = setupThree();
+    const sentModules = result.current.draft;
+    remove('Deuxième');
+    commit(['media'], { sentModules });
+    expect(undoButtons()).toHaveLength(1);
+    commit(['media']);
+    expect(undoButtons()).toHaveLength(0);
+  });
+
+  it('can undo the removal of a media created locally and not yet saved', () => {
+    const { click, remove, undoFirst, ids } = setupThree();
+    click('+ Ajouter un média');
+    click('save-mock');
+    remove('Sauvé');
+    undoFirst();
+    expect(ids()).toHaveLength(4);
+  });
+
+  it.each([
+    ['Deuxième', 'Première'],
+    ['Première', 'Deuxième'],
+    ['Troisième', 'Première'],
+  ])('restores the main photo after removing all, undoing %s then %s', (first, second) => {
+    const { remove, mainId, rerender } = setupThree();
+    ['Première', 'Deuxième', 'Troisième'].forEach(remove);
+    const undo = (title: string) => {
+      const row = screen.getByText(`« ${title} » sera retiré à l’enregistrement.`).parentElement as HTMLElement;
+      act(() => { fireEvent.click(row.querySelector('button') as HTMLButtonElement); });
+      rerender();
+    };
+    undo(first);
+    expect(mainId()).toBeDefined();
+    undo(second);
+    expect(mainId()).toBe('m1');
+  });
+
+  it('forgets removals when the account changes', () => {
+    const modules = fullModulesFixture();
+    const hook = renderHook(({ user }) => useObjectEditorState('o1', modules, user), { initialProps: { user: 'a' } });
+    const section = () => <SectionMedia editor={hook.result.current} permissions={allowAll} objectId="o1" />;
+    const view = render(section());
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /Plus d’options/ })); });
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /Retirer le média/ })); });
+    view.rerender(section());
+    expect(undoButtons()).toHaveLength(1);
+    hook.rerender({ user: 'b' });
+    view.rerender(section());
+    expect(undoButtons()).toHaveLength(0);
+  });
+
+  it('never exposes signed URL parameters in names', () => {
+    const modules = fullModulesFixture();
+    modules.media.objectItems = [{ ...modules.media.objectItems[0], title: '', url: 'https://cdn.test/a/plage.jpg?token=secret#x' }];
+    const { result } = renderHook(() => useObjectEditorState('o1', modules));
+    const { container } = render(<SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />);
+    expect(screen.getByRole('button', { name: 'Modifier le média plage.jpg' })).toBeInTheDocument();
+    expect(container.querySelector('.media-tile__name')).toHaveTextContent(/^plage\.jpg$/);
+  });
+
+  it('undoing a removal restores the position and the main photo status', () => {
+    const { click, remove, ids, mainId } = setupThree();
+    remove('Première');
+    expect(ids()).toEqual(['m2', 'm3']);
+    expect(screen.getByRole('button', { name: 'Annuler le retrait' })).toHaveFocus();
+    click('Annuler le retrait');
+    expect(ids()).toEqual(['m1', 'm2', 'm3']);
+    expect(mainId()).toBe('m1');
+    expect(screen.getByRole('button', { name: 'Plus d’options pour Première' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Annuler le retrait' })).not.toBeInTheDocument();
+  });
+
+  it('undoing a removal keeps a main photo chosen in the meantime', () => {
+    const { click, remove, ids, mainId } = setupThree();
+    remove('Première');
+    // m3 may already be the cover if removal promoted it; pick one that is not.
+    click(`Plus d’options pour ${mainId() === 'm3' ? 'Deuxième' : 'Troisième'}`);
+    click('Définir comme photo de couverture');
+    const chosen = mainId();
+    click('Annuler le retrait');
+    expect(ids()).toEqual(['m1', 'm2', 'm3']);
+    expect(mainId()).toBe(chosen);
+  });
+
+  it('restores several removals in their original order, whatever the undo order', () => {
+    const { remove, undoFirst, ids, mainId } = setupThree();
+    remove('Deuxième');
+    remove('Première');
+    undoFirst(); // Deuxième, while Première is still pending
+    expect(ids()).toEqual(['m2', 'm3']);
+    undoFirst();
+    expect(ids()).toEqual(['m1', 'm2', 'm3']);
+    expect(mainId()).toBe('m1');
+  });
+
+  it('closes the options with Escape and returns focus to "Plus"', () => {
+    const { click } = setupThree();
+    click('Plus d’options pour Première');
+    const remove = screen.getByRole('button', { name: 'Retirer le média Première' });
+    act(() => { fireEvent.keyDown(remove, { key: 'Escape' }); });
+    expect(screen.queryByRole('button', { name: 'Retirer le média Première' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plus d’options pour Première' })).toHaveFocus();
   });
 
   it('renders a drag handle per tile (position is a real public ordering)', () => {

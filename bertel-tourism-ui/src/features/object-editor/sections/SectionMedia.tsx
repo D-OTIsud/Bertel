@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
-import { Pencil, Star, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react';
 import { Fs, SortableGrid } from '../primitives';
 import type { SectionProps } from './section-types';
 import type { ObjectWorkspaceMediaItem } from '../../../services/object-workspace-parser';
@@ -28,11 +28,91 @@ function mediaBadge(item: ObjectWorkspaceMediaItem) {
 
 function titleFallback(item: ObjectWorkspaceMediaItem) {
   if (item.title) return item.title;
-  if (item.url) {
-    const parts = item.url.split('/');
-    return parts[parts.length - 1] || item.url;
+  return fileName(item.url) || 'sans titre';
+}
+
+/** File name only: never the query (signature), fragment, host or inline data. */
+function fileName(url: string) {
+  if (!url || /^(data|blob):/i.test(url)) return '';
+  const last = url.split(/[?#]/)[0].replace(/^([a-z][a-z\d+.-]*:)?\/\/[^/]*/i, '').split('/').pop() ?? '';
+  try {
+    return decodeURIComponent(last).split(/[?#]/)[0];
+  } catch {
+    return last;
   }
-  return 'sans titre';
+}
+
+/** A removal from the draft that can still be undone. */
+interface PendingRemoval {
+  /** `commitModules` is stable for one object + account: it identifies the editor session. */
+  scope: SectionProps['editor']['commitModules'];
+  /** Draft media the item was removed from. */
+  source: SectionProps['editor']['draft']['media'];
+  /** Whether the last save knows the item, and that save's items. */
+  persisted: boolean;
+  baselineItems: string;
+  item: ObjectWorkspaceMediaItem;
+  /** Ids in display order, including the items already pending removal. */
+  order: string[];
+  wasMain: boolean;
+  /** Main media right after the removal: if it changed since, the newer choice wins. */
+  mainAfter: string | undefined;
+}
+
+/** Puts `id` back into `ids` next to its former neighbours. */
+function insertAt(ids: string[], id: string, order: string[]) {
+  const rank = order.indexOf(id);
+  const before = order.slice(0, rank).reverse().find((other) => ids.includes(other));
+  const after = order.slice(rank + 1).find((other) => ids.includes(other));
+  const index = before !== undefined ? ids.indexOf(before) + 1 : after !== undefined ? ids.indexOf(after) : ids.length;
+  return [...ids.slice(0, index), id, ...ids.slice(index)];
+}
+
+function MediaTileActions({ id, name, onEdit, children }: {
+  id: string;
+  name: string;
+  onEdit: () => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const moreRef = useRef<HTMLButtonElement>(null);
+
+  return (
+    <div
+      className="media-tile__act"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        moreRef.current?.focus();
+      }}
+    >
+      <button type="button" className="media-tile__edit" aria-label={`Modifier le média ${name}`} onClick={onEdit}>
+        <Pencil size={16} aria-hidden="true" />
+        Modifier
+      </button>
+      <button
+        ref={moreRef}
+        type="button"
+        className="media-tile__more"
+        data-focus={`more:${id}`}
+        aria-label={`Plus d’options pour ${name}`}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <MoreHorizontal size={16} aria-hidden="true" />
+        Plus
+      </button>
+      {open && (
+        <div id={panelId} className="media-tile__options" role="group" aria-label={`Options pour ${name}`}>
+          <span className="media-tile__options-name">{name}</span>
+          {children}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function SectionMedia({ editor, permissions: _permissions, objectId, archetype, folded, typeCode }: SectionProps) {
@@ -43,6 +123,49 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
   // untouched (no phantom tile in the grid). Existing-item edits still go
   // through patchObjectMediaItem against the live module.
   const [draftNewItem, setDraftNewItem] = useState<ObjectWorkspaceMediaItem | null>(null);
+  const [removals, setRemovals] = useState<PendingRemoval[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Control to focus once it exists (the focused one is about to disappear).
+  const focusTarget = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!focusTarget.current || !rootRef.current) return;
+    const target = Array.from(rootRef.current.querySelectorAll<HTMLElement>('[data-focus]')).find(
+      (element) => element.dataset.focus === focusTarget.current,
+    );
+    if (!target) return;
+    target.focus();
+    focusTarget.current = null;
+  });
+
+  // Drop, during render, removals that were saved, discarded or belong to another session.
+  const baselineMedia = editor.baseline.media;
+  const baselineIds = new Set(baselineMedia.objectItems.map((m) => m.id));
+  const synced = removals.flatMap((removal) => {
+    if (removal.scope !== editor.commitModules) return [];
+    // A save gives new media their final id.
+    const rename = (id: string) => {
+      const created = removal.source.galleryWriteBaseline?.createdIds?.[id];
+      return created && baselineIds.has(created) ? created : id;
+    };
+    const id = rename(removal.item.id);
+    if (media !== removal.source && media.objectItems.some((m) => m.id === id)) return [];
+    // Still in the acknowledgement: the save left before this removal.
+    const persisted = baselineIds.has(id);
+    if (!persisted && (removal.persisted || JSON.stringify(baselineMedia.objectItems) !== removal.baselineItems)) return [];
+    const order = removal.order.map(rename);
+    const mainAfter = removal.mainAfter && rename(removal.mainAfter);
+    const unchanged = persisted === removal.persisted && mainAfter === removal.mainAfter
+      && order.every((other, index) => other === removal.order[index]);
+    return [unchanged ? removal : { ...removal, item: { ...removal.item, id }, order, mainAfter, persisted }];
+  });
+  if (synced.length !== removals.length || synced.some((removal, index) => removal !== removals[index])) {
+    setRemovals(synced);
+  }
+  const pendingRemovals = synced.filter((removal) => !media.objectItems.some((m) => m.id === removal.item.id));
+  const currentMain = media.objectItems.find((m) => m.isMain)?.id;
+  // A main photo changed since a removal supersedes what that removal could restore.
+  const coverAware = pendingRemovals.map((r) => (r.wasMain && r.mainAfter !== currentMain ? { ...r, wasMain: false } : r));
 
   const naturalSite = typeCode === 'PNA';
   const photoCount = naturalSite ? countObjectPhotos(media) : media.objectItems.filter(isVisualMedia).length;
@@ -64,8 +187,58 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
     setEditing(item.id);
   }
 
-  function handleDelete(id: string) {
-    editor.replaceModule('media', removeObjectMediaItem(media, id));
+  // Draft only: no file is ever deleted here.
+  function handleDelete(item: ObjectWorkspaceMediaItem) {
+    const next = removeObjectMediaItem(media, item.id);
+    const mainAfter = next.objectItems.find((m) => m.isMain)?.id;
+    // A cover inherited from an earlier pending removal still belongs to that one.
+    const inherited = coverAware.some((r) => r.wasMain && r.mainAfter === item.id);
+    const order = pendingRemovals.reduceRight(
+      (ids, r) => (ids.includes(r.item.id) ? ids : insertAt(ids, r.item.id, r.order)),
+      media.objectItems.map((m) => m.id),
+    );
+    setRemovals([
+      ...coverAware.map((r) => (r.wasMain && r.mainAfter === item.id ? { ...r, mainAfter } : r)),
+      {
+        scope: editor.commitModules,
+        source: media,
+        persisted: baselineIds.has(item.id),
+        baselineItems: JSON.stringify(baselineMedia.objectItems),
+        item,
+        order,
+        wasMain: item.isMain && !inherited,
+        mainAfter,
+      },
+    ]);
+    focusTarget.current = `undo:${item.id}`;
+    editor.replaceModule('media', next);
+  }
+
+  // Re-inserts into the CURRENT draft, so later edits are kept.
+  function handleUndo(removal: PendingRemoval) {
+    const { id } = removal.item;
+    // Never leave the grid without a main photo.
+    const restoreMain = !currentMain || (removal.wasMain && currentMain === removal.mainAfter);
+    const restored = { ...removal.item, isMain: false };
+    const items = insertAt(media.objectItems.map((m) => m.id), id, removal.order).map(
+      (itemId) => media.objectItems.find((m) => m.id === itemId) ?? restored,
+    );
+    const next = reorderObjectMediaItems({ ...media, objectItems: items }, items);
+    setRemovals(
+      coverAware
+        .filter((r) => r.item.id !== id)
+        // The original main photo can still take over from this stand-in.
+        .map((r) => (!currentMain && r.wasMain ? { ...r, mainAfter: id } : r)),
+    );
+    focusTarget.current = `more:${id}`;
+    editor.replaceModule('media', restoreMain ? patchObjectMediaItem(next, id, { isMain: true }) : next);
+  }
+
+  function handleSetCover(id: string) {
+    // An explicit choice must survive a later undo.
+    setRemovals(pendingRemovals.map((r) => ({ ...r, wasMain: false })));
+    focusTarget.current = `more:${id}`;
+    editor.replaceModule('media', patchObjectMediaItem(media, id, { isMain: true }));
   }
 
   // Resolve the item the modal is editing: an existing saved item, or — if the
@@ -89,25 +262,39 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
       {unavailable && <ModuleUnavailableNotice reason={media.unavailableReason as string} />}
 
       {!unavailable && (
+      <div ref={rootRef}>
+      {pendingRemovals.map((removal) => (
+        <div key={removal.item.id} className="media-removal">
+          <span role="status">« {titleFallback(removal.item)} » sera retiré à l’enregistrement.</span>
+          <button type="button" data-focus={`undo:${removal.item.id}`} onClick={() => handleUndo(removal)}>
+            Annuler le retrait
+          </button>
+        </div>
+      ))}
       <SortableGrid
         items={media.objectItems}
         getId={(item) => item.id}
         className="media-grid"
         onReorder={(next) => editor.replaceModule('media', reorderObjectMediaItems(media, next))}
-        renderItem={(item, _index, handle) => (
+        renderItem={(item, index, handle) => (
           <article className="media-tile">
-            {isVisualMedia(item) && item.url ? (
-              <PhotoVariantImage size="small" loading="lazy" decoding="async" src={item.url} alt={item.description || item.title || 'Média'} />
-            ) : (
-              <div className="media-tile__badge">{mediaBadge(item)}</div>
-            )}
-            {item.isMain && <span className="media-tile__cover">★</span>}
+            <div className="media-tile__preview">
+              {isVisualMedia(item) && item.url ? (
+                <PhotoVariantImage size="small" loading="lazy" decoding="async" src={item.url} alt={item.description || item.title || 'Média'} />
+              ) : (
+                <div className="media-tile__badge">{mediaBadge(item)}</div>
+              )}
+              <div className="media-tile__handle">{handle}</div>
+            </div>
+            <div className="media-tile__meta">
+              {item.isMain && <span className="media-tile__cover">Photo principale</span>}
+              <span className="media-tile__position">{index + 1} sur {media.objectItems.length}</span>
+            </div>
             <div className="media-tile__info">
               <span className="media-tile__type">{item.typeLabel}</span>
               <span className="media-tile__name">{titleFallback(item)}</span>
             </div>
-            <div className="media-tile__act">
-              {handle}
+            <MediaTileActions id={item.id} name={titleFallback(item)} onEdit={() => setEditing(item.id)}>
               <button
                 type="button"
                 className={`cover-btn${item.isMain ? ' is-on' : ''}`}
@@ -117,28 +304,25 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
                 // a video can never be the cover (the cache pick is photo-shaped).
                 disabled={item.isMain || item.typeCode === 'video'}
                 title={item.typeCode === 'video' ? 'La photo de couverture doit être une photo' : undefined}
-                onClick={() => editor.replaceModule('media', patchObjectMediaItem(media, item.id, { isMain: true }))}
+                onClick={() => handleSetCover(item.id)}
               >
-                <Star size={12} fill={item.isMain ? 'currentColor' : 'none'} />
+                <Star size={16} fill={item.isMain ? 'currentColor' : 'none'} aria-hidden="true" />
+                {item.isMain ? 'Photo de couverture actuelle' : 'Définir comme photo de couverture'}
               </button>
               <button
                 type="button"
-                aria-label={`Modifier le média ${item.title || 'sans titre'}`}
-                onClick={() => setEditing(item.id)}
+                className="media-tile__remove"
+                aria-label={`Retirer le média ${titleFallback(item)}`}
+                onClick={() => handleDelete(item)}
               >
-                <Pencil size={12} />
+                <Trash2 size={16} aria-hidden="true" />
+                Retirer le média
               </button>
-              <button
-                type="button"
-                aria-label="Supprimer le média"
-                onClick={() => handleDelete(item.id)}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
+            </MediaTileActions>
           </article>
         )}
       />
+      </div>
       )}
 
       {!unavailable && (

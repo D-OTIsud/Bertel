@@ -1,6 +1,6 @@
 import type { WorkspaceSaveResult } from '../../services/workspace-save-result';
 import { isPlainRecord as isRecord } from '../../lib/json-read';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
 import type { WorkspaceModuleId } from '../../services/object-workspace';
 import { cloneModules, getDirtySections, MODULE_KEY_MAP, type EditorSnapshot } from './editor-state';
@@ -66,6 +66,9 @@ export interface ObjectEditorState {
   recoveryConflicts: string[];
   localDraftUnavailable: boolean;
   localDraftRecovered?: boolean;
+  /** Transient ordering of local media edits, never saved: `closed` is the latest
+   *  revision covered by an acknowledgement or an explicit media reset. */
+  mediaRemovalSignal?: { readonly revision: number; readonly closed: number };
   patchModule: <K extends keyof ObjectWorkspaceModules>(key: K, patch: Partial<ObjectWorkspaceModules[K]>) => void;
   replaceModule: <K extends keyof ObjectWorkspaceModules>(key: K, value: ObjectWorkspaceModules[K]) => void;
   resetModule: (key: keyof ObjectWorkspaceModules, options?: { conflictsOnly: boolean }) => void;
@@ -140,8 +143,16 @@ export function useObjectEditorState(
     identityKey: string;
     snapshot: EditorSnapshot;
     recoveryConflicts: string[];
-  }>(() => ({ identityKey, snapshot: freshSnapshot, recoveryConflicts: [] }));
+    // Monotonic for the whole hook instance: an old request can settle after A→B→A.
+    mediaRevision: number;
+    mediaClosed: number;
+  }>(() => ({ identityKey, snapshot: freshSnapshot, recoveryConflicts: [], mediaRevision: 0, mediaClosed: 0 }));
   const stateMatchesIdentity = editorState.identityKey === identityKey;
+  // Revision of each rendered draft, so an acknowledgement can date what was sent.
+  const draftRevisions = useRef(new WeakMap<ObjectWorkspaceModules, number>());
+  useLayoutEffect(() => {
+    if (stateMatchesIdentity) draftRevisions.current.set(editorState.snapshot.draft, editorState.mediaRevision);
+  }, [stateMatchesIdentity, editorState.snapshot.draft, editorState.mediaRevision]);
   // Do not render the previous account's in-memory draft for even one committed render
   // while the account-change effect is waiting to hydrate the next identity.
   const snapshot = stateMatchesIdentity ? editorState.snapshot : freshSnapshot;
@@ -183,7 +194,7 @@ export function useObjectEditorState(
       conflicts = [...new Set([...stored.recoveryConflicts, ...merged.conflicts])];
     }
     setRecoveredKey(stored ? identityKey : null);
-    setEditorState({ identityKey, snapshot: recoveredSnapshot, recoveryConflicts: conflicts });
+    setEditorState((prev) => ({ ...prev, identityKey, snapshot: recoveredSnapshot, recoveryConflicts: conflicts }));
     setHydratedKey(identityKey);
   // The hook is mounted per object; modules are the fresh server snapshot for that mount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,14 +266,14 @@ export function useObjectEditorState(
   const replaceModule = useCallback(<K extends keyof ObjectWorkspaceModules>(key: K, value: ObjectWorkspaceModules[K]) => {
     setEditorState((prev) => {
       const current = prev.identityKey === identityKey ? prev.snapshot : freshSnapshot;
-      return { ...prev, identityKey, snapshot: { ...current, draft: { ...current.draft, [key]: value } }, recoveryConflicts: prev.identityKey === identityKey ? prev.recoveryConflicts : [] };
+      return { ...prev, identityKey, snapshot: { ...current, draft: { ...current.draft, [key]: value } }, recoveryConflicts: prev.identityKey === identityKey ? prev.recoveryConflicts : [], mediaRevision: prev.mediaRevision + (key === 'media' ? 1 : 0) };
     });
   }, [freshSnapshot, identityKey]);
 
   const patchModule = useCallback(<K extends keyof ObjectWorkspaceModules>(key: K, patch: Partial<ObjectWorkspaceModules[K]>) => {
     setEditorState((prev) => {
       const current = prev.identityKey === identityKey ? prev.snapshot : freshSnapshot;
-      return { ...prev, identityKey, snapshot: { ...current, draft: { ...current.draft, [key]: { ...current.draft[key], ...patch } } }, recoveryConflicts: prev.identityKey === identityKey ? prev.recoveryConflicts : [] };
+      return { ...prev, identityKey, snapshot: { ...current, draft: { ...current.draft, [key]: { ...current.draft[key], ...patch } } }, recoveryConflicts: prev.identityKey === identityKey ? prev.recoveryConflicts : [], mediaRevision: prev.mediaRevision + (key === 'media' ? 1 : 0) };
     });
   }, [freshSnapshot, identityKey]);
 
@@ -293,15 +304,20 @@ export function useObjectEditorState(
       }
       const current = prev.identityKey === identityKey ? prev.snapshot : freshSnapshot;
       const conflicts = prev.identityKey === identityKey ? prev.recoveryConflicts : [];
+      const mediaRevision = prev.mediaRevision + (key === 'media' ? 1 : 0);
       return {
         identityKey,
         snapshot: { ...current, draft: { ...current.draft, [key]: cloneModules(current.baseline)[key] } },
         recoveryConflicts: conflicts.filter((path) => path !== key && !path.startsWith(`${key}.`) && !path.startsWith(`${key}[`)),
+        mediaRevision,
+        mediaClosed: key === 'media' ? mediaRevision : prev.mediaClosed,
       };
     });
   }, [freshSnapshot, identityKey, snapshot.baseline]);
 
   const commitModules = useCallback((keys: (keyof ObjectWorkspaceModules)[], options?: EditorCommitOptions) => {
+    // An unknown clone cannot prove that it left after a local removal.
+    const sentRevision = options?.sentModules ? draftRevisions.current.get(options.sentModules) : undefined;
     setEditorState((prev) => {
       // A completed request from another object/account must not reactivate it.
       if (prev.identityKey !== identityKey) return prev;
@@ -369,7 +385,10 @@ export function useObjectEditorState(
         draft = { ...draft, ...merged.value };
         recoveryConflicts.push(...merged.conflicts);
       }
-      return { ...prev, identityKey, snapshot: { ...current, baseline, draft }, recoveryConflicts: [...new Set(recoveryConflicts)] };
+      const coveredRevision = options?.sentModules ? sentRevision : prev.mediaRevision;
+      const mediaClosed = keys.includes('media') && coveredRevision !== undefined
+        ? Math.max(prev.mediaClosed, coveredRevision) : prev.mediaClosed;
+      return { ...prev, identityKey, snapshot: { ...current, baseline, draft }, recoveryConflicts: [...new Set(recoveryConflicts)], mediaClosed };
     });
   }, [identityKey]);
 
@@ -450,5 +469,5 @@ export function useObjectEditorState(
     if (hydratedKey === identityKey && !isDirty) setRecoveredKey(null);
   }, [hydratedKey, identityKey, isDirty]);
 
-  return { localDraftRecovered: isDirty && recoveredKey === identityKey, objectId: snapshot.objectId, draft: snapshot.draft, baseline: snapshot.baseline, dirtySections, isDirty, recoveryConflicts, localDraftUnavailable: localDraftFailure === identityKey, patchModule, replaceModule, resetModule, commitModules, mergeSavedModule, adoptRestoredModules, keepRecoveredDraft, setSavedStatus };
+  return { mediaRemovalSignal: { revision: editorState.mediaRevision, closed: editorState.mediaClosed }, localDraftRecovered: isDirty && recoveredKey === identityKey,objectId: snapshot.objectId, draft: snapshot.draft, baseline: snapshot.baseline, dirtySections, isDirty, recoveryConflicts, localDraftUnavailable: localDraftFailure === identityKey, patchModule, replaceModule, resetModule, commitModules, mergeSavedModule, adoptRestoredModules, keepRecoveredDraft, setSavedStatus };
 }

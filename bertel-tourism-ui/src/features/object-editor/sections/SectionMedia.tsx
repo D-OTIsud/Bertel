@@ -48,9 +48,10 @@ interface PendingRemoval {
   scope: SectionProps['editor']['commitModules'];
   /** Draft media the item was removed from. */
   source: SectionProps['editor']['draft']['media'];
-  /** Whether the last save knows the item, and that save's items. */
+  /** Whether the last save knows the item. */
   persisted: boolean;
-  baselineItems: string;
+  /** Media revision displayed just before the removal. */
+  revision: number;
   item: ObjectWorkspaceMediaItem;
   /** Ids in display order, including the items already pending removal. */
   order: string[];
@@ -152,7 +153,8 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
     if (media !== removal.source && media.objectItems.some((m) => m.id === id)) return [];
     // Still in the acknowledgement: the save left before this removal.
     const persisted = baselineIds.has(id);
-    if (!persisted && (removal.persisted || JSON.stringify(baselineMedia.objectItems) !== removal.baselineItems)) return [];
+    // A never-sent addition closes only on a later save or a media reset.
+    if (!persisted && (removal.persisted || (editor.mediaRemovalSignal?.closed ?? 0) > removal.revision)) return [];
     const order = removal.order.map(rename);
     const mainAfter = removal.mainAfter && rename(removal.mainAfter);
     const unchanged = persisted === removal.persisted && mainAfter === removal.mainAfter
@@ -203,7 +205,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
         scope: editor.commitModules,
         source: media,
         persisted: baselineIds.has(item.id),
-        baselineItems: JSON.stringify(baselineMedia.objectItems),
+        revision: editor.mediaRemovalSignal?.revision ?? 0,
         item,
         order,
         wasMain: item.isMain && !inherited,

@@ -1,3 +1,4 @@
+import { Fragment, StrictMode } from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useObjectEditorState } from '../useObjectEditorState';
 import { SectionMedia } from './SectionMedia';
@@ -83,7 +84,7 @@ describe('SectionMedia', () => {
     expect(stars[1]).toBeDisabled();
   });
 
-  function setupThree() {
+  function setupThree({ user = null, strict = false }: { user?: string | null; strict?: boolean } = {}) {
     const modules = fullModulesFixture();
     const base = modules.media.objectItems[0];
     modules.media.objectItems = [
@@ -91,10 +92,16 @@ describe('SectionMedia', () => {
       { ...base, id: 'm2', title: 'Deuxième', isMain: false, position: '1' },
       { ...base, id: 'm3', title: 'Troisième', isMain: false, position: '2' },
     ];
-    const { result } = renderHook(() => useObjectEditorState('o1', modules));
+    const wrapper = strict ? StrictMode : Fragment;
+    const hook = renderHook(({ userId }) => useObjectEditorState('o1', modules, userId), { initialProps: { userId: user }, wrapper });
+    const { result } = hook;
     const section = () => <SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />;
-    const view = render(section());
-    const click = (name: string) => {
+    const view = render(section(), { wrapper });
+    const switchUser = (userId: string) => {
+      hook.rerender({ userId });
+      view.rerender(section());
+    };
+    const click =(name: string) => {
       act(() => { fireEvent.click(screen.getByRole('button', { name })); });
       view.rerender(section());
     };
@@ -113,10 +120,150 @@ describe('SectionMedia', () => {
       view.rerender(section());
     };
     const rerender = () => view.rerender(section());
-    return { click, remove, undoFirst, ids, mainId, commit, result, rerender };
+    return { click, remove, undoFirst, ids, mainId, commit, result, rerender, switchUser };
   }
 
   const undoButtons = () => screen.queryAllByRole('button', { name: 'Annuler le retrait' });
+
+  describe('Retrait d’un ajout local jamais transmis', () => {
+    type Gallery = ReturnType<typeof setupThree>;
+    function renameFirst(gallery: Gallery, title: string) {
+      const current = gallery.result.current;
+      act(() => current.replaceModule('media', {
+        ...current.draft.media,
+        objectItems: current.draft.media.objectItems.map(item => item.id === 'm1' ? { ...item, title } : item),
+      }));
+      gallery.rerender();
+    }
+    function addThenRemove(gallery: Gallery) {
+      gallery.click('+ Ajouter un média');
+      gallery.click('save-mock');
+      const addedId = gallery.ids()[3];
+      expect(addedId).toBeTruthy();
+      gallery.remove('Sauvé');
+      expect(gallery.ids()).toEqual(['m1', 'm2', 'm3']);
+      expect(undoButtons()).toHaveLength(1);
+      return addedId;
+    }
+    function reset(gallery: Gallery, name: 'media' | 'generalInfo') {
+      act(() => gallery.result.current.resetModule(name));
+      gallery.rerender();
+    }
+    it.each(['direct', 'proposition'] as const)('A · préserve le retrait postérieur au départ de la requête (%s)', mode => {
+      const gallery = setupThree();
+      renameFirst(gallery, 'A modifiée');
+      const sentModules = gallery.result.current.draft;
+      const newId = addThenRemove(gallery);
+      expect(gallery.result.current.draft.media.objectItems).toEqual(sentModules.media.objectItems);
+      const canonicalModules = mode === 'direct' ? { media: JSON.parse(JSON.stringify(sentModules.media)) } : undefined;
+      gallery.commit(['media'], { sentModules, canonicalModules });
+      expect(gallery.result.current.baseline.media.objectItems[0].title).toBe('A modifiée');
+      expect(undoButtons()).toHaveLength(1);
+      gallery.undoFirst();
+      expect(gallery.ids()).toEqual(['m1', 'm2', 'm3', newId]);
+      expect(gallery.result.current.draft.media.objectItems[0].title).toBe('A modifiée');
+      expect(gallery.mainId()).toBe('m1');
+    });
+
+    it.each(['direct', 'proposition'] as const)('B · clôt le retrait antérieur au départ de la requête (%s)', mode => {
+      const gallery = setupThree();
+      renameFirst(gallery, 'A modifiée');
+      const old = gallery.result.current.draft;
+      addThenRemove(gallery);
+      const sentModules = gallery.result.current.draft;
+      expect(sentModules.media.objectItems).toEqual(old.media.objectItems);
+      expect(sentModules).not.toBe(old);
+      const canonicalModules = mode === 'direct' ? { media: JSON.parse(JSON.stringify(sentModules.media)) } : undefined;
+      gallery.commit(['media'], { sentModules, canonicalModules });
+      expect(gallery.result.current.baseline.media.objectItems[0].title).toBe('A modifiée');
+      expect(undoButtons()).toHaveLength(0);
+    });
+
+    it('C · clôt le retrait sur réinitialisation explicite même si la liste est identique', () => {
+      const gallery = setupThree();
+      addThenRemove(gallery);
+      expect(gallery.result.current.draft.media.objectItems).toEqual(gallery.result.current.baseline.media.objectItems);
+      reset(gallery, 'media');
+      expect(undoButtons()).toHaveLength(0);
+    });
+
+    it('D · maintient le retrait après réinitialisation et sauvegarde d’un autre module ou un échec', () => {
+      const gallery = setupThree();
+      addThenRemove(gallery);
+      reset(gallery, 'generalInfo');
+      gallery.commit(['generalInfo']);
+      gallery.commit([], { sentModules: gallery.result.current.draft });
+      expect(undoButtons()).toHaveLength(1);
+      gallery.undoFirst();
+      expect(gallery.ids()).toHaveLength(4);
+    });
+
+    it.each([false, true])('E · distingue deux retraits de part et d’autre du départ de la sauvegarde (StrictMode : %s)', strict => {
+      const gallery = setupThree({ strict });
+      renameFirst(gallery, 'A modifiée');
+      const firstId = addThenRemove(gallery);
+      const sentModules = gallery.result.current.draft;
+      gallery.click('+ Ajouter un média');
+      gallery.click('save-mock');
+      const secondId = gallery.ids()[3];
+      expect(secondId).not.toBe(firstId);
+      gallery.remove('Sauvé');
+      expect(undoButtons()).toHaveLength(2);
+      gallery.commit(['media'], { sentModules, canonicalModules: { media: JSON.parse(JSON.stringify(sentModules.media)) } });
+      expect(undoButtons()).toHaveLength(1);
+      gallery.undoFirst();
+      expect(gallery.ids()).toEqual(['m1', 'm2', 'm3', secondId]);
+    });
+
+    it('F · le retour d’une ancienne requête ne ravive jamais un retrait réinitialisé', () => {
+      const gallery = setupThree();
+      renameFirst(gallery, 'A modifiée');
+      const sentModules = gallery.result.current.draft;
+      addThenRemove(gallery);
+      reset(gallery, 'media');
+      gallery.commit(['media'], { sentModules, canonicalModules: { media: JSON.parse(JSON.stringify(sentModules.media)) } });
+      expect(undoButtons()).toHaveLength(0);
+    });
+
+    it('une réponse tardive ne clôt pas un retrait fait après la réinitialisation', () => {
+      const gallery = setupThree();
+      renameFirst(gallery, 'A modifiée');
+      const sentModules = gallery.result.current.draft;
+      reset(gallery, 'media');
+      const newId = addThenRemove(gallery);
+      gallery.commit(['media'], { sentModules });
+      expect(undoButtons()).toHaveLength(1);
+      gallery.undoFirst();
+      expect(gallery.ids()).toEqual(['m1', 'm2', 'm3', newId]);
+    });
+
+    it('une réponse antérieure à un aller-retour de compte ne clôt pas un nouveau retrait', () => {
+      window.localStorage.clear();
+      const gallery = setupThree({ user: 'compte-test-a' });
+      renameFirst(gallery, 'A modifiée');
+      addThenRemove(gallery);
+      const sentModules = gallery.result.current.draft;
+      const oldCommit = gallery.result.current.commitModules;
+      gallery.switchUser('compte-test-b');
+      gallery.switchUser('compte-test-a');
+      expect(undoButtons()).toHaveLength(0);
+      addThenRemove(gallery);
+      act(() => { oldCommit(['media'], { sentModules }); });
+      gallery.rerender();
+      expect(undoButtons()).toHaveLength(1);
+      window.localStorage.clear();
+    });
+
+    it('un clone inconnu ne clôt rien, contrairement à un acquittement du brouillon courant', () => {
+      const gallery = setupThree();
+      addThenRemove(gallery);
+      const sentModules: typeof gallery.result.current.draft = JSON.parse(JSON.stringify(gallery.result.current.draft));
+      gallery.commit(['media'], { sentModules });
+      expect(undoButtons()).toHaveLength(1);
+      gallery.commit(['media']);
+      expect(undoButtons()).toHaveLength(0);
+    });
+  });
 
   it('drops the undo once the removal is saved', () => {
     const { remove, commit } = setupThree();

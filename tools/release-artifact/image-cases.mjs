@@ -16,7 +16,7 @@ export const requiredCases = {
     "Dashboard transfers draft to Explorer without its period",
     "Dashboard transfers published,draft (explicit) to Explorer without its period",
     "a capacity is remembered in multi-type, restored in mono-type and excluded from the bridge",
-    "Dashboard search announces Explorer and retains the entered text after navigation"
+    "Dashboard header search opens Explorer filtered on the entered text"
   ],
   "local-draft-export.spec.ts": [
     "a failed local draft write can export and recover the latest edits",
@@ -32,14 +32,14 @@ export const requiredCases = {
     "Explorer : le main egale la largeur d'ecran (+/-2px) a 390px",
     "Explorer : le main egale la largeur d'ecran (+/-2px) a 767px",
     "CRM : le main egale la largeur d'ecran (+/-2px) a 390px",
-    "Aide, Dashboard et CRM restent dans le viewport à 320px",
-    "Aide, Dashboard et CRM restent dans le viewport à 375px",
+    "Aide, Tableau de bord et CRM restent dans le viewport à 320px",
+    "Aide, Tableau de bord et CRM restent dans le viewport à 375px",
     "CRM s'hydrate sur accès direct et rechargement",
-    "Explorer : le main egale largeur - rail (64px) au seuil bureau 768px",
+    "Explorer : le main egale largeur - rail (88px) au seuil bureau 768px",
     "la navigation mobile ouvre Notifications puis Profil sans laisser deux tiroirs empilés",
     "aucun désaccord d'hydratation au chargement ni après restauration des références",
-    "les commandes carte ne se chevauchent pas en Split à 1181px",
-    "les commandes carte ne se chevauchent pas en Split à 1280px"
+    "les commandes carte ne se chevauchent pas en mode « Liste et carte » à 1181px",
+    "les commandes carte ne se chevauchent pas en mode « Liste et carte » à 1280px"
   ],
   "object-editor.spec.ts": [
     "full-page editor renders edit-flat shell and split-pane layout",

@@ -8,9 +8,9 @@ const DB_OBJECT_TYPES_MINUS_ORG = [
 ];
 
 describe('getArchetypeMeta', () => {
-  it('maps accommodation codes to the HEB archetype with the teal accent', () => {
+  it('maps accommodation codes to the HEB archetype and its colour class', () => {
     expect(getArchetypeMeta('HOT')?.archetype).toBe('HEB');
-    expect(getArchetypeMeta('CAMP')?.accent).toBe('acc-teal');
+    expect(getArchetypeMeta('CAMP')?.accent).toBe('acc-heb');
   });
 
   it('maps the itinerary code to ITI (FMA has its own archetype since §48)', () => {

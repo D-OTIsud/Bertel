@@ -52,7 +52,7 @@ export function getNoteAuthorShortLabel(fields: NoteAuthorFields): string {
     return localPart;
   }
 
-  return 'Equipe';
+  return 'Équipe';
 }
 
 /** Label used where only one author string is needed (CSV, dialog fallback). */

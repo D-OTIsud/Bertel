@@ -45,7 +45,6 @@ const DEFAULT_MAP_ZOOM = 10.2;
 const SINGLE_POINT_ZOOM = 13;
 const MAP_FIT_PADDING = 48;
 /** Hover-intent: ignore brief cursor passes over pins (reduces flicker). */
-const HOVER_INTENT_DELAY_MS = 250;
 /** Once open, keep the pin info popup visible at least this long so the user can reach it. */
 const POPUP_MIN_VISIBLE_MS = 3000;
 /** After leaving both pin and popup, wait this long before closing (never before min-visible). */
@@ -116,7 +115,8 @@ const CLUSTER_REDUCE = (
     accumulated.typeCounts[key] = (accumulated.typeCounts[key] ?? 0) + props.typeCounts[key];
   }
 };
-const CLUSTER_OPTIONS = { radius: 30, maxZoom: 12, map: CLUSTER_MAP, reduce: CLUSTER_REDUCE };
+// 3.2-j : rayon plus large que les bulles (38 à 50 px), pour qu’elles ne se chevauchent plus.
+const CLUSTER_OPTIONS = { radius: 60, maxZoom: 12, map: CLUSTER_MAP, reduce: CLUSTER_REDUCE };
 
 type HoverPopupState = {
   lngLat: [number, number];
@@ -161,7 +161,7 @@ function getCategoryLabel(type: string): string {
   return code;
 }
 
-interface MapPanelProps extends SelectionBarProps {
+interface MapPanelProps extends Pick<SelectionBarProps, 'selectionError' | 'canSelectNow'> {
   selectionScope?: string | null;
   /** En mode partagé, la barre de sélection est déjà ancrée sous les résultats. */
   showSelectionBar?: boolean;
@@ -174,7 +174,7 @@ interface MapPanelProps extends SelectionBarProps {
   onCompactMarkerSelect?: (cardId: string, restoreMarkerFocus: () => boolean) => void;
 }
 
-export function MapPanel({ objects, selectionScope, showSelectionBar = true, markerIds, selectionError, canSelectNow, variant = 'panel', onCollapse, headerActions, onCompactMarkerSelect }: MapPanelProps) {
+export function MapPanel({ objects, selectionScope, showSelectionBar = true, selectionError, canSelectNow, variant = 'panel', onCollapse, headerActions, onCompactMarkerSelect }: MapPanelProps) {
   const markerStyles = useUiStore((state) => state.markerStyles);
   const openDrawer = useUiStore((state) => state.openDrawer);
 
@@ -219,7 +219,8 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
     () => objects.filter((o) => typeof o.location?.lat === 'number' && typeof o.location?.lon === 'number').length,
     [objects],
   );
-  const openTimerRef = useRef<number | null>(null);
+  /** Photo ouverte par un clic : elle reste jusqu’à Échap, un clic ailleurs ou sa fermeture. */
+  const pinnedPopupRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
   /** Popup must not auto-close before this timestamp (ms since epoch). */
   const minVisibleUntilRef = useRef(0);
@@ -294,13 +295,6 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
     if (lassoScope && !lassoArmed) disableLasso();
   }, [disableLasso, lassoArmed, lassoScope]);
 
-  const clearOpenTimer = useCallback(() => {
-    if (openTimerRef.current != null) {
-      window.clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-  }, []);
-
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current != null) {
       window.clearTimeout(closeTimerRef.current);
@@ -308,19 +302,14 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
     }
   }, []);
 
-  const clearPopupTimers = useCallback(() => {
-    clearOpenTimer();
-    clearCloseTimer();
-  }, [clearOpenTimer, clearCloseTimer]);
-
   const dismissHoverPopup = useCallback(() => {
-    clearPopupTimers();
+    clearCloseTimer();
     minVisibleUntilRef.current = 0;
     popupHoveredRef.current = false;
     popupKeyboardRef.current = false;
     setHoverPopupState(null);
     useExplorerMapPreviewStore.getState().clearPreview();
-  }, [clearPopupTimers]);
+  }, [clearCloseTimer]);
 
   useEffect(() => {
     if (!hoverPopupState || !popupKeyboardRef.current) return;
@@ -376,6 +365,7 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
 
   const schedulePopupClose = useCallback(() => {
     clearCloseTimer();
+    if (pinnedPopupRef.current) return;
     const untilMin = minVisibleUntilRef.current - Date.now();
     const waitMs = Math.max(POPUP_CLOSE_GRACE_MS, untilMin);
     closeTimerRef.current = window.setTimeout(() => {
@@ -389,8 +379,9 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
     }, waitMs);
   }, [clearCloseTimer]);
 
-  const showCardPopup = useCallback((card: ObjectCard, lng: number, lat: number, trigger: HTMLButtonElement | null = null) => {
-    clearPopupTimers();
+  const showCardPopup = useCallback((card: ObjectCard, lng: number, lat: number, trigger: HTMLButtonElement | null = null, pinned = false) => {
+    clearCloseTimer();
+    pinnedPopupRef.current = pinned;
     minVisibleUntilRef.current = Date.now() + POPUP_MIN_VISIBLE_MS;
     setHoverPopupState({
       trigger,
@@ -403,7 +394,7 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
       chips: buildHoverChips(card),
       lngLat: [lng, lat],
     });
-  }, [clearPopupTimers]);
+  }, [clearCloseTimer]);
 
   const previousResultPreviewRef = useRef(resultPreview);
   useEffect(() => {
@@ -419,12 +410,12 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
     const marker = markerPoints.find(({ card }) => card.id === resultPreview.card.id);
     if (!marker) {
       // The marker query can still be catching up with already-rendered result cards.
-      clearPopupTimers();
+      clearCloseTimer();
       setHoverPopupState(null);
       return;
     }
     showCardPopup(resultPreview.card, marker.lon, marker.lat);
-  }, [resultPreview, markerPoints, showCardPopup, schedulePopupClose, clearPopupTimers]);
+  }, [resultPreview, markerPoints, showCardPopup, schedulePopupClose, clearCloseTimer]);
 
   useEffect(() => {
     if (hoverPopupState && !markerPoints.some(({ card }) => card.id === hoverPopupState.id)
@@ -445,10 +436,10 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
 
   useEffect(
     () => () => {
-      clearPopupTimers();
+      clearCloseTimer();
       useExplorerMapPreviewStore.getState().clearPreview();
     },
-    [clearPopupTimers],
+    [clearCloseTimer],
   );
 
   /** Close popup immediately on click outside the card and outside any map pin. */
@@ -593,30 +584,19 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
     };
   }, [lassoFeedback]);
 
-  const handleMarkerEnter = useCallback(
-    (card: ObjectCard, lng: number, lat: number, trigger: HTMLButtonElement) => {
-      useExplorerMapPreviewStore.getState().clearPreview();
-      // D20 : survol croisé — la carte-résultat correspondante se surligne dans la liste.
-      useExplorerStore.getState().setHoveredCard(card.id);
-      clearCloseTimer();
-      clearOpenTimer();
-      openTimerRef.current = window.setTimeout(() => {
-        openTimerRef.current = null;
-        // Bind focus restoration only when this hover actually opens its popup.
-        showCardPopup(card, lng, lat, trigger);
-      }, HOVER_INTENT_DELAY_MS);
-    },
-    [clearCloseTimer, clearOpenTimer, showCardPopup],
-  );
+  // 3.2-j : le survol relie seulement la carte à la liste ; la photo s’ouvre au clic.
+  const handleMarkerEnter = useCallback((cardId: string) => {
+    // D20 : survol croisé — la carte-résultat correspondante se surligne dans la liste.
+    useExplorerStore.getState().setHoveredCard(cardId);
+  }, []);
 
   const handleMarkerLeave = useCallback((cardId: string) => {
     markerHoveredRef.current = false;
     if (useExplorerStore.getState().hoveredCardId === cardId) {
       useExplorerStore.getState().setHoveredCard(null);
     }
-    clearOpenTimer();
     schedulePopupClose();
-  }, [clearOpenTimer, schedulePopupClose]);
+  }, [schedulePopupClose]);
 
   const handlePopupEnter = useCallback(() => {
     popupHoveredRef.current = true;
@@ -629,15 +609,15 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
   }, [schedulePopupClose]);
 
   const handleMarkerClick = useCallback(
-    (cardId: string, trigger: HTMLButtonElement) => {
+    (cardId: string, trigger: HTMLButtonElement, fromKeyboard: boolean) => {
       if (onCompactMarkerSelect) {
         dismissHoverPopup();
         onCompactMarkerSelect(cardId, () => restoreMarkerFocus(trigger));
       } else {
         useExplorerMapPreviewStore.getState().clearPreview();
-        popupKeyboardRef.current = false;
+        popupKeyboardRef.current = fromKeyboard;
         const marker = markerPoints.find(({ card }) => card.id === cardId);
-        if (marker) showCardPopup(marker.card, marker.lon, marker.lat, trigger);
+        if (marker) showCardPopup(marker.card, marker.lon, marker.lat, trigger, true);
         selectCard(cardId);
       }
     },
@@ -856,14 +836,14 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
             {resetZoomButton}
             {lassoButton}
           </div>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {/* D19 : sélecteur de fond visible (l'état mapLayer existait sans UI). */}
             <div className="view-switch" role="group" aria-label="Fond de carte">
               {MAP_LAYER_OPTIONS.map(({ mode, label }) => (
                 <button
                   key={mode}
                   type="button"
-                  className={cn('view-switch__btn', mapLayer === mode && 'is-on')}
+                  className={cn('view-switch__btn whitespace-nowrap', mapLayer === mode && 'is-on')}
                   aria-pressed={mapLayer === mode}
                   onClick={() => setMapLayer(mode)}
                 >
@@ -1028,26 +1008,24 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
                     selectedObjectIdSet.has(card.id) && 'map-marker-pin--selected',
                     hoveredCardId === card.id && 'map-marker-pin--hovered',
                   )}
-                  onPointerEnter={(event) => {
-                    popupKeyboardRef.current = false;
+                  onPointerEnter={() => {
                     markerHoveredRef.current = true;
-                    handleMarkerEnter(card, longitude, latitude, event.currentTarget);
+                    handleMarkerEnter(card.id);
                   }}
                   onPointerLeave={() => handleMarkerLeave(card.id)}
-                  onFocus={(event) => {
+                  onFocus={() => {
                     if (suppressMarkerFocusRef.current) return;
-                    popupKeyboardRef.current = true;
-                    handleMarkerEnter(card, longitude, latitude, event.currentTarget);
+                    handleMarkerEnter(card.id);
                   }}
                   onBlur={() => {
-                    clearOpenTimer();
                     schedulePopupClose();
                     if (!markerHoveredRef.current && useExplorerStore.getState().hoveredCardId === card.id) {
                       useExplorerStore.getState().setHoveredCard(null);
                     }
                   }}
-                  onClick={(event) => handleMarkerClick(card.id, event.currentTarget)}
+                  onClick={(event) => handleMarkerClick(card.id, event.currentTarget, event.detail === 0)}
                   aria-label={`Ouvrir ${card.name}`}
+                  title={card.name}
                 >
                   <img src={imageSrc} alt={card.name} className="map-marker-pin__img" />
                   <img src={imageSrc} alt="" aria-hidden="true" className="map-marker-pin__muted-img" />
@@ -1065,26 +1043,24 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
                 data-motion-phase={popupMotionPhase}
                 inert={popupClosing || undefined}
                 aria-hidden={popupClosing || undefined}
-                onPointerEnter={(event) => {
-                  popupKeyboardRef.current = false;
+                onPointerEnter={() => {
                   markerHoveredRef.current = true;
-                  handleMarkerEnter(activeMarker.card, activeMarker.lon, activeMarker.lat, event.currentTarget);
+                  handleMarkerEnter(activeMarker.card.id);
                 }}
                 onPointerLeave={() => handleMarkerLeave(activeMarker.card.id)}
-                onFocus={(event) => {
+                onFocus={() => {
                   if (suppressMarkerFocusRef.current) return;
-                  popupKeyboardRef.current = true;
-                  handleMarkerEnter(activeMarker.card, activeMarker.lon, activeMarker.lat, event.currentTarget);
+                  handleMarkerEnter(activeMarker.card.id);
                 }}
                 onBlur={() => {
-                  clearOpenTimer();
                   schedulePopupClose();
                   if (!markerHoveredRef.current && useExplorerStore.getState().hoveredCardId === activeMarker.card.id) {
                     useExplorerStore.getState().setHoveredCard(null);
                   }
                 }}
-                onClick={(event) => handleMarkerClick(activeMarker.card.id, event.currentTarget)}
+                onClick={(event) => handleMarkerClick(activeMarker.card.id, event.currentTarget, event.detail === 0)}
                 aria-label={`Ouvrir ${activeMarker.card.name}`}
+                title={activeMarker.card.name}
               >
                 <img src={activeMarker.imageSrc} alt={activeMarker.card.name} className="map-marker-pin__img" />
                 <img src={activeMarker.imageSrc} alt="" aria-hidden="true" className="map-marker-pin__muted-img" />
@@ -1270,7 +1246,7 @@ export function MapPanel({ objects, selectionScope, showSelectionBar = true, mar
           </div>
         ) : null}
         {showSelectionBar && (
-          <SelectionBar canSelectNow={canSelectNow} markerIds={selectionScope ? markerIds : undefined} selectionError={selectionError} />
+          <SelectionBar />
         )}
       </div>
     </section>

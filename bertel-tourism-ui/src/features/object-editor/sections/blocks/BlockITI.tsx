@@ -133,7 +133,7 @@ export function BlockITI(props: SectionProps) {
         </div>
         <div className="grid-3 iti-route-characteristics">
           <Field label="Difficulté" hint="Niveau 1 (très facile) à 5 (très difficile)"><ReferenceSelect value={itinerary.difficultyLevel} options={itinerary.difficultyOptions} onChange={(difficultyLevel) => patch({ difficultyLevel })} allowEmpty emptyLabel="Non renseigné" aria-label="Difficulté" /></Field>
-          <Field label="Pratiques"><button type="button" className="select iti-practices" onClick={() => { setPracticesDraft(itinerary.practiceCodes); setPracticesOpen(true); }}><span>{selectedPracticeLabels.length ? selectedPracticeLabels.join(', ') : 'Ajouter des pratiques'}</span><Plus size={14} aria-hidden /></button></Field>
+          <Field label="Pratiques"><button type="button" className="select iti-practices" onClick={() => { setPracticesDraft(itinerary.practiceCodes); setPracticesOpen(true); }}><span>{selectedPracticeLabels.length ? selectedPracticeLabels.join(', ') : <span data-print-hide>Ajouter des pratiques</span>}</span><Plus size={14} aria-hidden data-print-hide /></button></Field>
           <Toggle label="Tracé en boucle" on={itinerary.loop} onChange={(loop) => patch({ loop })} />
         </div>
         </fieldset>

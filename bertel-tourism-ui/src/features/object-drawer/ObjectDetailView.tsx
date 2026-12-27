@@ -24,10 +24,10 @@ import {
   Pencil,
   Leaf,
   ExternalLink,
-  Eye,
   Globe,
   Info,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   MapPinned,
@@ -43,11 +43,12 @@ import {
 } from 'lucide-react';
 import { buildLegalMentions } from './legal-mentions';
 import { LegalMentionsCard } from './LegalMentionsCard';
+import { formatDifficulty } from '../../utils/french-units';
 import { Map, Marker, NavigationControl } from 'react-map-gl/maplibre';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { csvCell } from '@/lib/safe-output';
 import { cn } from '@/lib/utils';
-import { buildEventDisplayData, eventRangeLabels, type EventDateRange, type EventDisplayData } from './event-occurrences';
+import { buildEventDisplayData, eventRangeLabels, type EventDateRange, type EventDisplayData, businessTimeZone } from './event-occurrences';
 import { formatRoomSleepDetails } from './room-sleep-details';
 import { buildRestaurantMenuData } from './restaurant-menu';
 import { buildItineraryStages, type ItineraryStageRow } from './itinerary-stages';
@@ -105,6 +106,9 @@ import {
 } from './utils';
 import { measureAmenitiesLineClamp } from './amenities-line-clamp';
 import { getArchetypeMeta, TYPE_LABEL, type ArchetypeCode } from '../object-editor/archetypes';
+import { isPeriodActiveOn } from '../object-editor/sections/opening-recurrence';
+import { usePrinting } from '../object-editor/primitives/usePrinting';
+import { MapPrintStill, useMapPrintStill } from '../object-editor/widgets/MapPrintStill';
 import { ObjectDocumentsCard } from './ObjectDocumentsCard';
 import { strictErrorMessage } from '../../lib/strict-error-message';
 
@@ -114,6 +118,8 @@ import { strictErrorMessage } from '../../lib/strict-error-message';
 interface DetailViewProps {
   data: ObjectDetail;
   raw: Record<string, unknown>;
+  /** Fourni par le tiroir pour qui peut modifier la fiche : ouvre l’éditeur sur une section. */
+  onEditSection?: (section: string) => void;
 }
 
 interface StatDef {
@@ -151,11 +157,12 @@ interface PreviewData {
   relatedObjects: RelatedObjectItem[];
   itinerary: ItinerarySummary | null;
   privateNotes: PrivateNoteEntry[];
-  /** From card / raw payload when present; drives STATUT KPI. */
+  /** Server state, sent for published records only. Null = unknown: the hours card works it out. */
   openNow: boolean | null;
+  /** Venue time zone: today and the week are read there, not in the browser. */
+  timeZone: string;
 }
 
-const DRAWER_PREVIEW_ROOT_ID = 'object-drawer-preview';
 
 export interface DetailTabItem {
   id: string;
@@ -184,55 +191,68 @@ interface ResolvedDrawerSection {
   render: (openGallery: (index: number) => void) => ReactNode;
 }
 
+// Onglet actif = section qu'on lit : la dernière passée sous la barre. En haut de fiche, le premier.
+function readingSectionId(scrollRoot: HTMLElement, nav: HTMLElement, items: DetailTabItem[], picked: string | null): string {
+  const first = items[0]?.id ?? '';
+  if (scrollRoot.scrollTop <= 4) return first;
+  const rootBottom = scrollRoot.getBoundingClientRect().bottom;
+  const atBottom = scrollRoot.scrollTop + scrollRoot.clientHeight >= scrollRoot.scrollHeight - 2;
+  const tops = items.flatMap((item) => {
+    const element = document.getElementById(item.id);
+    return element ? [{ id: item.id, top: element.getBoundingClientRect().top }] : [];
+  });
+  // Au bas de la fiche, une courte section n'atteint pas la barre : l'onglet cliqué reste le bon.
+  if (atBottom && tops.some((entry) => entry.id === picked && entry.top < rootBottom)) return picked as string;
+  const limit = atBottom ? rootBottom : nav.getBoundingClientRect().bottom + 24;
+  const passed = tops.filter((entry) => entry.top <= limit);
+  return passed.reduce((best, entry) => (entry.top > best.top ? entry : best), passed[0])?.id ?? first;
+}
+
 function DetailTabs({ items, objectId }: { items: DetailTabItem[]; objectId: string }) {
   const [activeId, setActiveId] = useState(items[0]?.id ?? '');
   const itemsKey = items.map((it) => it.id).join('|');
+  const navRef = useRef<HTMLElement>(null);
+  const pickedRef = useRef<string | null>(null);
 
   // §9 : ré-amorce l'onglet actif quand l'objet OU la liste d'onglets change
   // (l'ancien useState ne s'amorçait qu'au montage → onglet actif obsolète après
-  // un changement d'objet). L'IntersectionObserver le re-cale ensuite au défilement.
+  // un changement d'objet). Le défilement le re-cale ensuite.
   useEffect(() => {
     setActiveId(items[0]?.id ?? '');
+    pickedRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objectId, itemsKey]);
 
   useEffect(() => {
-    // §10 : SSR / jsdom n'expose pas IntersectionObserver — ne pas planter.
-    if (typeof IntersectionObserver === 'undefined') {
+    const nav = navRef.current;
+    const scrollRoot = nav?.closest<HTMLElement>('.drawer__content');
+    if (!nav || !scrollRoot || items.length === 0) {
       return undefined;
     }
-    const previewRoot = document.getElementById(DRAWER_PREVIEW_ROOT_ID);
-    const scrollRoot = previewRoot?.closest('.drawer__content') as HTMLElement | null;
-    if (!previewRoot || !scrollRoot || items.length === 0) {
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting && e.target.id)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible?.target.id) {
-          setActiveId(visible.target.id);
-        }
-      },
-      { root: scrollRoot, rootMargin: '-38% 0px -38% 0px', threshold: [0.08, 0.15, 0.25, 0.4] },
-    );
-
-    for (const it of items) {
-      const el = document.getElementById(it.id);
-      if (el) observer.observe(el);
-    }
-
-    return () => observer.disconnect();
+    const follow = () => setActiveId(readingSectionId(scrollRoot, nav, items, pickedRef.current));
+    scrollRoot.addEventListener('scroll', follow, { passive: true });
+    return () => scrollRoot.removeEventListener('scroll', follow);
   }, [items]);
 
+  // Sur téléphone la barre défile en largeur : l'onglet actif y reste visible.
+  useEffect(() => {
+    const row = navRef.current?.firstElementChild as HTMLElement | null;
+    const active = row?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!row || !active) return;
+    if (active.offsetLeft < row.scrollLeft) row.scrollLeft = active.offsetLeft;
+    else if (active.offsetLeft + active.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = active.offsetLeft + active.offsetWidth - row.clientWidth;
+    }
+  }, [activeId]);
+
   const scrollTo = useCallback((id: string) => {
+    pickedRef.current = id;
+    setActiveId(id);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
   return (
-    <nav className="drawer-detail-tabs" aria-label="Sections de la fiche">
+    <nav ref={navRef} className="drawer-detail-tabs" aria-label="Sections de la fiche">
       <div className="drawer-detail-tabs__inner">
         {items.map((item) => (
           <button
@@ -301,7 +321,7 @@ const DISTINCTION_GROUPS: Record<string, DistinctionGroupMeta> = {
 };
 
 const NOTE_CATEGORY_META: Record<PrivateNoteEntry['category'], NoteCategoryMeta> = {
-  general: { label: 'General', tone: 'neutral' },
+  general: { label: 'Général', tone: 'neutral' },
   important: { label: 'Important', tone: 'important' },
   urgent: { label: 'Urgent', tone: 'urgent' },
   internal: { label: 'Interne', tone: 'internal' },
@@ -354,6 +374,7 @@ function buildPreviewData(data: ObjectDetail, parsed: ParsedObjectDetail): Previ
     itinerary: parsed.itinerary.summary,
     privateNotes: parsed.text.privateNotes,
     openNow: typeof data.raw.open_now === 'boolean' ? data.raw.open_now : null,
+    timeZone: businessTimeZone(data.raw.business_timezone),
   };
 }
 
@@ -793,7 +814,7 @@ function Section({
   return (
     <article
       id={id}
-      className={cn('detail-section', aside && 'detail-section--aside')}
+      className={cn('detail-section', aside && 'detail-section--aside', restricted && 'detail-section--restricted')}
     >
       <div className="detail-section__header">
         <div className="detail-section__heading">
@@ -804,11 +825,10 @@ function Section({
         <div className="detail-section__header-tools">
           {headerExtra}
           {restricted && (
-            <DetailTooltip content="Visible uniquement pour les utilisateurs autorises">
-              <span className="detail-section__scope">
-                <Eye size={14} />
-              </span>
-            </DetailTooltip>
+            <span className="detail-section__scope">
+              <Lock size={12} aria-hidden="true" />
+              Accès réservé
+            </span>
           )}
         </div>
       </div>
@@ -820,14 +840,12 @@ function Section({
 /** KPI row matching fiche-detail mockup (label kicker above value). */
 function KpiStrip({
   stats,
-  statusLine,
   fiveColumns,
 }: {
   stats: StatDef[];
-  statusLine?: { label: string; value: string; open: boolean } | null;
   fiveColumns?: boolean;
 }) {
-  if (!stats.length && !statusLine) {
+  if (!stats.length) {
     return null;
   }
 
@@ -847,21 +865,6 @@ function KpiStrip({
           </div>
         );
       })}
-      {statusLine ? (
-        <div
-          className={cn(
-            'detail-kpi',
-            'detail-kpi--status',
-            statusLine.open ? 'detail-kpi--status-open' : 'detail-kpi--status-closed',
-          )}
-        >
-          <span className="detail-kpi__label">{statusLine.label}</span>
-          <strong className="detail-kpi__value">
-            <span className="detail-kpi__dot" aria-hidden />
-            {statusLine.value}
-          </strong>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -872,12 +875,14 @@ function HeroBlock({
   activeIndex,
   onChange,
   onOpenGallery,
+  onAddPhoto,
 }: {
   data: ObjectDetail;
   preview: PreviewData;
   activeIndex: number;
   onChange: (index: number) => void;
   onOpenGallery: () => void;
+  onAddPhoto?: () => void;
 }) {
   const totalMedia = preview.media.length;
   const mainMedia = totalMedia > 0 ? preview.media[getWrappedIndex(activeIndex, totalMedia)] : null;
@@ -897,6 +902,26 @@ function HeroBlock({
   const extrasOverlay = totalMedia > 4 ? totalMedia - 4 : 0;
   const hasThumbs = thumbSlotsData.length > 0;
 
+  // Audit 3.4 : sans photo, une ligne (et le lien d'ajout) plutôt qu'un grand bloc gris.
+  if (!mainMedia) {
+    return (
+      <section id="detail-section-hero" className="detail-photo-missing">
+        {locationPill ? (
+          <span className="detail-photo-missing__place">
+            <MapPin size={12} aria-hidden />
+            {locationPill}
+          </span>
+        ) : null}
+        <span>Aucune photo</span>
+        {onAddPhoto ? (
+          <button type="button" className="detail-section__link" onClick={onAddPhoto} aria-label="Ajouter une photo">
+            Ajouter
+          </button>
+        ) : null}
+      </section>
+    );
+  }
+
   const openGalleryAt = (index: number) => {
     onChange(index);
     onOpenGallery();
@@ -905,11 +930,11 @@ function HeroBlock({
   return (
     <section
       id="detail-section-hero"
-      className={cn('detail-hero detail-hero--mosaic', !mainMedia && 'detail-hero--placeholder')}
+      className="detail-hero detail-hero--mosaic"
     >
       <div className={cn('detail-hero__mosaic', !hasThumbs && 'detail-hero__mosaic--single')}>
         <div className="detail-hero__main-cell">
-          {mainMedia?.url ? (
+          {mainMedia.url ? (
             mainMedia.typeCode === 'video' ? (
               <video className="detail-hero__img" src={mainMedia.url} controls preload="metadata" />
             ) : (
@@ -921,9 +946,7 @@ function HeroBlock({
                 decoding="async"
               />
             )
-          ) : (
-            <div className="detail-hero__placeholder-art" aria-hidden="true" />
-          )}
+          ) : null}
           {locationPill ? (
             <div className="detail-hero__location-pill">
               <MapPin size={12} aria-hidden />
@@ -931,19 +954,17 @@ function HeroBlock({
             </div>
           ) : null}
           <div className="detail-hero__veil detail-hero__veil--light" aria-hidden="true" />
-          {mainMedia?.credit ? (
+          {mainMedia.credit ? (
             <p className="detail-hero__credit detail-hero__credit--overlay">Photo {mainMedia.credit}</p>
           ) : null}
-          {mainMedia && (
-            <button
-              type="button"
-              className={cn('detail-hero__gallery-trigger', mainMedia.typeCode === 'video' && 'detail-hero__gallery-trigger--video')}
-              aria-label="Ouvrir la galerie photo"
-              onClick={onOpenGallery}
-            >
-              {mainMedia.typeCode === 'video' ? 'Galerie' : null}
-            </button>
-          )}
+          <button
+            type="button"
+            className={cn('detail-hero__gallery-trigger', mainMedia.typeCode === 'video' && 'detail-hero__gallery-trigger--video')}
+            aria-label="Ouvrir la galerie photo"
+            onClick={onOpenGallery}
+          >
+            {mainMedia.typeCode === 'video' ? 'Galerie' : null}
+          </button>
         </div>
         {thumbSlotsData.length > 0 ? (
           <div className="detail-hero__thumbs">
@@ -979,14 +1000,7 @@ function HeroBlock({
           </div>
         ) : null}
       </div>
-      {totalMedia > 0 ? (
-        <p className="detail-hero__media-count">{totalMedia} photos</p>
-      ) : null}
-      {!mainMedia && (
-        <p className="detail-hero__placeholder-copy">
-          Pas encore de photo principale.
-        </p>
-      )}
+      <p className="detail-hero__media-count">{totalMedia} photos</p>
     </section>
   );
 }
@@ -1052,6 +1066,9 @@ function ItineraryMediaGallery({ media, onOpen }: { media: MediaItem[]; onOpen: 
 
 function OverviewSection({ preview }: { preview: PreviewData }) {
   const [expanded, setExpanded] = useState(false);
+  // Sur papier, rien ne reste replié.
+  const printing = usePrinting();
+  const open = expanded || printing;
   const summary = preview.summary || preview.description || preview.adaptedDescription;
   const fullText = preview.description || summary;
   const alternateText =
@@ -1064,7 +1081,7 @@ function OverviewSection({ preview }: { preview: PreviewData }) {
   const canClamp = !canRevealFull && summary.length > 340;
   const showToggle = canRevealFull || canClamp;
   const hasOverview = Boolean(summary || alternateText);
-  const showExtendedText = expanded && canRevealFull;
+  const showExtendedText = open && canRevealFull;
 
   // S12 : plus de contrôle « Voir versions » désactivé-en-permanence (fausse
   // affordance) sur la surface read-only — l'historique des versions vit dans
@@ -1088,7 +1105,7 @@ function OverviewSection({ preview }: { preview: PreviewData }) {
         <div className="detail-overview__copy">
           {summary && renderCopy(
             summary, preview.summaryMd,
-            `detail-overview__lead${!expanded && showToggle ? ' detail-overview__lead--clamped' : ''}`,
+            `detail-overview__lead${!open && showToggle ? ' detail-overview__lead--clamped' : ''}`,
           )}
           {showExtendedText && (
             <>
@@ -1096,9 +1113,9 @@ function OverviewSection({ preview }: { preview: PreviewData }) {
               {renderCopy(fullText, preview.descriptionMd, 'detail-overview__body')}
             </>
           )}
-          {expanded && alternateText && renderCopy(alternateText, preview.adaptedDescriptionMd, 'detail-overview__support')}
+          {open && alternateText && renderCopy(alternateText, preview.adaptedDescriptionMd, 'detail-overview__support')}
         </div>
-        {showToggle && (
+        {showToggle && !printing && (
           <button
             type="button"
             className="detail-expand-button"
@@ -1372,7 +1389,7 @@ function TeamNotesSection({
   };
 
   return (
-    <Section id="detail-section-notes" title="Informations equipe" restricted>
+    <Section id="detail-section-notes" title="Informations équipe" restricted>
       <div className="detail-team-notes">
         {!noteAccessKnown && !hasContent ? (
           <span className="detail-team-notes__hint">Chargement des notes internes...</span>
@@ -1720,6 +1737,11 @@ interface DistinctionDetail {
   label: string;
   meta: string;
   lines: string[];
+  entries?: Array<{ id: string; label: string; lines: string[] }>;
+}
+
+function splitLines(text: string | undefined): string[] {
+  return (text ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
 }
 
 function DistinctionDetailDialog({
@@ -1737,6 +1759,18 @@ function DistinctionDetailDialog({
         {detail ? (
           <div className="detail-distinction-dialog__body">
             {detail.meta ? <p className="detail-distinction-dialog__meta">{detail.meta}</p> : null}
+            {detail.entries ? (
+              <ul className="detail-distinction-dialog__list">
+                {detail.entries.map((entry) => (
+                  <li key={entry.id}>
+                    <span>{entry.label}</span>
+                    {entry.lines.map((line) => (
+                      <p key={line} className="detail-distinction-dialog__sub">{line}</p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {detail.lines.length > 1 ? (
               <ul className="detail-distinction-dialog__list">
                 {detail.lines.map((line) => (
@@ -1772,8 +1806,16 @@ function TaxonomySection({ groups }: { groups: TaxonomyGroup[] }) {
   });
 
   const openDetail = (item: TaxonomyItem) => {
-    const lines = (item.description ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
-    setDetail({ label: item.label, meta: item.meta, lines });
+    setDetail({ label: item.label, meta: item.meta, lines: splitLines(item.description) });
+  };
+
+  const openTheme = (theme: string, actions: TaxonomyItem[]) => {
+    setDetail({
+      label: theme,
+      meta: `${actions.length} engagement${actions.length > 1 ? 's' : ''}`,
+      lines: [],
+      entries: actions.map((action) => ({ id: action.id, label: action.label, lines: splitLines(action.description) })),
+    });
   };
 
   return (
@@ -1787,6 +1829,11 @@ function TaxonomySection({ groups }: { groups: TaxonomyGroup[] }) {
         {sortedGroups.map((group) => {
           const meta = getDistinctionGroupMeta(group.key);
           const Icon = meta.icon;
+          // Audit 3.4 : les actions durables se comptent par thème, leur détail s'ouvre au clic.
+          const themes = new globalThis.Map<string, TaxonomyItem[]>();
+          group.items.forEach((item) => {
+            if (item.theme) themes.set(item.theme, [...(themes.get(item.theme) ?? []), item]);
+          });
 
           return (
             <div key={group.key} className={`detail-distinction-group detail-distinction-group--${meta.tone}`}>
@@ -1797,7 +1844,7 @@ function TaxonomySection({ groups }: { groups: TaxonomyGroup[] }) {
                 <span className="detail-distinction-group__title">{meta.title}</span>
               </div>
               <div className="detail-chip-strip">
-                {group.items.map((item) => {
+                {group.items.filter((item) => !item.theme).map((item) => {
                   const chipClass = `detail-chip detail-chip--distinction detail-chip--distinction-${meta.tone}`;
 
                   if (item.description) {
@@ -1836,7 +1883,30 @@ function TaxonomySection({ groups }: { groups: TaxonomyGroup[] }) {
                     </span>
                   );
                 })}
+                {[...themes].map(([theme, actions]) => (
+                  <button
+                    key={theme}
+                    type="button"
+                    className={`detail-chip detail-chip--distinction detail-chip--distinction-${meta.tone} detail-chip--has-detail detail-chip--theme`}
+                    onClick={() => openTheme(theme, actions)}
+                  >
+                    <span>{theme}</span>
+                    <span className="detail-chip__count">{actions.length}</span>
+                    <Info size={12} aria-hidden="true" />
+                    <span className="sr-only">, voir le détail</span>
+                  </button>
+                ))}
               </div>
+              {themes.size > 0 ? (
+                // Sur papier, rien ne s'ouvre au clic : la liste complète s'imprime.
+                <ul className="detail-theme-print">
+                  {[...themes].map(([theme, actions]) => (
+                    <li key={theme}>
+                      {theme} : {actions.map((action) => action.label).join(' · ')}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           );
         })}
@@ -1865,22 +1935,13 @@ function organizationInitials(name: string): string {
   return cleaned.slice(0, 2).toUpperCase();
 }
 
-function networkRolePillLabel(linkType: string): string {
-  const t = linkType.trim().toLowerCase();
-  if (!t) {
-    return 'PARTENAIRE';
-  }
-  if (/(publisher|publicateur|éditeur|edit|oti|diffuseur)/.test(t)) {
-    return 'PUBLISHER';
-  }
-  if (/(partner|partenaire)/.test(t)) {
-    return 'PARTENAIRE';
-  }
-  return 'PARTENAIRE';
-}
+/** Rôles d'organisation (ref_org_role) en français ; un autre lien garde son libellé. */
+const ORG_ROLE_LABEL: Record<string, string> = { publisher: 'Éditeur', contributor: 'Contributeur', reader: 'Lecteur' };
 
 function LocationMapSection({ preview }: { preview: PreviewData }) {
   const location = preview.location;
+  const { still, capture } = useMapPrintStill(location?.latitude != null && location.longitude != null
+    ? [[location.longitude, location.latitude]] : []);
 
   if (!location || location.latitude == null || location.longitude == null) {
     return null;
@@ -1895,7 +1956,7 @@ function LocationMapSection({ preview }: { preview: PreviewData }) {
 
   return (
     <Section
-      title="Plan d'acces"
+      title="Plan d’accès"
       aside
       headerExtra={(
         <a className="detail-section__link" href={mapsHref} target="_blank" rel="noreferrer">
@@ -1905,9 +1966,11 @@ function LocationMapSection({ preview }: { preview: PreviewData }) {
     >
       <div className="detail-map-card detail-map-card--compact">
         <div className="detail-map-card__canvas detail-map-card__canvas--short">
+          {/* Sans reuseMaps : une carte recyclée garde les options de qui l’a créée, sans son image. */}
           <Map
-            reuseMaps
             mapStyle={DEFAULT_APP_MAP_STYLE}
+            canvasContextAttributes={{ preserveDrawingBuffer: true }}
+            onIdle={(event) => capture(event.target)}
             initialViewState={{
               longitude: location.longitude,
               latitude: location.latitude,
@@ -1928,6 +1991,8 @@ function LocationMapSection({ preview }: { preview: PreviewData }) {
             </Marker>
             <NavigationControl position="bottom-right" showCompass={false} visualizePitch={false} />
           </Map>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <MapPrintStill still={still} renderPoint={() => <img className="detail-map-pin" src={markerSrc} alt="" />} />
         </div>
         <div className="detail-map-card__body detail-map-card__body--stacked">
           <div className="detail-map-card__address detail-map-card__address--muted">
@@ -1951,7 +2016,7 @@ function LocationMapSection({ preview }: { preview: PreviewData }) {
               rel="noreferrer"
             >
               <Navigation size={16} />
-              Itineraire
+              Itinéraire
             </a>
           </div>
         </div>
@@ -1960,26 +2025,8 @@ function LocationMapSection({ preview }: { preview: PreviewData }) {
   );
 }
 
-function CapacitySection({
-  capacities,
-  openNow,
-}: {
-  capacities: CapacityItem[];
-  openNow?: boolean | null;
-}) {
-  const stats = toCapacityStats(capacities);
-  const statusLine =
-    openNow === true ? { label: 'STATUT', value: 'Ouvert', open: true }
-    : openNow === false ? { label: 'STATUT', value: 'Ferme', open: false }
-    : null;
-  const statusSlots = statusLine ? 1 : 0;
-  const cappedStats = stats.slice(0, Math.max(0, 4 - statusSlots));
-
-  if (!cappedStats.length && !statusLine) {
-    return null;
-  }
-
-  return <KpiStrip stats={cappedStats} statusLine={statusLine} />;
+function CapacitySection({ capacities }: { capacities: CapacityItem[] }) {
+  return <KpiStrip stats={toCapacityStats(capacities).slice(0, 4)} />;
 }
 
 function AmenitiesSection({
@@ -1990,6 +2037,8 @@ function AmenitiesSection({
   environmentGroup: TaxonomyGroup | null;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const printing = usePrinting();
+  const open = expanded || printing;
   const amenitiesRootRef = useRef<HTMLDivElement>(null);
   const featureMeasureRef = useRef<HTMLDivElement>(null);
   const chipMeasureRef = useRef<HTMLDivElement>(null);
@@ -2037,14 +2086,14 @@ function AmenitiesSection({
 
   const showToggle = lineClamp.showToggle;
   const visibleFeatured =
-    expanded || !showToggle
+    open || !showToggle
       ? featuredAmenities
       : featuredAmenities.slice(0, lineClamp.featureVisibleCount);
   const visiblePlain =
-    expanded || !showToggle ? plainAmenities : plainAmenities.slice(0, lineClamp.chipVisibleCount);
+    open || !showToggle ? plainAmenities : plainAmenities.slice(0, lineClamp.chipVisibleCount);
 
   return (
-    <Section id="detail-section-amenities" title="Equipements">
+    <Section id="detail-section-amenities" title="Équipements">
       {amenities.length > 0 ? (
         <div className="detail-amenities" ref={amenitiesRootRef}>
           <div className="detail-amenities__measure" aria-hidden="true">
@@ -2096,7 +2145,7 @@ function AmenitiesSection({
               ))}
             </div>
           )}
-          {showToggle ? (
+          {showToggle && !printing ? (
             <button
               type="button"
               className="detail-expand-button"
@@ -2104,7 +2153,7 @@ function AmenitiesSection({
               aria-expanded={expanded}
             >
               {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-              {expanded ? 'Voir moins' : 'Voir tous les equipements'}
+              {expanded ? 'Voir moins' : 'Voir tous les équipements'}
             </button>
           ) : null}
         </div>
@@ -2188,7 +2237,7 @@ function MeetingRoomList({ rooms }: { rooms: MeetingRoomItem[] }) {
   }
 
   return (
-    <Section title="Reunions et evenements">
+    <Section title="Réunions et événements">
       <div className="detail-mice-grid">
         {rooms.map((room) => {
           const caps: Array<{ label: string; value: string }> = [];
@@ -2245,6 +2294,8 @@ type OpeningWeekdayKey = (typeof OPENING_WEEKDAYS)[number]['key'];
 interface OpeningWeekRow {
   key: OpeningWeekdayKey;
   label: string;
+  /** Open with no `slots` = open, times not given. */
+  open: boolean;
   slots: string[];
 }
 
@@ -2290,11 +2341,11 @@ function normalizeWeekdayKey(value: string): OpeningWeekdayKey | null {
   return map[normalized] ?? null;
 }
 
-/** Date courante à La Réunion, indépendante du fuseau du navigateur. */
-function getReunionNow(): { isoDate: string; weekday: OpeningWeekdayKey; dateLabel: string } {
+/** Date courante dans le fuseau de l'établissement, indépendante de celui du navigateur. */
+function getBusinessNow(timeZone: string): { isoDate: string; weekday: OpeningWeekdayKey; dateLabel: string } {
   const now = new Date();
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Indian/Reunion',
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -2303,7 +2354,7 @@ function getReunionNow(): { isoDate: string; weekday: OpeningWeekdayKey; dateLab
   const isoDate = `${part('year')}-${part('month')}-${part('day')}`;
   const dayIndex = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
   const dateLabel = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: 'Indian/Reunion',
+    timeZone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -2363,6 +2414,7 @@ function getOpeningRows(opening: OpeningItem): OpeningWeekRow[] {
   return OPENING_WEEKDAYS.map((weekday) => ({
     key: weekday.key,
     label: weekday.short,
+    open: slotsByDay.has(weekday.key),
     slots: slotsByDay.get(weekday.key) ?? [],
   }));
 }
@@ -2377,19 +2429,24 @@ function parseOpeningDate(value: string): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day) ? day : null;
 }
 
-/** `allYears` est ignoré : il vaut `true` même sans aucune date. */
+/** Sans date, une période vaut toute l'année ; une saison annuelle porte `recurrence: 'cyclic'`. */
 function getOpeningValidity(opening: OpeningItem, today: string) {
+  const cyclic = opening.recurrence === 'cyclic';
   const start = parseOpeningDate(opening.startDate);
   const end = parseOpeningDate(opening.endDate);
-  const inverted = start !== null && end !== null && start > end;
+  // Une saison annuelle peut passer le nouvel an : sa fin « précède » alors son début.
+  const inverted = !cyclic && start !== null && end !== null && start > end;
   const invalid = Boolean((opening.startDate && !start) || (opening.endDate && !end));
   const dated = start !== null && end !== null && !inverted;
-  const outside = !invalid && !inverted && ((start !== null && today < start) || (end !== null && today > end));
+  // Dates illisibles ou inversées : on ne sait pas quand la période vaut.
+  const unreadable = invalid || inverted;
+  const outside = !unreadable
+    && !isPeriodActiveOn({ ...opening, startDate: start ?? '', endDate: end ?? '' }, today);
   const format = (day: string) => new Intl.DateTimeFormat('fr-FR', {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
-    year: 'numeric',
+    ...(cyclic ? {} : { year: 'numeric' as const }),
   }).format(new Date(`${day}T00:00:00Z`));
 
   let label = '';
@@ -2400,22 +2457,72 @@ function getOpeningValidity(opening: OpeningItem, today: string) {
   } else if (!inverted && end) {
     label = `Jusqu’au ${format(end)}`;
   }
+  if (label && cyclic) label += ', chaque année';
 
-  return { start, end, dated, outside, label };
+  return { start, end, dated, outside, unreadable, label };
 }
 
-function validitiesOverlap(left: ReturnType<typeof getOpeningValidity>, right: ReturnType<typeof getOpeningValidity>): boolean {
-  return left.dated && right.dated && left.start! <= right.end! && right.start! <= left.end!;
+interface OpeningPlage {
+  opening: OpeningItem;
+  rows: OpeningWeekRow[];
+  closed: Set<OpeningWeekdayKey>;
+  validity: ReturnType<typeof getOpeningValidity>;
 }
 
-function OpeningWeekTable({ rows, todayKey, label }: { rows: OpeningWeekRow[]; todayKey: OpeningWeekdayKey; label: string }) {
+/** Une fermeture ne ferme que si ses dates se lisent et couvrent aujourd'hui (sans date : toujours). */
+function isClosureInForce({ opening, validity }: OpeningPlage): boolean {
+  return opening.isClosure && !validity.unreadable && !validity.outside;
+}
+
+/** Deux plages de même nature se croisent. Une date fixe dans une saison annuelle est une priorité voulue. */
+function validitiesOverlap(left: OpeningPlage, right: OpeningPlage): boolean {
+  if (!left.validity.dated || !right.validity.dated || left.opening.recurrence !== right.opening.recurrence) return false;
+  const covers = (plage: OpeningPlage, day: string) =>
+    isPeriodActiveOn({ ...plage.opening, startDate: plage.validity.start!, endDate: plage.validity.end! }, day);
+  return covers(left, right.validity.start!) || covers(right, left.validity.start!);
+}
+
+function getClosedWeekdays(opening: OpeningItem): Set<OpeningWeekdayKey> {
+  return new Set((opening.closedDays ?? [])
+    .map(normalizeWeekdayKey)
+    .filter((key): key is OpeningWeekdayKey => key !== null));
+}
+
+/** Un jour absent d'une plage n'est pas une fermeture : seuls les jours marqués fermés se lisent « Fermé ». */
+function formatOpeningDay(row: OpeningWeekRow, closed: Set<OpeningWeekdayKey>, format: (slots: string[]) => string): string {
+  if (row.open) return row.slots.length ? format(row.slots) : 'Ouvert';
+  return closed.has(row.key) ? 'Fermé' : 'Pas de créneau';
+}
+
+function getOpeningTodayLine(plage: OpeningPlage, weekday: OpeningWeekdayKey, closureToday: boolean): string {
+  const { opening, rows, closed, validity } = plage;
+  if (validity.outside) return 'Hors période';
+  if (opening.isClosure) return isClosureInForce(plage) ? 'Fermé' : 'Dates à vérifier';
+  if (closureToday) return 'Fermé (fermeture en cours)';
+  const row = rows.find((entry) => entry.key === weekday);
+  if (row?.open) return row.slots.length ? formatSlots(row.slots) : 'Ouvert, horaires non précisés';
+  // Créneaux sans aucun jour renseigné : on les montre sans les attribuer à un jour.
+  if (!opening.weekdays.length && !opening.weekdaySlots?.length && opening.slots.length) return formatSlots(opening.slots);
+  if (closed.has(weekday)) return 'Fermé';
+  return closed.size || rows.some((entry) => entry.open) ? 'Pas de créneau ce jour' : 'Horaires non précisés';
+}
+
+function formatOpeningDaysLine({ rows, closed }: OpeningPlage): string {
+  const list = (days: OpeningWeekRow[]) => days.map((row) => `${row.label}.`).join(' · ');
+  const open = rows.filter((row) => row.open);
+  if (open.length === 7) return 'Tous les jours';
+  if (open.length) return list(open);
+  return closed.size ? `Fermé : ${list(rows.filter((row) => closed.has(row.key)))}` : 'Jours non précisés';
+}
+
+function OpeningWeekTable({ plage, todayKey, label }: { plage: OpeningPlage; todayKey: OpeningWeekdayKey; label: string }) {
   return (
     <table className="detail-opening-week" aria-label={`Horaires de la semaine · ${label}`}>
       <tbody>
-        {rows.map((row) => (
+        {plage.rows.map((row) => (
           <tr key={row.key} className={cn('detail-opening-day', row.key === todayKey && 'detail-opening-day--today')}>
             <th scope="row">{row.label}</th>
-            <td>{row.slots.length ? formatSlots(row.slots) : 'Pas de créneau'}</td>
+            <td>{formatOpeningDay(row, plage.closed, formatSlots)}</td>
           </tr>
         ))}
       </tbody>
@@ -2436,10 +2543,16 @@ function OpeningsAsideSection({
   id,
   openings,
   openNow,
+  timeZone,
+  callHref,
+  onAddHours,
 }: {
   id?: string;
   openings: OpeningItem[];
   openNow: boolean | null;
+  timeZone: string;
+  callHref?: string;
+  onAddHours?: () => void;
 }) {
   if (!openings.length) {
     return null;
@@ -2449,25 +2562,39 @@ function OpeningsAsideSection({
   // vers laquelle pointe l'onglet « Horaires ».
   return (
     <Section id={id} title="Horaires" aside>
-      <OpeningPeriodsCard openings={openings} openNow={openNow} />
+      <OpeningPeriodsCard openings={openings} openNow={openNow} timeZone={timeZone} callHref={callHref} onAddHours={onAddHours} />
     </Section>
   );
 }
 
-function OpeningPeriodsCard({ openings, openNow }: { openings: OpeningItem[]; openNow: boolean | null }) {
-  const now = getReunionNow();
-  const plages = openings.map((opening) => ({
+function OpeningPeriodsCard({ openings, openNow, timeZone, callHref, onAddHours }: {
+  openings: OpeningItem[];
+  openNow: boolean | null;
+  timeZone: string;
+  callHref?: string;
+  onAddHours?: () => void;
+}) {
+  const now = getBusinessNow(timeZone);
+  // Le papier ne se déplie pas : la semaine de chaque plage s'ouvre pour l'impression.
+  const printing = usePrinting();
+  const plages: OpeningPlage[] = openings.map((opening) => ({
     opening,
     rows: getOpeningRows(opening),
+    closed: getClosedWeekdays(opening),
     validity: getOpeningValidity(opening, now.isoDate),
   }));
-  const hasUnknown = plages.some(({ validity }) => !validity.dated);
-  const hasOverlap = plages.some(({ validity }, index) => plages.some(
-    (other, otherIndex) => otherIndex !== index && validitiesOverlap(validity, other.validity),
-  ));
+  // Une fermeture n'est pas une plage d'ouverture : ni « en cours », ni chevauchement.
+  const services = plages.filter(({ opening }) => !opening.isClosure);
+  const closureToday = plages.some(isClosureInForce);
+  const hasUnknown = services.some(({ validity }) => !validity.dated);
+  const hasOverlap = services.some((plage) => services.some((other) => other !== plage && validitiesOverlap(plage, other)));
   // Courante seulement si elle est datée et seule à pouvoir s'appliquer aujourd'hui.
-  const applicable = plages.filter(({ validity }) => !validity.outside);
-  const currentIndex = applicable.length === 1 && applicable[0].validity.dated ? plages.indexOf(applicable[0]) : -1;
+  const applicable = services.filter(({ validity }) => !validity.outside);
+  const current = applicable.length === 1 && applicable[0].validity.dated ? applicable[0] : null;
+  // Aucune heure saisie pour un jour ouvert (ou aucun jour du tout) : on propose de vérifier.
+  const timesMissing = !closureToday && applicable.length > 0
+    && applicable.every(({ rows, opening }) => !opening.slots.length && rows.every((row) => !row.slots.length))
+    && applicable.some(({ rows, closed }) => rows.some((row) => row.open) || closed.size === 0);
 
   return (
     <div className="detail-opening-card">
@@ -2481,50 +2608,57 @@ function OpeningPeriodsCard({ openings, openNow }: { openings: OpeningItem[]; op
       ) : null}
       {hasUnknown ? (
         <p className="detail-opening-info">
-          Dates de validité non précisées pour {plages.every(({ validity }) => !validity.dated) ? 'ces' : 'certains'} horaires.
+          Dates de validité non précisées pour {services.every(({ validity }) => !validity.dated) ? 'ces' : 'certains'} horaires.
         </p>
       ) : null}
       {hasOverlap ? <p className="detail-opening-info">Certaines plages de validité se chevauchent.</p> : null}
 
-      {plages.map(({ opening, rows, validity }, index) => {
+      {plages.map((plage, index) => {
+        const { opening, rows, closed, validity } = plage;
         const label = opening.label || opening.season || `Plage ${index + 1}`;
-        const days = rows.filter((row) => row.slots.length > 0);
-        const todaySlots = rows.find((row) => row.key === now.weekday)?.slots ?? [];
-        // Créneaux sans aucun jour renseigné : on les montre sans les attribuer à un jour.
-        const undatedSlots = !opening.weekdays.length && !opening.weekdaySlots?.length ? opening.slots : [];
-        let today = 'Pas de créneau ce jour';
-        if (validity.outside) {
-          today = 'Hors période';
-        } else if (todaySlots.length) {
-          today = formatSlots(todaySlots);
-        } else if (undatedSlots.length) {
-          today = formatSlots(undatedSlots);
-        }
+        let chip = '';
+        if (plage === current) chip = 'Période en cours';
+        else if (isClosureInForce(plage)) chip = 'Fermeture en cours';
 
         return (
           <article key={`${label}-${index}`} className="detail-opening-period">
             <div className="detail-opening-period__header">
               <strong>{label}</strong>
-              {index === currentIndex ? <span>Période en cours</span> : null}
+              {chip ? <span>{chip}</span> : null}
             </div>
             {validity.label ? <p className="detail-opening-period__meta">{validity.label}</p> : null}
-            <p className="detail-opening-period__today">{today}</p>
-            <p className="detail-opening-period__meta">
-              {days.length === 7
-                ? 'Tous les jours'
-                : days.map((row) => `${row.label}.`).join(' · ') || 'Jours non précisés'}
-            </p>
-            {days.length ? (
-              <details className="detail-opening-period__week">
+            <p className="detail-opening-period__today">{getOpeningTodayLine(plage, now.weekday, closureToday)}</p>
+            {opening.isClosure ? null : <p className="detail-opening-period__meta">{formatOpeningDaysLine(plage)}</p>}
+            {!opening.isClosure && (closed.size > 0 || rows.some((row) => row.open)) ? (
+              <details className="detail-opening-period__week" open={printing || undefined}>
                 <summary>{`Semaine · ${label}`}</summary>
-                <OpeningWeekTable rows={rows} todayKey={now.weekday} label={label} />
+                <OpeningWeekTable plage={plage} todayKey={now.weekday} label={label} />
               </details>
             ) : null}
           </article>
         );
       })}
+      {timesMissing && (callHref || onAddHours) ? (
+        <div className="detail-opening-actions">
+          {callHref ? <a className="detail-gpx-action__button" href={callHref}>Appeler pour confirmer</a> : null}
+          {onAddHours ? <button type="button" className="detail-section__link" onClick={onAddHours}>Ajouter les horaires</button> : null}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/** `12.5` → « 12,50 » ; les montants entiers restent sans décimales. */
+function frenchAmount(value: string): string {
+  const amount = Number(value);
+  return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount);
+}
+
+function tariffAmount(price: PriceItem): ReactNode {
+  if (price.amountLabel) return price.amountLabel;
+  if (!Number.isFinite(Number(price.amount))) return 'Non renseigné';
+  const range = price.amountMax ? `${frenchAmount(price.amount)} – ${frenchAmount(price.amountMax)}` : frenchAmount(price.amount);
+  return <>{range}<small>{' '}{price.currency === 'EUR' ? '€' : price.currency}</small></>;
 }
 
 function PricingAndOpeningsSection({
@@ -2551,10 +2685,7 @@ function PricingAndOpeningsSection({
                 </span>
               )}
             </div>
-            <span className="detail-tariff-row__amount">
-              {price.amount}
-              <small>{' '}{price.currency}</small>
-            </span>
+            <span className="detail-tariff-row__amount">{tariffAmount(price)}</span>
           </div>
         ))}
       </div>
@@ -2562,16 +2693,17 @@ function PricingAndOpeningsSection({
   );
 }
 
-function WeekScheduleSection({ openings }: { openings: OpeningItem[] }) {
+function WeekScheduleSection({ openings, timeZone }: { openings: OpeningItem[]; timeZone: string }) {
   const periodColumns = openings
-    .map((opening) => ({ opening, rows: getOpeningRows(opening) }))
-    .filter(({ rows }) => rows.some((row) => row.slots.length > 0));
+    .filter((opening) => !opening.isClosure)
+    .map((opening) => ({ opening, rows: getOpeningRows(opening), closed: getClosedWeekdays(opening) }))
+    .filter(({ rows }) => rows.some((row) => row.open));
 
   if (periodColumns.length < 2) {
     return null;
   }
 
-  const todayKey = getReunionNow().weekday;
+  const todayKey = getBusinessNow(timeZone).weekday;
   const gridTemplate = `72px repeat(${periodColumns.length}, minmax(7rem, 1fr))`;
 
   return (
@@ -2583,25 +2715,21 @@ function WeekScheduleSection({ openings }: { openings: OpeningItem[] }) {
             {opening.label || opening.season || `Période ${index + 1}`}
           </div>
         ))}
-        {OPENING_WEEKDAYS.map((weekday) => (
+        {OPENING_WEEKDAYS.map((weekday, dayIndex) => (
           <Fragment key={weekday.key}>
             <div
               className={cn('detail-week-grid__day', weekday.key === todayKey && 'detail-week-grid__day--today')}
             >
               {weekday.short}
             </div>
-            {periodColumns.map(({ rows }, periodIdx) => {
-              const slots = rows.find((r) => r.key === weekday.key)?.slots ?? [];
-              const isClosed = slots.length === 0;
-              return (
-                <div
-                  key={`${weekday.key}-${periodIdx}`}
-                  className={cn('detail-week-grid__slot', isClosed && 'detail-week-grid__slot--closed')}
-                >
-                  {isClosed ? 'Pas de créneau' : slots.join(' · ')}
-                </div>
-              );
-            })}
+            {periodColumns.map(({ rows, closed }, periodIdx) => (
+              <div
+                key={`${weekday.key}-${periodIdx}`}
+                className={cn('detail-week-grid__slot', !rows[dayIndex].open && 'detail-week-grid__slot--closed')}
+              >
+                {formatOpeningDay(rows[dayIndex], closed, (slots) => slots.join(' · '))}
+              </div>
+            ))}
           </Fragment>
         ))}
       </div>
@@ -2636,7 +2764,7 @@ function PracticalSection({ facts, openings }: { facts: PracticalFact[]; opening
   }
 
   return (
-    <Section title="A savoir" aside>
+    <Section title="À savoir" aside>
       <table className="detail-practical-table">
         <tbody>
           {rows.map((fact) => (
@@ -2766,13 +2894,13 @@ function RelatedObjectsSection({ items }: { items: RelatedObjectItem[] }) {
   }
 
   return (
-    <Section title="A voir aussi" aside>
+    <Section title="À voir aussi" aside>
       <div className="detail-list">
         {items.slice(0, 8).map((item) => (
           <div key={`${item.id}-${item.relationship}-${item.direction}`} className="detail-list-row detail-list-row--stacked">
             <div className="detail-mini-card__header">
               <strong>{item.name}</strong>
-              <span className="detail-chip detail-chip--soft">{item.relationship}</span>
+              {item.relationship ? <span className="detail-chip detail-chip--soft">{item.relationship}</span> : null}
             </div>
             <p>{TYPE_LABEL[item.type] ?? item.type}</p>
           </div>
@@ -2812,7 +2940,7 @@ function TeamSection({
   }
 
   return (
-    <Section title="Equipe interne" aside restricted>
+    <Section title="Équipe interne" aside restricted>
       <div className="detail-card-list">
         {actors.slice(0, 5).map((actor) => {
           const line = actor.contactEntries.find(
@@ -2891,37 +3019,41 @@ function NetworkSection({
   organizations: OrganizationItem[];
   memberships: MembershipItem[];
 }) {
-  if (!organizations.length && !memberships.length) {
+  // Les fiches liées (parent_objects) sont déjà dans « À voir aussi ».
+  const linked = organizations.filter((organization) => organization.source !== 'parent_object');
+  if (!linked.length && !memberships.length) {
     return null;
   }
 
   return (
-    <Section title="Reseau" aside>
+    <Section title="Réseau" aside>
       <div className="detail-network">
-        {organizations.length > 0 && (
+        {linked.length > 0 && (
           <div className="detail-network__group">
             <span className="detail-subtitle">Organisations</span>
             <div className="detail-network__list">
-              {organizations.slice(0, 5).map((organization) => (
+              {linked.slice(0, 5).map((organization) => {
+                const role = ORG_ROLE_LABEL[organization.roleCode];
+                const detail = (role ? '' : organization.linkType) || organization.contacts[0] || organization.note;
+                return (
                 <div key={organization.id} className="detail-network__card">
                   <div className="detail-network__avatar" aria-hidden>
                     {organizationInitials(organization.name)}
                   </div>
                   <div className="detail-network__text">
                     <strong className="detail-network__name">{organization.name}</strong>
-                    <span className="detail-network__subtitle">
-                      {organization.linkType || organization.contacts[0] || organization.note || ''}
-                    </span>
+                    {detail ? <span className="detail-network__subtitle">{detail}</span> : null}
                   </div>
-                  <span className="detail-network__pill">{networkRolePillLabel(organization.linkType)}</span>
+                  {role ? <span className="detail-network__pill">{role}</span> : null}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
         {memberships.length > 0 && (
           <div className="detail-network__group">
-            <span className="detail-subtitle">Adhesions</span>
+            <span className="detail-subtitle">Adhésions</span>
             <div className="detail-card-list">
               {memberships.slice(0, 5).map((membership) => (
                 <div key={membership.id} className="detail-mini-card">
@@ -2950,7 +3082,7 @@ function buildItineraryPracticalNotes(itinerary: ItinerarySummary | null): Pract
   }
 
   return ([
-    itinerary.difficulty ? { label: 'Difficulté', value: itinerary.difficulty } : null,
+    itinerary.difficulty ? { label: 'Difficulté', value: formatDifficulty(itinerary.difficulty) } : null,
     itinerary.elevationGain ? { label: 'Dénivelé positif', value: `+${itinerary.elevationGain} m` } : null,
     itinerary.practices.length > 0 ? { label: 'Pratiques', value: itinerary.practices.join(' · ') } : null,
     itinerary.info.length > 0 ? { label: 'Conseils', value: itinerary.info.join(' · ') } : null,
@@ -2958,7 +3090,7 @@ function buildItineraryPracticalNotes(itinerary: ItinerarySummary | null): Pract
       ? { label: 'Trace', value: itinerary.trackFormat ? `Disponible (${itinerary.trackFormat})` : 'Disponible' }
       : null,
     itinerary.sectionsCount > 0 ? { label: 'Sections', value: String(itinerary.sectionsCount) } : null,
-    itinerary.stagesCount > 0 ? { label: 'Etapes', value: String(itinerary.stagesCount) } : null,
+    itinerary.stagesCount > 0 ? { label: 'Étapes', value: String(itinerary.stagesCount) } : null,
     itinerary.profilesCount > 0 ? { label: 'Profils', value: `${itinerary.profilesCount} profil(s)` } : null,
   ] as Array<PracticalFact | null>).filter((item): item is PracticalFact => item !== null);
 }
@@ -3020,9 +3152,11 @@ function DetailScaffold({
   asideSections,
   itineraryStages,
   galleryMedia,
+  onAddPhoto,
 }: {
   data: ObjectDetail;
   preview: PreviewData;
+  onAddPhoto?: () => void;
   tabItems: DetailTabItem[];
   mainSections: (openGallery: (index: number) => void) => ReactNode[];
   asideSections: ReactNode[];
@@ -3078,6 +3212,7 @@ function DetailScaffold({
               activeIndex={activeMediaIndex}
               onChange={setActiveMediaIndex}
               onOpenGallery={() => setLightboxOpen(true)}
+              onAddPhoto={onAddPhoto}
             />
           ) : null}
           {visibleMain.map((section, index) => (
@@ -3531,7 +3666,7 @@ const ARCHETYPE_SECTIONS: Record<ArchetypeCode, DrawerSectionKind[]> = {
 // Type sans archétype résolu (chaîne vide / inconnue) : disposition générique.
 const FALLBACK_DRAWER_SECTIONS = ARCHETYPE_SECTIONS.SRV;
 
-function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
+function ConfigDrivenDetailView({ data, raw, onEditSection }: DetailViewProps) {
   const parsed = useMemo(() => parseObjectDetail(raw), [raw]);
   const preview = useMemo(() => buildPreviewData(data, parsed), [data, parsed]);
   const itineraryMedia = useMemo(() => selectItineraryVisualMedia(preview.media), [preview.media]);
@@ -3629,7 +3764,7 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
           key: 'apercu', id: 'detail-section-overview', label: 'Aperçu', placement: 'main',
           render: () => (
             <ApercuRegion key="apercu">
-              <CapacitySection capacities={preview.capacities} openNow={preview.openNow} />
+              <CapacitySection capacities={preview.capacities} />
               <OverviewSection preview={preview} />
               <TaxonomySection groups={taxonomyGroups} />
             </ApercuRegion>
@@ -3745,7 +3880,7 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
       case 'meetingRooms':
         return { key: 'meetings', id: '', label: '', placement: 'main', render: () => <MeetingRoomList key="meetings" rooms={preview.meetingRooms} /> };
       case 'weekSchedule':
-        return { key: 'schedule', id: '', label: '', placement: 'main', render: () => <WeekScheduleSection key="schedule" openings={preview.openings} /> };
+        return { key: 'schedule', id: '', label: '', placement: 'main', render: () => <WeekScheduleSection key="schedule" openings={preview.openings} timeZone={preview.timeZone} /> };
       default:
         return null;
     }
@@ -3765,7 +3900,10 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
   const hoursSection: ResolvedDrawerSection | null = preview.openings.length > 0
     ? {
         key: 'hours', id: 'detail-section-hours', label: 'Horaires', placement: 'aside',
-        render: () => <OpeningsAsideSection key="hours" id="detail-section-hours" openings={preview.openings} openNow={preview.openNow} />,
+        // Un sentier a une praticabilité, pas des horaires à confirmer par téléphone.
+        render: () => <OpeningsAsideSection key="hours" id="detail-section-hours" openings={preview.openings} openNow={preview.openNow} timeZone={preview.timeZone}
+          callHref={archetype?.archetype === 'ITI' ? undefined : preview.contacts.find((contact) => contact.href?.startsWith('tel:'))?.href}
+          onAddHours={onEditSection && archetype?.archetype !== 'ITI' ? () => onEditSection('14') : undefined} />,
       }
     : null;
   // Sections d'aside sans onglet (ordre historique de buildAsideSections, moins la carte
@@ -3832,10 +3970,11 @@ function ConfigDrivenDetailView({ data, raw }: DetailViewProps) {
       asideSections={asideSections}
       itineraryStages={itineraryStages}
       galleryMedia={archetype?.archetype === 'ITI' ? itineraryMedia : preview.media}
+      onAddPhoto={onEditSection ? () => onEditSection('05') : undefined}
     />
   );
 }
 
-export function ObjectDetailView({ data, raw }: DetailViewProps) {
-  return <ConfigDrivenDetailView data={data} raw={raw} />;
+export function ObjectDetailView({ data, raw, onEditSection }: DetailViewProps) {
+  return <ConfigDrivenDetailView data={data} raw={raw} onEditSection={onEditSection} />;
 }

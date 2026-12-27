@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -58,6 +59,8 @@ const scroll = jest.fn();
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
 beforeEach(() => {
   jest.clearAllMocks();
+  // Les scénarios réutilisent HOT-control : chacun repart sans brouillon restauré.
+  window.localStorage.clear();
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll });
 });
 afterEach(() => {
@@ -66,13 +69,13 @@ afterEach(() => {
   expect(mockWrite).not.toHaveBeenCalled();
 });
 
-function openEditor(type: string, permissions = allowAll, modules = fullModulesFixture()) {
+function openEditor(type: string, permissions = allowAll, modules = fullModulesFixture(), wrapper?: typeof StrictMode) {
   mockResource = {
     id: type + '-control', type, name: modules.generalInfo.name, permissions, modules,
     detail: {} as ObjectWorkspaceResource['detail'],
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ObjectEditPage objectId={mockResource.id} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ObjectEditPage objectId={mockResource.id} /></QueryClientProvider>, { wrapper });
 }
 
 it.each(['typing', 'reading', 'idle'])('preserves %s when a moderation visit finishes loading', async (activity) => {
@@ -107,10 +110,22 @@ it.each(['typing', 'reading', 'idle'])('preserves %s when a moderation visit fin
   }
 });
 
+it('ouvre la section demandée par l’adresse une fois la fiche chargée', async () => {
+  const previous = window.location.href;
+  try {
+    window.history.replaceState(null, '', '/objects/HOT-control/edit#section-14');
+    // Comme l’application : en mode strict, l’effet est monté deux fois.
+    const { container } = openEditor('HOT', allowAll, fullModulesFixture(), StrictMode);
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    expect(scroll.mock.contexts.at(-1)).toBe(container.querySelector('#section-14'));
+    expect(container.querySelector('#section-14 [data-section-title]')).toHaveFocus();
+  } finally { window.history.replaceState(null, '', previous); }
+});
+
 function assertDestinations(root: HTMLElement, ids: string[], label: string) {
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('.edit-nav__item'))
-    .filter(button => button.querySelector('.edit-nav__num'));
-  expect(buttons.map(button => button.querySelector('.edit-nav__num')?.textContent)).toEqual(ids);
+    .filter(button => button.dataset.sectionLink);
+  expect(buttons.map(button => button.dataset.sectionLink)).toEqual(ids);
   expect(buttons[ids.indexOf('06')]).toHaveTextContent(label);
   const mobile = root.querySelector<HTMLSelectElement>('select[aria-label="Aller à la section"]')!;
   expect(Array.from(mobile.options, option => option.value)).toEqual(ids);
@@ -174,13 +189,13 @@ it('CM-10 links to the ITI territory anchor and activates neighbouring destinati
     expect(document.querySelector(':target')).toBe(document.getElementById('section-16'));
     territory.focus();
     await user.keyboard('[Enter]');
-    expect(territory).toHaveFocus();
+    expect(container.querySelector('#section-16 [data-section-title]')).toHaveFocus();
     expect(territory).toHaveClass('is-on');
     expect(scroll.mock.contexts.at(-1)).toBe(document.getElementById('section-16'));
     expect(scroll).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'start' });
-    await user.tab();
-    expect(related).toHaveFocus();
+    related.focus();
     await user.keyboard('[Space]');
+    expect(container.querySelector('#section-15 [data-section-title]')).toHaveFocus();
     expect(related).toHaveClass('is-on');
     expect(territory).not.toHaveClass('is-on');
     expect(scroll.mock.contexts.at(-1)).toBe(document.getElementById('section-15'));
@@ -200,6 +215,9 @@ it('focuses the missing commercial name from the sidebar and after the publicati
   const identity = document.getElementById('section-01')!;
   const field = within(identity).getByRole('textbox', { name: /Nom commercial/ });
   expect(field).toHaveAttribute('aria-invalid', 'true');
+  // L’en-tête et le menu lisent le même état.
+  expect(identity.querySelector('.fs__head')).toHaveTextContent('Bloque la publication');
+  expect(container.querySelector('.edit-nav')).toHaveTextContent('bloque la publication');
   // A second required control must not intercept this correction.
   const unrelated = document.createElement('input');
   unrelated.setAttribute('aria-required', 'true');
@@ -209,13 +227,13 @@ it('focuses the missing commercial name from the sidebar and after the publicati
   jump.focus();
   await user.keyboard('[Enter]');
   expect(scroll.mock.contexts.at(-1)).toBe(identity);
-  expect(container.querySelector('.edit-nav__item.is-on .edit-nav__num')).toHaveTextContent('01');
+  expect(container.querySelector('.edit-nav__item.is-on')).toHaveAttribute('data-section-link', '01');
   expect(field).toHaveFocus();
   expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
   focus.mockClear();
   const review = within(container.querySelector('.edit-top') as HTMLElement).getByRole('button', { name: /blocage/ });
   await user.click(review);
-  const dialog = screen.getByRole('dialog', { name: /avant publication/ });
+  const dialog = screen.getByRole('dialog', { name: /à corriger/ });
   const correction = within(dialog).getByRole('button', { name: /Nom commercial manquant/ });
   correction.focus();
   await user.keyboard('[Enter]');
@@ -227,15 +245,21 @@ it('focuses the missing commercial name from the sidebar and after the publicati
   focus.mockRestore();
   expect(field).toHaveAttribute('aria-invalid', 'true');
   expect(field).toHaveValue('');
-  // The status chip is the single way back: no duplicate banner.
-  expect(screen.getByRole('button', { name: /Retour au bilan/ })).toBe(review);
+  // The status chip is the single way back: no duplicate banner. A role query over the
+  // whole editor takes seconds, so look at every place a name can come from instead.
+  const waysBack = [
+    ...screen.getAllByText(/Retour au bilan/),
+    ...Array.from(document.querySelectorAll('[aria-label*="Retour au bilan"], [title*="Retour au bilan"]')),
+  ];
+  expect(waysBack.map((node) => node.closest('button'))).toEqual([review]);
   expect(review).toHaveAccessibleName(/blocage.*Retour au bilan/);
 
   const nav = within(container.querySelector('nav.edit-nav') as HTMLElement);
   const identityLink = nav.getByRole('button', { name: /Identité & catégories/ });
   identityLink.focus();
   await user.keyboard('[Enter]');
-  expect(identityLink).toHaveFocus();
+  // Le menu amène le clavier dans la rubrique.
+  expect(identity.querySelector('[data-section-title]')).toHaveFocus();
   expect(scroll.mock.contexts.at(-1)).toBe(identity);
 });
 
@@ -251,7 +275,7 @@ it.each(['keyboard', 'pointer'])('returns focus to the same review button after 
   } else {
     await user.click(review);
   }
-  const dialog = screen.getByRole('dialog', { name: /avant publication/ });
+  const dialog = screen.getByRole('dialog', { name: /à corriger/ });
   expect(dialog).toContainElement(document.activeElement as HTMLElement);
   await user.keyboard('[Escape]');
   await waitFor(() => expect(review).toHaveFocus());
@@ -266,7 +290,7 @@ it('does not focus the review button when it becomes disabled before Escape', as
   const { container } = openEditor('HOT', allowAll, modules);
   const review = within(container.querySelector('.edit-top') as HTMLElement).getByRole('button', { name: /blocage/ });
   await user.click(review);
-  const dialog = screen.getByRole('dialog', { name: /avant publication/ });
+  const dialog = screen.getByRole('dialog', { name: /à corriger/ });
   review.setAttribute('disabled', '');
   const focus = jest.spyOn(review, 'focus');
   await user.keyboard('[Escape]');
@@ -281,4 +305,80 @@ it('CM-10 keeps ORG outside the editor', () => {
   expect(screen.getByText(/Les organisations \(ORG\) se gèrent/)).toBeInTheDocument();
   expect(container.querySelector('.edit-nav, .edit-nav__mobile-select, [data-section]')).toBeNull();
   expect(scroll).not.toHaveBeenCalled();
+});
+
+describe('rubriques terminées repliées (audit 3.5)', () => {
+  const toggleOf = (container: HTMLElement, num: string) =>
+    container.querySelector<HTMLButtonElement>(`#section-${num} [data-section-toggle]`) as HTMLButtonElement;
+  const titleOf = (container: HTMLElement, num: string) => container.querySelector(`#section-${num} [data-section-title]`);
+  const closedNum = (container: HTMLElement) => container.querySelector('[data-section-toggle][aria-expanded="false"]')
+    ?.closest('[data-section]')?.getAttribute('data-section') ?? '';
+  const nameField = (container: HTMLElement) => within(container.querySelector('#section-01') as HTMLElement)
+    .getByRole('textbox', { name: /Nom commercial/ });
+  const nameless = () => {
+    const modules = fullModulesFixture();
+    modules.generalInfo.name = '';
+    return modules;
+  };
+
+  it('replie les rubriques terminées en gardant leur contenu', () => {
+    const { container } = openEditor('HOT');
+    const body = container.querySelector(`#section-${closedNum(container)} .fs__body`);
+    expect(body).toHaveAttribute('inert');
+    expect(body?.childElementCount).toBeGreaterThan(0);
+  });
+
+  it('ne replie pas la rubrique qui devient complète pendant la saisie', async () => {
+    const user = userEvent.setup();
+    const { container } = openEditor('HOT', allowAll, nameless());
+    expect(toggleOf(container, '01')).toHaveAttribute('aria-expanded', 'true');
+    const field = nameField(container);
+    // La première lettre complète la rubrique. La suivante doit encore arriver dans le champ.
+    await user.type(field, 'Or');
+    expect(field).toHaveValue('Or');
+    expect(within(container.querySelector('#section-01') as HTMLElement).getByText('Complet')).toBeInTheDocument();
+    expect(toggleOf(container, '01')).toHaveAttribute('aria-expanded', 'true');
+    expect(field).toHaveFocus();
+  });
+
+  it('le menu rouvre la rubrique et y amène le clavier', async () => {
+    const user = userEvent.setup();
+    const { container } = openEditor('HOT');
+    const num = closedNum(container);
+    await user.click(container.querySelector(`nav.edit-nav [data-section-link="${num}"]`) as HTMLElement);
+    expect(toggleOf(container, num)).toHaveAttribute('aria-expanded', 'true');
+    expect(titleOf(container, num)).toHaveFocus();
+  });
+
+  it('un lien de correction rouvre une rubrique repliée à la main et vise le champ', async () => {
+    const user = userEvent.setup();
+    const { container } = openEditor('HOT', allowAll, nameless());
+    await user.click(toggleOf(container, '01'));
+    expect(toggleOf(container, '01')).toHaveAttribute('aria-expanded', 'false');
+    await user.click(within(container.querySelector('.edit-side') as HTMLElement)
+      .getByRole('button', { name: /nom commercial est obligatoire/i }));
+    expect(toggleOf(container, '01')).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(nameField(container)).toHaveFocus());
+  });
+
+  it('une adresse #section-NN rouvre la rubrique, à l’ouverture comme ensuite', async () => {
+    const previous = window.location.href;
+    const frame = () => act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    try {
+      const first = openEditor('HOT');
+      const num = closedNum(first.container);
+      first.unmount();
+      window.history.replaceState(null, '', `/objects/HOT-control/edit#section-${num}`);
+      const { container } = openEditor('HOT');
+      await frame();
+      expect(toggleOf(container, num)).toHaveAttribute('aria-expanded', 'true');
+      expect(titleOf(container, num)).toHaveFocus();
+
+      fireEvent.click(toggleOf(container, num));
+      (document.activeElement as HTMLElement).blur();
+      await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+      expect(toggleOf(container, num)).toHaveAttribute('aria-expanded', 'true');
+      expect(titleOf(container, num)).toHaveFocus();
+    } finally { window.history.replaceState(null, '', previous); }
+  });
 });

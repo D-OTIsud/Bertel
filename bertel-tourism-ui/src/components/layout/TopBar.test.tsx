@@ -1,7 +1,5 @@
-// TopBar — le champ de recherche change de CIBLE selon la page (PO 2026-07-27).
-// L'enjeu du test : les deux recherches (Explorer / CRM) ne doivent JAMAIS se contaminer.
-// Écrire la recherche CRM dans le store Explorer casserait la conservation de la recherche
-// Explorer au retour sur l'Explorer.
+// TopBar — repères et recherche générale. Le filtre d'Explorer et de l'annuaire CRM vit dans
+// la page (PageSearch.test.tsx).
 import type { ReactNode } from 'react';
 import { render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -11,7 +9,6 @@ import { useCrmSearchStore } from '../../store/crm-search-store';
 import { useUiStore } from '../../store/ui-store';
 import { useSessionStore } from '../../store/session-store';
 import { searchObjectsByName } from '../../services/name-search';
-import { NameMatchBand } from '../explorer/NameMatchBand';
 
 const pathnameMock = jest.fn<string, []>();
 const push = jest.fn();
@@ -65,242 +62,68 @@ describe('TopBar — présence autorisée', () => {
   });
 });
 
-describe('TopBar — cible du champ de recherche', () => {
-  it('sur /crm : la frappe alimente la recherche CRM et NE touche PAS celle de l’Explorer', () => {
-    pathnameMock.mockReturnValue('/crm');
+describe('TopBar — repères de la barre', () => {
+  afterEach(() => {
+    delete (window.navigator as { platform?: string }).platform;
+  });
+
+  // Audit 3.4 : la fiche s'ouvre par-dessus la page sans la décaler.
+  it('n’ajoute pas de bandeau quand une fiche est ouverte', () => {
+    pathnameMock.mockReturnValue('/explorer');
+    useUiStore.setState({ drawerObjectId: 'HOTRUN0000000001' });
     render(<TopBar />);
+    expect(screen.queryByText('Fiche ouverte')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fermer la fiche' })).not.toBeInTheDocument();
+  });
 
-    fireEvent.change(screen.getByLabelText('Rechercher un acteur'), { target: { value: 'hoareau' } });
-
-    expect(useCrmSearchStore.getState().search).toBe('hoareau');
-    expect(useExplorerStore.getState().common.search).toBe('');
+  it('n’affiche plus la date et l’heure de l’ordinateur', () => {
+    pathnameMock.mockReturnValue('/explorer');
+    const { container } = render(<TopBar />);
+    expect(container.querySelector('time')).toBeNull();
   });
 
   it.each([
-    ['/crm', 'Rechercher un acteur'],
-    ['/explorer', 'Rechercher une fiche'],
-  ])('conserve une couleur de saisie lisible dans la recherche directe de %s', (route, label) => {
-    pathnameMock.mockReturnValue(route);
+    ['Win32', 'Ctrl K'],
+    ['MacIntel', '⌘K'],
+  ])('sur %s, le raccourci de la palette se lit « %s »', (platform, shortcut) => {
+    Object.defineProperty(window.navigator, 'platform', { value: platform, configurable: true });
+    pathnameMock.mockReturnValue('/explorer');
     render(<TopBar />);
-    const input = screen.getByLabelText(label);
-    // Dans le thème Bertel, text-base applique aussi la couleur du fond (--bg).
-    expect(input).not.toHaveClass('text-base');
-    expect(input).toHaveClass('text-[1rem]', 'text-ink', 'focus-visible:outline-none');
-    expect(input.closest('div')).toHaveClass('focus-within:outline', 'focus-within:outline-offset-2');
+    expect(screen.getByRole('button', { name: 'Ouvrir la palette de commandes (Ctrl+K)' })).toHaveTextContent(shortcut);
   });
+});
 
-  it('distingue la recherche de fiche sur /listes sans changer la composition', () => {
-    pathnameMock.mockReturnValue('/listes');
-    const { unmount } = render(<TopBar />);
-    const label = screen.getByText('Rechercher une fiche');
-    const input = screen.getByRole('combobox', { name: 'Rechercher une fiche' });
-    expect(label).toHaveAttribute('for', input.id);
+describe('TopBar — une seule recherche, la même partout', () => {
+  it.each(['/dashboard', '/explorer', '/crm', '/listes/id', '/aide'])('même champ sur %s', (path) => {
+    pathnameMock.mockReturnValue(path);
+    render(<TopBar />);
+    const input = screen.getByRole('combobox', { name: 'Rechercher des fiches' });
     expect(input).toHaveAttribute('placeholder', 'Nom, ville…');
-    unmount();
-    pathnameMock.mockReturnValue('/listes/id');
-    render(<TopBar />);
-    expect(screen.queryByText('Rechercher une fiche')).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toHaveAttribute('placeholder', expect.stringContaining('équipement'));
+    expect(screen.queryByRole('link', { name: 'Ouvrir Explorer' })).not.toBeInTheDocument();
   });
 
-  it('hors /crm : la frappe alimente l’Explorer et NE touche PAS la recherche CRM', () => {
+  it('la page des listes garde sa seule recherche de liste', () => {
+    pathnameMock.mockReturnValue('/listes');
+    render(<TopBar />);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('sur l’Explorer : une fiche choisie s’ouvre sur place et le terme validé filtre la page', async () => {
     pathnameMock.mockReturnValue('/explorer');
-    render(<TopBar />);
-
-    fireEvent.change(screen.getByLabelText('Rechercher une fiche'), { target: { value: 'cilaos' } });
-
-    expect(useExplorerStore.getState().common.search).toBe('cilaos');
-    expect(useCrmSearchStore.getState().search).toBe('');
-  });
-
-  it('affiche un placeholder qui annonce le périmètre réel de la recherche acteurs', () => {
-    pathnameMock.mockReturnValue('/crm');
-    render(<TopBar />);
-    const input = screen.getByLabelText('Rechercher un acteur');
-    expect(input).toHaveAttribute(
-      'placeholder',
-      'Rechercher un acteur : nom, prénom, établissement, téléphone, e-mail…',
-    );
-  });
-
-  it('rend la valeur du store correspondant à la page (pas celle de l’autre)', () => {
-    useCrmSearchStore.setState({ search: 'payet' });
-    useExplorerStore.getState().setSearch('saint-pierre');
-
-    pathnameMock.mockReturnValue('/crm');
-    const { unmount } = render(<TopBar />);
-    expect(screen.getByLabelText('Rechercher un acteur')).toHaveValue('payet');
-    unmount();
-
-    pathnameMock.mockReturnValue('/dashboard');
-    render(<TopBar />);
-    expect(screen.getByLabelText('Rechercher une fiche dans Explorer')).toHaveValue('saint-pierre');
-  });
-});
-
-// Concordances directes (spec 2026-08-26) — l'enjeu : choisir une fiche est de la
-// NAVIGATION. Elle ne doit RIEN changer aux filtres, sans quoi l'utilisateur perdrait
-// la recherche en cours en cliquant sur une suggestion.
-describe('TopBar — menu de concordances directes', () => {
-  const match = {
-    id: 'HLORUN00000001CA',
-    name: 'Le Jardin Créole',
-    type: 'HLO',
-    status: 'published',
-    city: 'Saint-Joseph',
-    imageUrl: null,
-  };
-
-  it('atteint et révèle la dernière concordance avec Flèche haut, puis boucle dans les deux sens', async () => {
-    const matches = Array.from({ length: 8 }, (_, i) => ({ ...match, name: `Jardin ${i}`, id: `id-${i}` }));
-    searchObjectsByNameMock.mockResolvedValue(matches);
-    pathnameMock.mockReturnValue('/explorer');
-    useExplorerStore.getState().setSearch('jardin');
-    render(<TopBar />);
-    const input = screen.getByLabelText('Rechercher une fiche');
-    act(() => { input.focus(); });
-    const options = await screen.findAllByRole('option');
-    for (const option of options) option.scrollIntoView = jest.fn();
-    for (const [key, index] of [['ArrowUp', 7], ['ArrowDown', 0], ['ArrowUp', 7]] as const) {
-      fireEvent.keyDown(input, { key });
-      expect(input).toHaveFocus();
-      expect(input).toHaveAttribute('aria-activedescendant', options[index].id);
-      expect(options[index]).toHaveAttribute('aria-selected', 'true');
-      expect(options[index].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
-    }
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(useUiStore.getState().drawerObjectId).toBe('id-7');
-  });
-
-  it('sur l’Explorer : choisir une concordance ouvre la fiche SANS toucher aux filtres', async () => {
-    searchObjectsByNameMock.mockResolvedValue([match]);
-    pathnameMock.mockReturnValue('/explorer');
-    useExplorerStore.getState().setSearch('le jardin');
-    render(<TopBar />);
-
-    fireEvent.focus(screen.getByLabelText('Rechercher une fiche'));
-    const option = await screen.findByRole('option', { name: /Le Jardin Créole/ });
-    fireEvent.mouseDown(option);
-
-    expect(useUiStore.getState().drawerObjectId).toBe('HLORUN00000001CA');
-    // Le terme de recherche est INCHANGÉ : les filtres n'ont pas bougé.
-    expect(useExplorerStore.getState().common.search).toBe('le jardin');
-  });
-
-  it('sur l’Explorer : le champ annonce la combobox aux lecteurs d’écran', async () => {
-    searchObjectsByNameMock.mockResolvedValue([match]);
-    pathnameMock.mockReturnValue('/explorer');
-    useExplorerStore.getState().setSearch('le jardin');
-    render(<TopBar />);
-
-    const input = screen.getByLabelText('Rechercher une fiche');
-    expect(input).toHaveAttribute('role', 'combobox');
-    fireEvent.focus(input);
-    await screen.findByRole('option', { name: /Le Jardin Créole/ });
-    expect(input).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('sur /crm : aucun menu de concordances, et le service n’est jamais appelé', () => {
-    searchObjectsByNameMock.mockResolvedValue([match]);
-    pathnameMock.mockReturnValue('/crm');
-    useCrmSearchStore.setState({ search: 'hoareau' });
-    render(<TopBar />);
-
-    fireEvent.focus(screen.getByLabelText('Rechercher un acteur'));
-
-    expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByLabelText('Rechercher un acteur')).not.toHaveAttribute('role', 'combobox');
-    expect(searchObjectsByNameMock).not.toHaveBeenCalled();
-  });
-
-  it.each(['Escape', 'Enter', 'pick'] as const)('rouvre le menu à la frappe après %s sans perdre le focus', async (close) => {
-    searchObjectsByNameMock.mockResolvedValue([match]);
-    pathnameMock.mockReturnValue('/explorer');
-    useExplorerStore.getState().setSearch('jardin');
-    render(<TopBar />);
-    const input = screen.getByLabelText('Rechercher une fiche');
-    fireEvent.focus(input);
-    const option = await screen.findByRole('option', { name: /Le Jardin Créole/ });
-
-    if (close === 'pick') fireEvent.mouseDown(option);
-    else fireEvent.keyDown(input, { key: close });
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(input).toHaveAttribute('aria-expanded', 'false');
-
-    // Pas de nouvel événement focus entre la fermeture et cette frappe.
-    fireEvent.change(input, { target: { value: 'jardi' } });
-    await screen.findByRole('option', { name: /Le Jardin Créole/ });
-    expect(input).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('aligne menu et bandeau sur Hors ligne sans une seconde requête ni brouillon parasite', async () => {
-    const hidden = { ...match, id: 'hidden', name: 'Le Margouillat', status: 'hidden' };
-    const draft = { ...match, id: 'draft', name: "ESCAL’RUN — Appart Margouillat", status: 'draft' };
-    const published = { ...match, id: 'published', name: 'Margouillat Jardin', status: 'published' };
-    searchObjectsByNameMock.mockImplementation(async (_term, _signal, statuses) => (
-      [draft, published, hidden].filter((row) => statuses == null || statuses.includes(row.status as 'draft' | 'published' | 'hidden'))
-    ));
-    pathnameMock.mockReturnValue('/explorer');
-    useSessionStore.setState({ canEditObjects: true });
-    useExplorerStore.getState().setStatuses(['hidden']);
-    useExplorerStore.getState().setSearch('margouillat');
-    render(<><TopBar /><NameMatchBand /></>);
-
-    fireEvent.focus(screen.getByLabelText('Rechercher une fiche'));
-    await screen.findByRole('option', { name: /Le Margouillat/ });
-    expect(screen.getByRole('button', { name: /Le Margouillat/ })).toHaveTextContent('Hors ligne');
-    expect(screen.queryByText(draft.name)).not.toBeInTheDocument();
-    expect(screen.queryByText(published.name)).not.toBeInTheDocument();
-    expect(searchObjectsByNameMock).toHaveBeenCalledTimes(1);
-    expect(searchObjectsByNameMock).toHaveBeenCalledWith('margouillat', expect.any(AbortSignal), ['hidden']);
-
-    act(() => useExplorerStore.getState().setStatuses(['published']));
-    expect(screen.queryByRole('option', { name: /Le Margouillat/ })).not.toBeInTheDocument();
-    await screen.findByRole('option', { name: /Margouillat Jardin/ });
-    expect(screen.getByRole('button', { name: /Margouillat Jardin/ })).toBeInTheDocument();
-    expect(screen.queryByText(hidden.name)).not.toBeInTheDocument();
-    expect(searchObjectsByNameMock).toHaveBeenCalledTimes(2);
-    expect(searchObjectsByNameMock).toHaveBeenLastCalledWith('margouillat', expect.any(AbortSignal), ['published']);
-  });
-});
-
-
-describe('TopBar — destination Explorer depuis le Dashboard', () => {
-  it('annonce sa cible, garde les saisies distinctes et offre un lien Explorer explicite', () => {
-    pathnameMock.mockReturnValue('/dashboard');
-    useCrmSearchStore.setState({ search: 'acteur conservé' });
-    render(<TopBar />);
-
-    const input = screen.getByLabelText('Rechercher une fiche dans Explorer');
-    expect(input).toHaveAttribute('placeholder', 'Rechercher une fiche dans Explorer');
-    fireEvent.change(input, { target: { value: 'cilaos' } });
-    expect(useExplorerStore.getState().common.search).toBe('');
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(push).toHaveBeenCalledWith('/explorer');
-    expect(useExplorerStore.getState().common.search).toBe('cilaos');
-    expect(useCrmSearchStore.getState().search).toBe('acteur conservé');
-    expect(screen.getByRole('link', { name: 'Ouvrir Explorer' })).toHaveAttribute('href', '/explorer');
-  });
-
-  it('garde la consultation par suggestion au clavier et la palette de commandes', async () => {
-    pathnameMock.mockReturnValue('/dashboard');
     searchObjectsByNameMock.mockResolvedValue([{
       id: 'HLORUN00000001CA', name: 'Le Jardin Créole', type: 'HLO',
       status: 'published', city: 'Saint-Joseph', imageUrl: null,
     }]);
-    useExplorerStore.getState().setSearch('jardin');
-    useUiStore.getState().setCommandPaletteOpen(false);
     render(<TopBar />);
-    const input = screen.getByLabelText('Rechercher une fiche dans Explorer');
-    fireEvent.focus(input);
-    await screen.findByRole('option', { name: /Le Jardin Créole/ });
-    fireEvent.keyDown(input, { key: 'ArrowDown' });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(push).toHaveBeenCalledWith('/explorer?fiche=HLORUN00000001CA');
-    expect(useExplorerStore.getState().common.search).toBe('jardin');
-    expect(screen.queryByRole('listbox')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir la palette de commandes (Ctrl+K)' }));
-    expect(useUiStore.getState().commandPaletteOpen).toBe(true);
+    const input = screen.getByRole('combobox');
+    act(() => { input.focus(); });
+    fireEvent.change(input, { target: { value: 'jardin' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Le Jardin Créole/ }));
+    expect(useUiStore.getState().drawerObjectId).toBe('HLORUN00000001CA');
+    fireEvent.change(input, { target: { value: 'cilaos' } });
+    fireEvent.click(screen.getByRole('option', { name: /Voir les résultats/ }));
+    expect(useExplorerStore.getState().common.search).toBe('cilaos');
+    expect(push).not.toHaveBeenCalled();
   });
 });
 
@@ -322,7 +145,7 @@ describe('TopBar — recherche globale hors Explorer', () => {
     useExplorerStore.getState().setSearch('filtre précédent');
   });
 
-  it.each(['/aide', '/listes', '/moderation'])('ne modifie aucun filtre avant validation sur %s', (path) => {
+  it.each(['/aide', '/listes/id', '/moderation'])('ne modifie aucun filtre avant validation sur %s', (path) => {
     pathnameMock.mockReturnValue(path);
     const input = show();
     fireEvent.change(input, { target: { value: '  Basalte  ' } });
@@ -434,38 +257,5 @@ describe('TopBar — recherche globale hors Explorer', () => {
     act(() => useSessionStore.setState({ userId: 'autre' }));
     expect(screen.getByRole('combobox')).toHaveValue('');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-  });
-});
-
-describe('TopBar — horloge informative', () => {
-  afterEach(() => jest.useRealTimers());
-
-  it('rend la même date et heure sans bouton et actualise chaque minute', () => {
-    jest.useFakeTimers();
-    const clearIntervalSpy = jest.spyOn(window, 'clearInterval');
-    const now = new Date('2026-10-28T10:24:00Z');
-    jest.setSystemTime(now);
-    pathnameMock.mockReturnValue('/explorer');
-    const { container, unmount } = render(<TopBar />);
-    const clock = container.querySelector('time');
-    const formatDate = (date: Date) => new Intl.DateTimeFormat('fr-FR', {
-      weekday: 'short', day: 'numeric', month: 'short',
-    }).format(date);
-    const formatTime = (date: Date) => new Intl.DateTimeFormat('fr-FR', {
-      hour: '2-digit', minute: '2-digit',
-    }).format(date);
-    expect(clock).toHaveTextContent(`${formatDate(now)} · ${formatTime(now)}`);
-    expect(clock).toHaveAttribute('datetime', now.toISOString());
-    expect(clock).not.toHaveAttribute('tabindex');
-    expect(screen.queryByRole('button', { name: `${formatDate(now)} · ${formatTime(now)}` })).toBeNull();
-    act(() => jest.advanceTimersByTime(59_999));
-    expect(clock).toHaveAttribute('datetime', now.toISOString());
-    act(() => jest.advanceTimersByTime(1));
-    const next = new Date(now.getTime() + 60_000);
-    expect(clock).toHaveTextContent(`${formatDate(next)} · ${formatTime(next)}`);
-    expect(clock).toHaveAttribute('datetime', next.toISOString());
-    unmount();
-    expect(clearIntervalSpy).toHaveBeenCalled();
-    clearIntervalSpy.mockRestore();
   });
 });

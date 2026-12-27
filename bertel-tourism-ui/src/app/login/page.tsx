@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import LoginPage from '@/views/LoginPage';
+
+export const metadata: Metadata = { title: 'Connexion' };
 
 function LoginFallback() {
   return (

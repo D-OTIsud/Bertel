@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Field } from '../primitives';
 import { LocationFormattedInput } from './LocationFormattedInput';
 
 describe('LocationFormattedInput', () => {
@@ -9,5 +10,14 @@ describe('LocationFormattedInput', () => {
     fireEvent.change(input, { target: { value: '38 chemin du bel air' } });
     fireEvent.blur(input);
     expect(onChange).toHaveBeenCalledWith('38 Chemin du Bel Air');
+  });
+
+  it('se relie au libellé du champ qui l’entoure', () => {
+    render(
+      <Field label="Complément d’adresse">
+        <LocationFormattedInput value="" onChange={jest.fn()} />
+      </Field>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Complément d’adresse' })).toBeInTheDocument();
   });
 });

@@ -86,7 +86,6 @@ jest.mock('@/components/explorer/ExplorerActiveFilters',()=>({ExplorerActiveFilt
 jest.mock('@/components/explorer/ResultsList',()=>({
   ResultsList: ({ selectionAction }: { selectionAction?: React.ReactNode }) => selectionAction ?? null,
 }));
-jest.mock('@/components/explorer/NameMatchBand',()=>({NameMatchBand:()=>null}));
 jest.mock('@/features/explorer/export/ExportExcelModal',()=>({ExportExcelModal:()=>null}));
 
 const cards=(...ids:string[])=>ids.map(id=>({id,name:id,type:'HOT',status:'published',location:{city:'Saint-Pierre',lat:-21.2,lon:55.4},labels:[],tagChips:[]} as ObjectCard));

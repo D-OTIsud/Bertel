@@ -5,6 +5,7 @@ import { useSessionStore } from '../../store/session-store';
 import type { ObjectDetail } from '../../types/domain';
 import { getObjectItineraryGpx, getPnaSiteAccess } from '../../services/rpc';
 import { ObjectDetailView } from './ObjectDetailView';
+import { measureAmenitiesLineClamp } from './amenities-line-clamp';
 
 const mockMutateAsync = jest.fn();
 const mockUpdateMutateAsync = jest.fn();
@@ -44,6 +45,11 @@ jest.mock('../../services/rpc', () => ({
   getPnaSiteAccess: jest.fn().mockResolvedValue(null),
 }));
 
+jest.mock('./amenities-line-clamp', () => {
+  const actual = jest.requireActual<typeof import('./amenities-line-clamp')>('./amenities-line-clamp');
+  return { ...actual, measureAmenitiesLineClamp: jest.fn(actual.measureAmenitiesLineClamp) };
+});
+
 jest.mock('react-map-gl/maplibre', () => ({
   Map: ({ children, initialViewState }: { children?: ReactNode; initialViewState?: unknown }) => (
     <div data-testid="detail-map" data-initial-view-state={JSON.stringify(initialViewState)}>{children}</div>
@@ -75,7 +81,7 @@ jest.mock('../../hooks/useExplorerQueries', () => ({
   useObjectPrivateNoteWriteAccessQuery: () => mockPrivateNoteAccess,
 }));
 
-function renderDetail(data: ObjectDetail) {
+function renderDetail(data: ObjectDetail, onEditSection?: (section: string) => void) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -89,7 +95,7 @@ function renderDetail(data: ObjectDetail) {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <ObjectDetailView data={data} raw={data.raw} />
+      <ObjectDetailView data={data} raw={data.raw} onEditSection={onEditSection} />
     </QueryClientProvider>,
   );
 }
@@ -119,6 +125,33 @@ describe('ObjectDetailView', () => {
       langPrefs: ['fr'],
       errorMessage: null,
     });
+  });
+
+  it('imprime la description entière et tous les équipements sans les déplier à l’écran', () => {
+    const measure = measureAmenitiesLineClamp as jest.Mock;
+    const actual = measure.getMockImplementation()!;
+    measure.mockImplementation(() => ({ featureVisibleCount: 0, chipVisibleCount: 1, showToggle: true }));
+    try {
+      renderDetail({ id: 'h-print', type: 'HOT', name: 'Hôtel', raw: {
+        description_chapo: 'Chapô court.',
+        description: 'Descriptif complet de l’hôtel.',
+        amenities: ['Parking', 'Piscine'],
+      } });
+      const screenOnly = () => [screen.queryByRole('button', { name: 'Lire la suite' }), screen.queryByRole('button', { name: 'Voir tous les équipements' })];
+      expect(screen.queryByText('Descriptif complet de l’hôtel.')).toBeNull();
+      expect(screen.queryByText('Piscine', { selector: ':not([aria-hidden] *)' })).toBeNull();
+      expect(screenOnly()).not.toContain(null);
+
+      act(() => { window.dispatchEvent(new Event('beforeprint')); });
+      expect(screen.getByText('Descriptif complet de l’hôtel.')).toBeInTheDocument();
+      expect(screen.getByText('Piscine', { selector: ':not([aria-hidden] *)' })).toBeInTheDocument();
+      expect(screenOnly()).toEqual([null, null]);
+
+      act(() => { window.dispatchEvent(new Event('afterprint')); });
+      expect(screen.queryByText('Descriptif complet de l’hôtel.')).toBeNull();
+    } finally {
+      measure.mockImplementation(actual);
+    }
   });
 
   const roomCases = ['HOT', 'HLO', 'CAMP', 'HPA', 'RVA'].flatMap(type =>
@@ -383,7 +416,7 @@ describe('ObjectDetailView', () => {
     expect(within(hero).queryByTestId('detail-map-source')).not.toBeInTheDocument();
     expect(within(hero).queryByTestId('detail-marker')).not.toBeInTheDocument();
     expect(within(hero).queryByRole('img')).not.toBeInTheDocument();
-    expect(screen.queryByText('Pas encore de photo principale.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Aucune photo')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ouvrir la photo 1 : Le sentier' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute('src', 'https://example.com/trail.jpg');
@@ -629,7 +662,7 @@ describe('ObjectDetailView', () => {
     expect(screen.queryByRole('button', { name: /Notes internes/ })).not.toBeInTheDocument();
   });
 
-  it('renders sustainability actions as compact chips and reveals cleaned prose in a modal (no raw tokens inline)', () => {
+  it('regroupe les engagements durables par thème, compte et détail au clic (aucun jeton brut)', () => {
     const data: ObjectDetail = {
       id: 'eco-1',
       name: 'Eco Lodge',
@@ -641,6 +674,10 @@ describe('ObjectDetailView', () => {
             action: { name: 'Relevé eau', category: { name: 'Eau & assainissement' } },
             note: "Old_data D_Durable | L'hôtel limite la consommation. | review_required",
           },
+          {
+            object_action_id: 's-action-2',
+            action: { name: 'Récupération de pluie', category: { name: 'Eau & assainissement' } },
+          },
         ],
       },
     } as ObjectDetail;
@@ -651,11 +688,15 @@ describe('ObjectDetailView', () => {
     expect(screen.queryByText(/Old_data/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/review_required/i)).not.toBeInTheDocument();
 
-    // The action is a compact chip-button (detail behind a modal), not an always-open card.
-    const chip = screen.getByRole('button', { name: /Relevé eau/i });
-    fireEvent.click(chip);
+    // Audit 3.4 : une pastille par thème avec son compte, pas une pastille par action.
+    expect(screen.queryByRole('button', { name: /Relevé eau/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Eau & assainissement\s*2/ }));
 
-    expect(screen.getByText("L'hôtel limite la consommation.")).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Eau & assainissement' });
+    expect(dialog).toHaveAccessibleDescription('2 engagements');
+    expect(within(dialog).getByText('Relevé eau')).toBeInTheDocument();
+    expect(within(dialog).getByText('Récupération de pluie')).toBeInTheDocument();
+    expect(within(dialog).getByText("L'hôtel limite la consommation.")).toBeInTheDocument();
     expect(screen.queryByText(/Old_data|review_required/i)).not.toBeInTheDocument();
   });
 
@@ -756,6 +797,7 @@ describe('ObjectDetailView', () => {
           periods_current: [
             {
               label: 'Toute l annee',
+              all_years: true,
               date_start: '2026-01-01',
               date_end: '2026-12-31',
               weekday_slots: {
@@ -827,9 +869,9 @@ describe('ObjectDetailView', () => {
     expect(screen.getAllByText('Signature').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Clef Verte · Obtenu').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Tourisme & Handicap · 4 handicaps').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Reduction plastique').length).toBeGreaterThan(0);
-    expect(screen.getByText('Plan d\'acces')).toBeInTheDocument();
-    expect(screen.getByText('Informations equipe')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Dechets\s*1/ })).toBeInTheDocument();
+    expect(screen.getByText('Plan d’accès')).toBeInTheDocument();
+    expect(screen.getByText('Informations équipe')).toBeInTheDocument();
     expect(screen.getAllByText('Client VIP a prevenir avant toute fermeture exceptionnelle.').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: /actions de la note/i }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /afficher la note complete/i }));
@@ -844,25 +886,25 @@ describe('ObjectDetailView', () => {
       'href',
       expect.stringContaining('google.com/maps/search'),
     );
-    expect(screen.getByRole('link', { name: /itineraire/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /itinéraire/i })).toHaveAttribute(
       'href',
       expect.stringContaining('google.com/maps/dir'),
     );
     const capacityKpi = screen.getByText('Personnes').closest('.detail-kpi');
     expect(capacityKpi).toHaveTextContent('120');
-    expect(screen.getByText('Equipements')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Équipements' })).toBeInTheDocument();
     expect(screen.getAllByText('Piscine chauffee').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Spa').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Balcon').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Wifi').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Parking').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /voir tous les equipements/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /voir tous les équipements/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Telephone')).not.toBeInTheDocument();
     expect(screen.queryByText('Email')).not.toBeInTheDocument();
     expect(screen.getByText('+262 262 10 10 10')).toBeInTheDocument();
     expect(screen.getByText('resa@horizon.re')).toBeInTheDocument();
     expect(screen.getByText('Chambres')).toBeInTheDocument();
-    expect(screen.getByText('Reunions et evenements')).toBeInTheDocument();
+    expect(screen.getByText('Réunions et événements')).toBeInTheDocument();
     // §5 : l'onglet combiné « Tarifs & horaires » est scindé en deux — chaque libellé
     // apparaît désormais à la fois comme onglet ET comme titre de section (d'où getAllByText).
     expect(screen.getByRole('button', { name: /Tarifs/ })).toBeInTheDocument();
@@ -874,9 +916,11 @@ describe('ObjectDetailView', () => {
     expect(screen.getAllByText(/7 h/).length).toBeGreaterThan(0);
     expect(screen.getByText('Contact')).toBeInTheDocument();
     expect(screen.getByText('resa@horizon.re')).toBeInTheDocument();
-    expect(screen.getByText('Equipe interne')).toBeInTheDocument();
+    expect(screen.getByText('Équipe interne')).toBeInTheDocument();
     expect(screen.getByText('Marie Horizon')).toBeInTheDocument();
-    expect(screen.getByText('Reseau')).toBeInTheDocument();
+    // Audit 3.4 : les sections réservées le disent en toutes lettres, pas par un œil muet.
+    expect(screen.getAllByText('Accès réservé')).toHaveLength(2);
+    expect(screen.getByText('Réseau')).toBeInTheDocument();
     expect(screen.getByText('Office Sud Premium')).toBeInTheDocument();
     expect(screen.getByText('Navette lagon')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ouvrir la galerie photo/i })).toBeInTheDocument();
@@ -976,10 +1020,10 @@ describe('ObjectDetailView', () => {
 
     renderDetail(data);
 
-    expect(screen.getByText(/Pas encore de photo principale/)).toBeInTheDocument();
+    expect(screen.getByText('Aucune photo')).toBeInTheDocument();
     expect(screen.getByText('Maison d hotes de charme sans galerie photo complete.')).toBeInTheDocument();
-    expect(screen.queryByText('Informations equipe')).not.toBeInTheDocument();
-    expect(screen.queryByText('Equipe interne')).not.toBeInTheDocument();
+    expect(screen.queryByText('Informations équipe')).not.toBeInTheDocument();
+    expect(screen.queryByText('Équipe interne')).not.toBeInTheDocument();
     expect(screen.getByText('Reseau Sud')).toBeInTheDocument();
   });
 
@@ -996,7 +1040,7 @@ describe('ObjectDetailView', () => {
 
     renderDetail(data);
 
-    expect(screen.getByText('Equipe interne')).toBeInTheDocument();
+    expect(screen.getByText('Équipe interne')).toBeInTheDocument();
     expect(screen.getByText('Jean Dupont')).toBeInTheDocument();
     expect(screen.getByText("Coordonnées réservées à l'organisation éditrice.")).toBeInTheDocument();
   });
@@ -1184,7 +1228,7 @@ describe('ObjectDetailView', () => {
 
     renderDetail(data);
 
-    expect(screen.getByText('Informations equipe')).toBeInTheDocument();
+    expect(screen.getByText('Informations équipe')).toBeInTheDocument();
     expect(screen.getAllByText('Cinquieme note').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Quatrieme note').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Troisieme note').length).toBeGreaterThan(0);
@@ -1374,19 +1418,79 @@ describe('ObjectDetailView', () => {
     expect(screen.getByRole('region', { name: 'Carte du parcours' })).toBeInTheDocument();
     // §5 : « Avant de partir » est désormais un onglet ET un titre de section ⇒ getAllByText.
     expect(screen.getAllByText('Avant de partir').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Distance : 12,5 km' })).toHaveTextContent('12,5km');
-    expect(screen.getByRole('button', { name: 'Durée : 4 h 12 min' })).toBeInTheDocument();
+    const figures = screen.getByRole('list', { name: 'Chiffres du parcours' });
+    expect(within(figures).getByText('Distance').closest('li')).toHaveTextContent('12,5 km');
+    expect(within(figures).getByText('Durée').closest('li')).toHaveTextContent('4 h 12 min');
     expect(screen.getByText('Difficulté')).toBeInTheDocument();
     expect(screen.getByText('Dénivelé positif')).toBeInTheDocument();
     expect(screen.getAllByText('Randonnee').length).toBeGreaterThan(0);
     expect(screen.getByText('Disponible (gpx)')).toBeInTheDocument();
-    expect(screen.getByText('A voir aussi')).toBeInTheDocument();
+    expect(screen.getByText('À voir aussi')).toBeInTheDocument();
     expect(screen.getByText('Belvedere des hauts')).toBeInTheDocument();
     expect(screen.getByText('Parking forestier')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /itineraire/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /itinéraire/i })).toHaveAttribute(
       'href',
       expect.stringContaining('google.com/maps/dir'),
     );
+  });
+
+  // Audit 3.4 : la charge réelle ne porte que des identifiants sur les relations et des lignes
+  // d'organisation sans nom — rien de tout cela ne doit atteindre l'écran.
+  it('nomme les relations et les rôles, et écarte les lignes sans nom', () => {
+    const uses = '0f6d2a10-1111-4c2e-9d31-5a9e0c7b1a01';
+    renderDetail({
+      id: 'act-1',
+      name: 'Sortie canyon',
+      type: 'ACT',
+      raw: {
+        outgoing_relations: [{ relation_type_id: uses, target: { id: 'pna-1', name: 'Canyon Fleurs Jaunes', type: 'PNA' } }],
+        incoming_relations: [{ relation_type_id: '22222222-2222-4222-8222-222222222222', source: { id: 'iti-9', name: 'Boucle des cascades', type: 'ITI' } }],
+        parent_objects: [{ id: 'pna-1', name: 'Canyon Fleurs Jaunes', type: 'PNA', relation_type: { id: uses, name: 'Se pratique sur le site' } }],
+        org_links: [{ org_object_id: 'org-1', role_id: 'role-1', is_primary: true }],
+        organizations: [
+          { id: 'org-1', name: 'OTi du Sud', role: { id: 'role-1', code: 'publisher', name: 'Publisher principal' }, contacts: [] },
+          { id: 'org-2', name: 'Maison du Volcan', role: { code: 'contributor', name: 'ORG contributrice' }, contacts: [] },
+        ],
+      },
+    } as unknown as ObjectDetail);
+
+    const related = screen.getByRole('heading', { name: 'À voir aussi' }).closest('article')!;
+    expect(within(related).getByText('Se pratique sur le site')).toBeInTheDocument();
+    expect(within(related).getByText('Boucle des cascades')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+    expect(within(related).queryByText(/^(Sortant|Entrant|Associe)$/)).not.toBeInTheDocument();
+
+    const network = screen.getByRole('heading', { name: 'Réseau' }).closest('article')!;
+    expect(within(network).getByText('OTi du Sud').closest('.detail-network__card')).toHaveTextContent('Éditeur');
+    expect(within(network).getByText('Maison du Volcan').closest('.detail-network__card')).toHaveTextContent('Contributeur');
+    expect(network.querySelectorAll('.detail-network__card')).toHaveLength(2);
+    expect(network.textContent).not.toMatch(/Lien non pr|PARTENAIRE|PUBLISHER|Publisher|ORG contributrice/);
+  });
+
+  it('écrit le niveau sur 5 avec son mot, et les prix en euros', () => {
+    renderDetail({
+      id: 'iti-level', name: 'Boucle des hauts', type: 'ITI',
+      raw: {
+        itinerary: { distance_km: 8, difficulty_level: 3, elevation_gain: 200 },
+        prices: [{ label: 'Accompagnement', amount: 28, currency: 'EUR' }],
+      },
+    } as unknown as ObjectDetail);
+    expect(screen.getByText('3 sur 5 · moyen')).toBeInTheDocument();
+    expect(screen.getByText('€')).toBeInTheDocument();
+    expect(screen.queryByText('EUR')).not.toBeInTheDocument();
+  });
+
+  // Audit 3.4 : sans photo, une ligne, et l'éditeur peut aller l'ajouter.
+  it('dit « Aucune photo » sur une ligne et propose à l’éditeur de l’ajouter', () => {
+    const data = { id: 'no-photo', name: 'Sans image', type: 'RES', raw: { location: { city: 'Cilaos' } } } as unknown as ObjectDetail;
+    const onEditSection = jest.fn();
+    const { unmount } = renderDetail(data, onEditSection);
+    expect(screen.getByText('Aucune photo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une photo' }));
+    expect(onEditSection).toHaveBeenCalledWith('05');
+    unmount();
+    renderDetail(data);
+    expect(screen.queryByRole('button', { name: 'Ajouter une photo' })).not.toBeInTheDocument();
   });
 
   it('renders the group policy as a practical fact (the table was parsed then dropped)', () => {
@@ -1782,6 +1886,222 @@ describe('ObjectDetailView', () => {
 
   const makeObject = (id: string, name: string, type: string, raw: Record<string, unknown>): ObjectDetail =>
     ({ id, name, type, raw } as ObjectDetail);
+
+  it('écrit les montants en clair : fourchette, virgule, « Sur devis », jamais « n/a »', () => {
+    const { container } = renderDetail(makeObject('prices-2', 'Musée', 'SRV', {
+      prices: [
+        { label: 'Adulte', amount: 12.5, amount_max: 14, currency: 'EUR' },
+        { label: 'Groupe', amount: null, indication_code: 'devis' },
+        { label: 'Enfant', amount: null },
+      ],
+    }));
+    const amounts = [...container.querySelectorAll('.detail-tariff-row__amount')].map((node) => node.textContent?.replace(/\s+/g, ' '));
+    expect(amounts).toEqual(['12,50 – 14 €', 'Sur devis', 'Non renseigné']);
+  });
+
+  describe('horaires par plage : une plage ne ferme jamais le lieu à tort', () => {
+    const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    const everyDayWithoutTimes = Object.fromEntries(WEEK.map((day) => [day, []]));
+    const hours = (...periods: Array<Record<string, unknown>>) => ({ opening_times: { periods_current: periods } });
+    const texts = (container: HTMLElement, selector: string) => [...container.querySelectorAll(selector)].map((node) => node.textContent);
+    const today = (container: HTMLElement) => texts(container, '.detail-opening-period__today');
+    const week = (container: HTMLElement) => texts(container, 'table.detail-opening-week td');
+    const card = (raw: Record<string, unknown>) => renderDetail(makeObject('hot-h', 'Hôtel', 'HOT', raw));
+    const phone = { contacts: [{ id: 'c1', label: 'Accueil', kind_code: 'phone', value: '+262 262 00 00 00' }] };
+    const hoursCard = () => within(document.querySelector<HTMLElement>('#detail-section-hours')!);
+
+    it('sans heures : appeler pour confirmer, et ajouter les horaires pour un éditeur', () => {
+      const onEditSection = jest.fn();
+      renderDetail(makeObject('hot-h', 'Hôtel', 'HOT', { ...hours({ all_years: true, weekday_slots: everyDayWithoutTimes }), ...phone }), onEditSection);
+
+      expect(hoursCard().getByRole('link', { name: 'Appeler pour confirmer' })).toHaveAttribute('href', 'tel:+262262000000');
+      fireEvent.click(hoursCard().getByRole('button', { name: 'Ajouter les horaires' }));
+      expect(onEditSection).toHaveBeenCalledWith('14');
+    });
+
+    it.each([
+      ['des heures sont saisies', { thursday: [{ start: '09:00', end: '17:00' }] }],
+      ['le jour est marqué fermé', {}],
+    ])('aucune action quand %s', (_, weekdaySlots) => {
+      const closedDays = Object.keys(weekdaySlots).length ? [] : ['thursday'];
+      renderDetail(makeObject('hot-h', 'Hôtel', 'HOT', { ...hours({ all_years: true, closed_days: closedDays, weekday_slots: weekdaySlots }), ...phone }), jest.fn());
+
+      expect(hoursCard().queryByRole('link', { name: 'Appeler pour confirmer' })).not.toBeInTheDocument();
+      expect(hoursCard().queryByRole('button', { name: 'Ajouter les horaires' })).not.toBeInTheDocument();
+    });
+
+    it('sans téléphone ni droit d’édition, la carte reste sans action', () => {
+      card(hours({ all_years: true, weekday_slots: everyDayWithoutTimes }));
+
+      expect(hoursCard().queryByRole('link')).not.toBeInTheDocument();
+      expect(hoursCard().queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-07-02T10:00:00+04:00')); // un jeudi
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('ouvert tous les jours, sans heures', () => {
+      const { container } = card(hours({ all_years: true, weekday_slots: everyDayWithoutTimes }));
+
+      expect(today(container)).toEqual(['Ouvert, horaires non précisés']);
+      expect(screen.getByText('Tous les jours')).toBeInTheDocument();
+      expect(week(container)).toEqual(Array(7).fill('Ouvert'));
+      expect(container.querySelector('.detail-opening-hero')).not.toBeInTheDocument();
+    });
+
+    it('un jour absent de la semaine n’est pas annoncé fermé', () => {
+      const { container } = card(hours({ all_years: true, weekday_slots: { monday: [] } }));
+
+      expect(today(container)).toEqual(['Pas de créneau ce jour']);
+      expect(week(container)).toEqual(['Ouvert', ...Array(6).fill('Pas de créneau')]);
+    });
+
+    it('un jour marqué fermé se lit « Fermé »', () => {
+      const { container } = card(hours({ all_years: true, closed_days: ['thursday'], weekday_slots: {} }));
+
+      expect(today(container)).toEqual(['Fermé']);
+      expect(screen.getByText('Fermé : Jeu.')).toBeInTheDocument();
+      expect(week(container)).toEqual([...Array(3).fill('Pas de créneau'), 'Fermé', ...Array(3).fill('Pas de créneau')]);
+    });
+
+    it('une période sans aucun jour n’affirme ni « Ouvert » ni « Fermé »', () => {
+      const { container } = card(hours({ label: 'Toute l’année', all_years: true, closed_days: [], weekday_slots: {} }));
+
+      expect(today(container)).toEqual(['Horaires non précisés']);
+      expect(container.querySelector('#detail-section-hours')).not.toHaveTextContent(/Fermé|Ouvert/);
+      expect(container.querySelector('#detail-section-hours summary')).not.toBeInTheDocument();
+    });
+
+    it('une saison terminée reste « Hors période », ses jours lisibles', () => {
+      const { container } = card(hours({ all_years: false, date_start: '2025-06-01', date_end: '2025-08-31', weekday_slots: everyDayWithoutTimes }));
+
+      expect(today(container)).toEqual(['Hors période']);
+      expect(week(container)).toEqual(Array(7).fill('Ouvert'));
+      expect(screen.queryByText('Période en cours')).not.toBeInTheDocument();
+    });
+
+    it('une saison annuelle vaut encore l’année suivante, sans citer d’année', () => {
+      const { container } = card(hours({ all_years: true, date_start: '2024-06-01', date_end: '2024-08-31', weekday_slots: everyDayWithoutTimes }));
+
+      expect(today(container)).toEqual(['Ouvert, horaires non précisés']);
+      expect(screen.getByText('Du 1 juin au 31 août, chaque année')).toBeInTheDocument();
+      expect(screen.getByText('Période en cours')).toBeInTheDocument();
+    });
+
+    it('une saison annuelle à cheval sur le nouvel an est en cours en janvier', () => {
+      jest.setSystemTime(new Date('2027-01-10T12:00:00+04:00'));
+      const { container } = card(hours({ all_years: true, date_start: '2000-12-15', date_end: '2001-01-15', weekday_slots: everyDayWithoutTimes }));
+
+      expect(today(container)).toEqual(['Ouvert, horaires non précisés']);
+      expect(screen.getByText('Du 15 décembre au 15 janvier, chaque année')).toBeInTheDocument();
+    });
+
+    it('une fermeture en cours l’emporte sur la période habituelle, quels que soient ses jours', () => {
+      const { container } = card(hours(
+        { all_years: true, weekday_slots: everyDayWithoutTimes },
+        { label: 'Congés', all_years: false, is_closure: true, date_start: '2026-07-01', date_end: '2026-07-02', weekday_slots: { thursday: [{ start: '09:00', end: '12:00' }] } },
+      ));
+
+      expect(today(container)).toEqual(['Fermé (fermeture en cours)', 'Fermé']);
+      expect(screen.getByText('Fermeture en cours')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['bornes inversées', '2026-12-31', '2026-01-01'],
+      ['début illisible', '2026-02-30', '2026-12-31'],
+      ['fin illisible', '2026-07-01', 'bientôt'],
+    ])('une fermeture aux dates inexploitables ne ferme aucun service (%s)', (_, dateStart, dateEnd) => {
+      const { container } = card({
+        open_now: true,
+        ...hours(
+          { all_years: true, weekday_slots: everyDayWithoutTimes },
+          { label: 'Travaux', all_years: false, is_closure: true, date_start: dateStart, date_end: dateEnd, weekday_slots: {} },
+        ),
+      });
+
+      expect(today(container)).toEqual(['Ouvert, horaires non précisés', 'Dates à vérifier']);
+      expect(screen.queryByText('Fermeture en cours')).not.toBeInTheDocument();
+      expect(screen.getByText('Ouvert actuellement')).toBeInTheDocument();
+    });
+
+    it('une fermeture sans aucune date reste en cours', () => {
+      const { container } = card(hours(
+        { all_years: true, weekday_slots: everyDayWithoutTimes },
+        { all_years: true, is_closure: true, weekday_slots: {} },
+      ));
+
+      expect(today(container)).toEqual(['Fermé (fermeture en cours)', 'Fermé']);
+      expect(screen.getByText('Fermeture en cours')).toBeInTheDocument();
+    });
+
+    it('une fermeture à venir ne ferme rien aujourd’hui', () => {
+      const { container } = card(hours(
+        { all_years: true, weekday_slots: everyDayWithoutTimes },
+        { all_years: false, is_closure: true, date_start: '2026-08-01', date_end: '2026-08-15', weekday_slots: {} },
+      ));
+
+      expect(today(container)).toEqual(['Ouvert, horaires non précisés', 'Hors période']);
+      expect(screen.queryByText('Fermeture en cours')).not.toBeInTheDocument();
+    });
+
+    it('le tableau par période distingue « Ouvert », « Fermé » et « Pas de créneau », sans la fermeture', () => {
+      const { container } = renderDetail(makeObject('loi-2', 'Musée', 'LOI', hours(
+        { label: 'Été', date_start: '2026-06-01', date_end: '2026-08-31', weekday_slots: { monday: [], tuesday: [] } },
+        { label: 'Hiver', date_start: '2026-09-01', date_end: '2026-12-31', closed_days: ['sunday'], weekday_slots: { monday: [{ start: '09:00', end: '12:00' }] } },
+        { label: 'Congés', all_years: false, is_closure: true, date_start: '2026-08-01', date_end: '2026-08-15', weekday_slots: {} },
+      )));
+      const grid = container.querySelector('.detail-week-grid') as HTMLElement;
+
+      expect(texts(grid, '.detail-week-grid__head')).toEqual(['Jour', 'Été', 'Hiver']);
+      const cells = texts(grid, '.detail-week-grid__slot');
+      expect(cells.filter((cell) => cell === 'Ouvert')).toHaveLength(2);
+      expect(cells.filter((cell) => cell === 'Fermé')).toHaveLength(1);
+      expect(cells.filter((cell) => cell === 'Pas de créneau')).toHaveLength(10);
+      expect(cells).toContain('09:00–12:00');
+    });
+
+    it.each([
+      ['America/Martinique', 'Jeudi 2 juillet 2026', '9 h – 12 h'],
+      ['Mars/Olympus', 'Vendredi 3 juillet 2026', '14 h – 18 h'],
+      [undefined, 'Vendredi 3 juillet 2026', '14 h – 18 h'],
+    ])('le jour suit le fuseau de l’établissement autour de minuit (%s)', (zone, date, slot) => {
+      jest.setSystemTime(new Date('2026-07-03T02:00:00Z'));
+      const { container } = card({
+        business_timezone: zone,
+        ...hours({ all_years: true, weekday_slots: { thursday: [{ start: '09:00', end: '12:00' }], friday: [{ start: '14:00', end: '18:00' }] } }),
+      });
+
+      expect(screen.getByText(date)).toBeInTheDocument();
+      expect(today(container)).toEqual([slot]);
+    });
+
+    it('le statut du serveur ne s’affiche qu’une fois, dans la carte des horaires', () => {
+      const { container } = card({
+        open_now: true,
+        capacity: [{ code: { name: 'Personnes' }, value: 120 }],
+        ...hours({ all_years: true, weekday_slots: everyDayWithoutTimes }),
+      });
+
+      expect(screen.getAllByText('Ouvert actuellement')).toHaveLength(1);
+      expect(container.querySelectorAll('.detail-opening-hero')).toHaveLength(1);
+    });
+
+    it('le papier reçoit la semaine de chaque plage, sans avoir à la déplier', () => {
+      const { container } = card(hours({ all_years: true, weekday_slots: everyDayWithoutTimes }));
+      const details = container.querySelector('details.detail-opening-period__week') as HTMLDetailsElement;
+      expect(details).not.toHaveAttribute('open');
+
+      act(() => { window.dispatchEvent(new Event('beforeprint')); });
+      expect(details).toHaveAttribute('open');
+      act(() => { window.dispatchEvent(new Event('afterprint')); });
+      expect(details).not.toHaveAttribute('open');
+    });
+  });
 
   // ── PLAN 8.5 — intégrité des onglets : chaque onglet visible expose sa cible via
   //    aria-controls, il existe EXACTEMENT un élément portant cet id, et cliquer

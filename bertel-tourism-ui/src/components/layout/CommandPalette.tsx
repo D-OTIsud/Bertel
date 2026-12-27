@@ -48,7 +48,7 @@ function ShortcutHelpModal({ open, onOpenChange }: { open: boolean; onOpenChange
     ['Entrée', 'Exécuter l’élément en surbrillance'],
     ['Échap', 'Fermer palette, modales et tiroirs'],
     ['Tab / Maj + Tab', 'Circuler dans une modale (focus bouclé)'],
-    ['← / → · Début / Fin', 'Changer d’onglet (Dashboard)'],
+    ['← / → · Début / Fin', 'Changer d’onglet (Tableau de bord)'],
   ];
   return (
     <Modal title="Raccourcis clavier" open={open} onOpenChange={onOpenChange}>

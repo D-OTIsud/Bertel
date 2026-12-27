@@ -9,8 +9,12 @@ import { WidgetFrame } from './WidgetFrame';
 interface MetricOption {
   key: string;
   label: string;
+  /** Titre du graphique quand cette métrique est affichée. */
+  title?: string;
   unit?: string;
   decimals?: number;
+  /** Les fiches que cette métrique compte ; remplace le sous-titre. */
+  note?: string;
   color?: string;
   /** Date ISO du premier relevé mesuré, après la période reconstituée. */
   estimatedBefore?: string;
@@ -21,7 +25,6 @@ interface Props {
   eyebrow: string;
   title: string;
   subtitle?: string;
-  fitChartWidth?: boolean;
   metrics: MetricOption[];
   scope: 'global' | 'type' | 'category' | 'commune' | 'status';
   /** false tant que l'onglet porteur n'est pas affiché — évite une requête inutile. */
@@ -52,7 +55,7 @@ function historyDepthDays(firstDate: string, lastDate: string): number | null {
  * tout le reste de l'écran), et l'historique est jeune (une courbe presque plate
  * est la réalité du corpus, pas une panne d'affichage).
  */
-export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, enabled, providerOnly = false, fitChartWidth }: Props) {
+export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, enabled, providerOnly = false }: Props) {
   const [active, setActive] = useState(metrics[0].key);
   const estimateNoteId = useId();
   const metric = metrics.find((m) => m.key === active) ?? metrics[0];
@@ -109,8 +112,8 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
         <div className="panel-heading">
           <div>
             <span className="eyebrow">{eyebrow}</span>
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
+            <h2>{metric.title ?? title}</h2>
+            {(metric.note ?? subtitle) && <p>{metric.note ?? subtitle}</p>}
           </div>
           {metrics.length > 1 && (
             <div className="timeseries-metrics" role="group" aria-label="Métrique affichée">
@@ -148,7 +151,6 @@ export function TimeseriesWidget({ eyebrow, title, subtitle, metrics, scope, ena
             <TimeseriesChart
               points={points}
               label={metric.label}
-              fitWidth={fitChartWidth}
               describedBy={estimatedBefore ? estimateNoteId : undefined}
               unit={metric.unit ?? ''}
               decimals={metric.decimals ?? 0}

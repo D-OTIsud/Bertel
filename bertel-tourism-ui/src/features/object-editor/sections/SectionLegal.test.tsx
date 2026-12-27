@@ -176,6 +176,16 @@ describe('SectionLegal', () => {
     expect(screen.getByText('Document obligatoire expiré')).toBeInTheDocument();
   });
 
+  // Since no document type is mandatory, a lapsed insurance must still be announced (audit 3.5).
+  it.each([['expired', 'Document expiré'], ['revoked', 'Document révoqué']])('announces an optional document that is %s', (status, label) => {
+    const [siret] = legalModule().records;
+    const insurance = { ...siret, recordId: 'r-ins', typeCode: 'insurance', typeLabel: 'Assurance', isRequired: false, status, validityMode: 'forever' };
+    const { result } = renderHook(() => useObjectEditorState('o1', modulesWithLegal({ records: [siret, insurance] })));
+    render(<SectionLegal editor={result.current} permissions={allowAll} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('SIRET renseigné')).not.toBeInTheDocument();
+  });
+
   it('opens the edit modal on a document row and commits changes via "Appliquer"', () => {
     const insurance: ObjectWorkspaceLegalModule['records'][number] = {
       recordId: 'r-li', typeId: 'id-li', typeCode: 'attestation_assurance', typeLabel: "Attestation d'assurance", category: 'insurance',
@@ -232,5 +242,44 @@ describe('SectionLegal', () => {
     expect(screen.getByText(/Permission juridique refusée/)).toBeInTheDocument();
     expect(screen.queryByLabelText('SIRET')).not.toBeInTheDocument();
     expect(screen.queryByText('Résumé de conformité indisponible. Les données juridiques restent modifiables.')).not.toBeInTheDocument();
+  });
+
+  // The header status is a fact too: on paper it must not come from a reserved document.
+  it('does not announce an expired reserved document on paper', () => {
+    const [siret] = legalModule().records;
+    const reserved = { ...siret, recordId: 'r-ins', typeCode: 'attestation_assurance', typeLabel: 'Pièce réservée', isPublic: false, isRequired: true, validityMode: 'fixed_end_date', validTo: '2020-01-01' };
+    const { result } = renderHook(() => useObjectEditorState('o1', modulesWithLegal({ records: [siret, reserved] })));
+    render(<SectionLegal editor={result.current} permissions={allowAll} />);
+    expect(screen.getByText('Document obligatoire expiré')).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event('beforeprint')); });
+    expect(screen.queryByText('Document obligatoire expiré')).not.toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event('afterprint')); });
+    expect(screen.getByText('Document obligatoire expiré')).toBeInTheDocument();
+  });
+
+  // What the print leaves out (editor-print.css hides [data-internal]) follows ref_legal_type.is_public.
+  it.each([true, false])('marks reserved identity numbers and documents as off paper (editable: %s)', (editable) => {
+    const [siret] = legalModule().records;
+    const records = [
+      siret,
+      { ...siret, recordId: 'r-vat', typeCode: 'vat_number', typeLabel: 'Numéro TVA', isPublic: false, valueJson: '{"value":"FR00999999999"}' },
+      { ...siret, recordId: 'r-ins', typeCode: 'attestation_assurance', typeLabel: 'Pièce réservée', isPublic: false, valueJson: '{"value":"REF-RESERVEE"}' },
+    ];
+    const { result } = renderHook(() => useObjectEditorState('o1', modulesWithLegal({ records })));
+    const permissions = { ...allowAll, legal: { ...allowAll.legal, canDirectWrite: editable } };
+    const view = render(<SectionLegal editor={result.current} permissions={permissions} />);
+    const field = (label: string) => screen.getByText(label, { selector: 'label' }).closest('.field');
+    expect(field('SIRET')).not.toHaveAttribute('data-internal');
+    expect(field('Numéro de TVA')).toHaveAttribute('data-internal');
+    // No public document at all: the heading, its help and the column titles go with the rows.
+    expect(screen.getByText('Documents légaux').closest('[data-internal]')).toContainElement(screen.getByText('REF-RESERVEE'));
+    view.unmount();
+
+    const mixed = [...records, { ...siret, recordId: 'r-pub', typeCode: 'public_doc', typeLabel: 'Pièce publique' }];
+    const second = renderHook(() => useObjectEditorState('o2', modulesWithLegal({ records: mixed })));
+    render(<SectionLegal editor={second.result.current} permissions={permissions} />);
+    expect(screen.getByText('Documents légaux').closest('[data-internal]')).toBeNull();
+    expect(screen.getByText('Pièce publique').closest('[data-internal]')).toBeNull();
+    expect(screen.getByText('REF-RESERVEE').closest('[data-internal]')).toHaveClass('rep-row');
   });
 });

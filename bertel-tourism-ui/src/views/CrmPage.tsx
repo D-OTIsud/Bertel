@@ -8,14 +8,14 @@ import { crmQueryKeys } from '../lib/crm-query-keys';
 // objets avec des rôles différents — les interactions le suivent à travers tous
 // ses contextes, et l'UI porte les deux sens de navigation (acteur ⇄ objet).
 //
-// 3 onglets (Acteurs / Tâches & relances / Timeline) + 2 drill-ins (fiche acteur,
+// 3 onglets (Acteurs / Tâches et relances / Historique) + 2 drill-ins (fiche acteur,
 // vue établissement). État de navigation persisté dans localStorage
 // `bertel-crm-nav-v2`. Toutes les vues sont sur données réelles (RPCs api.*) via
 // src/services/crm. Gating page-wide write_crm_notes : aucune écriture rendue
 // active sans permission (no-write-trap), raison affichée.
 
 import { editorReturnTarget, forgetEditorOrigin, rememberEditorOrigin } from '../features/object-editor/editor-origin';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePresenceRoom } from '../hooks/usePresenceRoom';
 import { listCrmDirectory, listCrmTasks, userCanWriteCrmNotes } from '../services/crm';
@@ -25,7 +25,7 @@ import { CrmObjectView } from '../features/crm/CrmObjectView';
 import { CrmTaches } from '../features/crm/CrmTaches';
 import { CrmTimelineView } from '../features/crm/CrmTimelineView';
 import { CRM_READ_ONLY_REASON } from '../features/crm/crm-view-utils';
-import { effectiveCrmSearch, useCrmSearchStore } from '../store/crm-search-store';
+import { PageSearch } from '../components/common/PageSearch';
 
 const NAV_KEY = 'bertel-crm-nav-v2';
 
@@ -37,6 +37,8 @@ interface CrmNav {
   objectId?: string;
   /** Acteur d'origine d'une vue établissement — le retour y revient. */
   originActorId?: string;
+  /** Établissement d'où la fiche acteur a été ouverte : proposé dans ses fenêtres. */
+  anchorObjectId?: string;
 }
 
 const DEFAULT_NAV: CrmNav = { view: 'annuaire' };
@@ -45,8 +47,8 @@ const DEFAULT_NAV: CrmNav = { view: 'annuaire' };
 // acteur : il nomme l'onglet d'origine (le retour, lui, y revient déjà — backFromObject).
 const TAB_BACK_LABELS: Record<CrmView, string> = {
   annuaire: 'Annuaire des acteurs',
-  taches: 'Tâches & relances',
-  timeline: 'Timeline',
+  taches: 'Tâches et relances',
+  timeline: 'Historique',
 };
 
 function loadNav(): CrmNav {
@@ -73,7 +75,6 @@ export default function CrmPage() {
   // persisté est restauré au mount (pas de mismatch d'hydratation).
   const [nav, setNav] = useState<CrmNav>(DEFAULT_NAV);
   const [hydrated, setHydrated] = useState(false);
-  const resumedSearch = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     // Deep-link d'onglet (hub personnel 2026-07-03) : ?tab= prime sur le nav persisté —
@@ -94,7 +95,6 @@ export default function CrmPage() {
     // the most recent CRM visited in another tab.
     const origin = editorReturnTarget();
     if (origin?.screen === 'crm' && origin.crm) {
-      resumedSearch.current = effectiveCrmSearch(useCrmSearchStore.getState().search);
       setNav({ ...origin.crm, objectId: origin.objectId });
     } else if (actorId) {
       setNav({ view: 'annuaire', actorId });
@@ -114,20 +114,6 @@ export default function CrmPage() {
       /* stockage indisponible : la navigation reste fonctionnelle, juste non persistée */
     }
   }, [nav, hydrated]);
-
-  // Portée de la recherche du header (PO 2026-07-27) : elle ne s'applique qu'à l'annuaire.
-  // Taper depuis Tâches / Timeline / un drill-in y ramène — mais SEULEMENT quand le terme
-  // franchit le seuil serveur (2 caractères) : sinon un simple « M » éjecterait l'utilisateur
-  // alors qu'aucune recherche n'est encore appliquée.
-  const search = effectiveCrmSearch(useCrmSearchStore((state) => state.search));
-  useEffect(() => {
-    if (!hydrated || search === resumedSearch.current) return;
-    resumedSearch.current = undefined;
-    if (!search) return;
-    setNav((current) =>
-      current.actorId || current.objectId || current.view !== 'annuaire' ? { view: 'annuaire' } : current,
-    );
-  }, [hydrated, search]);
 
   // Requêtes partagées (mêmes clés que les vues → une seule charge réseau) :
   // compteurs d'onglets + résolution du libellé de retour de la vue établissement.
@@ -151,7 +137,8 @@ export default function CrmPage() {
   }, [directoryQuery.data, nav.originActorId]);
 
   const goTab = (view: CrmView) => setNav({ view });
-  const openActor = (actorId: string) => setNav((current) => ({ view: current.view, actorId }));
+  const openActor = (actorId: string) =>
+    setNav((current) => ({ view: current.view, actorId, anchorObjectId: current.objectId }));
   const openObject = (objectId: string) =>
     setNav((current) => ({ ...current, objectId, originActorId: current.actorId ?? current.originActorId }));
   const backFromActor = () => setNav({ view: 'annuaire' });
@@ -162,8 +149,8 @@ export default function CrmPage() {
 
   const tabs: Array<{ key: CrmView; label: string; count: number | null }> = [
     { key: 'annuaire', label: 'Acteurs', count: actorCount },
-    { key: 'taches', label: 'Tâches & relances', count: tasksQuery.data ? activeTasks : null },
-    { key: 'timeline', label: 'Timeline', count: null },
+    { key: 'taches', label: 'Tâches et relances', count: tasksQuery.data ? activeTasks : null },
+    { key: 'timeline', label: 'Historique', count: null },
   ];
 
   let body;
@@ -180,7 +167,7 @@ export default function CrmPage() {
       />
     );
   } else if (nav.actorId) {
-    body = <CrmActorFiche actorId={nav.actorId} canWrite={canWrite} onBack={backFromActor} onOpenObject={openObject} />;
+    body = <CrmActorFiche actorId={nav.actorId} canWrite={canWrite} anchorObjectId={nav.anchorObjectId} onBack={backFromActor} onOpenObject={openObject} />;
   } else if (nav.view === 'taches') {
     body = <CrmTaches canWrite={canWrite} onOpenObject={openObject} onOpenActor={openActor} />;
   } else if (nav.view === 'timeline') {
@@ -192,29 +179,33 @@ export default function CrmPage() {
   return (
     <section className="crm-app">
       <div className="crm-sub">
-        <h2 className="crm-sub__title">
-          Relation acteurs
-        </h2>
-        <nav className="crm-tabs" aria-label="Vues CRM">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              className={nav.view === tab.key && !nav.actorId && !nav.objectId ? 'is-on' : ''}
-              aria-current={nav.view === tab.key && !nav.actorId && !nav.objectId ? 'true' : undefined}
-              onClick={() => goTab(tab.key)}
-            >
-              {tab.key === 'taches' ? <span>Tâches<span className="crm-tabs__suffix"> &amp; relances</span></span> : tab.label}
-              {tab.count !== null && <span className="n">{tab.count}</span>}
-            </button>
-          ))}
-        </nav>
+        <p className="page-intro">Suivez vos échanges et vos relances auprès des acteurs.</p>
         <div className="crm-sub__actions">
           {typingUsers.length > 0 && <span className="pill-mini">{typingUsers.join(' · ')}</span>}
           {readOnly && <span className="pill-mini crm-readonly-pill">{CRM_READ_ONLY_REASON}</span>}
         </div>
+        <nav className="crm-tabs page-sections" aria-label="Vues CRM">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              // Une fiche ou un établissement reste dans la section d'où l'on vient.
+              aria-current={nav.view === tab.key ? 'true' : undefined}
+              onClick={() => goTab(tab.key)}
+            >
+              {tab.key === 'taches' ? <span>Tâches<span className="crm-tabs__suffix"> et relances</span></span> : tab.label}
+              {tab.count !== null && <span className="n">{tab.count}</span>}
+            </button>
+          ))}
+        </nav>
       </div>
 
+      {/* 3.1-b : la recherche d'acteurs est un filtre de l'annuaire, elle vit avec lui. */}
+      {nav.view === 'annuaire' && !nav.actorId && !nav.objectId && (
+        <div className="crm-search-row">
+          <PageSearch isCrm />
+        </div>
+      )}
       {body}
     </section>
   );

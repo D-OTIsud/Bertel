@@ -136,7 +136,7 @@ export function renderSubmissionReviewedEmailHtml(data: SubmissionReviewedEmailD
     <a href="${escapeHtml(data.appUrl)}" style="display:inline-block;background:#0e7a6f;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;padding:11px 20px;">Ouvrir mon espace</a>
     <div style="font-size:12px;color:#5b5754;margin-top:12px;">Le détail se lit dans votre espace, fiche par fiche.</div>
     <div style="font-size:12px;color:#5b5754;margin-top:6px;">Vous devrez vous connecter avec votre adresse e-mail. Mot de passe oublié ? <a href="${escapeHtml(data.loginUrl)}" style="color:#0e7a6f;">Demandez-en un nouveau</a>.</div>
-    <div style="font-size:11px;color:#8a857f;margin-top:14px;">Vous recevez cet e-mail parce que votre office de tourisme a vérifié une fiche que vous lui avez envoyée.</div>
+    <div style="font-size:11px;color:#716c66;margin-top:14px;">Vous recevez cet e-mail parce que votre office de tourisme a vérifié une fiche que vous lui avez envoyée.</div>
   </td></tr>
 </table>
 </td></tr></table>

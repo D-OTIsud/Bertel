@@ -15,7 +15,7 @@ describe('SettingsRail (Phase 7.1)', () => {
   it('un clic sur une section appelle onSelect avec son id', () => {
     const onSelect = jest.fn();
     render(<SettingsRail groups={buildSettingsNav('super_admin')} activeSection="preferences" onSelect={onSelect} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Apparence' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apparence par défaut (plateforme)' }));
     expect(onSelect).toHaveBeenCalledWith('appearance');
   });
 
@@ -57,7 +57,7 @@ describe('SettingsRail — expiration des nouveautés', () => {
     for (const name of [/Portail acteurs/, /E-mails & SMTP/, /Corpus de test/]) {
       expect(within(screen.getByRole('button', { name })).getByText('Nouveau')).toBeInTheDocument();
     }
-    for (const name of [/Apparence de l’organisation/, /Listes & référentiels/, /Clés API partenaire/, /Organisations/]) {
+    for (const name of [/Apparence de mon organisation/, /Listes & référentiels/, /Clés API partenaire/, /Organisations/]) {
       expect(within(screen.getByRole('button', { name })).queryByText('Nouveau')).not.toBeInTheDocument();
     }
   });

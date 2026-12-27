@@ -1,6 +1,16 @@
 import { normalizeObjectDetailPayload } from './object-detail';
 
 describe('normalizeObjectDetailPayload', () => {
+  it.each([true, false])('carries the server opening status (%s) from the envelope to the record', (openNow) => {
+    const detail = normalizeObjectDetailPayload({ object: { id: 'HOT1', name: 'Hôtel' }, open_now: openNow }, 'HOT1');
+    expect(detail.raw.open_now).toBe(openNow);
+  });
+
+  it('adds no opening status when the server does not send one', () => {
+    expect(normalizeObjectDetailPayload({ object: { id: 'HOT1' } }, 'HOT1').raw).not.toHaveProperty('open_now');
+    expect(normalizeObjectDetailPayload({ object: { id: 'HOT1' }, open_now: null }, 'HOT1').raw).not.toHaveProperty('open_now');
+  });
+
   it('merges deep-data RPC blocks into a single object detail record', () => {
     const detail = normalizeObjectDetailPayload(
       {

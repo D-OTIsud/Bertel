@@ -134,7 +134,20 @@ describe('list email client — captured generation, prepare/dispatch/result/ack
     expect(lists.listEmailReviewedVersion({ kind: 'static', lang: 'en', name: 'Nom FR', introFr: 'Intro FR' },
       { name: '', intro: '', items: [x] as never })).toEqual({ lang: 'en', name: 'Nom FR', intro: 'Intro FR', items: [{ objectId: 'X', note: null }] });
     expect(lists.listEmailReviewedVersion({ kind: 'dynamic', lang: 'fr', name: 'Nom', introFr: null },
-      { name: 'Nom relu', intro: '', items: [x] as never })).toEqual({ lang: 'fr', name: 'Nom relu', intro: null, items: null });
+      { name: 'Nom relu', intro: '', items: [x] as never })).toEqual({ lang: 'fr', name: 'Nom relu', intro: null, items: null,
+        places: [{ objectId: 'X', name: '' }] });
+  });
+  it('dynamic list: sends the previewed first places and names the current ones on refusal', async () => {
+    const reviewed = { lang: 'fr' as const, name: 'Nom', intro: null, items: null,
+      places: [{ objectId: 'A', name: 'Lieu A' }, { objectId: 'B', name: 'Lieu B' }] };
+    const net = network(() => json({ error: 'list_review_changed', operationId: OP, outcome: 'not_sent',
+      saved: { places: [{ object_id: 'A', name: 'Lieu A' }, { object_id: 'C', name: null }] } }, 409));
+    const error = await lists.sendListByEmail(LIST, EMAIL, { ...intent(), reviewed }).catch(e => e);
+    expect(net.requests[0].body.reviewed).toEqual({ lang: 'fr', name: 'Nom', intro: null, items: null, places: ['A', 'B'] });
+    expect(error).toBeInstanceOf(lists.ListEmailReviewChangedError);
+    expect(error.placesChanged).toBe(true);
+    expect(error.differences).toEqual([{ objectId: null, label: lists.LIST_EMAIL_PLACES_LABEL,
+      reviewed: 'Lieu A\nLieu B', saved: 'Lieu A\nLieu sans nom' }]);
   });
   it('reads context without an intent, recipient address, SMTP availability check or dispatch', async () => {
     const net = network(() => json({ ok: true, phase: 'context', listId: LIST, userId: USER,

@@ -6,6 +6,7 @@ import {
   formatRelative,
   formatShort,
   initialsOf,
+  readableAuthor,
   interactionAuthorOf,
   interactionTypeLabelOf,
   monthLabelOf,
@@ -92,7 +93,17 @@ describe('moodToneOf — 6 codes sentiment → 6 tons distincts (+ neutre)', () 
 describe('initialsOf', () => {
   it('prend les initiales des 2 premiers mots', () => {
     expect(initialsOf('Franck Versluys')).toBe('FV');
-    expect(initialsOf('Mme Jocelyne Lebon')).toBe('MJ');
+    expect(initialsOf('Mme Jocelyne Lebon')).toBe('JL');
+  });
+
+  // Audit 3.7: « Mme » and « M. » made most avatars start with « M ».
+  it('ignore la civilité, y compris « M. et Mme »', () => {
+    expect(initialsOf('M. Paul Técher')).toBe('PT');
+    expect(initialsOf('M. et Mme Payet')).toBe('P');
+    expect(initialsOf('Monsieur Jean Hoarau')).toBe('JH');
+    expect(initialsOf('Marie Hoarau')).toBe('MH');
+    // « & » is not an initial.
+    expect(initialsOf('SARL Basalte & Lagon')).toBe('BL');
   });
 
   it('ignore le préfixe de forme juridique (SARL, SAS…)', () => {
@@ -318,5 +329,15 @@ describe('formatDocumentSize — taille de pièce jointe (0 ≠ inconnue)', () =
   it('à partir de 1 Mio → Mo à une décimale, séparateur FRANÇAIS (virgule)', () => {
     expect(formatDocumentSize(1024 * 1024)).toBe('1,0 Mo');
     expect(formatDocumentSize(2.5 * 1024 * 1024)).toBe('2,5 Mo');
+  });
+});
+
+describe('readableAuthor', () => {
+  it('met en forme « prénom.nom@ », garde les boîtes génériques', () => {
+    expect(readableAuthor('jean.dupont@example.re')).toBe('Jean Dupont');
+    expect(readableAuthor('j.dupont@example.re')).toBe('J. Dupont');
+    expect(readableAuthor('accueil@example.re')).toBe('accueil@example.re');
+    expect(readableAuthor('info.reservation@example.re')).toBe('info.reservation@example.re');
+    expect(readableAuthor('Florence')).toBe('Florence');
   });
 });

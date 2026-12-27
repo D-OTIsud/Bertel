@@ -1,5 +1,4 @@
 import { expect, test as base, type Page, type TestInfo } from '@playwright/test';
-import { dispatchNativeHoverAfterEntry } from './helpers/native-mouse-pair';
 import { startFocusJournal } from './helpers/focus-journal';
 
 const test = base.extend<{
@@ -67,26 +66,27 @@ async function offlineExplorer(page: Page, testInfo: TestInfo, pathname = '/expl
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     await page.goto(pathname);
-    await page.locator('time[datetime]').first().waitFor({ state: 'attached' });
+    // Les résultats ne se chargent que côté client : leur arrivée prouve que la page est hydratée.
+    await page.locator('.explorer-result-card').first().waitFor({ state: 'attached' });
     focusJournals.set(page, await startFocusJournal(page));
     return { errors, unexpected };
 }
 
-for (const width of [320, 390, 768, 1180]) {
+// The photo preview opens on click on desktop; compact layouts open the sheet instead (covered below).
+for (const width of [1280, 1440, 1707]) {
   test(`map preview opens the same object with mouse and keyboard at ${width}px`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 900 });
     const { errors, unexpected } = await offlineExplorer(page, testInfo);
-    // The datetime attribute appears after the real layout hydrates. Filter via
-    // the real search control to a demo object with a complete drawer fixture,
+    // Filter via the real search control to a demo object with a complete drawer fixture,
     // rather than a marker-only draft whose existing demo detail is unknown.
-    await page.getByRole('combobox', { name: 'Rechercher une fiche' }).fill('Hotel Basalte');
+    await page.getByRole('combobox', { name: 'Filtrer les résultats' }).fill('Hotel Basalte');
     await expect(page.locator('.explorer-result-card')).toHaveCount(1);
     await page.getByRole('button', { name: 'Carte', exact: true }).click();
     const pin = page.locator('.map-marker-pin').first();
     await expect(pin).toBeVisible({ timeout: 20_000 });
     const name = (await pin.getAttribute('aria-label'))!.replace(/^Ouvrir /, '');
-    await pin.hover();
+    await pin.click();
     const preview = page.getByRole('article', { name, exact: true });
     const heading = preview.getByRole('heading', { level: 3, name, exact: true });
     const open = preview.getByRole('button', { name: `Ouvrir la fiche ${name}`, exact: true });
@@ -111,7 +111,7 @@ for (const width of [320, 390, 768, 1180]) {
     await close.click();
     await expect(preview).toHaveCount(0);
     await expect(pin).toBeFocused();
-    await pin.hover();
+    await pin.click();
     await expect(open).toBeVisible();
     // Real pointer action opens the existing drawer for the previewed object.
     await open.click();
@@ -127,12 +127,13 @@ for (const width of [320, 390, 768, 1180]) {
     const journal = focusJournals.get(page)!;
     await journal.checkpoint('drawer-closed');
     await page.mouse.move(1, 1);
-    const search = page.getByRole('combobox', { name: 'Rechercher une fiche' });
+    const search = page.getByRole('combobox', { name: 'Filtrer les résultats' });
     await search.focus();
     await expect(search).toBeFocused();
     await journal.checkpoint('search-origin');
     await pin.focus();
     await journal.checkpoint('pin-focus-requested');
+    await page.keyboard.press('Enter');
     await expect(open).toBeFocused();
     await journal.checkpoint('cta-autofocus-before-tab');
     await page.keyboard.press('Tab');
@@ -140,7 +141,7 @@ for (const width of [320, 390, 768, 1180]) {
     await expect(open).toBeFocused();
     await journal.checkpoint('cta-after-tab-return');
     await page.mouse.move(1, 1);
-    if (width === 1180) {
+    if (width === 1280) {
       // Cross the existing 3s minimum-visible/grace deadline with the action
       // focused; focus must keep the preview alive after the pointer leaves.
       await page.waitForTimeout(3300);
@@ -150,9 +151,10 @@ for (const width of [320, 390, 768, 1180]) {
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
     await expect(pin).toBeFocused();
-    // Return focus through real Tab/Shift+Tab so closing does not itself reopen.
+    // Focus alone no longer opens the photo (audit 3.2): Enter does.
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
     await expect(open).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(close).toBeFocused();
@@ -161,6 +163,7 @@ for (const width of [320, 390, 768, 1180]) {
     await expect(pin).toBeFocused();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
     await expect(open).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(preview).toHaveCount(0);
@@ -320,9 +323,9 @@ test('compact map restores the opening pin after closing preview or object drawe
   expect(errors).toEqual([]);
 });
 
-test('an unfinished hover of B preserves the displayed A preview focus owner', async ({ page }, testInfo) => {
+test('hovering another pin keeps the preview opened by keyboard', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1180, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   // The real URL accessibility filter selects exactly two existing demo cards.
   const { errors, unexpected } = await offlineExplorer(page, testInfo, '/explorer?pmr=true');
   await expect(page.locator('.explorer-result-card')).toHaveCount(2);
@@ -332,11 +335,8 @@ test('an unfinished hover of B preserves the displayed A preview focus owner', a
   const a = pins.first();
   const nameA = (await a.getAttribute('aria-label'))!.replace(/^Ouvrir /, '');
   await page.mouse.move(1, 1);
-  // Enter the pin through real Tab/Shift+Tab, then wait for keyboard focus on A's
-  // actual primary action before introducing the unrelated pointer excursion.
   await a.focus();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
   const previewA = page.getByRole('article', { name: nameA, exact: true });
   const actionA = previewA.getByRole('button', { name: `Ouvrir la fiche ${nameA}`, exact: true });
   await expect(actionA).toBeFocused();
@@ -351,7 +351,7 @@ test('an unfinished hover of B preserves the displayed A preview focus owner', a
     const box = await candidate.boundingBox();
     if (!box) continue;
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    if (box.x > 16 && box.x + box.width < 1164 && y > 0 && y < 900
+    if (box.x > 16 && box.x + box.width < page.viewportSize()!.width - 16 && y > 0 && y < 900
       && !(x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height)) {
       b = candidate; found = true; break;
     }
@@ -359,60 +359,13 @@ test('an unfinished hover of B preserves the displayed A preview focus owner', a
   expect(found).toBe(true);
   const nameB = (await b.getAttribute('aria-label'))!.replace(/^Ouvrir /, '');
   expect(nameB).not.toBe(nameA);
-  const boxB = (await b.boundingBox())!;
-  const yB = boxB.y + boxB.height / 2;
-  await page.mouse.move(boxB.x - 8, yB);
-  await b.evaluate(element => {
-    element.addEventListener('pointerenter', event => {
-      element.setAttribute('data-ui06-enter', String(event.timeStamp));
-      element.setAttribute('data-ui06-enter-trusted', String(event.isTrusted));
-      element.setAttribute('data-ui06-order', 'enter');
-      element.setAttribute('data-ui06-enter-handled', String(performance.now()));
-    }, { once: true });
-    element.addEventListener('pointerleave', event => {
-      element.setAttribute('data-ui06-leave', String(event.timeStamp));
-      element.setAttribute('data-ui06-leave-trusted', String(event.isTrusted));
-      element.setAttribute('data-ui06-order', `${element.getAttribute('data-ui06-order') ?? ''},leave`);
-      element.setAttribute('data-ui06-leave-handled', String(performance.now()));
-    }, { once: true });
-  });
-  // The trusted native entry notification submits the exit without waiting
-  // for the first movement ACK. A slow observer/browser still fails <250ms.
-  const input = await page.context().newCDPSession(page);
-  try {
-    const native = await dispatchNativeHoverAfterEntry(input, b,
-      { x: boxB.x + boxB.width / 2, y: yB }, { x: boxB.x + boxB.width + 8, y: yB });
-    expect(native.entryNotifications).toBe(1);
-    expect(await page.evaluate(name => typeof (globalThis as unknown as Record<string, unknown>)[name], native.bindingName)).toBe('undefined');
-  } finally {
-    await input.detach();
-  }
-  await page.mouse.move(1, 1);
-  const marks = await b.evaluate(element => ({ enter: element.getAttribute('data-ui06-enter'), leave: element.getAttribute('data-ui06-leave'),
-    enterTrusted: element.getAttribute('data-ui06-enter-trusted'), leaveTrusted: element.getAttribute('data-ui06-leave-trusted'),
-    order: element.getAttribute('data-ui06-order'), enterHandled: element.getAttribute('data-ui06-enter-handled'), leaveHandled: element.getAttribute('data-ui06-leave-handled') }));
-  expect(marks.enter).not.toBeNull();
-  expect(marks.leave).not.toBeNull();
-  expect(marks.enterTrusted).toBe('true');
-  expect(marks.leaveTrusted).toBe('true');
-  expect(marks.order).toBe('enter,leave');
-  const dwell = Number(marks.leave) - Number(marks.enter);
-  const handledDwell = Number(marks.leaveHandled) - Number(marks.enterHandled);
-  // Emit both real measures before a failed precondition can hide the second.
-  console.log(JSON.stringify({ mapBriefHoverPrecondition: { dwell, handledDwell,
-    inputOrder: marks.order, enterTrusted: marks.enterTrusted, leaveTrusted: marks.leaveTrusted } }));
-  expect(dwell).toBeGreaterThanOrEqual(0);
-  expect(dwell).toBeLessThan(250);
-  expect(handledDwell).toBeGreaterThanOrEqual(0);
-  expect(handledDwell).toBeLessThan(250);
-  // Cross the existing hover-intent threshold: B must never become displayed.
-  await page.waitForTimeout(300);
+  await b.hover();
+  // Longer than the former 250 ms hover delay: B must never be displayed.
+  await page.waitForTimeout(500);
   await expect(actionA).toBeFocused();
   await expect(page.getByRole('article', { name: nameB, exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(previewA).toHaveCount(0);
-  const returned = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-  console.log(JSON.stringify({ mapPreviewTriggerProof: { nameA, nameB, dwell, handledDwell, inputOrder: marks.order, returned } }));
   await expect(a).toBeFocused();
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
@@ -422,9 +375,9 @@ test('map preview actions remain clickable beside the compact legend', async ({ 
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1706, height: 710 });
   const { errors, unexpected } = await offlineExplorer(page, testInfo);
-  await page.getByRole('combobox', { name: 'Rechercher une fiche' }).fill('Hotel Basalte');
+  await page.getByRole('combobox', { name: 'Filtrer les résultats' }).fill('Hotel Basalte');
   await expect(page.locator('.explorer-result-card')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Split', exact: true }).click();
+  await page.getByRole('button', { name: 'Liste et carte', exact: true }).click();
   const pin = page.locator('.map-marker-pin').first();
   await expect(pin).toBeVisible({ timeout: 20_000 });
   const legendTrigger = page.getByRole('button', { name: 'Légende', exact: true });
@@ -465,6 +418,7 @@ test('map preview actions remain clickable beside the compact legend', async ({ 
   const name = (await pin.getAttribute('aria-label'))!.replace(/^Ouvrir /, '');
   // Use the same keyboard entry as the original stacking regression.
   await pin.focus();
+  await page.keyboard.press('Enter');
   const preview = page.locator('.map-panel').getByRole('article', { name, exact: true });
   const open = preview.getByRole('button', { name: `Ouvrir la fiche ${name}`, exact: true });
   const close = preview.getByRole('button', { name: `Fermer l’aperçu de ${name}`, exact: true });

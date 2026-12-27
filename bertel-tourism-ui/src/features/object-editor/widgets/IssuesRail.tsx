@@ -7,10 +7,14 @@ interface IssuesRailProps {
   onGoToIssue?: (issue: Issue) => void;
   /** num → libellé de section (« 02 · Localisation ») ; sans lui, seul le numéro est affiché. */
   sectionLabels?: Record<string, string>;
+  /** Sections à compléter sans message : le panneau les nomme aussi. */
+  todoSections?: string[];
+  /** La fiche est déjà publiée : les points restants sont « à corriger », pas « avant publication ». */
+  published?: boolean;
 }
 
 function sectionHeading(num: string, label: string): string {
-  return label ? `${num} · ${label}` : `Section ${num}`;
+  return label || `Rubrique ${num}`;
 }
 
 /**
@@ -18,7 +22,7 @@ function sectionHeading(num: string, label: string): string {
  * séparés des conseils (tone `warn`), chacun regroupé par section. Le compteur
  * affiché est celui des seuls blocages, identique à l'en-tête et à la modale.
  */
-export function IssuesRail({ items, onGoToSection, onGoToIssue, sectionLabels = {} }: IssuesRailProps) {
+export function IssuesRail({ items, onGoToSection, onGoToIssue, sectionLabels = {}, todoSections = [], published = false }: IssuesRailProps) {
   const blockers = items.filter((item) => item.tone === 'req');
   const advice = items.filter((item) => item.tone !== 'req');
   const blockerGroups = groupIssuesBySection(blockers, sectionLabels);
@@ -54,10 +58,10 @@ export function IssuesRail({ items, onGoToSection, onGoToIssue, sectionLabels = 
   return (
     <div className="card issues-rail">
       <h3>
-        À corriger avant publication <span className="issues-rail__count">{blockers.length}</span>
+        {published ? 'À corriger' : 'À corriger avant publication'} <span className="issues-rail__count">{blockers.length}</span>
       </h3>
       {blockers.length === 0 ? (
-        <p className="rail-empty">Aucun blocage avant publication.</p>
+        <p className="rail-empty">{published ? 'Aucun point à corriger.' : 'Aucun blocage avant publication.'}</p>
       ) : (
         renderGroups(blockerGroups, 'req', 'h4')
       )}
@@ -67,6 +71,24 @@ export function IssuesRail({ items, onGoToSection, onGoToIssue, sectionLabels = 
             Conseils <span className="issues-rail__count is-soft">{advice.length}</span>
           </h4>
           {renderGroups(adviceGroups, 'warn', 'h5')}
+        </div>
+      )}
+      {todoSections.length > 0 && (
+        <div className="issues-rail__advice">
+          <h4 className="issues-rail__advice-head">
+            Aussi à compléter <span className="issues-rail__count is-soft">{todoSections.length}</span>
+          </h4>
+          {todoSections.map((num) => (
+            <button type="button" key={num} className="issue" onClick={() => onGoToSection(num)}>
+              <span className="issue__dot warn" aria-hidden="true" />
+              <span className="issue__body">
+                <small>{sectionHeading(num, sectionLabels[num] ?? '')}</small>
+              </span>{' '}
+              <span className="issue__go">
+                Aller<span aria-hidden="true"> ›</span>
+              </span>
+            </button>
+          ))}
         </div>
       )}
     </div>

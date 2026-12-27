@@ -61,14 +61,14 @@ describe('Sidebar', () => {
   it('renders nav items with their visible labels for the role', () => {
     renderSidebar();
     expect(screen.getByText('Explorer')).toBeInTheDocument();
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Tableau de bord')).toBeInTheDocument();
     expect(screen.getByText('CRM')).toBeInTheDocument();
   });
 
   it('marks the active route item with aria-current="page"', () => {
     mockPathname = '/dashboard';
     renderSidebar();
-    expect(screen.getByRole('link', { name: /Dashboard/i })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: /Tableau de bord/i })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: /Explorer/i })).not.toHaveAttribute('aria-current');
   });
 
@@ -83,7 +83,7 @@ describe('Sidebar', () => {
 
   // Un membre d'ORG en lecture seule (canEditObjects=false) reste `tourism_agent`
   // mais ne doit pas voir les surfaces « métier » : CRM, Modération, Listes sont
-  // masquées ; Explorer + Dashboard (consultation) + Paramètres restent visibles.
+  // masquées ; Explorer + Tableau de bord (consultation) + Paramètres restent visibles.
   it('masque les surfaces métier (CRM/Modération/Listes) pour un lecteur seul', () => {
     useSessionStore.setState({ role: 'tourism_agent', canEditObjects: false } as never);
     renderSidebar();
@@ -92,7 +92,7 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Listes')).not.toBeInTheDocument();
     // Consultation conservée.
     expect(screen.getByText('Explorer')).toBeInTheDocument();
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Tableau de bord')).toBeInTheDocument();
     expect(screen.getByText('Paramètres')).toBeInTheDocument();
   });
 

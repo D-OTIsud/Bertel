@@ -84,6 +84,7 @@ export function SectionCrm({ editor, permissions, objectId, archetype, folded }:
   return (
     <Fs
       num="19"
+      internal
       title={archetype === 'ITI' ? 'Gestionnaires & suivi' : 'Suivi prestataire (CRM)'}
       sub={archetype === 'ITI' ? 'Structures responsables du parcours et suivi des échanges' : 'Prestataires rattachés à la fiche et suivi relationnel (interactions, sujets normalisés) · pilotage OTI'}
       folded={folded}
@@ -153,7 +154,7 @@ export function SectionCrm({ editor, permissions, objectId, archetype, folded }:
       {followUp.notes.length > 0 && (
         <>
           <div className="chip-group__label" style={{ marginTop: 14 }}>
-            Notes internes — gérées dans le panneau latéral (§43)
+            Notes internes — gérées dans le panneau latéral
           </div>
           {followUp.notes.slice(0, 3).map((note) => (
             <p key={note.id} style={{ fontSize: 12, color: 'var(--ink-3)', margin: '2px 0' }}>

@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useDashboardFilterStore } from '../store/dashboard-filter-store';
 import { useDashboardExplorerStore } from '../store/explorer-store';
 import { useExplorerReferencesQuery } from '../hooks/useExplorerQueries';
-import { dashboardStatsParams } from '../lib/dashboard-stats-params';
+import { dashboardScopeLabel, dashboardStatsParams } from '../lib/dashboard-stats-params';
 import {
   getDashboardScorecards,
   getDashboardScorecardsV4,
@@ -53,8 +53,16 @@ const QUALITY_METRICS = [
     unit: ' %',
     decimals: 1,
     estimatedBefore: '2026-12-10',
+    note: 'Fiches publiées seulement, relevées chaque nuit.',
   },
-  { key: 'classified_count', label: 'Classés' },
+  // `classified_count` compte toute classification attribuée (sous-types métier compris), alors
+  // que le compteur « Classés / labellisés » ne retient que les distinctions (is_distinction).
+  {
+    key: 'classified_count',
+    label: 'Avec classification',
+    title: 'Fiches avec une classification',
+    note: 'Toute classification attribuée compte, même un simple sous-type métier : plus large que « Classés / labellisés ». Tous statuts, relevé chaque nuit.',
+  },
 ];
 
 export default function DashboardPage() {
@@ -101,6 +109,8 @@ export default function DashboardPage() {
     ),
     [selectedBuckets, common, hot, iti, res, evt, vis, srv, updatedAtFrom, updatedAtTo],
   );
+
+  const scope = dashboardScopeLabel(params.p_status);
 
   // v3 par défaut : seule une activation explicite (isV4 === true) bascule sur la v4.
   // Une erreur ou une attente côté hook laisse donc l'ancien comportement intact.
@@ -222,6 +232,7 @@ export default function DashboardPage() {
                 crmPending={crmOpen.isPending}
                 onRetryCrm={crmOpen.isError ? () => { void crmOpen.refetch(); } : undefined}
                 providerOnly={providerOnly}
+                scope={scope}
               />
             )}
           </WidgetFrame>
@@ -233,7 +244,6 @@ export default function DashboardPage() {
               <TimeseriesWidget
                 eyebrow="Qualité"
                 title="Remplissage dans le temps"
-                fitChartWidth
                 providerOnly={providerOnly}
                 scope="global"
                 enabled={activeTab === 'quality'}
@@ -246,7 +256,7 @@ export default function DashboardPage() {
                 isEmpty={typeBreakdown.data?.rows.length === 0}
                 onRetry={() => typeBreakdown.refetch()}
               >
-                {typeBreakdown.data && <TypeBreakdown data={typeBreakdown.data} />}
+                {typeBreakdown.data && <TypeBreakdown data={typeBreakdown.data} scope={scope} />}
               </WidgetFrame>
               <WidgetFrame
                 isPending={completeness.isPending}
@@ -254,7 +264,7 @@ export default function DashboardPage() {
                 isEmpty={completeness.data?.rows.length === 0}
                 onRetry={() => completeness.refetch()}
               >
-                {completeness.data && <CompletenessTable data={completeness.data} />}
+                {completeness.data && <CompletenessTable data={completeness.data} scope={scope} />}
               </WidgetFrame>
               <WidgetFrame
                 isPending={actualisation.isPending}
@@ -262,7 +272,7 @@ export default function DashboardPage() {
                 isEmpty={actualisation.data?.rows.length === 0}
                 onRetry={() => actualisation.refetch()}
               >
-                {actualisation.data && <ActualisationTable data={actualisation.data} />}
+                {actualisation.data && <ActualisationTable data={actualisation.data} scope={scope} />}
               </WidgetFrame>
             </section>
           )}
@@ -277,7 +287,7 @@ export default function DashboardPage() {
                 subtitle="Croissance nette du corpus, tous statuts, relevée chaque nuit."
                 scope="global"
                 enabled={activeTab === 'offer'}
-                metrics={[{ key: 'corpus_count', label: 'Corpus', color: 'var(--acc-asc)' }]}
+                metrics={[{ key: 'corpus_count', label: 'Corpus', color: 'var(--teal)' }]}
               />
               <div className="dashboard-kpi__row">
                 <WidgetFrame

@@ -54,6 +54,90 @@ beforeEach(() => {
   objectSearchMock.mockReturnValue({ results: [], loading: false, error: null, retry: jest.fn() });
 });
 
+describe('CrmAnnuaire — liste longue (audit 3.7)', () => {
+  const names = () => screen.getAllByRole('rowheader').map((cell) => cell.textContent ?? '');
+
+  it('trie au clic sur un en-tête, sans compter la civilité dans les noms', async () => {
+    renderAnnuaire();
+    await screen.findByText('Mme Marie Hoarau');
+    const header = screen.getByRole('columnheader', { name: 'Acteur' });
+    fireEvent.click(within(header).getByRole('button', { name: 'Acteur' }));
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(names()[0]).toContain('SARL Basalte');
+    expect(names()[1]).toContain('Marie Hoarau');
+    fireEvent.click(within(header).getByRole('button', { name: 'Acteur' }));
+    expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(names()[0]).toContain('Paul Técher');
+
+    const count = screen.getByRole('columnheader', { name: 'Interactions' });
+    fireEvent.click(within(count).getByRole('button', { name: 'Interactions' }));
+    expect(count).toHaveAttribute('aria-sort', 'descending');
+    expect(names()[0]).toContain('Marie Hoarau');
+  });
+
+  it('montre 50 acteurs puis les suivants à la demande', async () => {
+    crmMock.listCrmDirectory.mockResolvedValue(Array.from({ length: 60 }, (_, index) => ({
+      ...mockCrmDirectory[0], actorId: `many-${index}`, displayName: `Acteur ${String(index).padStart(2, '0')}`,
+    })));
+    renderAnnuaire();
+    await screen.findByText('Acteur 00');
+    expect(names()).toHaveLength(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher 10 acteurs de plus (50 sur 60)' }));
+    expect(names()).toHaveLength(60);
+    expect(screen.queryByRole('button', { name: /acteurs de plus/ })).not.toBeInTheDocument();
+  });
+
+  it('après « Afficher 50 acteurs de plus », le clavier arrive au début du lot ajouté', async () => {
+    crmMock.listCrmDirectory.mockResolvedValue(Array.from({ length: 60 }, (_, index) => ({
+      ...mockCrmDirectory[0], actorId: `many-${index}`, displayName: `Acteur ${String(index).padStart(2, '0')}`,
+    })));
+    renderAnnuaire();
+    const more = await screen.findByRole('button', { name: 'Afficher 10 acteurs de plus (50 sur 60)' });
+    more.focus();
+    fireEvent.click(more);
+    expect(screen.getByRole('button', { name: /Acteur 50/ })).toHaveFocus();
+  });
+
+  it('le tri choisi au tableau reste le même en cartes, sens compris', async () => {
+    const original = window.matchMedia;
+    const listeners: Array<(event: MediaQueryListEvent) => void> = [];
+    window.matchMedia = (query) => ({
+      ...original(query),
+      matches: false,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (query === '(max-width: 640px)') listeners.push(listener);
+      },
+      removeEventListener: () => undefined,
+    }) as MediaQueryList;
+    try {
+      renderAnnuaire();
+      await screen.findByText('Mme Marie Hoarau');
+      const header = screen.getByRole('columnheader', { name: 'Établissements' });
+      fireEvent.click(within(header).getByRole('button', { name: 'Établissements' }));
+      fireEvent.click(within(header).getByRole('button', { name: 'Établissements' }));
+      act(() => listeners.forEach((listener) => listener({ matches: true } as MediaQueryListEvent)));
+      fireEvent.click(screen.getByRole('button', { name: 'Filtres' }));
+      const select = screen.getByRole('combobox', { name: /Trier par/ });
+      expect(select).toHaveValue('places:descending');
+      const list = screen.getByRole('list', { name: 'Annuaire des acteurs' });
+      expect(within(list).getAllByRole('button')[0]).toHaveAccessibleName('M. Paul Técher');
+      fireEvent.change(select, { target: { value: 'places:ascending' } });
+      expect(within(list).getAllByRole('button')[0]).not.toHaveAccessibleName('M. Paul Técher');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('nomme en entier les sujets abrégés et dit clairement les compteurs', async () => {
+    renderAnnuaire();
+    await screen.findByText('Mme Marie Hoarau');
+    const chip = screen.getAllByText('Demande de visite').find((el) => el.classList.contains('topic-chip'));
+    expect(chip).toHaveAttribute('title', 'Demande de visite');
+    expect(screen.getByText('9 au total')).toBeInTheDocument();
+    expect(screen.getAllByText(/sur les 12 derniers mois/)).toHaveLength(3);
+  });
+});
+
 describe('CrmAnnuaire (§61 — annuaire des acteurs)', () => {
   it('rend les lignes acteurs : nom, premier établissement + rôle, pile +N, compteurs, sujets', async () => {
     renderAnnuaire();

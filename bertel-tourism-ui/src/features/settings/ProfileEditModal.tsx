@@ -31,7 +31,7 @@ export function ProfileEditModal({ open, onOpenChange }: ProfileEditModalProps) 
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarJustUploaded, setAvatarJustUploaded] = useState(false);
   // Timer for the avatar success flash — cleared on unmount so a setState never fires after
-  // the modal has closed (same pattern as ObjectEditPage's flashSuccess/feedbackTimerRef).
+  // the modal has closed.
   const avatarFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Resynchronise le brouillon à chaque ouverture (le nom peut avoir changé entre deux passages).

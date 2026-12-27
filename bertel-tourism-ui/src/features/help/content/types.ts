@@ -11,7 +11,7 @@ export const FAQ_RUBRIQUES = [
   { id: 'creer-objet', label: 'Créer une fiche' },
   { id: 'choisir-type', label: 'Choisir le bon type' },
   { id: 'explorer', label: 'Explorer & filtres' },
-  { id: 'pilotage', label: 'Dashboard & modules' },
+  { id: 'pilotage', label: 'Tableau de bord et modules' },
   { id: 'editeur', label: 'Éditer une fiche' },
   { id: 'publication', label: 'Publication & modération' },
   { id: 'listes', label: 'Listes & impression' },

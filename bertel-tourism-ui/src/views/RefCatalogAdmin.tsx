@@ -12,6 +12,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import {
   buildCatalogFieldSpec,
   buildRowKey,
+  catalogFieldLabel,
   computeAddBlocked,
   formatRowLabel,
   isRowInactive,
@@ -134,7 +135,7 @@ export function RefCatalogAdmin() {
       <EmptyState
         mode="error"
         title="Catalogues indisponibles"
-        description={humaniseCatalogError((catalogsQuery.error as Error).message)}
+        description={humaniseCatalogError((catalogsQuery.error as Error).message, 'read')}
         action={{ label: 'Réessayer', onClick: () => void catalogsQuery.refetch() }}
       />
     );
@@ -198,7 +199,7 @@ export function RefCatalogAdmin() {
             <EmptyState
               mode="error"
               title="Catalogue indisponible"
-              description={humaniseCatalogError((detailQuery.error as Error).message)}
+              description={humaniseCatalogError((detailQuery.error as Error).message, 'read')}
               action={{ label: 'Réessayer', onClick: () => void detailQuery.refetch() }}
             />
           )}
@@ -215,7 +216,8 @@ export function RefCatalogAdmin() {
               <header className="ref-admin__detail-head">
                 <div>
                   <h2>{detail.label}</h2>
-                  <p className="mono muted">{detail.catalogKey}</p>
+                  {isReadonly && <span className="badge badge--warn badge--xs">Lecture seule</span>}
+                  <p className="ref-admin__key">Identifiant technique : <code>{detail.catalogKey}</code></p>
                 </div>
                 {detail.usedIn && <p className="muted">Utilisé dans {detail.usedIn}</p>}
               </header>
@@ -223,7 +225,8 @@ export function RefCatalogAdmin() {
               {isReadonly && (
                 <p role="note" className="inline-alert inline-alert--warning">
                   <Lock size={14} aria-hidden />
-                  {detail.readonlyReason ?? 'Ce catalogue est en lecture seule.'}
+                  {detail.readonlyReason?.replace(/S[’']édite par migration\.?/i, 'Modifiable uniquement par l’équipe technique.')
+                    ?? 'Ce catalogue est en lecture seule.'}
                 </p>
               )}
               {actionError && <p role="alert" className="inline-alert inline-alert--danger">{actionError}</p>}
@@ -243,7 +246,7 @@ export function RefCatalogAdmin() {
                         <th scope="col">Libellé</th>
                         <th scope="col">Code</th>
                         <th scope="col">Utilisé</th>
-                        <th scope="col" className="data-table__actions">Ordre &amp; actions</th>
+                        {!isReadonly && <th scope="col" className="data-table__actions">Ordre &amp; actions</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -256,7 +259,7 @@ export function RefCatalogAdmin() {
                         const rowKey = rowKeyString(row, detail.primaryKeyColumns);
                         const uses = detail.usage[rowKey] ?? 0;
                         const deleteReasonId = `ref-catalog-delete-reason-${index}`;
-                        const deleteBlocked = isReadonly || uses > 0 || removeRow.isPending;
+                        const deleteBlocked = uses > 0 || removeRow.isPending;
 
                         return (
                           <tr
@@ -270,7 +273,7 @@ export function RefCatalogAdmin() {
                                 {uses > 0 ? `${uses} fiche${uses > 1 ? 's' : ''}` : '—'}
                               </span>
                             </td>
-                            <td className="data-table__actions">
+                            {!isReadonly && <td className="data-table__actions">
                               <div className="ref-admin__row-actions">
                                 {canReorder && (
                                   <>
@@ -316,7 +319,6 @@ export function RefCatalogAdmin() {
                                   type="button"
                                   className="ghost-button ref-admin__icon-button"
                                   aria-label={`Modifier ${label}`}
-                                  disabled={isReadonly}
                                   onClick={() => setModalRow(row)}
                                 >
                                   <Pencil size={14} aria-hidden />
@@ -343,7 +345,7 @@ export function RefCatalogAdmin() {
                                   <Trash2 size={14} aria-hidden />
                                 </button>
                               </div>
-                            </td>
+                            </td>}
                           </tr>
                         );
                       })}
@@ -364,8 +366,8 @@ export function RefCatalogAdmin() {
                   </button>
                   {addBlocked && (
                     <p className="muted">
-                      Ajout impossible depuis l&apos;interface : la colonne <code>{addBlocked}</code>{' '}
-                      est obligatoire et ne peut pas être saisie ici.
+                      Ajout impossible depuis l&apos;interface : « {catalogFieldLabel(addBlocked)} » est obligatoire
+                      et ne peut pas être saisi ici.
                     </p>
                   )}
                 </div>

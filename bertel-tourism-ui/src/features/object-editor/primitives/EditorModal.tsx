@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '../../../components/ui/dialog';
+import './editor-buttons.css';
 import './editor-modal.css';
 
 /** React context also reaches dialogs portaled outside the editor DOM. */

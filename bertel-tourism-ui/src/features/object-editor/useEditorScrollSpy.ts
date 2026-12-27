@@ -51,7 +51,7 @@ export function useEditorScrollSpy(sectionNums: readonly string[]): UseEditorScr
         scrollLockRef.current = null;
       }
 
-      const next = resolveActiveSectionNum(nodes, root.getBoundingClientRect().top);
+      const next = resolveActiveSectionNum(nodes, root.getBoundingClientRect().top, undefined, root);
       if (next) {
         setActiveNum(next);
       }

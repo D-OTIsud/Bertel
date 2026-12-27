@@ -7,17 +7,25 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { getOrgBranding, saveOrgBranding, type OrgBrandingRaw } from '@/services/branding';
 import { strictErrorMessage } from '../../lib/strict-error-message';
+import { contrastRatio, contrastText, defaultThemeSettings, sanitizeHexColor } from '../../lib/theme';
 
 const EMPTY_RAW: OrgBrandingRaw = {
   brandName: null, logoStoragePath: null, logoPublicUrl: null, logoMimeType: null,
   primaryColor: null, accentColor: null, textColor: null, backgroundColor: null, surfaceColor: null,
 };
-const COLOR_FIELDS: Array<{ key: keyof OrgBrandingRaw; label: string }> = [
+type ColorKey = 'primaryColor' | 'accentColor' | 'textColor' | 'backgroundColor' | 'surfaceColor';
+const COLOR_FIELDS: Array<{ key: ColorKey; label: string }> = [
   { key: 'primaryColor', label: 'Couleur principale' },
   { key: 'accentColor', label: 'Couleur d’accent' },
   { key: 'textColor', label: 'Couleur du texte' },
   { key: 'backgroundColor', label: 'Fond' },
   { key: 'surfaceColor', label: 'Surfaces' },
+];
+// Paires qui portent du texte dans l'application (le texte des boutons est choisi automatiquement).
+const READABILITY: Array<[string, ColorKey, string, ColorKey]> = [
+  ['Le texte', 'textColor', 'les panneaux', 'surfaceColor'],
+  ['Le texte', 'textColor', 'le fond', 'backgroundColor'],
+  ['La couleur principale, utilisée pour les liens,', 'primaryColor', 'les panneaux', 'surfaceColor'],
 ];
 
 export function OrgBrandingForm({ orgId, onSaved }: { orgId: string; onSaved?: () => void }) {
@@ -48,12 +56,18 @@ export function OrgBrandingForm({ orgId, onSaved }: { orgId: string; onSaved?: (
       const snap = await saveOrgBranding(orgId, reset ? { raw, reset: true } : { raw, logoFile, clearLogo });
       setRaw(snap.raw); setResolved(snap.resolved); setLogoFile(null); setClearLogo(false);
       await queryClient.invalidateQueries({ queryKey: ['branding', 'authenticated'] });
-      toast.success(reset ? 'Thème de l’organisation réinitialisé.' : 'Branding de l’organisation enregistré.');
+      toast.success(reset ? 'Thème de l’organisation réinitialisé.' : 'Thème de l’organisation enregistré.');
       onSaved?.();
     } catch (e) {
       toast.error(strictErrorMessage(e, 'Enregistrement impossible.'));
     } finally { setBusy(false); setConfirmReset(false); }
   }
+
+  const effective = (key: ColorKey) => sanitizeHexColor(raw[key] ?? resolved[key] ?? '', defaultThemeSettings[key]);
+  const unreadable = READABILITY.flatMap(([what, foreground, where, background]) => {
+    const ratio = contrastRatio(effective(foreground), effective(background));
+    return ratio < 4.5 ? [`${what} sera peu lisible sur ${where} (contraste ${(Math.floor(ratio * 10) / 10).toLocaleString('fr-FR')}:1, il faut 4,5:1).`] : [];
+  });
 
   if (error) return <div className="inline-alert inline-alert--danger" role="alert">{error}</div>;
 
@@ -80,11 +94,28 @@ export function OrgBrandingForm({ orgId, onSaved }: { orgId: string; onSaved?: (
       </div>
 
       {COLOR_FIELDS.map(({ key, label }) => (
-        <label key={key} className="field-block" htmlFor={`orgb-${key}`}>
-          <span>{label}</span>
-          <input id={`orgb-${key}`} value={(raw[key] as string | null) ?? ''} placeholder={resolved[key] ?? '#000000'} onChange={(e) => setField(key, e.target.value)} pattern="#[0-9A-Fa-f]{6}" disabled={busy} />
-        </label>
+        <div key={key} className="field-block">
+          <label htmlFor={`orgb-${key}`}>{label}</label>
+          <div className="marker-settings-input-row">
+            <input type="color" className="color-input" aria-label={`${label} : choisir`} value={effective(key).toLowerCase()} onChange={(e) => setField(key, e.target.value)} disabled={busy} />
+            <input id={`orgb-${key}`} value={raw[key] ?? ''} placeholder={resolved[key] ?? '#000000'} onChange={(e) => setField(key, e.target.value)} pattern="#[0-9A-Fa-f]{6}" disabled={busy} />
+          </div>
+        </div>
       ))}
+
+      <div role="group" aria-label="Aperçu du thème" className="org-preview" style={{ background: effective('backgroundColor'), color: effective('textColor') }}>
+        <div className="org-preview__card" style={{ background: effective('surfaceColor') }}>
+          <strong>{raw.brandName ?? resolved.brandName ?? 'Nom de marque'}</strong>
+          <p>Texte courant, avec un <span style={{ color: effective('primaryColor'), textDecoration: 'underline' }}>lien</span>.</p>
+          <span className="org-preview__button" style={{ backgroundColor: effective('primaryColor'), color: contrastText(effective('primaryColor')) }}>Bouton principal</span>
+          <span className="org-preview__badge" style={{ backgroundColor: effective('accentColor'), color: contrastText(effective('accentColor')) }}>Accent</span>
+        </div>
+      </div>
+      {unreadable.length > 0 && (
+        <ul className="inline-alert inline-alert--warning org-preview__warnings" role="status">
+          {unreadable.map((message) => <li key={message}>{message}</li>)}
+        </ul>
+      )}
 
       <div className="inline-actions">
         <button type="button" className="ghost-button" onClick={() => setConfirmReset(true)} disabled={busy}>Revenir au thème plateforme</button>
@@ -96,7 +127,7 @@ export function OrgBrandingForm({ orgId, onSaved }: { orgId: string; onSaved?: (
       <ConfirmDialog
         open={confirmReset}
         title="Revenir au thème plateforme ?"
-        message="Toutes les surcharges de branding de cette organisation seront supprimées."
+        message="Les couleurs et le logo personnalisés de cette organisation seront remplacés par ceux de la plateforme."
         confirmLabel="Réinitialiser"
         tone="danger"
         busy={busy}

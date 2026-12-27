@@ -45,7 +45,7 @@ export function ExplorerBridgeButton() {
       aria-describedby={descriptionId}
     >
       <ExternalLink size={13} aria-hidden="true" />
-      Ouvrir dans l’Explorateur
+      Ouvrir dans Explorer
     </button>
     </>
   );

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Trash2, UtensilsCrossed } from 'lucide-react';
 import { Toggle } from '../primitives';
+import { usePrinting } from '../primitives/usePrinting';
 import { groupItemsBySection } from '../sections/blocks/menu-items';
 import type { ObjectWorkspaceMenu, WorkspaceReferenceOption } from '../../../services/object-workspace-parser';
 
@@ -35,6 +36,7 @@ function summarize(menu: ObjectWorkspaceMenu): string {
  * for viewing. All editing happens in MenuEditModal — the card never mutates the menu inline.
  */
 export function MenuCard({ menu, sectionOptions, onEdit, onDelete, onToggleActive }: MenuCardProps) {
+  const printing = usePrinting();
   const [expanded, setExpanded] = useState(false);
   const sectionRef = sectionOptions.map((o) => ({ code: o.code, label: o.label }));
   const groups = groupItemsBySection(menu.items, sectionRef);
@@ -42,7 +44,7 @@ export function MenuCard({ menu, sectionOptions, onEdit, onDelete, onToggleActiv
   return (
     <div style={CARD}>
       <div style={HEADER}>
-        <button type="button" style={PLAIN_BTN} aria-label={expanded ? 'Replier le menu' : 'Déployer le menu'} onClick={() => setExpanded((e) => !e)}>
+        <button type="button" style={PLAIN_BTN} data-print-hide aria-label={expanded ? 'Replier le menu' : 'Déployer le menu'} onClick={() => setExpanded((e) => !e)}>
           {expanded ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
         </button>
         <span style={{ ...ICON, opacity: menu.active ? 1 : 0.5 }} aria-hidden><UtensilsCrossed size={18} /></span>
@@ -53,15 +55,15 @@ export function MenuCard({ menu, sectionOptions, onEdit, onDelete, onToggleActiv
           </div>
         </div>
         <Toggle label="" on={menu.active} onChange={onToggleActive} />
-        <button type="button" style={ICON_BTN} aria-label={`Modifier le menu ${menu.name || ''}`} onClick={onEdit}>
+        <button type="button" style={ICON_BTN} data-print-hide aria-label={`Modifier le menu ${menu.name || ''}`} onClick={onEdit}>
           <Pencil size={16} aria-hidden />
         </button>
-        <button type="button" style={ICON_BTN} aria-label={`Supprimer le menu ${menu.name || ''}`} onClick={onDelete}>
+        <button type="button" style={ICON_BTN} data-print-hide aria-label={`Supprimer le menu ${menu.name || ''}`} onClick={onDelete}>
           <Trash2 size={16} aria-hidden />
         </button>
       </div>
 
-      {expanded && (
+      {(expanded || printing) && (
         <div style={BODY}>
           {menu.items.length === 0 ? (
             <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Menu vide — « Modifier » pour le composer.</p>
@@ -76,7 +78,7 @@ export function MenuCard({ menu, sectionOptions, onEdit, onDelete, onToggleActiv
                   <div key={item.recordId ?? `dish-${index}`} style={DISH_ROW}>
                     <span style={{ flex: 1, minWidth: 0, fontSize: 13, opacity: item.available ? 1 : 0.5 }}>
                       {item.name || 'Plat sans nom'}
-                      {!item.available && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>(indisponible)</span>}
+                      {!item.available && <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>(indisponible)</span>}
                     </span>
                     <span className="mono" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                       {item.price ? `${item.price} ${item.currency === 'EUR' ? '€' : item.currency}` : '—'}

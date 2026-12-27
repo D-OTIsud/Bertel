@@ -2,10 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Building2, CircleHelp, Search, X } from 'lucide-react';
+import { ArrowRight, CircleHelp, Search, X } from 'lucide-react';
+import { TypeGlyph } from '../common/TypeGlyph';
 import { receiveSearch, transferSearch } from '../../features/help/search-transfer';
 import { useNameMatchQuery } from '../../hooks/useNameMatchQuery';
+import { useShortcutLabel } from '../../hooks/useShortcutLabel';
 import { STATUS_LABELS } from '../../lib/object-status-labels';
 import { NAME_MATCH_MIN_CHARS, type NameMatch } from '../../services/name-search';
 import { useExplorerStore } from '../../store/explorer-store';
@@ -15,7 +16,6 @@ import { resolveTypeLabel } from '../../utils/labels';
 import styles from './GlobalObjectSearch.module.css';
 
 const BOX_ID = 'global-object-options';
-const DASHBOARD_LABEL = 'Rechercher une fiche dans Explorer';
 
 type Option =
   | { key: string; kind: 'object'; match: NameMatch }
@@ -65,23 +65,16 @@ function usePopupSpace(visible: boolean) {
 
 export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
   const router = useRouter();
+  const paletteShortcut = useShortcutLabel('K');
   const isHelp = pathname === '/aide';
-  const isLists = pathname === '/listes';
   const canExplore = useSessionStore((state) => state.role !== 'owner');
-  const dashboard = canExplore && (pathname === '/dashboard' || pathname?.startsWith('/dashboard/'));
-  const placeholder = isLists
-    ? 'Nom, ville…'
-    : dashboard
-      ? DASHBOARD_LABEL
-      : pathname?.startsWith('/listes/')
-        ? 'Nom, ville, équipement, plat, label…'
-        : 'Nom, ville';
+  // Sur l'Explorer, on agit sur place : ni fiche ni terme ne doivent réinitialiser les filtres.
+  const onExplorer = pathname === '/explorer' || Boolean(pathname?.startsWith('/explorer/'));
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  // Seul le tableau de bord reprend la valeur précédente. La frappe hors
-  // Explorer reste locale jusqu’à validation, y compris si le menu est fermé.
-  const [draft, setDraft] = useState(() => (dashboard ? useExplorerStore.getState().common.search : ''));
+  // La frappe reste locale jusqu’à validation, y compris si le menu est fermé.
+  const [draft, setDraft] = useState('');
   const [open, setOpen] = useState(false);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const term = draft.trim();
@@ -143,11 +136,11 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
     } else if (option?.kind === 'object') {
       // La route restaure la fiche et les filtres existants. Un propriétaire
       // n'a pas accès à /explorer et conserve l'ouverture du tiroir sur place.
-      if (canExplore) router.push('/explorer?' + new URLSearchParams({ fiche: option.match.id }));
+      if (canExplore && !onExplorer) router.push('/explorer?' + new URLSearchParams({ fiche: option.match.id }));
       else useUiStore.getState().openDrawer(option.match.id);
     } else if (term && canExplore) {
       useExplorerStore.getState().setSearch(term);
-      router.push('/explorer');
+      if (!onExplorer) router.push('/explorer');
     }
   }
 
@@ -176,27 +169,21 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
     <div
       role="search"
       aria-label="Recherche générale"
-      className="order-3 flex w-full min-w-0 max-w-[860px] flex-col gap-1 md:order-none md:flex-[1_1_18rem] lg:flex-row lg:items-center lg:gap-3"
+      className="order-3 flex w-full min-w-0 max-w-[860px] flex-col gap-1 md:order-none md:flex-[1_1_18rem]"
     >
-      {isLists && (
-        <label htmlFor="lists-global-search" className="min-w-0 text-sm font-semibold text-ink-2">
-          Rechercher une fiche
-        </label>
-      )}
       <div ref={field} className={styles.field}>
         <label className={styles.label}>
           <Search size={16} aria-hidden />
-          {!isLists && !dashboard && <span className={styles.scope}>Fiches</span>}
+          <span className={styles.scope}>Fiches</span>
           <input
             ref={input}
-            id={isLists ? 'lists-global-search' : undefined}
             type="text"
             role="combobox"
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
-            aria-label={isLists ? undefined : dashboard ? DASHBOARD_LABEL : 'Rechercher des fiches'}
-            placeholder={placeholder}
+            aria-label="Rechercher des fiches"
+            placeholder="Nom, ville…"
             value={draft}
             aria-autocomplete="list"
             aria-expanded={expanded}
@@ -218,21 +205,7 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
             <X size={18} aria-hidden />
           </button>
         )}
-        {dashboard && (
-          <Link
-            href="/explorer"
-            className={styles.link}
-            aria-label="Ouvrir Explorer"
-            title="Ouvrir Explorer"
-            onNavigate={() => {
-              // Le lien valide aussi l’effacement explicite du terme repris depuis Explorer.
-              useExplorerStore.getState().setSearch(term);
-            }}
-          >
-            <span>Explorer</span> <ArrowUpRight size={18} aria-hidden />
-          </Link>
-        )}
-        {(!draft || dashboard) && (
+        {!draft && (
           <button
             type="button"
             className={styles.shortcut}
@@ -240,7 +213,7 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
             title="Palette de commandes (Ctrl+K)"
             onClick={() => useUiStore.getState().setCommandPaletteOpen(true)}
           >
-            ⌘K
+            {paletteShortcut}
           </button>
         )}
         <span className="sr-only" aria-live="polite" aria-atomic="true">
@@ -256,14 +229,14 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
             <div className={styles.popup} ref={popup} onMouseDown={(event) => event.preventDefault()}>
               <p className={styles.heading} id="global-search-heading">
                 <strong>Suggestions par nom</strong>
-                {canExplore && ' · ouverture dans Explorer'}
+                {canExplore && !onExplorer && ' · ouverture dans Explorer'}
               </p>
               {notice && <p className={styles.notice}>{notice}</p>}
               {expanded && (
                 <ul role="listbox" id={BOX_ID} aria-labelledby="global-search-heading">
                   {options.map((option, index) => {
                     const match = option.kind === 'object' ? option.match : null;
-                    const Icon = match ? Building2 : option.kind === 'help' ? CircleHelp : ArrowRight;
+                    const Icon = option.kind === 'help' ? CircleHelp : ArrowRight;
                     const enter = active >= 0 ? index === active : option.kind === 'explorer';
                     return (
                       <li
@@ -276,7 +249,7 @@ export function GlobalObjectSearch({ pathname }: { pathname: string | null }) {
                         onClick={() => choose(option)}
                       >
                         <span className={styles.icon}>
-                          <Icon size={18} aria-hidden />
+                          {match ? <TypeGlyph type={match.type} size={18} /> : <Icon size={18} aria-hidden />}
                         </span>
                         <span className={styles.text}>
                           <strong>

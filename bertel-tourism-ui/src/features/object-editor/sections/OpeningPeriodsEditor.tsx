@@ -13,6 +13,7 @@ import {
 } from './blocks/opening-period-meta';
 import { openingPeriodEditingReason, openingPeriodNotes, scheduleRowsFromPeriod } from './blocks/opening-schedule';
 import { classifyClosedDays } from './opening-period-edit';
+import { usePrinting } from '../primitives/usePrinting';
 import { tagChipStyle } from '../../../utils/explorer-card';
 
 /** Read-only per-day hours for the expanded row detail. */
@@ -74,6 +75,7 @@ const ROW_COLS = '8px minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr) auto';
 export function OpeningPeriodsEditor({ periods, periodTypeOptions, currentIndex, onAdd, onEdit, onDelete }: OpeningPeriodsListProps) {
   const [selectedIndex, setSelectedIndex] = useState(currentIndex);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const printing = usePrinting();
   const ribbonSegments = useMemo(() => buildRibbonSegments(periods), [periods]);
   const nowPct = (todayMonthFraction() / 12) * 100;
 
@@ -181,7 +183,7 @@ export function OpeningPeriodsEditor({ periods, periodTypeOptions, currentIndex,
           // label, the coloured chip stands in for the name; otherwise show name then chip.
           const chipIsName = chip ? chip.label.trim().toLowerCase() === label.trim().toLowerCase() : false;
           const isNow = index === currentIndex;
-          const isExpanded = Boolean(expanded[index]);
+          const isExpanded = printing || Boolean(expanded[index]);
           const dateClosures = classifyClosedDays(period.closedDays)
             .filter((entry) => entry.kind !== 'weekday')
             .map((entry) => entry.label);
@@ -191,24 +193,24 @@ export function OpeningPeriodsEditor({ periods, periodTypeOptions, currentIndex,
                 className={`rep-row${selectedIndex === index ? ' is-selected' : ''}`}
                 style={{ gridTemplateColumns: ROW_COLS, alignItems: 'center' }}
               >
-                <span style={{ display: 'block', width: 8, height: 28, borderRadius: 3, background: periodColor(period) }} />
+                <span className="rep-row__mark" style={{ display: 'block', width: 8, height: 28, borderRadius: 3, background: periodColor(period) }} />
                 <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                   {!chipIsName && <span style={{ fontWeight: 600 }}>{label}</span>}
                   {/* Coloured season "étiquette" (haute / mi / hors saison …). */}
                   {chip && (
-                    <span className="pill" style={{ ...tagChipStyle(chip.hex), fontSize: 11, fontWeight: 600 }}>
+                    <span className="pill" style={{ ...tagChipStyle(chip.hex), fontSize: 12, fontWeight: 600 }}>
                       {chip.label}
                     </span>
                   )}
                   {/* Recurrence layer badge. 'always' is omitted: the range column already
                       reads "Toute l’année", so a second identical chip would be redundant. */}
                   {period.recurrence !== 'always' && (
-                    <span className="pill" style={{ fontSize: 10 }}>
+                    <span className="pill" style={{ fontSize: 12 }}>
                       {RECURRENCE_LABEL[period.recurrence]}
                     </span>
                   )}
                   {isNow && (
-                    <span className="pill ok" style={{ fontSize: 10 }}>
+                    <span className="pill ok" style={{ fontSize: 12 }}>
                       en cours
                     </span>
                   )}

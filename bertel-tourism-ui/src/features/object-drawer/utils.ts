@@ -8,6 +8,8 @@ import {
 import { resolveWebPlatform } from '../../lib/web-platform';
 import { buildContactHref } from '../../lib/contact-links';
 import { getThesaurusDomainLabel } from '../../lib/thesaurus-domain-labels';
+import type { RecurrencePeriod } from '../object-editor/sections/opening-recurrence';
+import { frenchCapacityUnit } from '../../utils/french-units';
 
 type RelatedDirection = 'in' | 'out' | 'associated';
 
@@ -58,6 +60,8 @@ export interface OrganizationItem {
   id: string;
   name: string;
   linkType: string;
+  /** Code canonique du rôle d'organisation (publisher, contributor, reader), vide sinon. */
+  roleCode: string;
   contacts: string[];
   emails: string[];
   note: string;
@@ -96,21 +100,26 @@ export interface LegalItem {
 export interface PriceItem {
   label: string;
   amount: string;
+  /** Haut de fourchette, seulement s'il dépasse `amount`. */
+  amountMax?: string;
+  /** Remplace le montant : « Gratuit », « Sur devis ». */
+  amountLabel?: string;
   currency: string;
   periodLabel: string;
   details: string[];
 }
 
-export interface OpeningItem {
-  label: string;
+export interface OpeningItem extends RecurrencePeriod {
   slots: string[];
   weekdays: string[];
+  /** One entry per OPEN day. Empty `slots` = open, times not given. A day left out is closed. */
   weekdaySlots?: Array<{ weekday: string; slots: string[] }>;
   details: string[];
   season: string;
+  /** Days explicitly marked closed. A day neither open nor listed here is simply not covered. */
+  closedDays?: string[];
+  /** No dates at all. A yearly season has dates and `recurrence: 'cyclic'`. */
   allYears: boolean;
-  startDate: string;
-  endDate: string;
 }
 
 export function formatOpeningTime(value: unknown): string {
@@ -161,9 +170,16 @@ export function isOpeningPeriodAllYears(period: Record<string, unknown>): boolea
   return hasNoDates;
 }
 
+function readOpeningRecurrence(period: Record<string, unknown>, allYears: boolean): Pick<OpeningItem, 'recurrence' | 'isClosure'> {
+  return {
+    recurrence: allYears ? 'always' : period.all_years === true ? 'cyclic' : 'fixed',
+    isClosure: period.is_closure === true,
+  };
+}
+
 function getOpeningPeriodDateRangeLabel(period: Record<string, unknown>, allYears: boolean): string {
   if (allYears) {
-    return 'Toute l\'annee';
+    return 'Toute l\'année';
   }
 
   return formatDateRange(period.date_start, period.date_end, '');
@@ -176,10 +192,10 @@ function getOpeningPeriodLabel(period: Record<string, unknown>, allYears: boolea
   }
 
   if (allYears) {
-    return 'Toute l\'annee';
+    return 'Toute l\'année';
   }
 
-  return formatDateRange(period.date_start, period.date_end, 'Periode');
+  return formatDateRange(period.date_start, period.date_end, 'Période');
 }
 
 export function getOpeningYearTimelineSegment(
@@ -268,6 +284,8 @@ export interface TaxonomyItem {
   id: string;
   label: string;
   meta: string;
+  /** Thème d'une action durable (catégorie) : la fiche affiche un compte par thème. */
+  theme?: string;
   /**
    * Optional long-form prose shown on demand (detail modal), never inline.
    * Populated for sustainability actions whose imported note carries a real
@@ -441,7 +459,7 @@ const CLASSIFICATION_SCHEME_LABELS: Record<string, string> = {
   eu_ecolabel: 'Ecolabel europeen',
   tourisme_handicap: 'Tourisme & Handicap',
   qualite_tourisme: 'Qualite Tourisme',
-  qualite_tourisme_reunion: 'Qualite Tourisme Ile de La Reunion',
+  qualite_tourisme_reunion: 'Qualité Tourisme Île de La Réunion',
   lbl_qualite_tourisme: 'Qualite Tourisme',
 };
 
@@ -532,15 +550,21 @@ function extractEmails(value: unknown): string[] {
     .filter((contact) => contact.includes('@'));
 }
 
-function formatDateRange(start: unknown, end: unknown, fallback: string): string {
-  const startLabel = readString(start);
-  const endLabel = readString(end);
+/** `2026-07-01` → `01/07/2026` ; toute autre forme est rendue telle quelle. */
+function frenchDay(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+}
+
+export function formatDateRange(start: unknown, end: unknown, fallback: string): string {
+  const startLabel = frenchDay(readString(start));
+  const endLabel = frenchDay(readString(end));
 
   if (startLabel && endLabel) {
-    return `${startLabel} -> ${endLabel}`;
+    return `${startLabel} – ${endLabel}`;
   }
   if (startLabel) {
-    return `A partir du ${startLabel}`;
+    return `À partir du ${startLabel}`;
   }
   if (endLabel) {
     return `Jusqu'au ${endLabel}`;
@@ -572,7 +596,8 @@ function normalizeOrganizationEntry(organization: Record<string, unknown>, index
   return {
     id: readString(organization.id, `${source}-${index}`),
     name: readString(organization.name, 'Organisation'),
-    linkType: readNamedValue(organization.role ?? organization.relation_type, readString(organization.link_type, 'Lien non precise')),
+    linkType: readNamedValue(organization.role ?? organization.relation_type, readString(organization.link_type)),
+    roleCode: typeof organization.role === 'string' ? organization.role : readString(readRecord(organization.role).code),
     contacts: mapContactLines(organization.contacts),
     emails: extractEmails(organization.contacts),
     note: readString(organization.note),
@@ -580,31 +605,63 @@ function normalizeOrganizationEntry(organization: Record<string, unknown>, index
   };
 }
 
+// Types de tarif (ref_code price_type) : « principal » va sans dire, un code inconnu ne s'affiche pas.
+const PRICE_TYPE_LABELS: Record<string, string> = {
+  option: 'Option / extra',
+  menu: 'Menu / formule',
+  pack: 'Pack / forfait',
+  abonnement: 'Abonnement / pass',
+  taxe: 'Taxe / redevance',
+  caution: 'Caution',
+  devis: 'Sur devis',
+};
+
 function flattenPricePeriods(price: Record<string, unknown>, label: string, defaultAmount: string, defaultCurrency: string): PriceItem[] {
   const periods = readArray(price.periods ?? price.price_periods ?? price.object_price_periods);
+  const type = readString(price.indication_code);
+  const free = readString(readRecord(price.kind).code) === 'gratuit';
+  const maximum = readString(price.amount_max);
+  const amountLabel = (amount: string): string | undefined => {
+    if (Number.isFinite(Number(amount)) && !(free && Number(amount) === 0)) return undefined;
+    return free ? 'Gratuit' : type === 'devis' ? 'Sur devis' : undefined;
+  };
+  const line = (amount: string, currency: string, periodLabel: string, details: string[]): PriceItem => {
+    const shownInstead = amountLabel(amount);
+    const typeLabel = PRICE_TYPE_LABELS[type] ?? '';
+    return {
+      label,
+      amount,
+      ...(Number(maximum) > Number(amount) ? { amountMax: maximum } : {}),
+      ...(shownInstead ? { amountLabel: shownInstead } : {}),
+      currency,
+      periodLabel,
+      details: [readNamedValue(price.unit), typeLabel === shownInstead ? '' : typeLabel, ...details].filter(Boolean),
+    };
+  };
 
   if (periods.length === 0) {
-    return [{
-      label,
-      amount: defaultAmount,
-      currency: defaultCurrency,
-      periodLabel: readString(price.period_label, readString(price.name, 'Periode non detaillee')),
-      details: [readNamedValue(price.unit), readString(price.indication_code)].filter(Boolean),
-    }];
+    const name = readString(price.name);
+    const periodLabel = readString(price.period_label, formatDateRange(price.valid_from, price.valid_to, ''));
+    return [line(defaultAmount, defaultCurrency, periodLabel, [name !== label ? name : '', readString(price.conditions)])];
   }
 
-  return periods.map((period, index) => ({
-    label,
-    amount: readString(period.amount, readString(period.price, defaultAmount)),
-    currency: readString(period.currency, defaultCurrency),
-    periodLabel: readString(period.label, formatDateRange(period.start_date, period.end_date, `Periode ${index + 1}`)),
-    details: [
-      formatDateRange(period.start_date, period.end_date, ''),
-      readString(period.start_time) && readString(period.end_time) ? `${readString(period.start_time)} -> ${readString(period.end_time)}` : '',
-      readString(period.discount_label),
-      readString(period.conditions),
-    ].filter(Boolean),
-  }));
+  return periods.map((period, index) => {
+    const dates = formatDateRange(period.start_date, period.end_date, '');
+    const periodLabel = readString(period.label, readString(period.note, dates || `Période ${index + 1}`));
+    const from = formatOpeningTime(period.start_time);
+    const to = formatOpeningTime(period.end_time);
+    return line(
+      readString(period.amount, readString(period.price, defaultAmount)),
+      readString(period.currency, defaultCurrency),
+      periodLabel,
+      [
+        dates === periodLabel ? '' : dates,
+        from && to ? `${from} – ${to}` : '',
+        readString(period.discount_label),
+        readString(period.conditions, readString(price.conditions)),
+      ],
+    );
+  });
 }
 
 function flattenOpeningSchedules(period: Record<string, unknown>): OpeningItem[] {
@@ -624,6 +681,7 @@ function flattenOpeningSchedules(period: Record<string, unknown>): OpeningItem[]
       weekdaySlots: weekdays.map((weekday) => ({ weekday, slots })),
       details: [readString(period.status), readString(period.note)].filter(Boolean),
       season: '',
+      ...readOpeningRecurrence(period, allYears),
       allYears,
       startDate,
       endDate,
@@ -631,7 +689,8 @@ function flattenOpeningSchedules(period: Record<string, unknown>): OpeningItem[]
   }
 
   return schedules.map((schedule, index) => {
-    const timePeriods = readArray(schedule.time_periods ?? schedule.opening_time_periods);
+    const timePeriods = readArray(schedule.time_periods ?? schedule.opening_time_periods)
+      .filter((timePeriod) => timePeriod.closed !== true);
     const frames = timePeriods.flatMap((timePeriod) => {
       const periodFrames = readArray(timePeriod.time_frames ?? timePeriod.frames ?? timePeriod.opening_time_frames);
       return periodFrames.map((frame) => formatOpeningSlotRange(
@@ -668,6 +727,7 @@ function flattenOpeningSchedules(period: Record<string, unknown>): OpeningItem[]
         readString(period.note),
       ].filter(Boolean),
       season: '',
+      ...readOpeningRecurrence(period, allYears),
       allYears,
       startDate,
       endDate,
@@ -729,16 +789,13 @@ function humanizeWeekday(value: string): string {
 }
 
 function flattenCanonicalOpeningPeriod(period: Record<string, unknown>, season: string): OpeningItem {
-  const rawWeekdaySlots = readRecord(period.weekday_slots);
-  const weekdayEntries = Object.entries(rawWeekdaySlots).filter(([, slots]) => {
-    if (Array.isArray(slots)) {
-      return slots.length > 0;
-    }
-    if (isRecord(slots)) {
-      return Object.keys(slots).length > 0;
-    }
-    return false;
-  });
+  // A closure closes every day, whatever hours are still attached to it.
+  const rawWeekdaySlots = period.is_closure === true ? {} : readRecord(period.weekday_slots);
+  // api.get_opening_slots_by_day only sends open days (§93): [] means open without times.
+  // Dropping those days made them read « Fermé » here while the Explorer card said « Ouvert ».
+  const weekdayEntries = Object.entries(rawWeekdaySlots).filter(
+    ([, slots]) => Array.isArray(slots) || (isRecord(slots) && Object.keys(slots).length > 0),
+  );
   const weekdays = weekdayEntries.map(([day]) => humanizeWeekday(day));
   const slots = weekdayEntries.flatMap(([, slotValue]) => formatOpeningSlots(slotValue));
   const weekdaySlots = weekdayEntries.map(([day, slotValue]) => ({
@@ -756,6 +813,8 @@ function flattenCanonicalOpeningPeriod(period: Record<string, unknown>, season: 
     weekdaySlots,
     details: [getOpeningPeriodDateRangeLabel(period, allYears), season].filter(Boolean),
     season,
+    closedDays: Array.isArray(period.closed_days) ? period.closed_days.map((day) => humanizeWeekday(String(day))) : [],
+    ...readOpeningRecurrence(period, allYears),
     allYears,
     startDate,
     endDate,
@@ -772,8 +831,8 @@ function normalizeCanonicalOpenings(value: unknown): OpeningItem[] {
   );
 
   return [
-    ...currentPeriods.map((period) => flattenCanonicalOpeningPeriod(period, 'Annee en cours')),
-    ...nextPeriods.map((period) => flattenCanonicalOpeningPeriod(period, 'Annee suivante')),
+    ...currentPeriods.map((period) => flattenCanonicalOpeningPeriod(period, 'Année en cours')),
+    ...nextPeriods.map((period) => flattenCanonicalOpeningPeriod(period, 'Année suivante')),
   ];
 }
 
@@ -993,10 +1052,8 @@ function parseRelationEntries(value: unknown, direction: RelatedDirection): Rela
         id: readString(linkedRecord.id, readString(record.id, `${direction}-${index}`)),
         name,
         type: readString(linkedRecord.type, readString(record.type)),
-        relationship: readNamedValue(
-          record.relation_type ?? record.role ?? record.kind,
-          readString(record.link_type, direction === 'associated' ? 'Associe' : direction === 'in' ? 'Entrant' : 'Sortant'),
-        ),
+        // Sans nom de relation, pas d'étiquette : jamais d'identifiant ni de sens technique.
+        relationship: readNamedValue(record.relation_type ?? record.role ?? record.kind, readString(record.link_type)),
         direction,
         note: readString(record.note),
         distanceM: readString(record.distance_m),
@@ -1011,7 +1068,7 @@ export function parseContacts(raw: Record<string, unknown>): ContactItem[] {
     const kindRecord = readRecord(contact.kind);
     const kindCode = readString(contact.kind_code, readString(kindRecord.code)).toLowerCase();
     const kindLabel = readString(contact.kind_name, readNamedValue(contact.kind, kindCode || 'contact'));
-    const value = readString(contact.value, 'Valeur a completer');
+    const value = readString(contact.value, 'Valeur à compléter');
     const isPublic = readBoolean(contact.is_public) !== false;
 
     if (!isPublic) {
@@ -1099,7 +1156,7 @@ export function parseActors(raw: Record<string, unknown>): ActorItem[] {
     return {
       id: readString(actor.id, `actor-${index}`),
       name: readString(actor.display_name, readString(actor.name, 'Acteur sans nom')),
-      role: readNamedValue(actor.role, readString(actor.role_code, 'Role non precise')),
+      role: readNamedValue(actor.role, readString(actor.role_code, 'Rôle non précisé')),
       contactEntries,
       contacts: contactEntries.map((entry) => `${entry.label}: ${entry.value}`),
       visibility: readString(actor.visibility, 'public'),
@@ -1111,11 +1168,15 @@ export function parseActors(raw: Record<string, unknown>): ActorItem[] {
 }
 
 export function parseOrganizations(raw: Record<string, unknown>): OrganizationItem[] {
+  // Une ligne sans nom (lien brut d'org_links) n'apprend rien : elle est écartée.
+  const named = (entries: unknown, source: OrganizationItem['source']) => readArray(entries)
+    .filter((organization) => readString(organization.name) !== '')
+    .map((organization, index) => normalizeOrganizationEntry(organization, index, source));
   return dedupeByKey(
     [
-      ...readArray(raw.organizations).map((organization, index) => normalizeOrganizationEntry(organization, index, 'organization')),
-      ...readArray(raw.org_links).map((organization, index) => normalizeOrganizationEntry(organization, index, 'org_link')),
-      ...readArray(raw.parent_objects).map((organization, index) => normalizeOrganizationEntry(organization, index, 'parent_object')),
+      ...named(raw.organizations, 'organization'),
+      ...named(raw.org_links, 'org_link'),
+      ...named(raw.parent_objects, 'parent_object'),
     ],
     (organization) => organization.id,
   );
@@ -1129,7 +1190,7 @@ export function parseMedia(raw: Record<string, unknown>): MediaItem[] {
     description: readString(item.description, readString(item.alt_text)),
     tags: Array.isArray(item.tags)
       ? item.tags.map((tag) => readNamedValue(tag, String(tag))).filter(Boolean)
-      : readArray(item.media_tags).map((tag) => readNamedValue(tag.tag ?? tag, 'tag a definir')).filter(Boolean),
+      : readArray(item.media_tags).map((tag) => readNamedValue(tag.tag ?? tag, 'tag à définir')).filter(Boolean),
     isMain: readBoolean(item.is_main ?? item.main ?? item.is_primary) === true,
     credit: readString(item.credit, readString(item.author)),
     visibility: readString(item.visibility, readNamedValue(item.status)),
@@ -1160,7 +1221,7 @@ export function parseLegal(raw: Record<string, unknown>): LegalItem[] {
     const explicit = readBoolean(readRecord(record.type).is_public ?? record.is_public);
     return {
       typeCode: readString(readRecord(record.type).code),
-      label: readNamedValue(record.type, readString(record.label, 'Document legal')),
+      label: readNamedValue(record.type, readString(record.label, 'Document légal')),
       status: readString(record.status, 'Statut inconnu'),
       documentId: readString(record.document_id, 'non fourni'),
       validityMode: readString(record.validity_mode, 'non precisee'),
@@ -1227,18 +1288,18 @@ export function parseMeetingRooms(raw: Record<string, unknown>): MeetingRoomItem
     capacityBoardroom: readString(room.capacity_boardroom, readString(room.cap_boardroom, 'n/a')),
     capacityU: readString(room.capacity_u, readString(room.capacity_u_shape, readString(room.cap_u, 'n/a'))),
     areaM2: readString(room.area_m2, readString(room.surface_m2, 'n/a')),
-    equipment: readArray(room.equipment ?? room.meeting_room_equipment).map((item) => readNamedValue(item.equipment ?? item, 'equipement')).filter(Boolean),
+    equipment: readArray(room.equipment ?? room.meeting_room_equipment).map((item) => readNamedValue(item.equipment ?? item, 'équipement')).filter(Boolean),
   }));
 }
 
 export function parseMemberships(raw: Record<string, unknown>): MembershipItem[] {
   return readArray(raw.memberships ?? raw.object_memberships).map((membership, index) => ({
     id: readString(membership.id, `membership-${index}`),
-    name: readString(membership.name, readNamedValue(membership.campaign, 'Adhesion')),
+    name: readString(membership.name, readNamedValue(membership.campaign, 'Adhésion')),
     tier: readNamedValue(membership.tier, 'Standard'),
     status: readString(membership.status, 'Statut inconnu'),
     invoiceStatus: readString(membership.invoice_status, 'Facture non renseignee'),
-    visibilityImpact: readString(membership.visibility_impact, 'Impact non precise'),
+    visibilityImpact: readString(membership.visibility_impact, 'Impact non précisé'),
     expiresAt: readString(membership.expires_at, readString(membership.ends_at, 'Echeance non renseignee')),
     campaign: readNamedValue(membership.campaign),
   }));
@@ -1267,7 +1328,7 @@ export function parseCapacities(raw: Record<string, unknown>): CapacityItem[] {
         return value && value !== '0'
           ? {
               id: `capacity-${index}`,
-              label: 'Capacite',
+              label: 'Capacité',
               value,
             }
           : null;
@@ -1278,11 +1339,11 @@ export function parseCapacities(raw: Record<string, unknown>): CapacityItem[] {
       // the legacy keys (code/metric/label) made every live row render « Capacite ».
       const label = readString(
         record.metric_name,
-        readNamedValue(record.code ?? record.metric ?? record.label, readString(record.label, 'Capacite')),
+        readNamedValue(record.code ?? record.metric ?? record.label, readString(record.label, 'Capacité')),
       );
       const rawValue = formatCapacityValue(record);
       const unit = readString(record.unit);
-      const value = rawValue && unit ? `${rawValue} ${unit}` : rawValue;
+      const value = rawValue && unit ? `${rawValue} ${frenchCapacityUnit(unit, rawValue, readString(record.metric_code))}` : rawValue;
 
       if (!rawValue || rawValue === '0') {
         return null;
@@ -1290,7 +1351,7 @@ export function parseCapacities(raw: Record<string, unknown>): CapacityItem[] {
 
       return {
         id: makeItemId('capacity', record, index, label),
-        label: label || 'Capacite',
+        label: label || 'Capacité',
         value,
         dedupeKey: readString(record.metric_code) || label.toLowerCase(),
       };
@@ -1304,7 +1365,7 @@ export function parseCapacities(raw: Record<string, unknown>): CapacityItem[] {
 
   const fallbackValue = readString(raw.capacity, readString(raw.total_capacity));
   return fallbackValue && fallbackValue !== '0'
-    ? [{ id: 'capacity-fallback', label: 'Capacite', value: fallbackValue }]
+    ? [{ id: 'capacity-fallback', label: 'Capacité', value: fallbackValue }]
     : [];
 }
 

@@ -13,16 +13,6 @@
   background: var(--bg-tint);
   container: search-field / inline-size;
 }
-/* Quand les suggestions sont ouvertes, garder les icônes de navigation
-   accessibles sans déployer le rail au simple survol. Le focus clavier prime. */
-:global(.app-shell):has(.popup) :global(.app-sidebar__panel):hover:not(:has(:focus-visible)) {
-  width: var(--sidebar-w);
-  border-radius: 0;
-  box-shadow: none;
-}
-:global(.app-shell):has(.popup) :global(.app-sidebar__panel):hover:not(:has(:focus-visible)) :global(.app-sidebar__label) {
-  opacity: 0;
-}
 /* Pendant la saisie, le simple survol de la présence ne doit pas recouvrir
    le menu. Tab ou un clic sur le bouton de présence ferment la recherche. */
 header:has(.popup) :global(.live-presence__panel):not(:focus-within) { visibility: hidden; }
@@ -64,7 +54,7 @@ header:has(.popup) :global(.live-presence__panel):not(:focus-within) { visibilit
   outline: none;
 }
 .label input::placeholder { color: var(--ink-3); opacity: 1; }
-.clear, .link {
+.clear {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -74,7 +64,6 @@ header:has(.popup) :global(.live-presence__panel):not(:focus-within) { visibilit
   min-block-size: 44px;
   border-radius: 8px;
 }
-.link { font-size: .8125rem; font-weight: 600; color: var(--teal); padding-inline: 6px; }
 .shortcut, .popup kbd {
   background: var(--surface);
   color: var(--ink-2);
@@ -159,7 +148,7 @@ header:has(.popup) :global(.live-presence__panel):not(:focus-within) { visibilit
   background: var(--teal-soft);
 }
 @media (hover: hover) {
-  .option:hover, .clear:hover, .link:hover, .shortcut:hover { background: var(--teal-soft); }
+  .option:hover, .clear:hover, .shortcut:hover { background: var(--teal-soft); }
 }
 @media (max-width: 767px) {
   .veil { inset-inline-start: 0; }
@@ -170,7 +159,7 @@ header:has(.popup) :global(.live-presence__panel):not(:focus-within) { visibilit
 @container search-field (max-width: 18rem) {
   .option { grid-template-columns: 34px minmax(0, 1fr); }
   .enter { grid-column: 2; }
-  .label > svg, .link span { display: none; }
+  .label > svg { display: none; }
   .label { gap: 6px; }
 }
 /* Le clavier virtuel laisse parfois à peine la hauteur d'une option.

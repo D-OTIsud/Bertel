@@ -35,8 +35,6 @@ interface ResultsTableViewProps {
   totalCount?: number;
   /** Actions injectées dans le header (ex. ExplorerViewSwitch — plus de barre dédiée). */
   headerActions?: ReactNode;
-  /** Bandeau sous l en-tete (spec 2026-08-26) — cf. ResultsList.banner. */
-  banner?: ReactNode;
   /**
    * §174 — quand un scheme de classement gradué est actif (≥2 valeurs résolues côté
    * ExplorerPage), les sections deviennent des niveaux de classement (buildGradeSections)
@@ -158,7 +156,6 @@ export function ResultsTableView({
   labelRankCounts,
   totalCount,
   headerActions,
-  banner,
   gradeSection,
 }: ResultsTableViewProps) {
   const openDrawer = useUiStore((state) => state.openDrawer);
@@ -200,6 +197,13 @@ export function ResultsTableView({
       return next;
     });
 
+  // Sans tri de colonne, le serveur classe par pertinence pendant une recherche, sinon par nom.
+  const searching = useExplorerStore((state) => Boolean(state.common.search?.trim()));
+  const sortedColumn = tableSort ? TABLE_COLUMNS[tableSort.columnId] : undefined;
+  const sortText = tableSort && sortedColumn?.sortValue
+    ? `${sortedColumn.label.toLocaleLowerCase('fr-FR')}, ${tableSort.dir === 'asc' ? 'croissant' : 'décroissant'}`
+    : searching ? 'pertinence' : 'nom (A → Z)';
+
   const loaded = sortedCards.length;
   const updating = !cardsReady || loading || isRefreshing || isLoadingMore;
   const canExport = !cardsError && !updating && loaded > 0;
@@ -235,12 +239,14 @@ export function ResultsTableView({
           className="results-table__check-col"
           onClick={(event) => event.stopPropagation()}
         >
-          <input
-            type="checkbox"
-            aria-label={inSelection ? `Retirer ${card.name} de la sélection` : `Ajouter ${card.name} à la sélection`}
-            checked={inSelection}
-            onChange={() => toggleSelectedObject(card.id)}
-          />
+          <label className="results-table__check">
+            <input
+              type="checkbox"
+              aria-label={inSelection ? `Retirer ${card.name} de la sélection` : `Ajouter ${card.name} à la sélection`}
+              checked={inSelection}
+              onChange={() => toggleSelectedObject(card.id)}
+            />
+          </label>
         </td>
         {columns.map((column, columnIndex) => (
           <td key={column.id} className={cn(column.numeric && 'results-table__num')}>
@@ -267,11 +273,12 @@ export function ResultsTableView({
   return (
     <div className="flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
       <div className="flex min-h-14 flex-none flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
-        <div className="flex min-w-0 items-baseline gap-2 font-display text-[13px] font-bold tracking-tight text-ink">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 font-display text-[13px] font-bold tracking-tight text-ink">
           <span className="truncate">Résultats</span>
           <span className="truncate font-sans text-xs font-medium text-ink-3">
-            {totalCount ?? cards.length} fiches{isRefreshing ? ' · mise à jour…' : ''}
+            {totalCount ?? cards.length} {(totalCount ?? cards.length) > 1 ? 'fiches' : 'fiche'}{isRefreshing ? ' · mise à jour…' : ''}
           </span>
+          <span className="font-sans text-xs font-medium text-ink-3">Tri : {sortText}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <button
@@ -299,8 +306,6 @@ export function ResultsTableView({
         </div>
       </div>
 
-      {banner}
-
       {loading ? (
         <div className="p-4 text-sm text-ink-3" aria-hidden="true">
           Chargement des fiches…
@@ -314,7 +319,7 @@ export function ResultsTableView({
             mode="filtered"
             title={emptyState.title}
             description={emptyState.description}
-            action={{ label: 'Réinitialiser les filtres', onClick: () => resetAllFilters() }}
+            action={{ label: 'Effacer les filtres', onClick: () => resetAllFilters() }}
           />
         </div>
       ) : null}
@@ -324,21 +329,23 @@ export function ResultsTableView({
           <thead>
             <tr>
               <th scope="col" className="results-table__check-col">
-                <input
-                  type="checkbox"
-                  aria-label={
-                    allLoadedSelected ? 'Désélectionner les fiches chargées' : 'Sélectionner les fiches chargées'
-                  }
-                  checked={allLoadedSelected}
-                  disabled={cards.length === 0}
-                  onChange={() => {
-                    if (allLoadedSelected) {
-                      removeSelectedObjects(cards.map((card) => card.id));
-                    } else {
-                      addSelectedObjects(cards.map((card) => card.id));
+                <label className="results-table__check">
+                  <input
+                    type="checkbox"
+                    aria-label={
+                      allLoadedSelected ? 'Désélectionner les fiches chargées' : 'Sélectionner les fiches chargées'
                     }
-                  }}
-                />
+                    checked={allLoadedSelected}
+                    disabled={cards.length === 0}
+                    onChange={() => {
+                      if (allLoadedSelected) {
+                        removeSelectedObjects(cards.map((card) => card.id));
+                      } else {
+                        addSelectedObjects(cards.map((card) => card.id));
+                      }
+                    }}
+                  />
+                </label>
               </th>
               {columns.map((column) => {
                 const isSorted = tableSort?.columnId === column.id;

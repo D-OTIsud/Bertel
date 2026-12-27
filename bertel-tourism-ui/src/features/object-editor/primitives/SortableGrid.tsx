@@ -17,9 +17,11 @@ interface SortableGridProps<T> {
   renderItem: (item: T, index: number, handle: ReactNode) => ReactNode;
   /** Class of the grid container (e.g. `media-grid`) — the wrapper divs become its grid items. */
   className?: string;
+  /** Reserved tiles stay on screen and are left out of the printed export. */
+  isInternal?: (item: T) => boolean;
 }
 
-function SortableTile({ id, render }: { id: string; render: (handle: ReactNode) => ReactNode }) {
+function SortableTile({ id, render, internal }: { id: string; render: (handle: ReactNode) => ReactNode; internal?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const handle = (
     <button type="button" aria-label="Déplacer" {...attributes} {...listeners}>
@@ -30,6 +32,7 @@ function SortableTile({ id, render }: { id: string; render: (handle: ReactNode) 
     <div
       ref={setNodeRef}
       className="sortable-tile"
+      data-internal={internal || undefined}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}
     >
       {render(handle)}
@@ -38,7 +41,7 @@ function SortableTile({ id, render }: { id: string; render: (handle: ReactNode) 
 }
 
 /** Drag-and-drop tile grid (2D, rectSortingStrategy). Keyboard accessible. */
-export function SortableGrid<T>({ items, getId, onReorder, renderItem, className }: SortableGridProps<T>) {
+export function SortableGrid<T>({ items, getId, onReorder, renderItem, className, isInternal }: SortableGridProps<T>) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -56,7 +59,7 @@ export function SortableGrid<T>({ items, getId, onReorder, renderItem, className
       <SortableContext items={items.map(getId)} strategy={rectSortingStrategy}>
         <div className={className}>
           {items.map((item, index) => (
-            <SortableTile key={getId(item)} id={getId(item)} render={(handle) => renderItem(item, index, handle)} />
+            <SortableTile key={getId(item)} id={getId(item)} internal={isInternal?.(item)} render={(handle) => renderItem(item, index, handle)} />
           ))}
         </div>
       </SortableContext>

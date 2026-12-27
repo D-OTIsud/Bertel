@@ -52,7 +52,7 @@
 .profile-drawer__avatar {
   width: 40px;
   height: 40px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   object-fit: contain;
   background: rgb(var(--theme-primary-rgb) / 0.1);
   border: 1px solid rgba(24, 49, 59, 0.08);
@@ -94,15 +94,17 @@
 .profile-drawer__inner {
   display: grid;
   gap: 1rem;
+  /* Sans lui, la grille étire ses rangées sur toute la hauteur. */
+  align-content: start;
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 1.25rem;
-  background: linear-gradient(180deg, rgba(255, 252, 247, 0.98), rgba(249, 243, 234, 0.94));
+  background: var(--surface);
 }
 
 .profile-drawer__card {
-  border-radius: 28px;
+  border-radius: var(--radius);
   padding: 1rem;
   background: rgba(255, 255, 255, 0.76);
   border: 1px solid rgba(24, 49, 59, 0.08);
@@ -165,7 +167,7 @@
   gap: 0.5rem;
   margin: 0;
   padding: 0.6rem 0.9rem;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: rgba(196, 121, 47, 0.12);
   border: 1px solid rgba(196, 121, 47, 0.3);
   font-size: 0.85rem;
@@ -194,7 +196,7 @@
 .profile-drawer__block {
   display: grid;
   gap: 0.6rem;
-  border-radius: 28px;
+  border-radius: var(--radius);
   padding: 1rem;
   background: rgba(255, 255, 255, 0.76);
   border: 1px solid rgba(24, 49, 59, 0.08);

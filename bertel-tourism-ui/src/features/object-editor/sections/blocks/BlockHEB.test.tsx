@@ -376,7 +376,7 @@ describe('BlockHEB — capacity auto-sync + PMR liaison', () => {
     modules.rooms.items[0].accessible = true;
     const { result } = renderHook(() => useObjectEditorState('o1', modules));
     render(<BlockHEB editor={result.current} permissions={allowAll} archetype="HEB" />);
-    expect(screen.getByText(/chambre\(s\) PMR/i)).toHaveTextContent('équipements dans Accessibilité (§09)');
+    expect(screen.getByText(/chambre\(s\) PMR/i)).toHaveTextContent(/équipements dans Accessibilité\.$/);
   });
 
   it('shows no PMR note when no room is accessible', () => {

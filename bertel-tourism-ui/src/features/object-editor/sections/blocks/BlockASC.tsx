@@ -26,7 +26,7 @@ export function BlockASC({ editor, folded }: SectionProps) {
         activity.unavailableReason
           ? { tone: 'warn', label: 'Non applicable' }
           : {
-              tone: activity.guideRequired ? 'ok' : 'warn',
+              tone: activity.guideRequired ? 'ok' : 'neutral',
               label: formulaCount > 0 ? `${formulaCount} formule(s)` : activity.guideRequired ? 'Encadrée' : 'Libre',
             }
       }
@@ -116,11 +116,11 @@ export function BlockASC({ editor, folded }: SectionProps) {
               >
                 <span className="rep-row__handle" aria-hidden />
                 <span className="pill-mini">{actor.roleLabel || actor.roleCode}</span>
-                <Input value={actor.displayName} readOnly onChange={() => undefined} />
-                <Input value={actor.id} mono readOnly onChange={() => undefined} />
+                <Input aria-label="Nom de l’acteur" value={actor.displayName} readOnly onChange={() => undefined} />
+                <Input aria-label="Identifiant de l’acteur" value={actor.id} mono readOnly onChange={() => undefined} />
                 <span className="pill-mini">{actor.isPrimary ? 'Principal' : '—'}</span>
                 <span className="pill-mini" style={{ color: 'var(--ink-4)' }}>
-                  §{EDITOR_SECTION_REFERENCES.provider.num} {EDITOR_SECTION_REFERENCES.provider.label}
+                  {EDITOR_SECTION_REFERENCES.provider.label}
                 </span>
               </div>
             ))}
@@ -128,7 +128,7 @@ export function BlockASC({ editor, folded }: SectionProps) {
         </>
       )}
 
-      <OwnedElsewhereNote num="13" label="Tarifs & extras" summary={`${formulaCount} formule(s)`} />
+      <OwnedElsewhereNote label="Tarifs & extras" summary={`${formulaCount} formule(s)`} />
     </Fs>
   );
 }

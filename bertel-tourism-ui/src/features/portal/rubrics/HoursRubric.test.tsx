@@ -206,6 +206,79 @@ describe('HoursRubric — étape 2, les heures', () => {
   });
 });
 
+describe('HoursRubric — pause et recopie quand les heures changent selon le jour', () => {
+  async function perDayWeekend() {
+    const context = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Le week-end' }));
+    await goToStepTwo();
+    await userEvent.click(screen.getByRole('radio', { name: 'Ça dépend du jour' }));
+    return context;
+  }
+  const times = () => screen.getAllByLabelText(/quelle heure/).map((input) => (input as HTMLInputElement).value);
+
+  it('chaque jour a sa propre pause, nommée par jour et par créneau', async () => {
+    const { editor } = await perDayWeekend();
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter une pause (fermeture le midi) le samedi' }));
+
+    expect(screen.queryByRole('button', { name: 'Ajouter une pause (fermeture le midi) le samedi' })).not.toBeInTheDocument();
+    const sunday = screen.getByRole('button', { name: 'Ajouter une pause (fermeture le midi) le dimanche' });
+    // Le navigateur n'ajoute pas d'espace avant le complément masqué (jsdom, si) : on lit le texte brut.
+    expect(sunday.textContent).toBe('Ajouter une pause (fermeture le midi) le dimanche');
+    await userEvent.type(screen.getByLabelText('de quelle heure, Samedi, créneau 1'), '09:00');
+    await userEvent.type(screen.getByLabelText('à quelle heure, Samedi, créneau 1'), '12:00');
+    await userEvent.type(screen.getByLabelText('de quelle heure, Samedi, créneau 2'), '14:00');
+    await userEvent.type(screen.getByLabelText('à quelle heure, Samedi, créneau 2'), '18:00');
+    await userEvent.type(screen.getByLabelText('de quelle heure, Dimanche'), '10:00');
+    await userEvent.type(screen.getByLabelText('à quelle heure, Dimanche'), '13:00');
+    await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
+
+    const days = writtenWeekdays(editor);
+    expect(days.find((day) => day.code === 'saturday')?.slots).toEqual([{ start: '09:00', end: '12:00' }, { start: '14:00', end: '18:00' }]);
+    expect(days.find((day) => day.code === 'sunday')?.slots).toEqual([{ start: '10:00', end: '13:00' }]);
+  });
+
+  it('« Retirer la pause » garde une seule plage, de l’ouverture à la fermeture', async () => {
+    setup(portalModules({
+      openings: {
+        periods: [openingPeriod({ weekdays: [
+          weekday('saturday', [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '18:00' }]),
+          weekday('sunday', [{ start: '10:00', end: '13:00' }]),
+        ] })],
+        periodTypeOptions: [],
+        unavailableReason: null,
+      },
+    }));
+    await goToStepTwo();
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer la pause le samedi' }));
+
+    expect(times()).toEqual(['09:00', '18:00', '10:00', '13:00']);
+    expect(screen.getByLabelText('de quelle heure, Samedi')).toBeInTheDocument();
+  });
+
+  it('retirer la pause juste ajoutée ne change pas la plage, aussi en « mêmes heures »', async () => {
+    setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Tous les jours' }));
+    await goToStepTwo();
+    await userEvent.type(screen.getByLabelText('de quelle heure'), '09:00');
+    await userEvent.type(screen.getByLabelText('à quelle heure'), '17:00');
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter une pause (fermeture le midi)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer la pause' }));
+
+    expect(times()).toEqual(['09:00', '17:00']);
+  });
+
+  it('un jour peut reprendre les horaires du jour ouvert précédent', async () => {
+    const { editor } = await perDayWeekend();
+    await userEvent.type(screen.getByLabelText('de quelle heure, Samedi'), '11:30');
+    await userEvent.type(screen.getByLabelText('à quelle heure, Samedi'), '14:30');
+    expect(screen.queryByRole('button', { name: /pour samedi/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Comme samedi pour dimanche' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
+
+    expect(writtenWeekdays(editor).find((day) => day.code === 'sunday')?.slots).toEqual([{ start: '11:30', end: '14:30' }]);
+  });
+});
+
 describe('HoursRubric — lecture de l’existant', () => {
   const withHours = (slots: { start: string; end: string }[]) =>
     portalModules({

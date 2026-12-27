@@ -39,7 +39,7 @@ describe('BlockSRV — single-owner surfaces (§48)', () => {
     render(<BlockSRV editor={result.current} permissions={allowAll} />);
 
     expect(screen.queryByText('Copier')).not.toBeInTheDocument(); // ScheduleEditor header gone
-    expect(screen.getByText(/Géré dans la section 14/)).toBeInTheDocument();
+    expect(screen.getByText(/Géré dans la rubrique Périodes d'ouverture\./)).toBeInTheDocument();
   });
 
   it('renvoie les langues vers la rubrique 04 active et conserve les horaires en 14', () => {
@@ -47,8 +47,8 @@ describe('BlockSRV — single-owner surfaces (§48)', () => {
     render(<BlockSRV editor={result.current} permissions={allowAll} />);
 
     expect(screen.queryByText('Langues parlées au comptoir')).not.toBeInTheDocument();
-    expect(screen.getByText(/Géré dans la section 04 — Descriptions & langues parlées/)).toBeInTheDocument();
-    expect(screen.getByText(/Géré dans la section 14 — Périodes d'ouverture/)).toBeInTheDocument();
-    expect(screen.queryByText(/§12|section 12/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Géré dans la rubrique Descriptions & langues parlées\./)).toBeInTheDocument();
+    expect(screen.getByText(/Géré dans la rubrique Périodes d'ouverture\./)).toBeInTheDocument();
+    expect(screen.queryByText(/§|section \d/)).not.toBeInTheDocument();
   });
 });

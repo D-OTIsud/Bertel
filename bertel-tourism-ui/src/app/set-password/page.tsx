@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import SetPasswordPage from '@/views/SetPasswordPage';
+
+export const metadata: Metadata = { title: 'Mot de passe' };
 
 function SetPasswordFallback() {
   return (

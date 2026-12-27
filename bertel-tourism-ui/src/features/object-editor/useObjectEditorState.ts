@@ -82,6 +82,11 @@ export interface ObjectEditorState {
    *  touching other fields — used after a successful status-lifecycle mutation so
    *  the UI reflects the change without a refetch (the snapshot is init-once). */
   setSavedStatus: (status: string) => void;
+  /** Statut annoncé par le serveur : dernière lecture, ou notre propre changement confirmé.
+   *  Le brouillon garde ses valeurs quand la fiche change ailleurs ; l'écart signale ce cas. */
+  serverStatus: string;
+  /** The local draft has been looked up: what is shown is what the person will edit. */
+  isHydrated: boolean;
 }
 
 /** Copies one module slice between snapshots; the generic key keeps it type-safe. */
@@ -148,6 +153,10 @@ export function useObjectEditorState(
     mediaClosed: number;
   }>(() => ({ identityKey, snapshot: freshSnapshot, recoveryConflicts: [], mediaRevision: 0, mediaClosed: 0 }));
   const stateMatchesIdentity = editorState.identityKey === identityKey;
+  // Our own change wins until a read brings something new (demo keeps returning the old status).
+  const readStatus = modules.generalInfo?.status || modules.publication?.status || '';
+  const [server, setServer] = useState(() => ({ identityKey, read: readStatus, status: readStatus }));
+  if (server.identityKey !== identityKey || server.read !== readStatus) setServer({ identityKey, read: readStatus, status: readStatus });
   // Revision of each rendered draft, so an acknowledgement can date what was sent.
   const draftRevisions = useRef(new WeakMap<ObjectWorkspaceModules, number>());
   useLayoutEffect(() => {
@@ -438,6 +447,7 @@ export function useObjectEditorState(
   }, [identityKey]);
 
   const setSavedStatus = useCallback((status: string) => {
+    setServer((prev) => prev.identityKey === identityKey ? { ...prev, status } : prev);
     setEditorState((prev) => {
       if (prev.identityKey !== identityKey) return prev;
       const current = prev.snapshot;
@@ -469,5 +479,5 @@ export function useObjectEditorState(
     if (hydratedKey === identityKey && !isDirty) setRecoveredKey(null);
   }, [hydratedKey, identityKey, isDirty]);
 
-  return { mediaRemovalSignal: { revision: editorState.mediaRevision, closed: editorState.mediaClosed }, localDraftRecovered: isDirty && recoveredKey === identityKey,objectId: snapshot.objectId, draft: snapshot.draft, baseline: snapshot.baseline, dirtySections, isDirty, recoveryConflicts, localDraftUnavailable: localDraftFailure === identityKey, patchModule, replaceModule, resetModule, commitModules, mergeSavedModule, adoptRestoredModules, keepRecoveredDraft, setSavedStatus };
+  return { mediaRemovalSignal: { revision: editorState.mediaRevision, closed: editorState.mediaClosed }, localDraftRecovered: isDirty && recoveredKey === identityKey,objectId: snapshot.objectId, draft: snapshot.draft, baseline: snapshot.baseline, dirtySections, isDirty, recoveryConflicts, localDraftUnavailable: localDraftFailure === identityKey, patchModule, replaceModule, resetModule, commitModules, mergeSavedModule, adoptRestoredModules, keepRecoveredDraft, setSavedStatus, serverStatus: server.identityKey === identityKey ? server.status : readStatus, isHydrated: hydratedKey === identityKey };
 }

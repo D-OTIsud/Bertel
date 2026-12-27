@@ -36,14 +36,16 @@ export function NetTimeWidget({ data }: { data: DashboardCrmActivity }) {
             déduite.
           </p>
         </div>
-        {avgDays !== null && (
-          <span className="panel-heading__meta">
-            {nf.format(avgDays)} jour{avgDays > 1 ? 's' : ''} en moyenne sur {nf.format(count)}{' '}
-            demande{count > 1 ? 's' : ''}
-          </span>
-        )}
       </div>
 
+      {/* La moyenne réelle remplace l'exemple : un exemple inventé ne doit pas la dominer. */}
+      {avgDays !== null ? (
+        <p className="nettime__value">
+          {nf.format(avgDays)} jour{avgDays > 1 ? 's' : ''} en moyenne sur {nf.format(count)}{' '}
+          demande{count > 1 ? 's' : ''}
+        </p>
+      ) : (
+        <>
       <div className="nettime">
         <span className="nettime__label">Exemple de calcul sur une demande</span>
         <div className="nettime__bar" role="img" aria-label={`Exemple : ${ecoule} jours écoulés dont ${EXEMPLE.attente} jours d’attente prestataire, soit ${net} jours nets`}>
@@ -63,11 +65,11 @@ export function NetTimeWidget({ data }: { data: DashboardCrmActivity }) {
         </p>
       </div>
 
-      {avgDays === null && (
-        <p className="dashboard-widget-state">
-          Aucune demande n’a encore parcouru son cycle. La moyenne s’affichera dès la première
-          demande résolue.
-        </p>
+      <p className="dashboard-widget-state">
+        Aucune demande n’a encore parcouru son cycle. La moyenne s’affichera dès la première
+        demande résolue.
+      </p>
+        </>
       )}
 
       <ul className="method-notes">

@@ -155,6 +155,24 @@ export function isRowInactive(row: Record<string, unknown>, columns: CatalogColu
  * null) : leur nom se compose depuis la clé primaire — c'est bien la seule information
  * qu'elles portent.
  */
+/** Noms des colonnes en français : jamais le nom SQL brut à l'écran. */
+const FIELD_LABELS: Record<string, string> = {
+  code: 'Code', name: 'Nom', label: 'Libellé', title: 'Titre', description: 'Description',
+  position: 'Ordre d’affichage', rank: 'Rang', ordinal: 'Rang', icon: 'Icône', icon_url: 'Image (adresse web)',
+  color: 'Couleur', is_active: 'Actif', is_required: 'Obligatoire', is_public: 'Visible du public',
+  is_taxonomy: 'Sert au classement', is_hierarchical: 'Organisé en arborescence', category: 'Catégorie',
+  category_id: 'Catégorie', family_id: 'Famille', parent_id: 'Élément parent', scheme_id: 'Référentiel',
+  metric_id: 'Mesure', unit: 'Unité', native_name: 'Nom dans sa langue', url: 'Adresse web',
+  base_url: 'Adresse de base', issuer: 'Organisme émetteur', slug: 'Nom court (adresse)', scope: 'Portée',
+  object_type: 'Type de fiche', valid_from: 'Valable à partir du', valid_to: 'Valable jusqu’au',
+  review_interval_days: 'Révision tous les (jours)', selection: 'Mode de choix', dow_number: 'Jour de la semaine',
+  domain: 'Domaine', extra: 'Informations complémentaires', metadata: 'Informations complémentaires',
+};
+
+export function catalogFieldLabel(name: string): string {
+  return FIELD_LABELS[name] ?? name.replace(/_id$/, '').replace(/_/g, ' ').replace(/^./, (first) => first.toUpperCase());
+}
+
 export function formatRowLabel(
   row: Record<string, unknown>,
   labelColumn: string | null,

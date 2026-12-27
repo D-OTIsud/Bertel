@@ -111,6 +111,27 @@ export function periodWindowWidth(p: RecurrencePeriod): number {
   return Math.round((Date.parse(p.endDate) - Date.parse(p.startDate)) / 86400000);
 }
 
+/** Miroir de api.is_opening_period_active_on_date. `isoDate` = jour local YYYY-MM-DD. */
+export function isPeriodActiveOn(p: RecurrencePeriod, isoDate: string): boolean {
+  const { startDate, endDate } = p;
+  if (p.recurrence === 'fixed') {
+    return (!startDate || startDate <= isoDate) && (!endDate || isoDate <= endDate);
+  }
+  if (!startDate || !endDate) return true;
+  const [start, end, day] = [startDate, endDate, isoDate].map((iso) => iso.slice(5)); // MM-DD : chaque année
+  return start <= end ? start <= day && day <= end : start <= day || day <= end;
+}
+
+/**
+ * La ou les périodes qui s'appliquent ce jour-là, comme internal.compute_open_status :
+ * fermeture > dates fixes > saison annuelle > base, puis la fenêtre la plus étroite.
+ */
+export function periodsInForce<T extends RecurrencePeriod>(periods: readonly T[], isoDate: string): T[] {
+  const priority = (a: T, b: T) => periodRank(b) - periodRank(a) || periodWindowWidth(a) - periodWindowWidth(b);
+  const active = periods.filter((p) => isPeriodActiveOn(p, isoDate)).sort(priority);
+  return active.filter((p) => priority(active[0], p) === 0);
+}
+
 interface Interval { lo: number; hi: number; }
 
 function intervalsOf(p: RecurrencePeriod): Interval[] {

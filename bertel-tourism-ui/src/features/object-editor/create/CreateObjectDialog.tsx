@@ -25,6 +25,7 @@ import {
   type LucideProps,
 } from 'lucide-react';
 import { getArchetypeMeta, type ArchetypeCode } from '../archetypes';
+import { TYPE_COLORS } from '../../../config/type-colors';
 import { useObjectSearch } from '../useObjectSearch';
 import { assignObjectTaxonomy, createObject } from '../../../services/rpc';
 import {
@@ -61,30 +62,27 @@ interface CreateObjectDialogProps {
   onOpenExisting?: (id: string) => void;
 }
 
-type ArchetypeVisual = { color: string; deep: string; Icon: ComponentType<LucideProps> };
+type ArchetypeVisual = { color: string; Icon: ComponentType<LucideProps> };
 
 /**
- * Per-archetype icon + accent, matching the app's real accent palette (styles.css
- * `.acc-*` → object-detail / object-editor). Selecting a type colours the tile + the
- * "Créer" CTA with the same accent the editor will use. FMA shares the RES orange
- * (as in archetypes.ts), differentiated by its icon.
+ * Pictogramme et teinte de chaque archétype (config/type-colors). La teinte reste sur le
+ * pictogramme ; la sélection et « Créer » prennent la couleur de l'organisation.
  */
 const ARCHETYPE_VISUAL: Record<ArchetypeCode, ArchetypeVisual> = {
-  HEB: { color: '#176b6a', deep: '#0d4f4e', Icon: BedDouble },
-  RES: { color: '#c96d3b', deep: '#93501f', Icon: UtensilsCrossed },
-  ASC: { color: '#1e7491', deep: '#0e5872', Icon: Mountain },
-  ITI: { color: '#2a7a45', deep: '#1a5a30', Icon: Route },
-  FMA: { color: '#c96d3b', deep: '#93501f', Icon: PartyPopper },
-  VIS: { color: '#6c4f8a', deep: '#4d3866', Icon: Landmark },
-  SRV: { color: '#a45330', deep: '#7a3b20', Icon: Store },
+  HEB: { color: TYPE_COLORS.HEB, Icon: BedDouble },
+  RES: { color: TYPE_COLORS.RES, Icon: UtensilsCrossed },
+  ASC: { color: TYPE_COLORS.ASC, Icon: Mountain },
+  ITI: { color: TYPE_COLORS.ITI, Icon: Route },
+  FMA: { color: TYPE_COLORS.FMA, Icon: PartyPopper },
+  VIS: { color: TYPE_COLORS.VIS, Icon: Landmark },
+  SRV: { color: TYPE_COLORS.SRV, Icon: Store },
 };
 
-const NEUTRAL_ACCENT = '#8a857c';
-
-/** Accent colour for a raw object-type code, via its archetype. */
-function typeColor(typeCode: string): string {
-  const archetype = getArchetypeMeta(typeCode)?.archetype;
-  return archetype ? ARCHETYPE_VISUAL[archetype].color : NEUTRAL_ACCENT;
+/** Pictogramme d'un code de type brut, via son archétype. */
+function TypeMark({ type }: { type: string }) {
+  const archetype = getArchetypeMeta(type)?.archetype;
+  const { color, Icon } = archetype ? ARCHETYPE_VISUAL[archetype] : { color: '#8a857c', Icon: Store };
+  return <Icon aria-hidden className="h-3.5 w-3.5 flex-none" style={{ color }} />;
 }
 
 type TooltipPosition = { left: number; top: number };
@@ -152,7 +150,7 @@ function InfoTooltipButton({ ariaLabel, tooltipId: explicitTooltipId, contentKey
           ref={tooltipRef}
           id={tooltipId}
           role="tooltip"
-          className="pointer-events-none fixed z-[1000] w-72 max-w-[calc(100vw-24px)] rounded-lg bg-ink px-3 py-2.5 text-left text-[11.5px] font-normal leading-[1.4] text-ink-foreground shadow-xl"
+          className="pointer-events-none fixed z-[1000] w-72 max-w-[calc(100vw-24px)] rounded-lg bg-ink px-3 py-2.5 text-left text-[12px] font-normal leading-[1.4] text-ink-foreground shadow-xl"
           style={{
             left: position?.left ?? 0,
             top: position?.top ?? 0,
@@ -190,7 +188,6 @@ function InfoTooltipButton({ ariaLabel, tooltipId: explicitTooltipId, contentKey
 interface CreateTypeTileProps {
   option: CreateTypeOption;
   selected: boolean;
-  visual: ArchetypeVisual;
   subcategories: string[];
   taxonomyLoading: boolean;
   taxonomyError: boolean;
@@ -209,7 +206,6 @@ type ChoiceErrorProps = { 'aria-invalid'?: boolean; 'aria-describedby'?: string 
 function CreateTypeTile({
   option,
   selected,
-  visual,
   subcategories,
   taxonomyLoading,
   taxonomyError,
@@ -231,10 +227,10 @@ function CreateTypeTile({
       style={
         selected
           ? {
-              borderColor: visual.color,
-              backgroundColor: `color-mix(in srgb, ${visual.color} 8%, white)`,
-              color: visual.deep,
-              boxShadow: `0 0 0 3px ${visual.color}24`,
+              borderColor: 'var(--teal)',
+              backgroundColor: 'var(--teal-tint)',
+              color: 'var(--ink)',
+              boxShadow: '0 0 0 3px rgb(var(--theme-primary-rgb) / 0.14)',
             }
           : undefined
       }
@@ -261,11 +257,7 @@ function CreateTypeTile({
         />
         <span className="min-w-0 leading-5">{option.label}</span>
         {selected ? (
-          <Check
-            className="ml-auto h-4 w-4 flex-none"
-            strokeWidth={3}
-            style={{ color: visual.color }}
-          />
+          <Check className="ml-auto h-4 w-4 flex-none text-teal" strokeWidth={3} />
         ) : null}
       </label>
       <InfoTooltipButton
@@ -339,7 +331,7 @@ function useCreationCatalog<T>(load: () => Promise<T[]>) {
 
 const COMPACT_QUERY = '(max-width: 639px)';
 
-/** Mobile uses two compact selects for the type; desktop keeps the tiles. */
+/** Below 640px the type comes first (compact selects), then name and place; wider screens keep one page. */
 function useCompactLayout() {
   const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(COMPACT_QUERY)?.matches));
   useEffect(() => {
@@ -353,7 +345,7 @@ function useCompactLayout() {
   return compact;
 }
 
-const COMPACT_SELECT = 'h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[14px] text-ink outline-none focus:border-ink-3 focus:ring-2 focus:ring-lineStrong';
+const COMPACT_SELECT = 'h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-[14px] text-ink outline-none focus:border-ink-3 focus:ring-2 focus:ring-lineStrong';
 
 /**
  * Object-creation dialog: name and locate the fiche, pick a type, then create the
@@ -385,6 +377,11 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   const typeAreaRef = useRef<HTMLDivElement>(null);
   const communesRetryRef = useRef<HTMLButtonElement>(null);
   const compact = useCompactLayout();
+  // Audit 3.3 : sur téléphone, deux étapes. Les champs restent montés, seul l'affichage change.
+  const [step, setStep] = useState<'type' | 'details'>('type');
+  const [typeAttempted, setTypeAttempted] = useState(false);
+  const showType = !compact || step === 'type';
+  const showDetails = !compact || step === 'details';
   const [pickedCategory, setPickedCategory] = useState('');
   const creationInFlight = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -461,7 +458,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   // grisé sans savoir quel champ manquait. On les rend, mais pas trop tôt : AUCUN champ
   // n'est reproché avant une tentative de création, même après l'avoir quitté.
   const nameError = submitted ? validation.errors.name : undefined;
-  const typeError = submitted ? validation.errors.type : undefined;
+  const typeError = submitted || typeAttempted ? validation.errors.type : undefined;
   const postcodeIssue = !postcode.trim() ? 'Le code postal est obligatoire.'
     : !/^\d{5}$/.test(postcode.trim()) ? 'Saisissez un code postal à 5 chiffres.'
       : communes && matchingCommunes.length === 0 ? 'Aucune commune disponible pour ce code postal.' : undefined;
@@ -470,7 +467,6 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
   const postcodeError = submitted && !postcodeEditing ? postcodeIssue : undefined;
   const communeError = submitted ? communeIssue : undefined;
   const selectedArchetype = groups.find((g) => g.types.some((t) => t.code === effectiveType))?.archetype ?? null;
-  const accent = selectedArchetype ? ARCHETYPE_VISUAL[selectedArchetype] : null;
 
   const { results: similar, loading: searching, error: searchError, retry: retrySearch } = useObjectSearch(name, { debounceMs: 300, limit: 6 });
   const matches = splitDuplicateMatches(name, similar);
@@ -483,6 +479,8 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
     setCommuneCode('');
     setSubmitted(false);
     setPostcodeEditing(false);
+    setStep('type');
+    setTypeAttempted(false);
     creationInFlight.current = false;
     setError(null);
     setJustCreated(false);
@@ -558,6 +556,21 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
     onOpenExisting?.(id);
   }
 
+  /** Étape 1 (téléphone) : seul le type est vérifié, puis le nom reçoit le focus. */
+  function goToDetails() {
+    setTypeAttempted(Boolean(validation.errors.type));
+    if (!validation.errors.type) setStep('details');
+    requestAnimationFrame(() => (validation.errors.type ? typeTarget() : nameRef.current)?.focus());
+  }
+
+  function goBack() {
+    setStep('type');
+    requestAnimationFrame(() => {
+      const area = typeAreaRef.current;
+      (area?.querySelector<HTMLElement>('[data-type-select]:not(:disabled)') ?? area?.querySelector<HTMLElement>('[data-category-select]'))?.focus();
+    });
+  }
+
   async function handleCreate() {
     if (creationInFlight.current || busy) return;
     setSubmitted(true);
@@ -567,6 +580,8 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
         : postcodeIssue ? postcodeRef.current
           : communesError ? communesRetryRef.current
             : communeIssue || !communes || !selectedCommune ? communeRef.current : typeTarget();
+      // Seul le type manque (changement de largeur) : revenir à son étape pour le montrer.
+      if (compact && !validation.errors.name && !postcodeIssue && !communeIssue && selectedCommune && communes) setStep('type');
       // Let React mount the associated error before moving screen-reader focus.
       requestAnimationFrame(() => invalid()?.focus());
       return;
@@ -613,22 +628,26 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose(); }}>
-      <DialogContent showClose={!busy} className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+      <DialogContent showClose={!busy} overlayClassName="bg-[var(--modal-backdrop)]" className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 space-y-1 border-b border-line/70 py-3 pl-4 pr-14 text-left sm:py-5 sm:pl-6">
-          <DialogDescription className="text-[12px] font-semibold text-teal">
-            Tous les champs sont obligatoires
+          <DialogDescription aria-live="polite" className="text-[12px] font-semibold text-teal">
+            {compact ? `Étape ${step === 'type' ? 1 : 2} sur 2 · ` : ''}Tous les champs sont obligatoires
           </DialogDescription>
-          <DialogTitle className="text-[19px] font-semibold tracking-tight text-ink">
+          <DialogTitle className="font-display text-[19px] font-bold tracking-tight text-ink">
             Créer une fiche
           </DialogTitle>
         </DialogHeader>
 
-        <form method="post" noValidate aria-label="Créer une fiche" className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void handleCreate(); }}>
+        <form method="post" noValidate aria-label="Créer une fiche" className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => {
+          event.preventDefault();
+          if (compact && step === 'type') goToDetails();
+          else void handleCreate();
+        }}>
 
         {/* Single scroll area for every field; header and actions stay outside it. */}
         <div data-create-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {/* 1 · Name first */}
-        <div className="px-4 pt-4 sm:px-6">
+        {/* 1 · Name and place (second step on phones) */}
+        <div hidden={!showDetails} className={['px-4 pt-4 sm:px-6', compact ? 'pb-4' : ''].join(' ')}>
           <label htmlFor="create-object-name" className="mb-1.5 block text-[13px] font-semibold text-ink">
             Nom de la fiche
           </label>
@@ -648,7 +667,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
             autoFocus
             className={
               'h-11 w-full rounded-xl border bg-surface px-3.5 text-[14px] text-ink outline-none transition-shadow focus:ring-2 focus:ring-lineStrong ' +
-              (nameError ? 'border-red-500 focus:border-red-500' : 'border-line focus:border-ink-3')
+              (nameError ? 'border-red-500 focus:border-red-500' : 'border-input focus:border-ink-3')
             }
           />
           {nameError ? (
@@ -674,14 +693,14 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                       onClick={() => handleOpenExisting(match.id)}
                       className="group/dup flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/70"
                     >
-                      <span className="h-2 w-2 flex-none rounded-full" style={{ backgroundColor: typeColor(match.type) }} />
-                      <span className="flex-none text-[11.5px] font-medium text-warn-ink">
+                      <TypeMark type={match.type} />
+                      <span className="flex-none text-[12px] font-medium text-warn-ink">
                         {createTypeLabel(match.type)}
                       </span>
                       <span className="min-w-0 text-[13px] font-medium text-warn-ink [overflow-wrap:anywhere]">{match.name}</span>
                       {match.exact ? (
                         <span
-                          className="flex-none rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide"
+                          className="flex-none rounded-md px-1.5 py-0.5 text-[12px] font-bold uppercase tracking-wide"
                           style={{ backgroundColor: '#f1e0ad', color: '#7a5e12' }}
                         >
                           identique
@@ -728,7 +747,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                 onBlur={() => setPostcodeEditing(false)}
                 aria-invalid={Boolean(postcodeError)}
                 aria-describedby={postcodeError ? 'create-object-postcode-error' : undefined}
-                className={'h-11 w-full rounded-xl border bg-surface px-3.5 text-[14px] text-ink outline-none transition-shadow focus:ring-2 focus:ring-lineStrong ' + (postcodeError ? 'border-red-500 focus:border-red-500' : 'border-line focus:border-ink-3')}
+                className={'h-11 w-full rounded-xl border bg-surface px-3.5 text-[14px] text-ink outline-none transition-shadow focus:ring-2 focus:ring-lineStrong ' + (postcodeError ? 'border-red-500 focus:border-red-500' : 'border-input focus:border-ink-3')}
               />
               {postcodeError ? <p id="create-object-postcode-error" className="mt-1.5 text-[12px] font-semibold text-red-600">{postcodeError}</p> : null}
             </div>
@@ -746,7 +765,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                 aria-describedby={communeError ? 'create-object-commune-error' : undefined}
                 aria-busy={communes === null && !communesError}
                 style={{ paddingBlock: 0, lineHeight: '20px' }}
-                className={'h-11 w-full rounded-xl border bg-surface px-3.5 text-[14px] text-ink outline-none transition-shadow focus:ring-2 focus:ring-lineStrong ' + (communeError ? 'border-red-500 focus:border-red-500' : 'border-line focus:border-ink-3')}
+                className={'h-11 w-full rounded-xl border bg-surface px-3.5 text-[14px] text-ink outline-none transition-shadow focus:ring-2 focus:ring-lineStrong ' + (communeError ? 'border-red-500 focus:border-red-500' : 'border-input focus:border-ink-3')}
               >
                 <option value="">{communes === null && !communesError ? 'Chargement…' : 'Choisir la commune'}</option>
                 {matchingCommunes.map((commune) => <option key={commune.code} value={commune.code}>{commune.name}</option>)}
@@ -768,8 +787,8 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
 
         </div>
 
-        {/* 2 · Type — selects below 640px, tiles above. Both drive the same state. */}
-        <div ref={typeAreaRef}>
+        {/* 2 · Type — selects below 640px (first step), tiles above. Both drive the same state. */}
+        <div ref={typeAreaRef} hidden={!showType}>
           {compact ? (
             <div className="space-y-3 px-4 pt-3">
               <div>
@@ -839,7 +858,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                   <div className={compact ? 'hidden' : 'mb-2.5 flex items-center gap-2.5'}>
                     <span
                       className="grid h-7 w-7 flex-none place-items-center rounded-lg"
-                      style={{ backgroundColor: `color-mix(in srgb, ${v.color} 12%, white)`, color: v.deep }}
+                      style={{ backgroundColor: `color-mix(in srgb, ${v.color} 12%, white)`, color: v.color }}
                     >
                       <Icon className="h-[15px] w-[15px]" strokeWidth={2.25} />
                     </span>
@@ -888,7 +907,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                                     ? 'shadow-sm'
                                     : 'border-line bg-surface text-ink-2 hover:-translate-y-px hover:border-ink-3/40 hover:bg-surface2 hover:text-ink',
                                 ].join(' ')}
-                                style={selected ? { borderColor: v.color, backgroundColor: `color-mix(in srgb, ${v.color} 8%, white)`, color: v.deep } : undefined}
+                                style={selected ? { borderColor: 'var(--teal)', backgroundColor: 'var(--teal-tint)', color: 'var(--ink)' } : undefined}
                               >
                                 <button
                                   type="button"
@@ -899,7 +918,7 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                                   className="flex min-w-0 flex-1 items-center self-stretch text-left"
                                 >
                                   <span className="min-w-0 flex-1">{family.name}</span>
-                                  {selected ? <Check className="h-4 w-4 flex-none" strokeWidth={3} style={{ color: v.color }} /> : null}
+                                  {selected ? <Check className="h-4 w-4 flex-none text-teal" strokeWidth={3} /> : null}
                                 </button>
                                 {explanation ? (
                                   <InfoTooltipButton ariaLabel={`Comprendre la famille ${family.name}`} contentKey={explanation}>
@@ -1003,7 +1022,6 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
                           key={option.code}
                           option={option}
                           selected={!guided && type === option.code}
-                          visual={v}
                           subcategories={subcategoriesByType[option.code] ?? []}
                           taxonomyLoading={!taxonomies && !taxonomyError}
                           taxonomyError={taxonomyError}
@@ -1038,27 +1056,34 @@ function CreateObjectForm({ open, onClose, onCreated, onOpenExisting }: CreateOb
         <div className="shrink-0 border-t border-line/70 px-4 py-3 sm:px-6 sm:pb-6 sm:pt-4">
           <div className="flex items-center justify-end gap-2.5">
             <button
+              key={compact && step === 'details' ? 'back' : 'cancel'}
               type="button"
-              onClick={handleClose}
+              onClick={compact && step === 'details' ? goBack : handleClose}
               disabled={busy}
               className="h-11 flex-none rounded-xl px-3 text-[13.5px] font-semibold text-teal transition-colors hover:bg-surface2 disabled:opacity-50 sm:border sm:border-line sm:bg-surface sm:px-4 sm:text-ink-2 sm:hover:text-ink"
             >
-              Annuler
+              {compact && step === 'details' ? 'Retour' : 'Annuler'}
             </button>
             <button
+              key={compact && step === 'type' ? 'next' : 'create'}
               type="submit"
               disabled={busy}
-              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none rounded-xl px-2 sm:px-5 text-[13.5px] font-semibold text-white shadow-sm transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px hover:shadow-md active:scale-[0.98] active:translate-y-0 disabled:cursor-not-allowed"
-              style={{ backgroundColor: accent?.deep ?? '#176b6a' }}
+              className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap sm:flex-none rounded-xl bg-teal px-2 sm:px-5 text-[13.5px] font-semibold text-white shadow-sm transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px hover:shadow-md active:scale-[0.98] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55"
             >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : justCreated ? (
-                <Check className="h-4 w-4 motion-pop" aria-hidden />
+              {compact && step === 'type' ? (
+                <>Continuer<ChevronRight className="h-4 w-4" aria-hidden /></>
               ) : (
-                <Plus className="h-4 w-4" aria-hidden />
+                <>
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : justCreated ? (
+                    <Check className="h-4 w-4 motion-pop" aria-hidden />
+                  ) : (
+                    <Plus className="h-4 w-4" aria-hidden />
+                  )}
+                  {busy ? 'Création…' : justCreated ? 'Créée' : 'Créer la fiche'}
+                </>
               )}
-              {busy ? 'Création…' : justCreated ? 'Créée' : 'Créer la fiche'}
             </button>
           </div>
         </div>

@@ -23,6 +23,16 @@ it('does not contact Auth in demo/disabled mode', () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
 
+it('gives every button the shared button treatment', async () => {
+  mockedClient.mockReturnValue(clientWithFactors() as never);
+  render(<MfaSettings />);
+  const enroll = screen.getByRole('button', { name: 'Associer une application' });
+  expect(enroll).toHaveClass('primary-button');
+  fireEvent.click(enroll);
+  expect(await screen.findByRole('button', { name: 'Annuler l’association' })).toHaveClass('ghost-button');
+  expect(screen.getByRole('button', { name: 'Valider le second facteur' })).toHaveClass('primary-button');
+});
+
 it('challenges an existing factor without enrolling for anyone else', async () => {
   const client = clientWithFactors([{ id: 'existing' }]);
   mockedClient.mockReturnValue(client as never);

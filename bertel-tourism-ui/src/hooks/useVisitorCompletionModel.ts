@@ -27,7 +27,7 @@ async function fetchVisitorCompletionModel(signal: AbortSignal): Promise<Visitor
   return { model_version: data.model_version, as_of: data.as_of };
 }
 
-export function useVisitorCompletionModel(): { isV4: boolean; asOf: string | undefined } {
+export function useVisitorCompletionModel(): { isV4: boolean; asOf: string | undefined; isPending?: boolean } {
   const demoMode = useSessionStore((state) => state.demoMode);
   const userId = useSessionStore((state) => state.userId);
   const query = useQuery({
@@ -41,5 +41,7 @@ export function useVisitorCompletionModel(): { isV4: boolean; asOf: string | und
     meta: { persist: false },
   });
   const isV4 = !demoMode && Boolean(userId) && query.data?.model_version === ESSENTIAL_MODEL;
-  return { isV4, asOf: isV4 ? query.data?.as_of : undefined };
+  // Pending only while a model is actually being fetched: a disabled query never settles.
+  const isPending = query.isLoading;
+  return { isV4, asOf: isV4 ? query.data?.as_of : undefined, isPending };
 }

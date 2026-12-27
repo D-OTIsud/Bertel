@@ -36,7 +36,7 @@ describe('BlockVIS — single-owner surfaces (§48)', () => {
     render(<BlockVIS editor={result.current} permissions={allowAll} />);
 
     expect(screen.queryByText(/Ajouter une ligne tarifaire/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Géré dans la section 13/)).toBeInTheDocument();
+    expect(screen.getByText(/Géré dans la rubrique Tarifs & extras\./)).toBeInTheDocument();
   });
 
   it('no longer edits opening hours in §05 (owned by §14)', () => {
@@ -44,7 +44,7 @@ describe('BlockVIS — single-owner surfaces (§48)', () => {
     render(<BlockVIS editor={result.current} permissions={allowAll} />);
 
     expect(screen.queryByText('Copier')).not.toBeInTheDocument(); // ScheduleEditor header gone
-    expect(screen.getByText(/Géré dans la section 14/)).toBeInTheDocument();
+    expect(screen.getByText(/Géré dans la rubrique Périodes d'ouverture\./)).toBeInTheDocument();
   });
 });
 

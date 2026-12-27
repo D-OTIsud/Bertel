@@ -52,14 +52,14 @@ export function PriceList({ pricing, onAdd, onEdit, onDelete }: PriceListProps) 
             >
               <div style={{ minWidth: 0 }}>
                 <span style={{ fontWeight: 600 }}>{rowLabel}</span>
-                {typeLabel && <span className="pill" style={{ marginLeft: 8, fontSize: 10 }}>{typeLabel}</span>}
+                {typeLabel && <span className="pill" style={{ marginLeft: 8, fontSize: 12 }}>{typeLabel}</span>}
                 {detail && (
                   <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{detail}</div>
                 )}
               </div>
               <div className="mono" style={{ fontSize: 13, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 {amount || '—'}
-                {unitLabel && <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>{unitLabel}</span>}
+                {unitLabel && <span className="muted" style={{ marginLeft: 6, fontSize: 12 }}>{unitLabel}</span>}
               </div>
               <div className="rep-row__act">
                 <button type="button" aria-label={`Modifier ${rowLabel}`} onClick={() => onEdit(index)} style={{ fontSize: 12, padding: '2px 6px', cursor: 'pointer' }}>

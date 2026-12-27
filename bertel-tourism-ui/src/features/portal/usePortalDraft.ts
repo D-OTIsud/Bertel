@@ -10,12 +10,9 @@
  *
  * TROIS RÈGLES QUI ONT CHACUNE COÛTÉ UNE PANNE :
  *
- *  1. L'EMPREINTE SE PREND SUR LES MODULES SERVEUR, jamais sur `editor.baseline`.
- *     `commitModules` réécrit la baseline avec les valeurs ENVOYÉES, alors que la fiche
- *     publiée ne bouge qu'à l'approbation de l'office. Un brouillon écrit pendant la
- *     vérification serait rangé sous une empreinte qu'aucun rechargement ne reproduit :
- *     il serait écarté au retour, avec la bannière mensongère « l'office a modifié votre
- *     fiche ».
+ *  1. L'empreinte porte sur les données serveur et les seules valeurs envoyées dont
+ *     l'éditeur a confirmé la reprise. La publication du tarif accepté ne doit pas
+ *     effacer une saisie plus récente. Les photos restent liées à leur version serveur.
  *
  *  2. NI L'EMPREINTE NI LE CONTENU NE PORTENT LES CATALOGUES. Un code ajouté au référentiel
  *     par l'office changerait sinon l'empreinte de TOUS les brouillons ; et les 29 tranches
@@ -59,10 +56,11 @@ export {
   hasUnsentPortalWork,
   clearAllPortalDrafts,
   clearPortalDraft,
+  type PortalSentEntry,
   type PortalSentSnapshot,
   writePortalSent,
   readPortalSent,
-  clearPortalSent,
+  dropPortalSent,
 } from './portal-storage';
 
 /** Temporisation d'écriture. Assez longue pour ne pas écrire à chaque frappe du message,
@@ -178,6 +176,7 @@ export function writePortalDraft(
   serverModules: ObjectWorkspaceModules,
   dirtySlices: PortalSlices,
   note: string,
+  conflicts: WorkspaceModuleId[] = [],
 ): boolean {
   if (!userId) return false;
   return writeRaw(
@@ -187,6 +186,7 @@ export function writePortalDraft(
       fingerprint: fingerprintOf(serverModules, carriedModules(dirtySlices)),
       note,
       modules: stripSlices(dirtySlices),
+      ...(conflicts.length ? { conflicts } : {}),
       baseline: stripSlices(Object.fromEntries(carriedModules(dirtySlices).map((module) => [module, (serverModules as unknown as Record<string, unknown>)[MODULE_KEY_MAP[module]]]))),
       savedAt: new Date().toISOString(),
     }),
@@ -221,7 +221,7 @@ export function readPortalDraft(
   const draft: PortalSlices = {};
   const live = serverModules as unknown as Record<string, unknown>;
   const currentFingerprint = fingerprintOf(serverModules, carried);
-  const conflicts: WorkspaceModuleId[] = [];
+  const conflicts = new Set(payload.conflicts?.filter((module) => carried.includes(module)));
   for (const module of carried) {
     const key = MODULE_KEY_MAP[module];
     const local = payload.modules[module];
@@ -231,19 +231,19 @@ export function readPortalDraft(
         // v1 drafts have no baseline for a safe merge. Preserve the partner's intent and
         // clearly flag the affected slice; never silently throw away what they typed.
         draft[module] = restoreCatalogOptions(local, live[key], key);
-        conflicts.push(module);
+        conflicts.add(module);
         continue;
       }
       const current = stripSlices({ [module]: live[key] })[module];
       const readId = module === 'media' ? galleryReadId(current) : undefined;
       const merged = mergeDraftAgainstServer(withGalleryReadId(base, readId), withGalleryReadId(local, readId), current);
       draft[module] = restoreCatalogOptions(merged.value, live[key], key);
-      if (merged.conflicts.length) conflicts.push(module);
+      if (merged.conflicts.length) conflicts.add(module);
     } else {
       draft[module] = restoreCatalogOptions(module === 'media' ? withGalleryReadId(local, galleryReadId(live[key])) : local, live[key], key);
     }
   }
-  return { draft, note: payload.note, savedAt: payload.savedAt, droppedModules: conflicts };
+  return { draft, note: payload.note, savedAt: payload.savedAt, droppedModules: [...conflicts] };
 }
 
 // ═══════════════ La saisie EN COURS, celle qui n'a pas encore été validée ═══════════════
@@ -269,10 +269,15 @@ export interface PortalFormStore {
   get(key: string): unknown;
   set(key: string, value: unknown): void;
   delete(key: string): void;
+  hasConflict(key: string): boolean;
 }
 
 interface PortalFormPayload {
   fingerprint: string;
+  /** Une modification du tarif ne doit pas invalider la saisie des coordonnées. */
+  fingerprints?: Record<string, string>;
+  /** Saisies prises sur une valeur envoyée, distincte de la version publiée. */
+  basedOnSubmission?: string[];
   forms: Record<string, unknown>;
   /** New photo forms use a stable fingerprint, with the office per-read token excluded. */
   fingerprintVersion?: 2;
@@ -307,6 +312,7 @@ export function readPortalForms(
   userId: string | null,
   objectId: string,
   serverModules: ObjectWorkspaceModules,
+  conflicts?: Map<string, string>,
 ): Record<string, unknown> {
   if (!userId) return {};
   const raw = readRaw(portalFormKey(userId, objectId));
@@ -317,6 +323,23 @@ export function readPortalForms(
     const record = parsed as Partial<PortalFormPayload>;
     const forms = record.forms;
     if (!forms || typeof forms !== 'object' || Array.isArray(forms)) return {};
+    if (record.fingerprints && typeof record.fingerprints === 'object') {
+      const restored: Record<string, unknown> = {};
+      for (const { id, module } of PORTAL_RUBRICS) {
+        const fingerprint = record.fingerprints[id];
+        if (!Object.hasOwn(forms, id) || typeof fingerprint !== 'string') continue;
+        if (fingerprint !== fingerprintOf(serverModules, [module])) {
+          // On conserve uniquement les corrections commencées sur un envoi, à vérifier
+          // explicitement. Les autres formulaires (dont les photos) n'écrasent jamais
+          // une modification de l'office avec des champs périmés.
+          if (!conflicts || module === 'media' || !Array.isArray(record.basedOnSubmission)
+            || !record.basedOnSubmission.includes(id)) continue;
+          conflicts.set(id, fingerprint);
+        }
+        restored[id] = forms[id];
+      }
+      return restored;
+    }
     // L'office a retouché la rubrique depuis : rejouer un formulaire pris sur l'ancienne
     // valeur ferait renvoyer, sans le savoir, une donnée périmée.
     const modules = modulesOfForms(forms);
@@ -333,6 +356,8 @@ export function writePortalForms(
   objectId: string,
   serverModules: ObjectWorkspaceModules,
   forms: Record<string, unknown>,
+  conflicts?: ReadonlyMap<string, string>,
+  publishedModules: ObjectWorkspaceModules = serverModules,
 ): boolean {
   if (!userId) return false;
   if (Object.keys(forms).length === 0) {
@@ -340,8 +365,14 @@ export function writePortalForms(
     return true;
   }
   const modules = modulesOfForms(forms);
+  const savedRubrics = PORTAL_RUBRICS.filter(({ id }) => Object.hasOwn(forms, id));
   const payload: PortalFormPayload = {
     fingerprint: fingerprintOf(serverModules, modules),
+    fingerprints: Object.fromEntries(savedRubrics
+      .map(({ id, module }) => [id, conflicts?.get(id) ?? fingerprintOf(serverModules, [module])])),
+    basedOnSubmission: savedRubrics
+      .filter(({ id, module }) => conflicts?.has(id) || serverModules[MODULE_KEY_MAP[module]] !== publishedModules[MODULE_KEY_MAP[module]])
+      .map(({ id }) => id),
     forms,
     ...(modules.includes('media') ? { fingerprintVersion: 2 as const } : {}),
   };
@@ -361,18 +392,23 @@ export function usePortalFormCache({
   userId,
   objectId,
   serverModules,
+  publishedModules,
   onStorageFailure,
 }: {
   userId: string | null;
   objectId: string;
   serverModules: ObjectWorkspaceModules;
+  publishedModules: ObjectWorkspaceModules;
   /** L'appareil ne peut plus retenir : l'écran doit le DIRE, pas le taire. */
   onStorageFailure?: () => void;
 }): PortalFormStore {
   const serverRef = useRef(serverModules);
   serverRef.current = serverModules;
+  const publishedRef = useRef(publishedModules);
+  publishedRef.current = publishedModules;
   const timerRef = useRef<number | null>(null);
   const formsRef = useRef<Record<string, unknown> | null>(null);
+  const conflictsRef = useRef(new Map<string, string>());
   /** Une écriture est due : c'est ce que le flush de dernière seconde doit poser. */
   const dirtyRef = useRef(false);
   const accountRef = useRef({ userId, objectId });
@@ -383,7 +419,7 @@ export function usePortalFormCache({
   const store = useMemo<PortalFormStore & { flushNow: () => void }>(() => {
     const load = () => {
       if (formsRef.current === null) {
-        formsRef.current = readPortalForms(accountRef.current.userId, accountRef.current.objectId, serverRef.current);
+        formsRef.current = readPortalForms(accountRef.current.userId, accountRef.current.objectId, serverRef.current, conflictsRef.current);
       }
       return formsRef.current;
     };
@@ -399,6 +435,8 @@ export function usePortalFormCache({
         accountRef.current.objectId,
         serverRef.current,
         formsRef.current ?? {},
+        conflictsRef.current,
+        publishedRef.current,
       );
       if (!written && accountRef.current.userId) failureRef.current?.();
     };
@@ -412,12 +450,14 @@ export function usePortalFormCache({
     };
     return {
       get: (key) => load()[key],
+      hasConflict: (key) => load()[key] !== undefined && conflictsRef.current.has(key),
       set: (key, value) => {
         load()[key] = value;
         schedule();
       },
       delete: (key) => {
         delete load()[key];
+        conflictsRef.current.delete(key);
         schedule();
       },
       flushNow: commit,
@@ -441,7 +481,7 @@ interface DraftEditor {
 export interface UsePortalDraftInput {
   userId: string | null;
   objectId: string;
-  /** Les modules tels que le SERVEUR les rend (cache React Query), JAMAIS `editor.baseline`. */
+  /** Les données de référence à l'ouverture, hors saisies locales non envoyées. */
   serverModules: ObjectWorkspaceModules;
   editor: DraftEditor;
   /** L'appareil ne peut plus retenir (quota plein) : l'écran doit le DIRE. */
@@ -467,8 +507,8 @@ export interface UsePortalDraftResult {
 /**
  * Restaure au montage, puis enregistre en différé chaque changement.
  *
- * Monté sous `key={objectId}` par l'appelant : `useObjectEditorState` est init-once et ne
- * resynchronise jamais, la restauration n'a donc qu'UNE occasion de s'exécuter.
+ * La page remonte l'éditeur par compte et par fiche. La reprise accompagne chaque
+ * initialisation de l'éditeur, y compris quand React rejoue les effets de montage.
  */
 export function usePortalDraft({
   userId,
@@ -482,7 +522,7 @@ export function usePortalDraft({
   const [discardedModules, setDiscardedModules] = useState<WorkspaceModuleId[]>([]);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [cleared, setCleared] = useState(0);
-  const restoredRef = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   // Les dernières valeurs, lues par l'effet de restauration SANS le faire dépendre d'elles :
   // il ne doit s'exécuter qu'une fois, et un `editor` recréé à chaque rendu le relancerait
@@ -497,9 +537,9 @@ export function usePortalDraft({
   useEffect(() => {
     // Pas encore de compte : la session arrive APRÈS le premier rendu. Sortir en marquant
     // la restauration « faite » armait un piège muet — le brouillon n'était jamais relu.
-    if (!userId || restoredRef.current) return;
-    restoredRef.current = true;
+    if (!userId) return;
     const stored = readPortalDraft(userId, objectId, serverRef.current);
+    setRestored(true);
     if (!stored) {
       // Une clé présente que la lecture a refusée = un brouillon d'une autre VERSION du
       // schéma : rien n'en est réutilisable, mais le silence ferait croire à une perte
@@ -543,9 +583,9 @@ export function usePortalDraft({
   const pendingWriteRef = useRef<(() => string | null) | null>(null);
 
   useEffect(() => {
-    // Tant que la restauration n'a pas eu lieu, écrire écraserait le brouillon stocké
-    // par un état vide — précisément celui qu'on vient de lire.
-    if (!restoredRef.current || !userId) return;
+    // Attendre le rendu qui porte les valeurs reprises. Un nettoyage d'effet au premier
+    // montage (StrictMode) ne doit jamais écrire l'état vide par-dessus le brouillon.
+    if (!restored || !userId) return;
     const empty = Object.keys(dirtySlices).length === 0 && note.trim() === '';
     const write = (): string | null => {
       if (empty) {
@@ -553,7 +593,7 @@ export function usePortalDraft({
         removeRaw(portalDraftKey(userId, objectId));
         return null;
       }
-      const written = writePortalDraft(userId, objectId, serverRef.current, dirtySlices, note);
+      const written = writePortalDraft(userId, objectId, serverRef.current, dirtySlices, note, discardedModules);
       if (!written) {
         failureRef.current?.();
         return null;
@@ -575,7 +615,7 @@ export function usePortalDraft({
     return () => window.clearTimeout(timer);
     // `signature` remplace `dirtySlices` : l'objet est recréé à chaque rendu de l'éditeur.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, note, userId, objectId, cleared]);
+  }, [signature, note, userId, objectId, cleared, restored, discardedModules]);
 
   useFlushOnHide(() => {
     pendingWriteRef.current?.();

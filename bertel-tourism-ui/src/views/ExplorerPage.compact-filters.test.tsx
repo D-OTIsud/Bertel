@@ -17,7 +17,6 @@ jest.mock('../components/explorer/FiltersPanel', () => ({
 jest.mock('../components/explorer/ExplorerActiveFilters', () => ({ ExplorerActiveFilters: () => null }));
 jest.mock('../components/explorer/ResultsList', () => ({ ResultsList: () => null }));
 jest.mock('../components/explorer/MapPanel', () => ({ MapPanel: () => null }));
-jest.mock('../components/explorer/NameMatchBand', () => ({ NameMatchBand: () => null }));
 jest.mock('@/features/explorer/export/ExportExcelModal', () => ({ ExportExcelModal: () => null }));
 
 function page(totalCount: number) {

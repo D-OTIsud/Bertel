@@ -13,13 +13,15 @@ export function getAppMapStyle(mode: MapLayerMode): string {
 }
 
 // The fallback URLs (no NEXT_PUBLIC_MAP_STYLE_* configured) are ordinary vector styles, not
-// satellite imagery or a real topo map — label them honestly. A configured custom style keeps
-// the "Satellite"/"Topo" label, since it's then whatever the org actually set up.
-const SATELLITE_LABEL = env.mapStyles.satellite === DEFAULT_MAP_STYLES.satellite ? 'Plan détaillé' : 'Satellite';
-const TOPO_LABEL = env.mapStyles.topo === DEFAULT_MAP_STYLES.topo ? 'Plan clair' : 'Topo';
+// satellite imagery or a real topo map — label them by what they show (the default "classic"
+// one only draws the island outline at this zoom). A configured custom style keeps the
+// "Plan"/"Satellite"/"Topo" label, since it's then whatever the org actually set up.
+const CLASSIC_LABEL = env.mapStyles.classic === DEFAULT_MAP_STYLES.classic ? 'Contour' : 'Plan';
+const SATELLITE_LABEL = env.mapStyles.satellite === DEFAULT_MAP_STYLES.satellite ? 'Détaillé' : 'Satellite';
+const TOPO_LABEL = env.mapStyles.topo === DEFAULT_MAP_STYLES.topo ? 'Clair' : 'Topo';
 
 export const MAP_LAYER_OPTIONS: Array<{ mode: MapLayerMode; label: string }> = [
-  { mode: 'classic', label: 'Plan' },
+  { mode: 'classic', label: CLASSIC_LABEL },
   { mode: 'satellite', label: SATELLITE_LABEL },
   { mode: 'topo', label: TOPO_LABEL },
 ];

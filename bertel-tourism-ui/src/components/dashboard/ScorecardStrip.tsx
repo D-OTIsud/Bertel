@@ -11,13 +11,16 @@ interface Props {
   crmPending?: boolean;
   onRetryCrm?: () => void;
   providerOnly?: boolean;
+  /** Les fiches comptées par les chiffres, par exemple « Fiches publiées et brouillons ». */
+  scope?: string;
 }
 
 const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 20 });
 
-function RegistrationTrend({ count, change }: { count: number; change: number | null }) {
+function RegistrationTrend({ count, change, scope }: { count: number; change: number | null; scope?: string }) {
   return (
     <p className="summary-stat__sub">
+      {scope && <span>{scope}</span>}
       <strong>+{nf.format(count)} sur les 30 derniers jours</strong>
       {change != null && (
         <span>{change < 0 ? '−' : '+'}{nf.format(Math.abs(change))} % par rapport aux 30 jours précédents</span>
@@ -26,12 +29,12 @@ function RegistrationTrend({ count, change }: { count: number; change: number | 
   );
 }
 
-function AverageCompletion({ data }: Pick<Props, 'data'>) {
+function AverageCompletion({ data, scope }: Pick<Props, 'data' | 'scope'>) {
   // The aggregate is the server's mean, not a count of complete objects.
   // Per-type data can cover only a subset, so it cannot supply the missing share.
   return (
     <article className="summary-stat" aria-live="polite" aria-atomic="true">
-      <h3 className="summary-stat__label">Remplissage moyen des champs essentiels</h3>
+      <h2 className="summary-stat__label">Remplissage moyen des champs essentiels</h2>
       {data.total === 0 ? (
         <p className="summary-stat__sub">Aucun relevé sur cette période.</p>
       ) : (
@@ -39,14 +42,14 @@ function AverageCompletion({ data }: Pick<Props, 'data'>) {
           {data.avg_completeness == null
             ? <strong>Indisponible</strong>
             : <strong className="summary-stat__value">{nf.format(data.avg_completeness)} %</strong>}
-          <p className="summary-stat__sub">Proportion de fiches complètes non disponible.</p>
+          {scope && <p className="summary-stat__sub">{scope}</p>}
         </>
       )}
     </article>
   );
 }
 
-function CrmSummary({ crmOpen, crmPending, onRetryCrm, providerOnly }: Omit<Props, 'data'>) {
+function CrmSummary({ crmOpen, crmPending, onRetryCrm, providerOnly }: Omit<Props, 'data' | 'scope'>) {
   const titleId = useId();
   // Only recent requests and open tasks drive the alert. Older and undated
   // requests remain visible separately and must not trigger an all-clear.
@@ -87,20 +90,21 @@ function CrmSummary({ crmOpen, crmPending, onRetryCrm, providerOnly }: Omit<Prop
   );
 }
 
-export function ScorecardStrip({ data, ...crm }: Props) {
+export function ScorecardStrip({ data, scope, ...crm }: Props) {
   return (
     <section className="dashboard-summary" aria-label="Résumé du tableau de bord">
       <div className="summary-stats">
         <article className="summary-stat">
-          <h3 className="summary-stat__label">Inscrits SIT</h3>
+          <h2 className="summary-stat__label">Inscrits SIT</h2>
           <strong className="summary-stat__value">{nf.format(data.total)}</strong>
-          <RegistrationTrend count={data.delta_30d} change={data.delta_pct} />
+          {/* One paragraph: the three stats share label, value and detail rows. */}
+          <RegistrationTrend count={data.delta_30d} change={data.delta_pct} scope={scope} />
         </article>
-        <AverageCompletion data={data} />
+        <AverageCompletion data={data} scope={scope} />
         <article className="summary-stat">
-          <h3 className="summary-stat__label">Classés / labellisés</h3>
+          <h2 className="summary-stat__label">Classés / labellisés</h2>
           <strong className="summary-stat__value">{nf.format(data.distinctions)}</strong>
-          <p className="summary-stat__sub">{nf.format(data.distinctions_pct)} % du corpus</p>
+          <p className="summary-stat__sub">{nf.format(data.distinctions_pct)} % {scope ? `des ${scope.charAt(0).toLowerCase()}${scope.slice(1)}` : 'du corpus'}</p>
         </article>
       </div>
       <CrmSummary {...crm} />

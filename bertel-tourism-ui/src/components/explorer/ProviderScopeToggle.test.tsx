@@ -25,7 +25,7 @@ it.each([['explorateur', useExplorerStore], ['dashboard', useDashboardExplorerSt
   expect(toggle).toHaveAttribute('aria-checked', 'true');
   await waitFor(() => expect(saveProviderPreference).toHaveBeenCalledWith(true));
   await waitFor(() => expect(toggle).not.toBeDisabled());
-  fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Tout effacer' }));
   expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
 

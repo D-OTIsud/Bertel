@@ -219,25 +219,47 @@
 
 
 .object-detail-view {
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   --detail-hero-mosaic-height: clamp(300px, 27vw, 400px);
 }
 
+/* Audit 3.4 : la barre d'onglets reste en haut de la fiche, sur une ligne qui défile en largeur. */
+.drawer__content--preview:has(.drawer-detail-tabs) {
+  padding-top: 0;
+}
+
 .drawer-detail-tabs {
-  position: static;
-  z-index: auto;
+  position: sticky;
+  top: 0;
+  z-index: 4;
   margin: 0;
-  padding: 0;
+  padding: 0.35rem 0 0;
   border-bottom: 1px solid var(--line-soft);
-  background: transparent;
+  background: var(--bg);
   backdrop-filter: none;
 }
 
 .drawer-detail-tabs__inner {
+  position: relative;
+  flex-wrap: nowrap;
   gap: 2px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+}
+
+.drawer-header__actions .avatar-chip,
+.drawer__content--preview .status-pill {
+  font-size: 0.8125rem;
+}
+
+.drawer__content--preview [id^='detail-section'] {
+  scroll-margin-top: 56px;
 }
 
 .drawer-detail-tab {
+  flex: none;
   min-height: 40px;
   padding: 0 0.875rem;
   border-color: transparent;
@@ -436,7 +458,7 @@
   min-height: 36px;
   padding: 0 0.72rem;
   border-radius: 10px;
-  font-size: 0.84rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -470,7 +492,7 @@
 }
 
 .detail-aside .detail-contact-card__value {
-  font-size: 0.87rem;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.45;
 }
@@ -557,6 +579,56 @@
 
   .drawer-header__actions > .drawer-header__icon-btn--plain:last-child {
     margin-left: auto;
+  }
+
+  /* Audit 3.4 : sur téléphone, le nom et « Fermer » sur la première ligne, le reste dans un menu. */
+  .drawer-header.drawer-header--compact {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .drawer-header--compact .drawer-header__left {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .drawer-header--compact .drawer-header__actions {
+    position: relative;
+    flex: none;
+    flex-wrap: nowrap;
+    width: auto;
+  }
+
+  .drawer-header--compact .drawer-header__icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .drawer-header__menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    display: grid;
+    justify-items: stretch;
+    gap: 0.5rem;
+    min-width: 220px;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-m);
+  }
+
+  .drawer-header__menu > .status-pill {
+    justify-self: start;
+  }
+
+  .drawer-header__menu > button {
+    min-height: 44px;
+    height: 44px;
+    justify-content: flex-start;
   }
 
   .drawer__content {

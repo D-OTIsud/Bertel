@@ -29,8 +29,16 @@
 .help-search-switch svg { flex: none; }
 .help-clear:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
 .help-chips {
-  display: flex; gap: 8px; overflow-x: auto; scroll-padding-inline: 6px;
-  margin: 8px -6px; padding: 6px; scrollbar-width: thin;
+  display: flex; flex-wrap: wrap; gap: 8px;
+  margin: 8px -6px; padding: 6px;
+}
+/* Téléphone : une ligne qui défile, avec un fondu à la place de la barre (audit 3.12). */
+@media (max-width: 640px) {
+  .help-chips {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    padding-inline-end: 32px; scroll-padding-inline: 6px 32px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
 }
 .help-chip {
   flex: none; min-block-size: 44px; min-inline-size: 44px; max-inline-size: calc(100% - 6px);
@@ -51,8 +59,8 @@
   .help-chip[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
 }
 .help-chip--on { font-weight: 700; background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
-.help-section { margin-bottom: 24px; }
-.help-section__title { font-size: 1.05rem; font-weight: 600; color: var(--ink); margin: 0 0 10px; }
+.help-section { margin: 32px 0 24px; }
+.help-section__title { font-size: 1.25rem; font-weight: 700; color: var(--ink); margin: 0 0 12px; padding-block-end: 8px; border-bottom: 2px solid var(--primary); }
 .help-count { color: var(--ink-3); font-size: 0.875rem; margin: 0 0 12px; }
 .help-qa { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-bottom: 8px; }
 .help-qa--open { border-color: var(--line-strong); }
@@ -127,6 +135,10 @@
   border-bottom: 1px solid var(--line);
 }
 .contributors td { padding: 0.6rem 0; border-bottom: 1px solid var(--line-soft, var(--line)); }
+/* Sans cet écart, « 38 » et « 5 oct. » se lisent « 385 oct. ». */
+.contributors th + th, .contributors td + td { padding-left: 0.75rem; }
+/* La classe seule ne l'emporte pas sur `.contributors th { text-align: left }`. */
+.contributors th.contributors__num { text-align: right; }
 .contributors tr:last-child td { border-bottom: 0; }
 .contributors__num { text-align: right; font-variant-numeric: tabular-nums; }
 .contributors__span { color: var(--ink-2); white-space: nowrap; }
@@ -188,7 +200,7 @@
    durées, pas à des pourcentages, sans quoi l'exemple ne démontrerait rien. */
 .nettime { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.35rem; }
 .nettime__label {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -207,13 +219,14 @@
   justify-content: center;
   overflow: hidden;
   white-space: nowrap;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 0 0.4rem;
 }
 .nettime__seg--work { background: var(--surface-2); color: var(--ink-2); }
 /* L'attente prestataire est la part DÉDUITE : elle se distingue, sans crier — ce n'est pas
    une faute de l'équipe, c'est du temps qui ne lui appartient pas. */
-.nettime__seg--wait { background: var(--warn); color: var(--surface); }
+.nettime__seg--wait { background: var(--warn); color: var(--ink); }
+.nettime__value { margin: 0.35rem 0; font-family: var(--font-display), sans-serif; font-size: 1.6rem; font-weight: 600; color: var(--ink); }
 .nettime__calc { margin: 0; font-size: 0.84rem; color: var(--ink-2); }
 .nettime__calc b { color: var(--ink); padding: 0 0.15rem; }

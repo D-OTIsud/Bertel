@@ -35,7 +35,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.portal-shell__brand-text .eyebrow { font-size: 0.62rem; line-height: 1.2; margin-bottom: 0; }
+.portal-shell__brand-text .eyebrow { font-size: 0.75rem; line-height: 1.2; margin-bottom: 0; }
 .portal-shell__user { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .portal-shell__user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portal-shell__main {
@@ -139,7 +139,8 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
     gap: 32px;
     align-items: start;
   }
-  .portal-hub-list { position: sticky; top: 72px; } /* 56 px de barre + 16 px d'air */
+  /* 56 px de barre + 16 px d'air ; la liste, plus haute qu'un petit écran, défile en elle-même. */
+  .portal-hub-list { position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow-y: auto; }
   .portal-panel { max-width: 66ch; }               /* longueur de ligne lisible */
   .portal-shell .primary-button,
   .portal-shell .ghost-button { width: auto; }
@@ -214,6 +215,8 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
   color: inherit;
   text-decoration: none;
 }
+button.portal-task__link { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.portal-task__body .badge { justify-self: start; margin-top: 6px; white-space: normal; }
 /* Une rubrique indisponible n'est pas cliquable : ouvrir un écran qui ne peut rien
    enregistrer serait un bouton qui échoue. */
 .portal-task__link--off { cursor: default; opacity: 0.75; }
@@ -240,19 +243,16 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
 }
 .portal-progress__track > span { display: block; height: 100%; background: var(--teal); }
 
-/* ---- « Pour compléter », retours de l'office, remerciement, vérification ---- */
-.portal-todo,
+/* ---- Retours de l'office, remerciement, vérification ---- */
 .portal-returns,
 .portal-thanks,
 .portal-verify,
 .portal-photos,
 .portal-managed { padding: 16px; display: grid; gap: 10px; }
-.portal-todo h2,
 .portal-returns h2,
 .portal-thanks h2,
 .portal-verify h2,
 .portal-photos h2 { margin: 0; font-family: var(--font-display), sans-serif; font-size: 1rem; }
-.portal-todo .ghost-button { justify-content: flex-start; }
 .portal-returns ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .portal-returns p { margin: 0; }
 .portal-returns blockquote {
@@ -280,7 +280,7 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
   position: absolute;
   left: 8px;
   bottom: 8px;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 700;
   background: var(--surface);
   padding: 3px 8px;
@@ -304,7 +304,7 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
   font-size: 1.05rem;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--field-border);
   border-radius: 8px;
 }
 .portal-input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
@@ -343,7 +343,7 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
   gap: 12px;
   min-height: 56px;
   padding: 12px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 1rem;
@@ -363,7 +363,7 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
   min-height: 48px;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   background: var(--surface);
   color: inherit;
   font: inherit;
@@ -390,6 +390,8 @@ html:has(.portal-shell) { scroll-padding-bottom: calc(140px + env(safe-area-inse
 .portal-week__name { margin: 0; font-weight: 700; }
 .portal-slot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .portal-slot > label { color: var(--ink-2); font-size: 0.95rem; }
+/* Les deux heures tiennent sur une ligne dès 320 px. */
+.portal-slot > input { flex: 1 1 6rem; min-width: 0; max-width: 9rem; }
 
 /* ---- La barre d'envoi. `sticky`, JAMAIS `fixed` : un élément fixe saute au-dessus du
    clavier iOS et se retrouve au milieu de l'écran pendant la saisie. Aucun ancêtre de

@@ -13,7 +13,7 @@ describe('EditorNav', () => {
   it('fires onSelect with the section number when an item is clicked', () => {
     const onSelect = jest.fn();
     render(<EditorNav groups={makeSections('HEB')} activeNum="01" onSelect={onSelect} />);
-    fireEvent.click(screen.getByText('Médias'));
+    fireEvent.click(screen.getByRole('button', { name: /^Médias/ }));
     expect(onSelect).toHaveBeenCalledWith('05');
   });
 });
@@ -41,16 +41,18 @@ describe('EditorNav mobile select', () => {
     );
     const select = screen.getByRole('combobox', { name: 'Aller à la section' }) as HTMLSelectElement;
     const text = (value: string) => Array.from(select.options).find((option) => option.value === value)?.textContent;
-    expect(text('02')).toMatch(/^02 · .+ · à corriger$/);
-    expect(text('04')).toMatch(/^04 · .+ · conseil$/);
-    expect(text('05')).toMatch(/^05 · Médias$/);
-    expect(screen.getByRole('button', { name: /02 .*à corriger.*40%/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /04 .*conseil.*80%/ })).toBeInTheDocument();
+    expect(text('02')).toBe('Localisation · bloque la publication');
+    expect(text('04')).toBe('Descriptions & langues parlées · à compléter');
+    expect(text('05')).toBe('Médias · complet');
+    // Audit 3.5 — aucun numéro affiché : ils sautaient 07, 12 et 20.
+    expect(screen.queryByText('05')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Localisation .*bloque la publication.*40%/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Descriptions .*à compléter.*80%/ })).toBeInTheDocument();
   });
 
-  it('mobileOptionLabel conserve la numérotation et la mention « Non applicable »', () => {
-    expect(mobileOptionLabel('09', 'Démarche durable', 'na')).toBe('09 · Démarche durable — Non applicable');
-    expect(mobileOptionLabel('02', 'Localisation', 'req')).toBe('02 · Localisation · à corriger');
+  it('mobileOptionLabel dit l’état en toutes lettres, sans numéro', () => {
+    expect(mobileOptionLabel('Démarche durable', 'na')).toBe('Démarche durable — Non applicable');
+    expect(mobileOptionLabel('Localisation', 'req')).toBe('Localisation · bloque la publication');
   });
 
   it('fires onSelect when picking a distant section from the select', () => {
@@ -88,5 +90,20 @@ describe('EditorNav tools', () => {
     render(<EditorNav groups={makeSections('HEB')} activeNum="01" onSelect={() => {}} tools={TOOLS} onToolSelect={onToolSelect} />);
     fireEvent.click(screen.getByText('Versions / historique'));
     expect(onToolSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('EditorNav mobile select : parcourir n’emporte pas le clavier', () => {
+  it('garde le clavier sur la liste pendant un parcours aux flèches, puis suit Entrée', () => {
+    const onSelect = jest.fn();
+    const { rerender } = render(<EditorNav groups={makeSections('HEB')} activeNum="01" onSelect={onSelect} />);
+    const select = screen.getByRole('combobox', { name: 'Aller à la section' });
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    fireEvent.change(select, { target: { value: '02' } });
+    expect(onSelect).toHaveBeenLastCalledWith('02', { focus: false });
+    // La page suit la section choisie : la liste l’affiche.
+    rerender(<EditorNav groups={makeSections('HEB')} activeNum="02" onSelect={onSelect} />);
+    fireEvent.keyDown(select, { key: 'Enter' });
+    expect(onSelect).toHaveBeenLastCalledWith('02');
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Mail, PlugZap, Save, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, PlugZap, Save, ShieldCheck } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useSessionStore } from '../../store/session-store';
 import {
@@ -110,7 +110,6 @@ export function SmtpSettings() {
     <section className="settings-pane settings-admin" aria-labelledby="smtp-title">
       <header className="settings-pane__head settings-admin__header">
         <div className="settings-admin__title-group">
-          <span className="settings-admin__icon"><Mail size={22} aria-hidden="true" /></span>
           <div>
             <h2 id="smtp-title">E-mails &amp; SMTP</h2>
             <p>Configurez l’envoi des listes et des notifications de Bertel.</p>

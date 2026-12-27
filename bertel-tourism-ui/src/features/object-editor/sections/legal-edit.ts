@@ -253,6 +253,11 @@ export function hasExpiringRequiredDocument(records: ObjectWorkspaceLegalRecord[
   return records.some((record) => isRequiredDocumentExpiringSoon(record, today));
 }
 
+/** First lapsed (expired or revoked) document, mandatory or not: it is announced, never blocking. */
+export function findLapsedDocument(records: ObjectWorkspaceLegalRecord[], today: string): LegalExpiryFlag | null {
+  return records.map((record) => computeLegalExpiryFlag(record, today)).find((flag) => flag.tone === 'expired') ?? null;
+}
+
 /** Human-readable validity summary for a document display row. */
 export function formatLegalValidity(record: ObjectWorkspaceLegalRecord): string {
   if (isLegalRecordForever(record)) {

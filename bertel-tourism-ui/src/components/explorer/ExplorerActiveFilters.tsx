@@ -159,10 +159,12 @@ export function ExplorerActiveFilters({
     );
   };
 
-  const dynamicScope = 'Liste dynamique : critères appliqués supportés ; période et statut de publication non transmis.';
+  const dynamicScope = 'Liste dynamique : elle se met à jour toute seule avec ces critères. La période et le statut de publication n’y sont pas repris.';
   const bridgeScope = 'Vers Explorer : critères appliqués supportés et statut effectif ; période et valeurs mémorisées non transmises.';
   const hasDynamicAction = chips.length > 0 && canCreateDynamicList;
-  const hasResetAction = chips.length > 0 || periodActive;
+  // Sur Explorer, le seul « Tout effacer » est dans l'en-tête des filtres (audit 3.2).
+  const hasResetAction = contextPage === 'dashboard' && (chips.length > 0 || periodActive);
+  const hasActions = hasDynamicAction || hasResetAction || showExplorerBridge;
   const actionScope = <>
     {hasDynamicAction && <p>{dynamicScope}</p>}
     {showExplorerBridge && <p>{bridgeScope}</p>}
@@ -179,7 +181,7 @@ export function ExplorerActiveFilters({
           type="button"
           className="ghost-button active-filter-strip__reset"
           disabled={savingDynamic}
-          title="Créer une liste à partir des critères appliqués supportés"
+          title="Créer une liste qui se met à jour toute seule avec ces critères"
           aria-describedby={scopeId}
           onClick={() => void saveDynamic()}
         >
@@ -239,11 +241,11 @@ export function ExplorerActiveFilters({
         </div>}
       </div>
       {hasDynamicAction && <span id={scopeId} className="sr-only">{dynamicScope}</span>}
-      <div className={cn('explorer-active-filters__actions', compact && 'ml-auto')}>
+      {hasActions && <div className={cn('explorer-active-filters__actions', compact && 'ml-auto')}>
         {compactActions
           ? <ExplorerFilterPopover label="Actions sur les critères" actions>{actionButtons}</ExplorerFilterPopover>
           : actionButtons}
-      </div>
+      </div>}
     </div>
   );
   return <>{disclosure}{strip}</>;

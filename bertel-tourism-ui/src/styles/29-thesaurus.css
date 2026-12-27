@@ -11,12 +11,12 @@
 .thesaurus__tabs button.is-active { border-bottom-color: var(--teal); color: var(--teal); font-weight: 700; }
 .thesaurus__toolbar { display: flex; align-items: flex-end; gap: 12px; }
 .thesaurus label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); min-width: 0; }
-.thesaurus input:not([type="checkbox"]), .thesaurus textarea, .thesaurus select { width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.thesaurus input:not([type="checkbox"]), .thesaurus textarea, .thesaurus select { width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--field-border); border-radius: var(--radius); padding: 8px 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 .thesaurus textarea { resize: vertical; }
 .thesaurus input:focus-visible, .thesaurus textarea:focus-visible, .thesaurus select:focus-visible, .thesaurus button:focus-visible, .thesaurus summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 .thesaurus input:disabled { opacity: .7; background: var(--surface-soft); }
 .thesaurus button { flex-shrink: 0; }
-.thesaurus .primary-button, .thesaurus .ghost-button { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+.thesaurus .primary-button, .thesaurus .ghost-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
 .thesaurus__search { flex: 1; min-width: 170px; }
 .thesaurus__search > div { display: flex; gap: 6px; }
 .thesaurus__layout { display: grid; grid-template-columns: minmax(200px, .7fr) minmax(0, 1.7fr); align-items: start; gap: 20px; }
@@ -28,7 +28,14 @@
 .thesaurus__concept strong { font-size: 13px; font-weight: 600; }
 .thesaurus__concept small { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
 .thesaurus__lifecycle { flex-shrink: 0; }
-.thesaurus__lifecycle.is-retired, .thesaurus__lifecycle.is-deprecated { color: var(--warning); }
+.thesaurus__lifecycle.is-retired, .thesaurus__lifecycle.is-deprecated { color: var(--warn-ink); }
+.thesaurus__parts { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
+.thesaurus__parts button { min-height: 40px; padding: 6px 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.thesaurus__parts button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-s); }
+.thesaurus__parts button span { color: var(--text-muted); font-weight: 400; }
+.thesaurus__part { display: flex; flex-direction: column; gap: 16px; }
+.thesaurus__part[hidden] { display: none; }
+@media (pointer: coarse) { .thesaurus__parts button { min-height: 44px; } }
 .thesaurus__pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 14px; color: var(--text-muted); font-size: 11px; }
 .thesaurus__pagination .ghost-button { font-size: 10.5px; padding: 5px; }
 .thesaurus__detail { min-width: 0; }
@@ -42,7 +49,7 @@
 .thesaurus__language { display: flex; flex-direction: column; gap: 10px; }
 .thesaurus__language > .thesaurus__section-line { align-items: center; }
 .thesaurus__language strong { font-size: 12px; }
-.thesaurus__language .ghost-button { min-height: 26px; padding-block: 2px; }
+.thesaurus__language .ghost-button { padding-block: 2px; }
 .thesaurus__add-language { display: flex; align-items: flex-end; gap: 8px; }
 .thesaurus__add-language label { max-width: 180px; }
 .thesaurus__section { border-top: 1px solid var(--line); padding-top: 12px; }

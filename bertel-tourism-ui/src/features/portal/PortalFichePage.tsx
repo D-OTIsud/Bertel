@@ -24,6 +24,7 @@ import { PageSkeleton } from '../../components/common/PageSkeleton';
 import { PortalFicheEditor } from './PortalFicheEditor';
 import { resolvePortalArchetype } from './portal-rubrics';
 import { loadObjectWorkspace } from '../../hooks/useExplorerQueries';
+import { useSessionStore } from '../../store/session-store';
 import { getPortalSectionVisibility, listMyPortalFiches, listMySubmissions } from '../../services/portal';
 
 /** La langue de saisie du portail. Constante de module : la clé de cache doit être stable. */
@@ -34,6 +35,7 @@ const WORKSPACE_STALE_MS = 60_000;
 
 export function PortalFichePage({ objectId }: { objectId: string }) {
   const queryClient = useQueryClient();
+  const userId = useSessionStore((state) => state.userId);
 
   const workspace = useQuery({
     queryKey: ['object-workspace', objectId, PORTAL_LANGS],
@@ -56,7 +58,9 @@ export function PortalFichePage({ objectId }: { objectId: string }) {
   // cacherait au partenaire sa fiche ET son brouillon, tous deux présents sur l'appareil,
   // et la phrase « Pas de connexion. Vos modifications sont conservées ici. » n'aurait
   // jamais l'occasion de s'afficher.
-  if (!workspace.data) {
+  // L'historique d'abord : c'est lui qui dit quelles valeurs envoyées reposer dans les
+  // champs, à l'ouverture de la fiche. Hors connexion, on n'attend pas.
+  if (!workspace.data || submissions.isLoading || visibility.isLoading) {
     if (workspace.isError || visibility.isError) {
       return (
         <EmptyState
@@ -102,9 +106,8 @@ export function PortalFichePage({ objectId }: { objectId: string }) {
   const list = fiches.data ?? [];
   return (
     <PortalFicheEditor
-      // La clé garantit un état d'édition NEUF par fiche : `useObjectEditorState` est
-      // init-once et ne resynchronise jamais.
-      key={objectId}
+      // Les valeurs envoyées et les saisies locales appartiennent à ce compte et cette fiche.
+      key={JSON.stringify([userId, objectId])}
       objectId={objectId}
       archetype={archetype}
       resource={resource}

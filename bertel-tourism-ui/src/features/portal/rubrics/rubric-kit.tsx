@@ -177,6 +177,7 @@ export function useRubricForm<T>(formKey: string, read: () => T, cache?: PortalF
  */
 export interface PortalFormCache {
   get(key: string): unknown;
+  hasConflict?(key: string): boolean;
   set(key: string, value: unknown): void;
   delete(key: string): void;
 }

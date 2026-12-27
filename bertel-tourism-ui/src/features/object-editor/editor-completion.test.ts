@@ -6,6 +6,7 @@ import {
   computeSectionCompletions,
 } from './editor-completion';
 import { allowAll, fullModulesFixture } from './sections/section-fixture.test-utils';
+import type { ArchetypeCode } from './archetypes';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
 
 /** Clone the fixture's lone photo `count` times (only the first is the cover). */
@@ -82,6 +83,87 @@ describe('editor completion — per-section scoring (nav rows)', () => {
     draft.descriptions.object.description.values = { fr: 'Desc' };
 
     expect(computeNavHint('04', draft, 50)).toMatch(/EN/);
+  });
+});
+
+describe('une règle par section : complet, à compléter, facultatif', () => {
+  const row = (num: string, draft: ObjectWorkspaceModules, archetype: ArchetypeCode = 'HEB', typeCode = 'HOT') =>
+    computeSectionCompletions(draft, [{ num, label: num }], archetype, typeCode)[0];
+
+  it('§05 attend le nombre de photos visé', () => {
+    const draft = fullModulesFixture();
+    expect(row('05', draft)).toMatchObject({ pct: 50, stat: 'warn' });
+    expect(computeNavHint('05', draft, 50, 'HEB', 'HOT')).toBe('1/4');
+    expect(row('05', withPhotos(draft, 4)).stat).toBe('ok');
+  });
+
+  it('§06 d’un restaurant sans couverts ni menu est à compléter', () => {
+    const draft = fullModulesFixture();
+    draft.capacityPolicies.capacityItems = [];
+    draft.menus.items = [];
+    expect(row('06', draft, 'RES', 'RES').stat).toBe('warn');
+  });
+
+  it('§06 d’un événement demande une date : une occurrence vide ne compte pas', () => {
+    const draft = fullModulesFixture();
+    draft.event.startDate = '';
+    draft.event.occurrences = [{ recordId: null, startAt: '', endAt: '', state: 'scheduled' }];
+    expect(row('06', draft, 'FMA', 'FMA')).toMatchObject({ pct: 0, stat: 'warn' });
+    draft.event.occurrences = [{ recordId: null, startAt: '', endAt: '2026-07-01T18:00', state: 'scheduled' }];
+    expect(row('06', draft, 'FMA', 'FMA').stat).toBe('ok');
+  });
+
+  it('§17 demande le rôle éditeur : un partenaire seul ne suffit pas', () => {
+    const draft = fullModulesFixture();
+    draft.relationships.organizationLinks = [{ ...draft.relationships.organizationLinks[0], roleId: 'contributor', roleCode: 'contributor' }];
+    expect(row('17', draft).stat).toBe('warn');
+  });
+
+  it('§07, §11, §17 et §19 suivent ce que la section demande', () => {
+    const draft = fullModulesFixture();
+    draft.capacityPolicies.groupPolicy = { minSize: '', maxSize: '', groupOnly: false, notes: '' };
+    draft.memberships.items = [];
+    draft.providerFollowUp.notes = [];
+    expect(row('07', draft).stat).toBe('ok');
+    expect(row('17', draft).stat).toBe('ok');
+    expect(row('19', draft).stat).toBe('ok');
+    draft.tags.displayed = [];
+    expect(row('11', draft).stat).toBe('warn');
+  });
+
+  it('§18 reste à compléter sans SIRET ou avec un justificatif obligatoire expiré', () => {
+    const draft = fullModulesFixture();
+    expect(row('18', draft).stat).toBe('warn');
+    expect(computeNavHint('18', draft, 100, 'HEB', 'HOT')).toBe('Sans SIRET');
+    expect(row('18', draft, 'ITI', 'ITI').stat).toBe('ok');
+    draft.legal.records = [{
+      recordId: 'ass', typeId: 't', typeCode: 'insurance', typeLabel: 'Assurance', category: 'assurance',
+      isPublic: false, isRequired: true, valueJson: '{}', documentId: '', documentUrl: '', documentTitle: '',
+      validFrom: '2020-01-01', validTo: '2020-12-31', validityMode: 'fixed', status: 'valid',
+      documentRequestedAt: '', documentDeliveredAt: '', note: '', daysUntilExpiry: '',
+    }];
+    expect(row('18', draft, 'ITI', 'ITI').stat).toBe('warn');
+    expect(computeNavHint('18', draft, 100, 'ITI', 'ITI')).toBe('Expiré');
+    // Une pièce facultative périmée se signale aussi : aucun type n'est plus obligatoire.
+    draft.legal.records = [{ ...draft.legal.records[0], isRequired: false }];
+    expect(row('18', draft, 'ITI', 'ITI').stat).toBe('warn');
+    expect(computeNavHint('18', draft, 100, 'ITI', 'ITI')).toBe('Expiré');
+  });
+
+  it('une section facultative encore vide n’est ni complète ni à compléter', () => {
+    const draft = fullModulesFixture();
+    draft.places.items = [];
+    draft.location.zoneCodes = [];
+    draft.syncIdentifiers.externalIdentifiers = [];
+    draft.syncIdentifiers.origins = [];
+    draft.pricing.prices = [];
+    draft.pricing.discounts = [];
+    for (const num of ['16', '22']) {
+      expect(row(num, draft)).toMatchObject({ stat: 'quiet' });
+      expect(computeNavHint(num, draft, 100, 'HEB', 'HOT')).toBe('Facultatif');
+    }
+    expect(row('13', draft, 'SRV', 'COM').stat).toBe('quiet');
+    expect(row('13', draft).stat).toBe('warn');
   });
 });
 

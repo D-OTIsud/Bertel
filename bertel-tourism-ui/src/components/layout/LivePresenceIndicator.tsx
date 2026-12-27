@@ -132,7 +132,7 @@ export function LivePresenceIndicator() {
         onFocus={() => setOpen(true)}
       >
         <span className="status-pill__dot" aria-hidden="true" />
-        {count} live
+        {count} en ligne
       </button>
 
       {open ? (

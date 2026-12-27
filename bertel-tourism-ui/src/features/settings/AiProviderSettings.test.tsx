@@ -38,6 +38,13 @@ describe('AiProviderSettings', () => {
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled();
   });
 
+  it('ne propose pas de test tant qu’aucun fournisseur n’existe', async () => {
+    (listAiProviders as jest.Mock).mockResolvedValue([]);
+    render(<AiProviderSettings />);
+    await screen.findByText('Aucun fournisseur configuré');
+    expect(screen.queryByRole('button', { name: 'Tester la connexion' })).not.toBeInTheDocument();
+  });
+
   it('disables the connection test without an active saved provider', async () => {
     (listAiProviders as jest.Mock).mockResolvedValue([PROVIDERS[1]]);
     render(<AiProviderSettings />);

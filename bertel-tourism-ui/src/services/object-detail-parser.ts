@@ -32,6 +32,7 @@ import {
   type PetPolicyItem,
   type GroupPolicyItem,
   parseGroupPolicy,
+  formatDateRange,
   type PriceItem,
   type RelatedObjectItem,
   type RoomTypeItem,
@@ -447,23 +448,6 @@ function dedupeLabels(labels: string[]): string[] {
 
 function makeItemId(prefix: string, record: Record<string, unknown>, index: number, fallback = ''): string {
   return readString(record.id, readString(record.code, readString(record.slug, `${prefix}-${fallback || index}`)));
-}
-
-function formatDateRange(start: unknown, end: unknown, fallback: string): string {
-  const startLabel = readString(start);
-  const endLabel = readString(end);
-
-  if (startLabel && endLabel) {
-    return `${startLabel} -> ${endLabel}`;
-  }
-  if (startLabel) {
-    return `A partir du ${startLabel}`;
-  }
-  if (endLabel) {
-    return `Jusqu'au ${endLabel}`;
-  }
-
-  return fallback;
 }
 
 // SEC-7 (P0 stored-XSS): contact values are operator-editable and published objects are
@@ -922,6 +906,7 @@ function buildSustainabilityActionItems(value: unknown): TaxonomyItem[] {
         // Short context only — the prose moves to `description` (detail modal),
         // never inline, and the raw note tokens are stripped.
         meta: [readNamedValue(categoryRecord), readString(item.status)].filter(Boolean).join(' · '),
+        theme: readNamedValue(categoryRecord) || 'Autres engagements',
         ...(commitments.length > 0 ? { description: commitments.join('\n') } : {}),
       };
     })
@@ -1114,13 +1099,20 @@ function buildRelations(raw: Record<string, unknown>, organizations: Organizatio
   const canonicalIncoming = readArray(raw.incoming_relations).map((entry) => readRecord(entry));
   const legacyRelations = readRecord(raw.relations);
   const associated = parseRelatedObjects(raw).filter((item) => item.direction === 'associated');
+  // Audit 3.4 : outgoing/incoming ne portent que relation_type_id ; les noms arrivent avec parent_objects.
+  const relationNames = new Map(readArray(raw.parent_objects)
+    .map((entry) => readRecord(readRecord(entry).relation_type))
+    .map((type) => [readString(type.id), readString(type.name)] as const)
+    .filter(([id, name]) => id !== '' && name !== ''));
+  const relationName = (entry: Record<string, unknown>) =>
+    readNamedValue(entry.relation_type, relationNames.get(readString(entry.relation_type_id)) ?? '');
   const outgoing = dedupeByKey(
     [
       ...canonicalOutgoing.map((entry) => ({
         id: readString(readRecord(entry.target).id, readString(entry.id)),
         name: readString(readRecord(entry.target).name),
         type: readString(readRecord(entry.target).type),
-        relationship: readNamedValue(entry.relation_type, readString(entry.relation_type_id, 'Sortant')),
+        relationship: relationName(entry),
         direction: 'out' as const,
         note: readString(entry.note),
         distanceM: readString(entry.distance_m),
@@ -1135,7 +1127,7 @@ function buildRelations(raw: Record<string, unknown>, organizations: Organizatio
         id: readString(readRecord(entry.source).id, readString(entry.id)),
         name: readString(readRecord(entry.source).name),
         type: readString(readRecord(entry.source).type),
-        relationship: readNamedValue(entry.relation_type, readString(entry.relation_type_id, 'Entrant')),
+        relationship: relationName(entry),
         direction: 'in' as const,
         note: readString(entry.note),
         distanceM: readString(entry.distance_m),

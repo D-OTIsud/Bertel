@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+// Seul module importé : sans dépendance d'exécution, Node le charge tel quel.
+import { TYPE_COLORS } from '../src/config/type-colors.ts';
 
 // Self-contained generator: avoids importing app TS modules under ts-node/ESM resolution quirks.
 // Generates preset marker icons using the same SVG structure/glyphs as `src/config/map-markers.ts`.
@@ -97,13 +99,13 @@ const markerIconCatalog: Record<MarkerIconKey, { label: string; glyph: string }>
 };
 
 const defaultMarkerStyles: Record<ObjectTypeCode, MarkerStyle> = {
-  HOT: { color: '#E27B55', icon: 'bedDouble' },
-  RES: { color: '#CF9440', icon: 'utensilsCrossed' },
-  ACT: { color: '#1E7F78', icon: 'mountain' },
-  ITI: { color: '#327090', icon: 'route' },
-  EVT: { color: '#C75E48', icon: 'partyPopper' },
-  VIS: { color: '#7E6FB7', icon: 'landmark' },
-  SRV: { color: '#587C62', icon: 'store' },
+  HOT: { color: TYPE_COLORS.HEB, icon: 'bedDouble' },
+  RES: { color: TYPE_COLORS.RES, icon: 'utensilsCrossed' },
+  ACT: { color: TYPE_COLORS.ASC, icon: 'mountain' },
+  ITI: { color: TYPE_COLORS.ITI, icon: 'route' },
+  EVT: { color: TYPE_COLORS.FMA, icon: 'partyPopper' },
+  VIS: { color: TYPE_COLORS.VIS, icon: 'landmark' },
+  SRV: { color: TYPE_COLORS.SRV, icon: 'store' },
 };
 
 function sanitizeMarkerColor(value: string, fallback: string): string {
@@ -125,12 +127,12 @@ function escapeXml(value: string): string {
 }
 
 function buildMarkerSvg(style: MarkerStyle): string {
-  const color = sanitizeMarkerColor(style.color, '#327090');
+  const color = sanitizeMarkerColor(style.color, TYPE_COLORS.HEB);
   const icon = markerIconCatalog[normalizeMarkerIcon(style.icon, 'spark')];
 
   return `
     <svg xmlns="http://www.w3.org/2000/svg" width="64" height="80" viewBox="0 0 64 80" fill="none">
-      <path d="M32 4C19.297 4 9 14.297 9 27c0 16.76 18.92 34.4 22.034 37.204a1.5 1.5 0 0 0 1.932 0C36.08 61.4 55 43.76 55 27 55 14.297 44.703 4 32 4Z" fill="${color}"/>
+      <path d="M32 4C19.297 4 9 14.297 9 27c0 16.76 18.92 34.4 22.034 37.204a1.5 1.5 0 0 0 1.932 0C36.08 61.4 55 43.76 55 27 55 14.297 44.703 4 32 4Z" fill="${color}" stroke="#FFFAF4" stroke-width="3.5" paint-order="stroke"/>
       <circle cx="32" cy="27" r="16" fill="#FFFCF7"/>
       <g transform="translate(20 15)" stroke="#18313B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">${icon.glyph}</g>
       <title>${escapeXml(icon.label)}</title>

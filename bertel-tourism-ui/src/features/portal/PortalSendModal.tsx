@@ -26,7 +26,8 @@ import { buildContributorSubmission, isAutoDispatchModule } from '../object-edit
 import { buildPortalPhotoSubmission } from '../../services/portal-photos';
 import { MODULE_KEY_MAP } from '../object-editor/editor-state';
 import { describePortalChange } from './portal-change-summary';
-import { clearPortalDraft, writePortalSent } from './usePortalDraft';
+import { clearPortalDraft, writePortalSent, type PortalSentSnapshot } from './usePortalDraft';
+import { sliceOf } from './portal-sent-values';
 import { submitActorFiche } from '../../services/portal';
 import type { ArchetypeCode } from '../object-editor/archetypes';
 import type { ObjectEditorState } from '../object-editor/useObjectEditorState';
@@ -68,7 +69,7 @@ export interface PortalSendModalProps {
   rubrics: BuiltPortalRubric[];
   note: string;
   onNoteChange: (value: string) => void;
-  onSent: (result: { submissionId: string; modules: WorkspaceModuleId[] }) => void;
+  onSent: (result: { submissionId: string; modules: WorkspaceModuleId[]; memoryOnly?: PortalSentSnapshot }) => void;
   recoveryConflicts?: WorkspaceModuleId[];
   /** Rubriques portant une saisie NON validée : l'envoi attend, sans quoi elle serait purgée. */
   unvalidated?: BuiltPortalRubric[];
@@ -171,6 +172,7 @@ export function PortalSendModal({
     const seen = new Set<WorkspaceModuleId>();
     const modules: WorkspaceModuleId[] = [];
     const envelopes: SubmitPendingChangeInput[] = [];
+    const entries: PortalSentSnapshot = {};
 
     // La CONSTRUCTION est gardée SÉPARÉMENT : hors d'un try, l'exception laisserait le
     // bouton bloqué sur « Envoi… » — un bouton qui ne répond plus ; dans le même try que
@@ -187,6 +189,17 @@ export function PortalSendModal({
         // Même référence que la relecture : `editor.baseline` peut porter un envoi refusé.
         const readable = describePortalChange(rubric.module, serverModules ?? editor.baseline, editor.draft, archetype);
         envelopes.push({ ...base, metadata: { ...base.metadata, ...readable } });
+        const value = sliceOf(editor.draft, rubric.module);
+        const summaries = rubric.readFields ? Object.fromEntries(
+          rubrics.filter((item) => item.module === rubric.module && isPortalRubricSendable(item))
+            .map((item) => [item.id, item.summary(editor.draft, archetype)]),
+        ) : undefined;
+        entries[rubric.module] = {
+          submittedAt: '',
+          lines: readable.after.split('\n').filter(Boolean),
+          ...(summaries ? { summaries } : {}),
+          ...(value !== undefined ? { value, published: sliceOf(serverModules ?? editor.baseline, rubric.module) } : {}),
+        };
       }
     } catch {
       setError(PREPARE_ERROR);
@@ -196,21 +209,18 @@ export function PortalSendModal({
 
     try {
       const result = await submitActorFiche(objectId, envelopes, note.trim() || null);
-      // Ce que le partenaire a envoyé, tel qu'il l'a écrit — relu par la notice de rubrique.
-      writePortalSent(userId, objectId, {
-        submittedAt: new Date().toISOString(),
-        lines: Object.fromEntries(
-          modules.map((module) => [
-            module,
-            describePortalChange(module, editor.baseline, editor.draft, archetype)
-              .after.split('\n')
-              .filter(Boolean),
-          ]),
-        ),
-      });
+      // Ce qui est parti, rubrique par rubrique : la notice le relit, et un rechargement
+      // repose la valeur dans les champs tant que la fiche en ligne ne la montre pas.
+      const submittedAt = new Date().toISOString();
+      for (const entry of Object.values(entries)) {
+        if (!entry) continue;
+        entry.submittedAt = submittedAt;
+        entry.submissionId = result.submissionId;
+      }
+      const saved = writePortalSent(userId, objectId, entries);
       editor.commitModules(modules.map((module) => MODULE_KEY_MAP[module]), { sentModules: editor.draft });
       clearPortalDraft(userId, objectId);
-      onSent({ submissionId: result.submissionId, modules });
+      onSent({ submissionId: result.submissionId, modules, ...(!saved ? { memoryOnly: entries } : {}) });
       onOpenChange(false);
     } catch (caught) {
       const code = caught && typeof caught === 'object' && 'code' in caught ? String(caught.code) : '';

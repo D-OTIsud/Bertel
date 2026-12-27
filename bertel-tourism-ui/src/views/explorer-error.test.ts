@@ -18,7 +18,7 @@ describe('buildExplorerErrorBanner', () => {
 
   it('couvre les deux quand tout échoue', () => {
     const b = buildExplorerErrorBanner(true, true);
-    expect(b!.title).toMatch(/Explorateur/i);
+    expect(b!.title).toMatch(/d’Explorer/);
     expect(b!.description.length).toBeGreaterThan(0);
   });
 });

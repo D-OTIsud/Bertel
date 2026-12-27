@@ -108,4 +108,13 @@ describe('SectionSync §22', () => {
     expect(await screen.findByText(/Identifiant externe supprim/i)).toBeInTheDocument();
     expect(mockDelete).toHaveBeenCalledWith('r9');
   });
+
+  it('écrit les dates en français, à l’heure de l’établissement', () => {
+    renderSection({ admin: true, rows: [
+      row({ id: 'a', sourceSystem: 'AP', externalId: '1', lastSyncedAt: '2026-12-20T08:30:00+00:00' }),
+      row({ id: 'b', sourceSystem: 'AT', externalId: '2', updatedAt: '2026-12-19T21:00:00+00:00' }),
+    ] });
+    expect(screen.getByText('Synchronisé le 20/12/2026 à 12:30')).toBeInTheDocument();
+    expect(screen.getByText('Modifié le 20/12/2026 à 01:00')).toBeInTheDocument();
+  });
 });

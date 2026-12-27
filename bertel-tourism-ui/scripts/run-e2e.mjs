@@ -5,6 +5,18 @@ import path from 'node:path';
 const cwd = process.cwd();
 const port = Number(process.env.PLAYWRIGHT_PORT ?? process.env.PORT ?? 3002);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
+// node scripts/run-e2e.mjs --isolated-ssr
+// Le serveur et le navigateur doivent démarrer dans le même mode pour l’hydratation.
+const args = process.argv.slice(2);
+const isolated = args[0] === '--isolated-ssr';
+if (isolated && baseURL !== `http://127.0.0.1:${port}`) throw new Error('Loopback SSR fixture required');
+const fixture = isolated ? {
+  NEXT_PUBLIC_ENABLE_DEMO_MODE: 'false',
+  NEXT_PUBLIC_SUPABASE_URL: baseURL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-local-test-only',
+  PLAYWRIGHT_AUTH_SSR: '1',
+} : { NEXT_PUBLIC_ENABLE_DEMO_MODE: 'true' };
+if (isolated) args.splice(0, 1, 'tests/e2e/login-native-submit.spec.ts', 'tests/e2e/dashboard-charts.spec.ts');
 const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(cwd, '.playwright-browsers');
 const nextCli = path.join(cwd, 'node_modules', 'next', 'dist', 'bin', 'next');
 const playwrightCli = path.join(cwd, 'node_modules', '@playwright', 'test', 'cli.js');
@@ -73,7 +85,7 @@ const server = spawn(process.execPath, [nextCli, 'dev', '--hostname', '127.0.0.1
   cwd,
   env: {
     ...process.env,
-    NEXT_PUBLIC_ENABLE_DEMO_MODE: 'true',
+    ...fixture,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -91,8 +103,9 @@ try {
   if (serverExitCode !== null) {
     throw new Error(`Next dev server exited before tests could run with code ${serverExitCode}.`);
   }
-  const code = await runNodeCli(playwrightCli, ['test', ...process.argv.slice(2)], {
+  const code = await runNodeCli(playwrightCli, ['test', ...args], {
     ...process.env,
+    ...fixture,
     PLAYWRIGHT_BASE_URL: baseURL,
     PLAYWRIGHT_BROWSERS_PATH: browsersPath,
     PLAYWRIGHT_SKIP_WEBSERVER: '1',

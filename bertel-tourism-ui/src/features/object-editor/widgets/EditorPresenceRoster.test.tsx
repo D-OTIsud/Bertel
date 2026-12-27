@@ -29,7 +29,7 @@ describe('EditorPresenceRoster', () => {
     );
     expect(screen.getByText('MA')).toBeInTheDocument();
     expect(screen.getByText('SD')).toBeInTheDocument();
-    expect(screen.getByText(/2 live/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 en ligne/i)).toBeInTheDocument();
   });
 
   it('flags the current user in the avatar title', () => {

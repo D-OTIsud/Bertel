@@ -4,9 +4,9 @@ import { isSandboxMode } from '../lib/sandbox-mode';
 import { leaveSandbox } from './sandbox';
 
 const weakPasswordReasonLabels: Readonly<Record<WeakPasswordReasons, string>> = {
-  length: 'longueur minimale non respectee',
-  characters: 'caracteres obligatoires manquants',
-  pwned: 'mot de passe deja divulgue dans une fuite de donnees',
+  length: 'longueur minimale non respectée',
+  characters: 'caractères obligatoires manquants',
+  pwned: 'mot de passe déjà divulgué dans une fuite de données',
 };
 
 /** D14/D15 — codes AuthApiError (GoTrue v2) → messages FR actionnables. */
@@ -31,7 +31,7 @@ export function toFriendlyAuthError(error: unknown): Error {
     const detail = reasons ? ` (${reasons}).` : '.';
 
     return new Error(
-      `Ce mot de passe n'est plus accepte par la politique de securite du projet${detail} Utilisez un mot de passe plus robuste ou demandez sa reinitialisation.`
+      `Ce mot de passe n’est plus accepté par la politique de sécurité du projet${detail} Utilisez un mot de passe plus robuste ou demandez sa réinitialisation.`
     );
   }
 
@@ -51,13 +51,13 @@ export function toFriendlyAuthError(error: unknown): Error {
     return error;
   }
 
-  return new Error('Une erreur d authentification est survenue.');
+  return new Error('Une erreur d’authentification est survenue.');
 }
 
 export async function signInWithGoogle() {
   const client = getSupabaseClient();
   if (!client) {
-    throw new Error('Supabase non configure pour l authentification Google.');
+    throw new Error('La connexion Google n’est pas configurée.');
   }
 
   const { error } = await client.auth.signInWithOAuth({
@@ -79,7 +79,7 @@ export async function signInWithGoogle() {
 export async function signInWithEmailPassword(email: string, password: string) {
   const client = getSupabaseClient();
   if (!client) {
-    throw new Error('Supabase non configure.');
+    throw new Error('La connexion n’est pas configurée.');
   }
 
   const { error } = await client.auth.signInWithPassword({ email, password });
@@ -93,7 +93,7 @@ export async function signInWithEmailPassword(email: string, password: string) {
 export async function requestPasswordReset(email: string) {
   const client = getSupabaseClient();
   if (!client) {
-    throw new Error('Supabase non configure.');
+    throw new Error('La connexion n’est pas configurée.');
   }
 
   const { error } = await client.auth.resetPasswordForEmail(email, {

@@ -2,6 +2,13 @@ import { render, fireEvent, waitFor, within } from '@testing-library/react';
 import { CrmTimeline, Pav, type CrmTimelineCardItem } from './crm-primitives';
 import type { CrmInteractionReply as CrmInteractionReplyT } from '../../types/domain';
 
+/** Ouvre les menus « Plus » fermés de la zone avant d'y chercher une action. */
+function openMore(scope: HTMLElement = document.body) {
+  within(scope).getAllByRole('button', { name: /^plus d’actions/i })
+    .filter((toggle) => toggle.getAttribute('aria-expanded') !== 'true')
+    .forEach((toggle) => fireEvent.click(toggle));
+}
+
 // Repli portrait acteur (revue) : une photo cassée/404 retombe sur les initiales teintées —
 // jamais de tuile vide (le GC des orphelins storage est différé ⇒ des url mortes existeront).
 describe('Pav — portrait acteur', () => {
@@ -274,7 +281,7 @@ describe('TlCard — répondre + résoudre (§65/§66)', () => {
     expect(nav).toHaveAttribute('role', 'button');
     // Les boutons d'action du fil ne sont PAS dans la région de navigation.
     expect(nav.contains(getByRole('button', { name: /répondre/i }))).toBe(false);
-    expect(nav.contains(getByRole('button', { name: /^statut :/i }))).toBe(false);
+    expect(nav.contains(getByRole('button', { name: /^(traiter|changer le statut)/i }))).toBe(false);
     // …et le composer (textarea/select/boutons) non plus, une fois ouvert.
     fireEvent.click(getByRole('button', { name: /répondre/i }));
     expect(nav.contains(getByPlaceholderText(/votre réponse/i))).toBe(false);
@@ -331,7 +338,7 @@ describe('TlCard — répondre + résoudre (§65/§66)', () => {
     );
     expect(getByRole('button', { name: /statut : en attente de traitement/i })).toBeInTheDocument();
 
-    fireEvent.click(getByRole('button', { name: /^statut :/i }));
+    fireEvent.click(getByRole('button', { name: /^(traiter|changer le statut)/i }));
     fireEvent.click(getByRole('button', { name: 'Attente prestataire' }));
     fireEvent.click(getByRole('button', { name: /enregistrer/i }));
     await waitFor(() => expect(onChangeStatus).toHaveBeenCalledWith('root-1', 'awaiting_provider'));
@@ -356,7 +363,7 @@ describe('TlCard — répondre + résoudre (§65/§66)', () => {
     expect(queryByRole('button', { name: /statut : traitée/i })).toBeNull();
 
     // …et dans le sélecteur, il ne présélectionne AUCUN des six.
-    fireEvent.click(getByRole('button', { name: /^statut :/i }));
+    fireEvent.click(getByRole('button', { name: /^(traiter|changer le statut)/i }));
     expect(getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
   });
 
@@ -368,7 +375,7 @@ describe('TlCard — répondre + résoudre (§65/§66)', () => {
       <CrmTimeline items={[makeItem({ id: 'root-1', status: 'new' })]} canWrite onChangeStatus={onChangeStatus} onOpenActor={onOpenActor} />,
     );
     const actionsBar = container.querySelector('.tl-actions') as HTMLElement;
-    fireEvent.click(within(actionsBar).getByRole('button', { name: /^statut :/i }));
+    fireEvent.click(within(actionsBar).getByRole('button', { name: /^(traiter|changer le statut)/i }));
     expect(getByRole('button', { name: 'Clôturée' })).toBeInTheDocument();
     expect(onOpenActor).not.toHaveBeenCalled();
   });
@@ -386,7 +393,7 @@ describe('TlCard — répondre + résoudre (§65/§66)', () => {
       />,
     );
     const replyBtn = getByRole('button', { name: /répondre/i });
-    const resolveBtn = getByRole('button', { name: /^statut :/i });
+    const resolveBtn = getByRole('button', { name: /^(traiter|changer le statut)/i });
     expect(replyBtn).toBeDisabled();
     expect(resolveBtn).toBeDisabled();
     expect(replyBtn).toHaveAttribute('title', expect.stringMatching(/lecture seule/i));
@@ -443,7 +450,9 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
         onDeleteInteraction={jest.fn()}
       />,
     );
+    openMore();
     const editBtn = getByRole('button', { name: /^modifier$/i });
+    openMore();
     const deleteBtn = getByRole('button', { name: /^supprimer$/i });
     expect(editBtn).toBeDisabled();
     expect(deleteBtn).toBeDisabled();
@@ -459,6 +468,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
         onEditInteraction={onEditInteraction}
       />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^modifier$/i }));
     // L'éditeur est prérempli avec le corps ET le sentiment courant.
     const area = getByLabelText('Modifier le commentaire') as HTMLTextAreaElement;
@@ -475,6 +485,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const { getByRole, getByLabelText } = render(
       <CrmTimeline items={[makeItem({ status: 'new' })]} canWrite onEditInteraction={onEditInteraction} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^modifier$/i }));
     fireEvent.change(getByLabelText('Modifier le commentaire'), { target: { value: '   ' } });
     expect(getByRole('button', { name: /enregistrer/i })).toBeDisabled();
@@ -485,6 +496,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const { getByRole, queryByLabelText } = render(
       <CrmTimeline items={[makeItem({ status: 'new' })]} canWrite onEditInteraction={onEditInteraction} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^modifier$/i }));
     expect(queryByLabelText('Modifier le commentaire')).not.toBeNull();
     fireEvent.click(getByRole('button', { name: /annuler/i }));
@@ -501,6 +513,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
         onEditInteraction={onEditInteraction}
       />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^modifier$/i }));
     expect((getByLabelText('Sentiment du commentaire') as HTMLSelectElement).value).toBe('');
     fireEvent.change(getByLabelText('Modifier le commentaire'), { target: { value: 'Toujours sans sentiment.' } });
@@ -513,6 +526,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const { getByRole } = render(
       <CrmTimeline items={[makeItem({ id: 'root-1', replies: [] })]} canWrite onDeleteInteraction={onDeleteInteraction} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^supprimer$/i }));
     // Pas d'appel avant confirmation.
     expect(onDeleteInteraction).not.toHaveBeenCalled();
@@ -525,6 +539,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const { getByRole, queryByRole } = render(
       <CrmTimeline items={[makeItem({ id: 'root-1', replies: [] })]} canWrite onDeleteInteraction={onDeleteInteraction} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^supprimer$/i }));
     fireEvent.click(getByRole('button', { name: /^non$/i }));
     expect(queryByRole('button', { name: /^oui$/i })).toBeNull();
@@ -537,6 +552,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
       <CrmTimeline items={[item]} canWrite onDeleteInteraction={jest.fn()} />,
     );
     const actionsBar = document.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^supprimer$/i }));
     // L'avertissement de cascade mentionne le nombre de réponses supprimées.
     expect(getByText(/et ses 2 réponse/i)).toBeInTheDocument();
@@ -555,6 +571,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     );
     const reply = container.querySelector('.tl-reply') as HTMLElement;
     // Édition de la réponse.
+    openMore(reply);
     fireEvent.click(within(reply).getByRole('button', { name: /^modifier$/i }));
     const area = getByLabelText('Modifier le commentaire') as HTMLTextAreaElement;
     expect(area.value).toBe('Réponse à corriger.');
@@ -562,6 +579,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     fireEvent.click(getByRole('button', { name: /enregistrer/i }));
     await waitFor(() => expect(onEditInteraction).toHaveBeenCalledWith('r1', 'Réponse corrigée.', 'positif'));
     // Suppression de la réponse (confirm Oui) — pas d'avertissement de cascade (une réponse n'a pas de fil).
+    openMore(reply);
     fireEvent.click(within(reply).getByRole('button', { name: /^supprimer$/i }));
     fireEvent.click(within(reply).getByRole('button', { name: /^oui$/i }));
     await waitFor(() => expect(onDeleteInteraction).toHaveBeenCalledWith('r1'));
@@ -577,6 +595,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const cardA = cards[0] as HTMLElement;
     // Ouvrir l'éditeur de la RACINE A.
     const actionsA = cardA.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsA);
     fireEvent.click(within(actionsA).getByRole('button', { name: /^modifier$/i }));
     // Un seul éditeur ouvert dans tout le document (pas la réponse rA, pas la carte B).
     expect(getAllByLabelText('Modifier le commentaire')).toHaveLength(1);
@@ -596,7 +615,9 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     );
     const nav = container.querySelector('.tl-card__nav') as HTMLElement;
     expect(nav).toHaveAttribute('role', 'button');
+    openMore();
     expect(nav.contains(getByRole('button', { name: /^modifier$/i }))).toBe(false);
+    openMore();
     expect(nav.contains(getByRole('button', { name: /^supprimer$/i }))).toBe(false);
   });
 
@@ -613,10 +634,12 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     );
     const card = container.querySelector('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^modifier$/i }));
     expect(onOpenActor).not.toHaveBeenCalled();
     // Refermer (l'éditeur est frère de .tl-actions, hors region role=button) puis tester Supprimer.
     fireEvent.click(within(card).getByRole('button', { name: /annuler/i }));
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^supprimer$/i }));
     expect(onOpenActor).not.toHaveBeenCalled();
   });
@@ -626,6 +649,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const { getByRole, getByLabelText, findByText } = render(
       <CrmTimeline items={[makeItem({ id: 'root-1', body: 'Corps.', status: 'new' })]} canWrite onEditInteraction={onEditInteraction} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^modifier$/i }));
     fireEvent.change(getByLabelText('Modifier le commentaire'), { target: { value: 'Tentative' } });
     fireEvent.click(getByRole('button', { name: /enregistrer/i }));
@@ -639,6 +663,7 @@ describe('TlCard — modifier + supprimer un commentaire (§66 PO)', () => {
     const { getByRole, findByText } = render(
       <CrmTimeline items={[makeItem({ id: 'root-1', replies: [] })]} canWrite onDeleteInteraction={onDeleteInteraction} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /^supprimer$/i }));
     fireEvent.click(getByRole('button', { name: /^oui$/i }));
     expect(await findByText(/refus RLS/)).toBeInTheDocument();
@@ -658,6 +683,7 @@ describe('TlThreadActions — créer une tâche depuis la demande', () => {
     const { getByRole } = render(
       <CrmTimeline items={[makeItem({ id: 'int-42' })]} canWrite onCreateTask={onCreateTask} />,
     );
+    openMore();
     fireEvent.click(getByRole('button', { name: /créer une tâche/i }));
     expect(onCreateTask).toHaveBeenCalledTimes(1);
     expect(onCreateTask).toHaveBeenCalledWith(
@@ -675,6 +701,7 @@ describe('TlThreadActions — créer une tâche depuis la demande', () => {
         onCreateTask={onCreateTask}
       />,
     );
+    openMore();
     const button = getByRole('button', { name: /créer une tâche/i });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('title', 'Vous n’avez pas la permission.');
@@ -687,6 +714,7 @@ describe('TlThreadActions — créer une tâche depuis la demande', () => {
     const { getByRole } = render(
       <CrmTimeline items={[makeItem({ objectId: null, objectName: null })]} canWrite onCreateTask={onCreateTask} />,
     );
+    openMore();
     const button = getByRole('button', { name: /créer une tâche/i });
     expect(button).toBeDisabled();
     expect(button.getAttribute('title')).toMatch(/aucun établissement/i);
@@ -703,6 +731,7 @@ describe('TlThreadActions — créer une tâche depuis la demande', () => {
     );
     const nav = container.querySelector('.tl-card__nav') as HTMLElement;
     expect(nav).toHaveAttribute('role', 'button');
+    openMore();
     expect(nav.contains(getByRole('button', { name: /créer une tâche/i }))).toBe(false);
   });
 
@@ -710,6 +739,63 @@ describe('TlThreadActions — créer une tâche depuis la demande', () => {
   // ne passerait que `onCreateTask` doit quand même la voir (piège de câblage `hasThreadActions`).
   it('seule action du fil : la barre d’actions est tout de même rendue', () => {
     const { getByRole } = render(<CrmTimeline items={[makeItem()]} canWrite onCreateTask={jest.fn()} />);
+    openMore();
     expect(getByRole('button', { name: /créer une tâche/i })).toBeInTheDocument();
+  });
+});
+
+// Audit 3.7: five buttons on every card, 51 red « Supprimer ».
+describe('TlCard — deux actions visibles, le reste dans « Plus » (audit 3.7)', () => {
+  const full = { canWrite: true, onReply: jest.fn(), onChangeStatus: jest.fn(), onCreateTask: jest.fn(), onEditInteraction: jest.fn(), onDeleteInteraction: jest.fn() };
+
+  it('montre « Répondre » et « Traiter » ; le reste s’ouvre avec « Plus » et se ferme avec Échap', () => {
+    const { getByRole, queryByRole } = render(<CrmTimeline items={[makeItem({ status: 'new', resolvedAt: null })]} {...full} />);
+    expect(getByRole('button', { name: /répondre/i })).toBeInTheDocument();
+    expect(getByRole('button', { name: /^traiter/i })).toBeInTheDocument();
+    expect(queryByRole('button', { name: /^supprimer$/i })).toBeNull();
+    const toggle = getByRole('button', { name: 'Plus d’actions pour cette demande' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(getByRole('button', { name: /créer une tâche/i })).toBeInTheDocument();
+    expect(getByRole('button', { name: /^modifier$/i })).toBeInTheDocument();
+    fireEvent.keyDown(getByRole('button', { name: /^supprimer$/i }), { key: 'Escape' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+  });
+
+  it('une demande close propose de changer le statut, pas de « Traiter »', () => {
+    const { getByRole, queryByRole } = render(<CrmTimeline items={[makeItem()]} {...full} />);
+    expect(getByRole('button', { name: /^changer le statut/i })).toBeInTheDocument();
+    expect(queryByRole('button', { name: /^traiter/i })).toBeNull();
+  });
+
+  it('un statut hors registre reste dit sur la carte', () => {
+    const { getByText } = render(<CrmTimeline items={[makeItem({ status: 'zzz', resolvedAt: null })]} {...full} />);
+    expect(getByText('Statut non reconnu')).toBeInTheDocument();
+  });
+
+  it('les actions d’une réponse sont aussi repliées, et la confirmation reçoit le clavier', () => {
+    const item = makeItem({ replies: [replyOf({ ownerName: 'Florence' })] });
+    const { container, getByRole } = render(<CrmTimeline items={[item]} {...full} />);
+    const reply = container.querySelector('.tl-reply') as HTMLElement;
+    expect(within(reply).queryByRole('button', { name: /^supprimer$/i })).toBeNull();
+    fireEvent.click(within(reply).getByRole('button', { name: /^plus d’actions pour la réponse de Florence/i }));
+    fireEvent.click(within(reply).getByRole('button', { name: /^supprimer$/i }));
+    expect(getByRole('button', { name: 'Non' })).toHaveFocus();
+  });
+
+  it('ne répète pas le type quand le titre le dit déjà', () => {
+    const { getAllByText } = render(<CrmTimeline items={[makeItem({ topicName: null, subject: 'Note interne' })]} />);
+    expect(getAllByText('Note interne')).toHaveLength(1);
+  });
+
+  it('écrit le nom d’un auteur connu seulement par son adresse', () => {
+    const { getByTitle, getByText, rerender } = render(
+      <CrmTimeline items={[makeItem({ ownerName: null, interlocutorEmail: 'jean.dupont@example.re' })]} />,
+    );
+    expect(getByTitle('jean.dupont@example.re')).toHaveTextContent('Jean Dupont');
+    rerender(<CrmTimeline items={[makeItem({ ownerName: null, interlocutorEmail: 'accueil@example.re' })]} />);
+    expect(getByText(/accueil@example\.re/)).toBeInTheDocument();
   });
 });

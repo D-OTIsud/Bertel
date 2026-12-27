@@ -51,7 +51,7 @@ describe('SpokenLanguagesField', () => {
     const onChange = jest.fn();
     render(<SpokenLanguagesField characteristics={data} onChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choisir / modifier les langues' }));
-    expect(screen.getByText('Allemand — à requalifier')).toBeInTheDocument();
+    expect(screen.getByText('Allemand — à remplacer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Italien/ })).toBeDisabled();
     expect(screen.getByRole('option', { name: /Débutant/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Valider' }));

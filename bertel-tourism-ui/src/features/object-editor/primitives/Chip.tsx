@@ -21,8 +21,10 @@ export function Chip({ label, on, sm, title, onClick, disabled }: ChipProps) {
       title={title}
       onClick={onClick}
       disabled={!onClick || (disabled && !on)}
+      // A display tag is a disabled button for semantics only: it keeps full contrast.
+      data-static={onClick ? undefined : true}
     >
-      {label}{disabled ? on ? ' — à requalifier' : ' — indisponible' : ''}
+      {label}{disabled ? on ? ' — à remplacer' : ' — indisponible' : ''}
     </button>
   );
 }

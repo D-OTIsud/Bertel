@@ -9,12 +9,12 @@ export function SettingsPreferencesPane({ langPrefs, toggleLanguage }: { langPre
         <div className="settings-pane__head">
           <div>
             <h2>Préférences</h2>
-            <p>Vos réglages personnels d’interface.</p>
+            <p>Vos réglages personnels d’affichage.</p>
           </div>
         </div>
         <div className="settings-pane__demo">
-          <div className="pref__label">Langue de l’interface</div>
-          <div className="chip-grid">
+          <div className="pref__label" id="pref-content-languages">Langues des contenus</div>
+          <div className="chip-grid" role="group" aria-labelledby="pref-content-languages">
             {['fr', 'en', 'de'].map((lang) => (
               <button
                 key={lang}

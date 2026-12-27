@@ -87,7 +87,7 @@ export function CapacityCriteria({
       ))}
 
       {addable.length > 0 ? (
-        <label className="flex items-center gap-2 rounded-[8px] border border-dashed border-lineStrong px-2.5 py-1.5 text-sm leading-5 text-ink-2 transition focus-within:border-teal hover:border-teal">
+        <label className="flex items-center gap-2 rounded-[8px] border border-dashed border-input px-2.5 py-1.5 text-sm leading-5 text-ink-2 transition focus-within:border-teal hover:border-teal">
           <Plus className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
           <span className="sr-only">Ajouter un critère de capacité</span>
           <select

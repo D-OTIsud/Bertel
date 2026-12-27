@@ -45,6 +45,7 @@ import { formatPortalDate, portalProgressLabel } from './portal-format';
 import type { PortalFormCache } from './rubrics/rubric-kit';
 import { isPortalRubricCorrected, isPortalRubricSendable, type BuiltPortalRubric, type PortalRubricId, type RubricState } from './portal-rubrics';
 import type { PortalSentSnapshot } from './usePortalDraft';
+import { holdsSentValue } from './portal-sent-values';
 import type { ArchetypeCode } from '../object-editor/archetypes';
 import type { ObjectEditorState } from '../object-editor/useObjectEditorState';
 import type { ObjectWorkspaceMediaModule } from '../../services/object-workspace-parser';
@@ -66,7 +67,7 @@ const STATE_BADGE: Record<RubricState, { label: string; className: string; Icon:
  * donnée PUBLIÉE, qui ne contient pas encore le report. Sans ce libellé, le partenaire
  * rouvre sa rubrique, y retrouve son ancienne valeur avec « Rempli », et ressaisit.
  */
-const APPROVED_BADGE = { label: 'Accepté — en cours de report', className: 'badge--info', Icon: Check };
+const APPROVED_BADGE = { label: 'Accepté — mise en ligne en cours', className: 'badge--info', Icon: Check };
 
 /** Refus corrigé et validé : la décision de l'office reste, la correction attend son envoi. */
 const CORRECTED_BADGE = { label: 'Corrigé, à envoyer', className: 'badge--info', Icon: Pencil };
@@ -75,7 +76,7 @@ const CORRECTED_BADGE = { label: 'Corrigé, à envoyer', className: 'badge--info
 const TODO_LABEL: Record<PortalRubricId, string> = {
   photos: 'Ajoutez des photos',
   contacts: 'Indiquez vos coordonnées',
-  presentation: 'Présentez votre établissement',
+  presentation: 'Décrivez votre établissement en quelques lignes',
   hours: 'Indiquez vos horaires',
   season: 'Indiquez vos périodes d’ouverture',
   amenities: 'Indiquez vos équipements',
@@ -125,11 +126,13 @@ export interface PortalFicheHubProps {
   draftDiscarded: boolean;
   /** Les titres des rubriques qui n'ont PAS été reprises — on les nomme, on ne les tait pas. */
   discardedRubrics: string[];
+  conflictModules?: readonly string[];
   /** Le rafraîchissement a échoué mais la fiche est en cache : on le dit, on ne cache rien. */
   refreshFailed: boolean;
   /** L'appareil ne peut plus garder les modifications (mémoire pleine). */
   storageFailed: boolean;
   sentSnapshot: PortalSentSnapshot | null;
+  sentDates: ReadonlyMap<string, string>;
   justSent: boolean;
   /** La saisie en cours d'une rubrique — vit ici, donc survit au changement d'écran. */
   formCache: PortalFormCache;
@@ -159,9 +162,11 @@ export function PortalFicheHub({
   savedAt,
   draftDiscarded,
   discardedRubrics,
+  conflictModules = [],
   refreshFailed,
   storageFailed,
   sentSnapshot,
+  sentDates,
   justSent,
   formCache,
   onSend,
@@ -178,6 +183,19 @@ export function PortalFicheHub({
   /** « Ajoutez des photos » cliqué depuis une rubrique : le focus attend le retour. */
   const [focusPhotos, setFocusPhotos] = useState(false);
   const active = rubrics.find((rubric) => rubric.id === activeRubricId) ?? null;
+  const activeEntry = active && active.state !== 'unavailable' ? sentSnapshot?.[active.module] : undefined;
+  // Les lignes d'un module partagé peuvent concerner une autre rubrique.
+  const sentLines = (rubric: BuiltPortalRubric) => {
+    const entry = sentSnapshot?.[rubric.module];
+    if (!rubric.readFields) return entry?.lines ?? [];
+    const ownSummary = entry?.summaries?.[rubric.id];
+    return ownSummary ? [ownSummary] : [];
+  };
+  const isApproved = (rubric: BuiltPortalRubric) => {
+    const summaries = sentSnapshot?.[rubric.module]?.summaries;
+    return rubric.state !== 'unavailable' && approvedModules.has(rubric.module)
+      && (!summaries || Object.hasOwn(summaries, rubric.id));
+  };
 
   useEffect(() => {
     // Le remerciement passe avant le titre : c'est la réponse à l'action qui vient d'avoir
@@ -227,13 +245,53 @@ export function PortalFicheHub({
   // mais rien ne peut partir tant que l'office n'a pas répondu. Sans ce comptage, « Valider »
   // n'a AUCUN effet visible et la phrase prévue pour ce cas est inatteignable.
   const held = rubrics.filter((rubric) => rubric.state === 'pending' && (rubric.hasChanges ?? editor.dirtySections[rubric.module]));
-  const todo = rubrics.filter((rubric) => rubric.state === 'todo' && rubric.id !== 'photos');
   const countable = rubrics.filter((rubric) => rubric.state !== 'unavailable');
   const done = countable.filter((rubric) => rubric.state !== 'todo').length;
   const photos = countPortalPhotos(media);
   const photosMissing = photos < PORTAL_PHOTO_TARGET;
   const hubHref = `/espace/fiches/${fiche.id}`;
   const rubricHref = (id: string) => `${hubHref}?rubrique=${id}`;
+  const photosTodo = `Ajoutez des photos (${photos} sur ${PORTAL_PHOTO_TARGET})`;
+
+  // Une seule liste : « À reprendre », puis « À faire », puis le reste — dans l'ordre du registre.
+  // « À faire » compris : quand la valeur acceptée n'est pas encore recopiée, la donnée publiée
+  // peut être VIDE — c'est le cas où le partenaire ressaisit le plus.
+  const isApprovedPending = (rubric: BuiltPortalRubric) =>
+    isApproved(rubric) && (rubric.state === 'filled' || rubric.state === 'todo');
+  const isToDo = (rubric: BuiltPortalRubric) =>
+    !isApprovedPending(rubric)
+    && (rubric.state === 'todo' || (rubric.id === 'photos' && rubric.state === 'filled' && photosMissing));
+  const rank = (rubric: BuiltPortalRubric) =>
+    rubric.state === 'rejected' && !isPortalRubricCorrected(rubric) ? 0 : isToDo(rubric) ? 1 : 2;
+  const ordered = [...rubrics].sort((a, b) => rank(a) - rank(b));
+  const needsAction = ordered.filter((rubric) => rank(rubric) < 2).length;
+
+  // Un bouton, pas une ancre : une ancre fait défiler SANS déplacer le focus. Et quand une
+  // rubrique est ouverte, `PhotosRubric` n'est PAS monté : on revient d'abord à la fiche.
+  const goToPhotos = () => {
+    if (active) {
+      setFocusPhotos(true);
+      onNavigate(hubHref);
+      return;
+    }
+    photosRef.current?.scrollIntoView({ block: 'start' });
+    photosRef.current?.focus();
+  };
+
+  const photosRow = photosMissing && !rubrics.some((rubric) => rubric.id === 'photos') ? (
+    <li key="photos-missing">
+      <button type="button" className="portal-task__link" onClick={goToPhotos}>
+        <span className="portal-task__body">
+          <span className="portal-task__title">Vos photos</span>
+          <span className="portal-task__summary">{photosTodo}</span>
+          <span className="badge badge--warn">
+            <Circle size={14} aria-hidden /> À faire
+          </span>
+        </span>
+        <ChevronRight size={20} aria-hidden className="portal-fiche__chevron" />
+      </button>
+    </li>
+  ) : null;
 
   return (
     <div className="portal-fiche-page" data-view={active ? 'rubric' : 'hub'}>
@@ -274,8 +332,9 @@ export function PortalFicheHub({
 
         {storageFailed ? (
           <p className="notice notice--warn" role="status">
-            <AlertTriangle size={18} aria-hidden /> Nous ne pouvons plus garder vos modifications sur cet appareil : sa
-            mémoire est pleine. Envoyez-les à l’office dès que possible.
+            <AlertTriangle size={18} aria-hidden /> {justSent
+              ? 'Votre envoi a bien été reçu. Cet appareil n’a pas pu en garder une copie.'
+              : 'Nous ne pouvons plus garder vos modifications sur cet appareil. Vérifiez l’espace disponible et les autorisations de stockage.'}
           </p>
         ) : null}
 
@@ -344,73 +403,46 @@ export function PortalFicheHub({
           </span>
         </div>
 
-        {todo.length > 0 || photosMissing ? (
-          <section className="portal-card portal-todo" aria-label="Pour compléter votre fiche">
-            <h2>Pour compléter votre fiche</h2>
-            {todo.map((rubric) => (
-              <Link
-                key={rubric.id}
-                className="ghost-button"
-                href={rubricHref(rubric.id)}
-                scroll={false}
-                onClick={guardedLeave(rubricHref(rubric.id))}
-              >
-                <Circle size={16} aria-hidden /> {TODO_LABEL[rubric.id]}
-              </Link>
-            ))}
-            {photosMissing ? (
-              // Un bouton, pas une ancre : une ancre fait défiler SANS déplacer le focus, et
-              // un utilisateur au clavier reste là où il était. Et quand une rubrique est
-              // ouverte, `PhotosRubric` n'est PAS monté : le bouton était alors mort (à
-              // partir de 1024 px, où l'en-tête reste visible). On revient d'abord à la
-              // fiche, le focus suit au montage.
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => {
-                  if (active) {
-                    setFocusPhotos(true);
-                    onNavigate(hubHref);
-                    return;
-                  }
-                  photosRef.current?.scrollIntoView({ block: 'start' });
-                  photosRef.current?.focus();
-                }}
-              >
-                <Circle size={16} aria-hidden /> {`Ajoutez des photos (${photos} sur ${PORTAL_PHOTO_TARGET})`}
-              </button>
-            ) : null}
-          </section>
-        ) : (
+        {!photosMissing && !rubrics.some(isToDo) ? (
           <p className="notice">
             <Check size={18} aria-hidden /> Votre fiche est complète. Merci !
           </p>
-        )}
+        ) : null}
       </div>
 
       <div className="portal-fiche-layout">
         <ol className="portal-tasks portal-hub-list" aria-label="Les rubriques de votre fiche">
-          {rubrics.map((rubric) => {
-            // « À faire » compris : quand la valeur acceptée n'est pas encore recopiée, la
-            // donnée publiée peut être VIDE — c'est le cas où le partenaire ressaisit le plus.
-            const approvedPending =
-              approvedModules.has(rubric.module) && (rubric.state === 'filled' || rubric.state === 'todo');
+          {ordered.map((rubric) => {
+            const approvedPending = isApprovedPending(rubric);
+            const toDo = isToDo(rubric);
             const badge = approvedPending
               ? APPROVED_BADGE
-              : isPortalRubricCorrected(rubric) ? CORRECTED_BADGE : STATE_BADGE[rubric.state];
-            const summary = rubric.summary(editor.draft, archetype);
+              : isPortalRubricCorrected(rubric) ? CORRECTED_BADGE : STATE_BADGE[toDo ? 'todo' : rubric.state];
+            // Accepté mais pas recopié : la donnée publiée est l'ANCIENNE, on montre ce qui part
+            // en ligne. Pas pour un module partagé — la ligne pourrait venir de l'autre rubrique.
+            const entry = sentSnapshot?.[rubric.module];
+            const accepted = approvedPending ? sentLines(rubric).join(' · ') : '';
+            const published = rubric.summary(editor.draft, archetype);
+            const summary = approvedPending && rubric.id !== 'photos'
+              ? holdsSentValue(editor.draft, rubric.module, entry)
+                ? accepted || published
+                : `En ligne : ${published || 'Pas encore renseigné'} · ${accepted ? `Accepté : ${accepted}` : 'Valeur acceptée non disponible sur cet appareil'}`
+              : toDo
+              ? (rubric.id === 'photos' ? photosTodo : published || TODO_LABEL[rubric.id])
+              : published || 'Pas encore renseigné';
             const heldHere = rubric.state === 'pending' && (rubric.hasChanges ?? editor.dirtySections[rubric.module]);
             const body = (
               <>
                 <span className="portal-task__body">
                   <span className="portal-task__title">{rubric.title}</span>
-                  <span className="portal-task__summary">{summary || 'Pas encore renseigné'}</span>
+                  <span className="portal-task__summary">{summary}</span>
                   {heldHere ? (
                     <span className="portal-task__held">Vos nouveaux changements sont gardés ici.</span>
                   ) : null}
-                </span>
-                <span className={`badge ${badge.className}`}>
-                  <badge.Icon size={14} aria-hidden /> {badge.label}
+                  {/* Sous le titre : à côté, un badge long le recouvrait sur téléphone. */}
+                  <span className={`badge ${badge.className}`}>
+                    <badge.Icon size={14} aria-hidden /> {badge.label}
+                  </span>
                 </span>
               </>
             );
@@ -434,7 +466,8 @@ export function PortalFicheHub({
                 )}
               </li>
             );
-          })}
+          }).flatMap((row, index) => (index === needsAction && photosRow ? [photosRow, row] : [row]))}
+          {photosRow && needsAction >= ordered.length ? photosRow : null}
         </ol>
 
         <div className="portal-panel">
@@ -443,9 +476,11 @@ export function PortalFicheHub({
               rubric={active}
               archetype={archetype}
               editor={editor}
-              sentLines={sentSnapshot?.lines[active.module] ?? []}
-              sentAt={sentSnapshot?.submittedAt ?? fiche.openSubmission?.submittedAt ?? null}
-              approved={approvedModules.has(active.module)}
+              sentLines={sentLines(active)}
+              sentAt={sentDates.get(active.module) ?? (active.state === 'pending' ? fiche.openSubmission?.submittedAt : null) ?? null}
+              showingPublished={isApprovedPending(active) && !holdsSentValue(editor.draft, active.module, activeEntry)}
+              approved={isApproved(active)}
+              conflict={conflictModules.includes(active.module) || formCache.hasConflict?.(active.id)}
               rejectionNote={rejections.find((rejection) => rejection.module === active.module)?.note ?? null}
               hubHref={hubHref}
               formCache={formCache}

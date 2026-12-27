@@ -2,12 +2,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, EyeOff, Globe, RotateCcw, Trash2, type LucideIcon } from 'lucide-react';
 import { Chip, ChipSet, ConfirmDialog, Field, Fs, Select } from '../primitives';
+import { formatDateTimeFr } from '../editor-dates';
 import type { SectionProps } from './section-types';
 import { useSetObjectStatusMutation } from '../../../hooks/useExplorerQueries';
+import { useSessionStore } from '../../../store/session-store';
 import { useObjectLifecycleDetailsQuery } from '../../../hooks/useObjectLifecycleDetailsQuery';
 import { getApiClient } from '../../../lib/supabase';
 import { DeleteObjectModal } from '../widgets/DeleteObjectModal';
-import { computeStatusActions, STATUS_ACTION_CONFIRM, type StatusAction, type StatusActionKind } from './status-actions';
+import { computeStatusActions, isStatusChangedElsewhere, STATUS_ACTION_CONFIRM, type StatusAction, type StatusActionKind } from './status-actions';
 import { strictErrorMessage } from '../../../lib/strict-error-message';
 
 const VISIBILITY_OPTIONS = [
@@ -40,21 +42,6 @@ const ACTION_ICON: Record<StatusActionKind, LucideIcon> = {
   restore: RotateCcw,
 };
 
-function formatLifecycleDate(iso: string, timeZone: string): string {
-  const date = new Date(iso);
-  if (!iso || Number.isNaN(date.getTime())) return '';
-  try {
-    const parts = new Intl.DateTimeFormat('fr-FR', {
-      timeZone, day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).formatToParts(date);
-    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    return `${values.day}/${values.month}/${values.year} à ${values.hour}:${values.minute}`;
-  } catch {
-    return '';
-  }
-}
-
 export function SectionPublication({ editor, permissions, objectId, archetype, folded }: SectionProps) {
   const publication = editor.draft.publication;
   const generalInfo = editor.draft.generalInfo;
@@ -64,13 +51,22 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
   const pill = STATUS_PILL[status] ?? { tone: 'warn' as const, label: status };
   const lifecycleStatus = status === 'archived' || status === 'hidden' ? status : null;
   const lifecycleDetails = useObjectLifecycleDetailsQuery(objectId ?? null, lifecycleStatus);
-  const lifecycleDate = formatLifecycleDate(lifecycleDetails.data?.createdAt ?? '', generalInfo.businessTimezone || 'Indian/Reunion');
+  const lifecycleDate = formatDateTimeFr(lifecycleDetails.data?.createdAt ?? '', generalInfo.businessTimezone || 'Indian/Reunion');
 
   const canPublish = permissions.publication.canDirectWrite;
   const setStatus = useSetObjectStatusMutation(objectId ?? null);
   const [error, setError] = useState<string | null>(null);
-  // The lifecycle change the user clicked, held until they confirm (or cancel) in the modal.
-  const [pendingAction, setPendingAction] = useState<StatusAction | null>(null);
+  // The lifecycle change the user clicked, held until they confirm (or cancel) in the modal,
+  // with the context they read it in.
+  const userId = useSessionStore((state) => state.userId);
+  const [pending, setPending] = useState<{ action: StatusAction; userId: string | null; objectId: string | null | undefined; status: string } | null>(null);
+  // Our own change refetches the server status before the draft follows: not "elsewhere" while pending.
+  const changedElsewhere = !setStatus.isPending && isStatusChangedElsewhere(editor.serverStatus, status);
+  const isOutdated = !!pending && (!canPublish || changedElsewhere
+    || pending.userId !== userId || pending.objectId !== objectId || pending.status !== status);
+  // Right withdrawn, status changed (here or elsewhere), other account or record: close without sending anything.
+  if (isOutdated) setPending(null);
+  const pendingAction = pending?.action ?? null;
   const [justification, setJustification] = useState('');
   const actionInFlight = useRef(false);
   const actions = computeStatusActions(status, publishedAt);
@@ -86,6 +82,8 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
   const canDeleteHere = canHardDelete && status === 'archived' && !!objectId;
   const objectName = generalInfo.name ?? '';
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Same rule for the permanent deletion: it closes as soon as it is no longer allowed here.
+  if (deleteOpen && (!canDeleteHere || changedElsewhere)) setDeleteOpen(false);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   useEffect(() => {
     if (!canHardDelete) return;
@@ -95,15 +93,20 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
   }, [canHardDelete]);
 
   async function runAction(action: StatusAction) {
-    if (actionInFlight.current || setStatus.isPending) return;
+    if (!pending || actionInFlight.current || setStatus.isPending) return;
     const needsReason = action.kind === 'archive' || action.kind === 'unpublish';
     if (needsReason && !justification.trim()) return;
+    // Rechecked on click: the account may have changed since the last render. The server keeps its own gate.
+    if (isOutdated || useSessionStore.getState().userId !== pending.userId) {
+      setPending(null);
+      return;
+    }
     actionInFlight.current = true;
     setError(null);
     try {
       await setStatus.mutateAsync(needsReason ? { status: action.target, reason: justification.trim() } : action.target);
       editor.setSavedStatus(action.target);
-      setPendingAction(null);
+      setPending(null);
       setJustification('');
     } catch (e) {
       setError(strictErrorMessage(e, 'Changement de statut impossible.'));
@@ -115,7 +118,7 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
   const confirm = pendingAction ? STATUS_ACTION_CONFIRM[pendingAction.kind] : null;
 
   return (
-    <Fs num="21" title="Publication & cycle de vie" sub={archetype === 'ITI' ? 'Statut, visibilité de la fiche et dates clés' : 'Statut, visibilité commerciale, dates clés'} folded={folded} pill={pill}>
+    <Fs num="21" title="Publication & cycle de vie" sub={archetype === 'ITI' ? 'Statut, visibilité de la fiche et dates clés' : 'Statut, visibilité commerciale, dates clés'} folded={folded} pill={{ tone: 'neutral', label: pill.label }}>
       {/* État courant — carte lisible (remplace l'ancien faux champ read-only). */}
       <div className={`lifecycle-state lifecycle-state--${pill.tone}`}>
         <span className="lifecycle-state__dot" aria-hidden />
@@ -164,7 +167,11 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
 
       <div className="lifecycle-actions">
         <div className="chip-group__label" style={{ marginTop: 0 }}>Cycle de vie</div>
-        {canPublish ? (
+        {canPublish && changedElsewhere ? (
+          <div className="contacts-notice" role="status">
+            Le statut de la fiche a changé ailleurs ({STATUS_PILL[editor.serverStatus]?.label ?? editor.serverStatus}). Rechargez la fiche avant d’agir.
+          </div>
+        ) : canPublish ? (
           <>
             <div className="lifecycle-actions__row">
               {actions.map((a) => {
@@ -180,7 +187,7 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
                     onClick={() => {
                       setError(null);
                       setJustification('');
-                      setPendingAction(a);
+                      setPending({ action: a, userId, objectId, status });
                     }}
                   >
                     <Icon size={14} aria-hidden />
@@ -212,7 +219,7 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
       {publication.moderation.items.length > 0 || publication.printPublications.items.length > 0 ? (
         <div className="grid-2" style={{ marginTop: 14 }}>
           {publication.moderation.items.length > 0 && (
-            <div>
+            <div data-internal>
               <div className="chip-group__label" style={{ marginTop: 0 }}>Modération</div>
               <div className="kv"><span className="k">En attente</span><span className="v">{publication.moderation.pendingCount}</span></div>
               {publication.moderation.items.map((item) => (
@@ -259,7 +266,7 @@ export function SectionPublication({ editor, permissions, objectId, archetype, f
           } : undefined}
           onCancel={() => {
             if (actionInFlight.current || setStatus.isPending) return;
-            setPendingAction(null);
+            setPending(null);
             setJustification('');
             setError(null);
           }}

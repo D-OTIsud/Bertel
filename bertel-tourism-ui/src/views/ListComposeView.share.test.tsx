@@ -107,7 +107,8 @@ describe('ListComposeView — modal « Partager par lien »', () => {
     });
     renderView();
 
-    fireEvent.click(await screen.findByRole('button', { name: /partager par lien/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: /partager par lien/i }));
 
     await waitFor(() => expect(shareList).toHaveBeenCalledWith('list-1', true, null, expect.objectContaining({ signal: expect.any(AbortSignal) })));
     const dialog = await screen.findByRole('dialog', { name: /partager par lien/i });
@@ -119,7 +120,8 @@ describe('ListComposeView — modal « Partager par lien »', () => {
     jest.mocked(getList).mockResolvedValue({ ...baseDetail, shareEnabled: true, shareToken: 'tok123' });
     renderView();
 
-    fireEvent.click(await screen.findByRole('button', { name: /lien actif/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: /gérer le lien partagé/i }));
 
     const dialog = await screen.findByRole('dialog', { name: /partager par lien/i });
     expect(within(dialog).getByText('http://localhost/l/tok123')).toBeInTheDocument();
@@ -136,7 +138,8 @@ describe('ListComposeView — modal « Partager par lien »', () => {
     });
     renderView();
 
-    fireEvent.click(await screen.findByRole('button', { name: /lien actif/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: /gérer le lien partagé/i }));
     const dialog = await screen.findByRole('dialog', { name: /partager par lien/i });
     fireEvent.click(within(dialog).getByRole('button', { name: /désactiver le lien/i }));
 

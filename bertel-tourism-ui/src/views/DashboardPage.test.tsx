@@ -167,7 +167,7 @@ describe('DashboardPage — onglets', () => {
     expect(fetchSeries).toHaveBeenCalledWith({ metricKey: 'completeness_v4_avg', scope: 'global', grain: 'week' });
   });
 
-  it('modèle v4 actif : RPC v4 (bandeau + tableau) et choix entre Remplissage et Classés uniquement', async () => {
+  it('modèle v4 actif : RPC v4 (bandeau + tableau) et choix entre Remplissage et Avec classification uniquement', async () => {
     completionModel.mockReturnValue({ isV4: true, asOf: '2026-12-15T00:00:00Z' });
     const v3 = jest.mocked(getDashboardCompleteness);
     const v4 = jest.mocked(getDashboardCompletenessV4);
@@ -187,7 +187,7 @@ describe('DashboardPage — onglets', () => {
     const metrics = within(await screen.findByRole('group', { name: 'Métrique affichée' }));
     expect(metrics.getAllByRole('button')).toHaveLength(2);
     expect(metrics.getByRole('button', { name: 'Remplissage', pressed: true })).toBeVisible();
-    expect(metrics.getByRole('button', { name: 'Classés', pressed: false })).toBeVisible();
+    expect(metrics.getByRole('button', { name: 'Avec classification', pressed: false })).toBeVisible();
     expect(fetchSeries).toHaveBeenCalledTimes(1);
     // asOf est la date métier du calcul, pas celle du changement de version : jamais affichée ici.
     expect(screen.queryByText(/Chaque version du calcul/)).not.toBeInTheDocument();
@@ -204,7 +204,7 @@ describe('DashboardPage — onglets', () => {
     expect(cache.findAll({ queryKey: ['dashboard', 'scorecards'] }).every((q) => q.state.data === undefined)).toBe(true);
   });
 
-  it('préserve le choix Classés lorsque le modèle des widgets filtrés arrive après le premier rendu', async () => {
+  it('préserve le choix de la seconde courbe lorsque le modèle des widgets filtrés arrive après le premier rendu', async () => {
     const v4 = jest.mocked(getDashboardCompletenessV4);
     const cardsV4 = jest.mocked(getDashboardScorecardsV4);
     const fetchSeries = jest.mocked(getMetricSnapshotSeries);
@@ -213,14 +213,18 @@ describe('DashboardPage — onglets', () => {
     expect(await screen.findByRole('button', { name: 'Remplissage' })).toHaveAttribute('aria-pressed', 'true');
     expect(v4).not.toHaveBeenCalled();
     expect(cardsV4).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Classés' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Avec classification' }));
 
     completionModel.mockReturnValue({ isV4: true, asOf: undefined });
     rerenderPage();
 
     await waitFor(() => expect(v4).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(cardsV4).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole('button', { name: 'Classés', pressed: true })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Avec classification', pressed: true })).toBeVisible();
+    // The curve counts every granted classification, business sub-types included: not the
+    // « Classés / labellisés » counter, which keeps distinctions only.
+    expect(screen.getByRole('heading', { name: 'Fiches avec une classification' })).toBeVisible();
+    expect(screen.getByText(/même un simple sous-type métier : plus large que « Classés \/ labellisés »/)).toBeVisible();
     expect(fetchSeries.mock.calls.map(([args]) => args.metricKey)).toEqual(['completeness_v4_avg', 'classified_count']);
   });
 
@@ -354,13 +358,13 @@ describe('DashboardPage — onglets', () => {
       ],
       firstSnapshotDate: '2026-10-30', lastSnapshotDate: '2026-12-16',
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Classés' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Avec classification' }));
     expect(screen.queryByText(note)).not.toBeInTheDocument();
     expect(await screen.findByText('+5 depuis le premier relevé')).toBeVisible();
     expect(screen.getByText('156', { selector: '.timeseries-value strong' })).toBeVisible();
     expect(screen.getByText(/47 jours d’historique/)).toBeVisible();
     expect(screen.queryByText(note)).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /^Classés : 2 relevés/ })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('img', { name: /^Avec classification : 2 relevés/ })).not.toHaveAttribute('aria-describedby');
 
     fireEvent.click(screen.getByRole('button', { name: 'Remplissage' }));
     expect(await screen.findByText(note)).toBeVisible();
@@ -414,7 +418,7 @@ describe('DashboardPage — onglets', () => {
 
     expect(await screen.findByText('Rythme de saisie')).toBeInTheDocument();
     expect(screen.getByText('Contributeurs')).toBeInTheDocument();
-    expect(await screen.findByText('Ce qui attend, et depuis quand')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /depuis plus d’un an$/ })).toBeInTheDocument();
     expect(screen.getByText('Ce qui entre et ce qui sort')).toBeInTheDocument();
     expect(screen.getByText('Temps de traitement net')).toBeInTheDocument();
     // Le placeholder a bien disparu — sans cette assertion, l'ajout des widgets pourrait le

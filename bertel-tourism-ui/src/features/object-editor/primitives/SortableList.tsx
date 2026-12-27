@@ -11,14 +11,17 @@ interface SortableListProps<T> {
   renderItem: (item: T, index: number) => ReactNode;
   /** CSS grid-template-columns for each row — must match the column header template above the list. */
   columns?: string;
+  /** Reserved rows stay on screen and are left out of the printed export. */
+  isInternal?: (item: T) => boolean;
 }
 
-function SortableRow({ id, children, columns }: { id: string; children: ReactNode; columns?: string }) {
+function SortableRow({ id, children, columns, internal }: { id: string; children: ReactNode; columns?: string; internal?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   return (
     <div
       ref={setNodeRef}
       className="rep-row"
+      data-internal={internal || undefined}
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
@@ -33,7 +36,7 @@ function SortableRow({ id, children, columns }: { id: string; children: ReactNod
 }
 
 /** Vertical drag-and-drop list. Keyboard accessible (dnd-kit KeyboardSensor). */
-export function SortableList<T>({ items, getId, onReorder, renderItem, columns }: SortableListProps<T>) {
+export function SortableList<T>({ items, getId, onReorder, renderItem, columns, isInternal }: SortableListProps<T>) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -51,7 +54,7 @@ export function SortableList<T>({ items, getId, onReorder, renderItem, columns }
       <SortableContext items={items.map(getId)} strategy={verticalListSortingStrategy}>
         <div className="repeater">
           {items.map((item, index) => (
-            <SortableRow key={getId(item)} id={getId(item)} columns={columns}>
+            <SortableRow key={getId(item)} id={getId(item)} columns={columns} internal={isInternal?.(item)}>
               {renderItem(item, index)}
             </SortableRow>
           ))}

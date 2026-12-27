@@ -148,10 +148,11 @@ describe('ListComposeView — droit d’UTILISATION distinct du droit de lecture
     renderWithClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
     await screen.findByText(/en cours d'examen/);
-    expect(screen.getByRole('button', { name: /^Imprimer$/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Envoyer/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Partager par lien/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Dupliquer/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Partager' }));
+    expect(screen.getByRole('button', { name: /^Imprimer$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Partager par lien/ })).toBeDisabled();
   });
 
   it('un membre lisant une liste À LA UNE (non créateur, non éditeur) garde imprimer/envoyer/partager/dupliquer', async () => {
@@ -180,10 +181,13 @@ describe('ListComposeView — droit d’UTILISATION distinct du droit de lecture
 
     await screen.findByDisplayValue('Nom par défaut');
     expect(screen.queryByText(/en cours d'examen/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Imprimer$/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Envoyer/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /Partager par lien/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Dupliquer/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Partager' }));
+    expect(screen.getByRole('button', { name: /^Imprimer$/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Partager par lien/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // Mais l'édition reste fermée : ce n'est pas un éditeur — nom, destinataire, intro, notes et
     // toutes les commandes persistantes (modèle, carte, accent) sont verrouillés, même si
     // `disabled={locked}` seul les aurait laissés ouverts à la saisie (correctif §listes 2026-09-07).
@@ -350,7 +354,8 @@ describe('ListComposeView — lien de partage expiré/révoqué pour un lecteur 
     );
     renderWithClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
-    fireEvent.click(await screen.findByRole('button', { name: /Partager par lien/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: /Partager par lien/ }));
 
     // Le même message apparaît aussi dans la bannière d'erreur globale (onError d'ensureShare) —
     // on vérifie ICI précisément qu'il est visible DANS le modal de partage, pas ailleurs.
@@ -443,9 +448,10 @@ describe('ListComposeView — copier le lien revérifie AU CLIC, jamais depuis l
     const writeText = mockClipboard();
     renderWithClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
-    // Le lien est déjà actif ET non expiré : le clic sur le bouton d'en-tête n'a rien à
-    // acquérir (needsAcquire faux) — ensure n'est appelé qu'au clic sur « Copier » dans le modal.
-    fireEvent.click(await screen.findByRole('button', { name: /Lien actif/ }));
+    // Le lien est déjà actif ET non expiré : le clic sur « Gérer le lien partagé » (feuille « Partager ») n'a rien
+    // à acquérir (needsAcquire faux) — ensure n'est appelé qu'au clic sur « Copier » dans le modal.
+    fireEvent.click(await screen.findByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: /Gérer le lien partagé/ }));
     expect(ensureListShareLink).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', { name: /Partager par lien/ });
 
@@ -480,7 +486,8 @@ describe('ListComposeView — copier le lien revérifie AU CLIC, jamais depuis l
     const writeText = mockClipboard();
     renderWithClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
-    fireEvent.click(await screen.findByRole('button', { name: /Lien actif/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: /Gérer le lien partagé/ }));
     const dialog = await screen.findByRole('dialog', { name: /Partager par lien/ });
 
     fireEvent.click(within(dialog).getByRole('button', { name: /^Copier$/ }));

@@ -93,7 +93,8 @@ describe('PortalRubricScreen — structure', () => {
       sentLines: ['Téléphone : 0692 45 12 30'],
     });
 
-    expect(screen.getByText(/L’office a accepté cette modification/)).toBeInTheDocument();
+    // La date est celle de L'ENVOI : l'écran ne connaît pas la date de décision.
+    expect(screen.getByText(/Mise en ligne en cours : l’office a accepté votre envoi du 2 septembre/)).toBeInTheDocument();
     expect(screen.getByText('Téléphone : 0692 45 12 30')).toBeInTheDocument();
   });
 });

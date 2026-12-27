@@ -18,7 +18,7 @@ jest.mock('../services/explorer-reference', () => ({ listExplorerReferences: asy
 jest.mock('../hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 jest.mock('../components/explorer/FiltersPanel', () => ({ FiltersPanel: () => null }));
 jest.mock('../components/explorer/ExplorerActiveFilters', () => ({ ExplorerActiveFilters: () => null }));
-jest.mock('../components/explorer/NameMatchBand', () => ({ NameMatchBand: () => null }));
+jest.mock('../components/explorer/NameMatchBand', () => ({ NameMatchBand: () => 'bandeau concordances' }));
 jest.mock('@/features/explorer/export/ExportExcelModal', () => ({ ExportExcelModal: () => null }));
 // La carte réelle exige WebGL. Ce double rend la VRAIE barre flottante que MapPanel affiche :
 // en mode partagé, elle doit s'effacer au profit de la barre ancrée sous les résultats.
@@ -26,8 +26,8 @@ jest.mock('../components/explorer/MapPanel', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { SelectionBar } = jest.requireActual('../components/explorer/SelectionBar') as typeof import('../components/explorer/SelectionBar');
   return {
-    MapPanel: (props: { markerIds?: string[]; showSelectionBar?: boolean }) =>
-      React.createElement('section', { 'aria-label': 'Carte (double de test)' }, props.showSelectionBar !== false && React.createElement(SelectionBar, { markerIds: props.markerIds })),
+    MapPanel: (props: { markerIds?: string[]; showSelectionBar?: boolean; headerActions?: React.ReactNode }) =>
+      React.createElement('section', { 'aria-label': 'Carte (double de test)' }, props.headerActions, props.showSelectionBar !== false && React.createElement(SelectionBar)),
   };
 });
 
@@ -39,11 +39,19 @@ function page(...ids: string[]) {
   return { cards: cards(...ids), cursors: {}, labelRankCounts: { labelled: 0, equivalent: 0 }, totalCount: ids.length };
 }
 
+/** Depuis 3.9, « Créer une liste » demande d’abord un nom. */
+async function createNamedList() {
+  fireEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Nom de la liste' }), { target: { value: 'Liste B' } });
+  expect(createListFromSelection).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Créer la liste' })); });
+}
+
 const select = () => screen.getByRole('button', { name: /^Sélectionner (les )?(\d+ )?fiches? localisées?$/ });
 const basket = () => useExplorerStore.getState().selectedObjectIds;
 const ready = () => waitFor(() => expect(select()).toHaveAttribute('aria-disabled', 'false'));
 
-async function openExplorer(viewMode: 'table' | 'liste' | 'split') {
+async function openExplorer(viewMode: 'table' | 'liste' | 'split' | 'carte') {
   useExplorerViewStore.setState({ viewMode });
   useExplorerStore.getState().setSearch('');
   useExplorerStore.setState({ selectedObjectIds: ['far'] });
@@ -65,6 +73,18 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+it.each(['carte', 'table', 'liste'] as const)('sans sélection, la commande géolocalisée reste en en-tête et aucune barre ne flotte — %s (audit 3.2)', async (viewMode) => {
+  await openExplorer(viewMode);
+  act(() => useExplorerStore.getState().clearSelection());
+  expect(screen.queryByRole('toolbar', { name: 'Actions de sélection' })).toBeNull();
+  expect(select()).toHaveAccessibleName('Sélectionner les 2 fiches localisées');
+});
+
+it('ne répète pas les concordances au-dessus de la liste (audit 3.2)', async () => {
+  await openExplorer('liste');
+  expect(screen.queryByText('bandeau concordances')).toBeNull();
 });
 
 it('garde la commande géolocalisée dans l’en-tête et libère la barre après Annuler', async () => {
@@ -134,8 +154,8 @@ it.each(['table', 'liste'] as const)('sélection en %s limitée aux seuls marque
   fireEvent.click(select());
   expect(basket()).toEqual(['b1', 'b2']);
   if (mode === 'liste') {
-    fireEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
-    await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith(expect.any(String), ['b1', 'b2']));
+    await createNamedList();
+    await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith('Liste B', ['b1', 'b2']));
   } else {
     const action = info.mock.calls[0][1]?.action;
     if (!action || typeof action !== 'object' || !('onClick' in action)) throw new Error('Annuler absent');
@@ -166,8 +186,8 @@ it('crée la liste mixte PSV/VIL/SPU/PNA uniquement après réception de ses mar
   await ready();
   fireEvent.click(select());
   expect(basket()).toEqual(ids);
-  fireEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
-  await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith(expect.any(String), ids));
+  await createNamedList();
+  await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith('Liste B', ids));
   expect(createListFromSelection).toHaveBeenCalledTimes(1);
 });
 

@@ -75,3 +75,10 @@ export function dashboardStatsParams(filters: ExplorerFilters, period: Dashboard
     p_updated_at_to: period.updatedAtTo ?? null,
   };
 }
+
+/** Les fiches qu’un chiffre compte, dites sous ce chiffre (audit 3.6). */
+export function dashboardScopeLabel(statuses: readonly string[]): string {
+  const published = statuses.includes('published');
+  if (published && statuses.includes('draft')) return 'Fiches publiées et brouillons';
+  return published ? 'Fiches publiées' : 'Fiches en brouillon';
+}

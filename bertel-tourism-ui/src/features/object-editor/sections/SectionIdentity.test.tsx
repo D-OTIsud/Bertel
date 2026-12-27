@@ -362,13 +362,13 @@ describe("§201 — types d'unité (axe multi-valué)", () => {
     };
     const { result } = renderHook(() => useObjectEditorState('o1', modules));
     const { rerender } = render(<SectionIdentity archetype="HEB" editor={result.current} permissions={allowAll} />);
-    expect(screen.getByText(/Ce terme n’est plus attribuable/)).toBeInTheDocument();
+    expect(screen.getByText(/Ce choix n’est plus proposé/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hôtel familial ancien — indisponible' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Modifier la nature/ }));
-    expect(screen.getByRole('radio', { name: /Hôtel.*Actuelle.*À requalifier/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Hôtel.*Actuelle.*À remplacer/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Fermer/ }));
-    expect(screen.getByRole('button', { name: 'Bulle ancienne — à requalifier' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Bulle ancienne — à requalifier' }));
+    expect(screen.getByRole('button', { name: 'Bulle ancienne — à remplacer' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Bulle ancienne — à remplacer' }));
     rerender(<SectionIdentity archetype="HEB" editor={result.current} permissions={allowAll} />);
     expect(result.current.draft.taxonomy.unitTypes.selectedCodes).toEqual([]);
     expect(screen.getByRole('button', { name: 'Bulle ancienne — indisponible' })).toBeDisabled();

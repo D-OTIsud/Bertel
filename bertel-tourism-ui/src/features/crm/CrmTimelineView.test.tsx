@@ -4,6 +4,13 @@ import { CrmTimelineView } from './CrmTimelineView';
 import * as crm from '../../services/crm';
 import { mockCrmTimeline } from '../../data/mock';
 
+/** Ouvre les menus « Plus » fermés de la zone avant d'y chercher une action. */
+function openMore(scope: HTMLElement = document.body) {
+  within(scope).getAllByRole('button', { name: /^plus d’actions/i })
+    .filter((toggle) => toggle.getAttribute('aria-expanded') !== 'true')
+    .forEach((toggle) => fireEvent.click(toggle));
+}
+
 jest.mock('../../services/crm');
 
 const crmMock = crm as jest.Mocked<typeof crm>;
@@ -142,7 +149,7 @@ describe('CrmTimelineView (§63 v4 — timeline filtrable, PO points 6+7)', () =
     renderTimeline();
     const card = (await screen.findByText('Besoin d une nouvelle photo facade.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
-    fireEvent.click(within(actionsBar).getByRole('button', { name: /^statut :/i }));
+    fireEvent.click(within(actionsBar).getByRole('button', { name: /^(traiter|changer le statut)/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Traitée' }));
     fireEvent.click(screen.getByRole('button', { name: /enregistrer/i }));
     await waitFor(() => expect(crmMock.saveCrmInteraction).toHaveBeenCalledWith({ id: 'evt-1', status: 'resolved' }));
@@ -155,7 +162,7 @@ describe('CrmTimelineView (§63 v4 — timeline filtrable, PO points 6+7)', () =
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
     const replyBtn = within(actionsBar).getByRole('button', { name: /répondre/i });
     expect(replyBtn).toBeDisabled();
-    expect(within(actionsBar).getByRole('button', { name: /^statut :/i })).toBeDisabled();
+    expect(within(actionsBar).getByRole('button', { name: /^(traiter|changer le statut)/i })).toBeDisabled();
     expect(replyBtn).toHaveAttribute('title', expect.stringMatching(/lecture seule/i));
   });
 
@@ -164,6 +171,7 @@ describe('CrmTimelineView (§63 v4 — timeline filtrable, PO points 6+7)', () =
     renderTimeline();
     const card = (await screen.findByText('Besoin d une nouvelle photo facade.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^modifier$/i }));
     fireEvent.change(within(card).getByLabelText('Modifier le commentaire'), { target: { value: 'Photo facade reçue.' } });
     fireEvent.click(within(card).getByRole('button', { name: /enregistrer/i }));
@@ -177,6 +185,7 @@ describe('CrmTimelineView (§63 v4 — timeline filtrable, PO points 6+7)', () =
     renderTimeline();
     const card = (await screen.findByText('Besoin d une nouvelle photo facade.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^supprimer$/i }));
     // evt-1 a 1 réponse ⇒ l'avertissement de cascade mentionne « 1 réponse ».
     expect(within(card).getByText(/et sa 1 réponse|et ses 1 réponse|1 réponse/i)).toBeInTheDocument();
@@ -189,6 +198,7 @@ describe('CrmTimelineView — créer une tâche depuis une demande', () => {
   it('crée la tâche liée avec l’établissement et l’acteur de la carte', async () => {
     renderTimeline();
     await screen.findByText('Appel de suivi');
+    openMore();
     fireEvent.click(screen.getAllByRole('button', { name: /créer une tâche/i })[0]);
 
     const dialog = await screen.findByRole('dialog', { name: /nouvelle tâche liée à la demande/i });
@@ -212,6 +222,7 @@ describe('CrmTimelineView — créer une tâche depuis une demande', () => {
     });
     renderTimeline();
     await screen.findByText('Appel de suivi');
+    openMore();
     const button = screen.getByRole('button', { name: /créer une tâche/i });
     expect(button).toBeDisabled();
     expect(button.getAttribute('title')).toMatch(/aucun établissement/i);

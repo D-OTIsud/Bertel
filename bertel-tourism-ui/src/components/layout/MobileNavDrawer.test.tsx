@@ -45,7 +45,7 @@ describe('MobileNavDrawer (D12)', () => {
   it('cliquer un module ferme le tiroir', () => {
     useUiStore.setState({ mobileNavOpen: true });
     renderDrawer();
-    fireEvent.click(screen.getByRole('link', { name: /Dashboard/ }));
+    fireEvent.click(screen.getByRole('link', { name: /Tableau de bord/ }));
     expect(useUiStore.getState().mobileNavOpen).toBe(false);
   });
 

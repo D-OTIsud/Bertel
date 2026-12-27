@@ -81,13 +81,15 @@ export interface PortalRubricScreenProps {
   sentAt: string | null;
   /** L'office a ACCEPTÉ cette modification mais ne l'a pas encore reportée sur la fiche. */
   approved: boolean;
+  showingPublished?: boolean;
+  conflict?: boolean;
   /** Le motif du refus de l'office, s'il en a donné un. */
   rejectionNote?: string | null;
   /** Retour au hub (navigation DOUCE — la page ne se démonte pas). */
   hubHref: string;
   /** La saisie en cours, tenue par le hub : elle survit au démontage de cet écran. */
   formCache: PortalFormCache;
-  /** Le hub demande la sortie (clic sur la liste, « Corriger », « Pour compléter »…). */
+  /** Le hub demande la sortie (clic sur la liste, « Corriger »…). */
   leaveRequested?: boolean;
   /** Réponse à cette demande : `true` = le partenaire accepte de perdre sa saisie. */
   onLeaveResolved?: (leave: boolean) => void;
@@ -102,6 +104,8 @@ export function PortalRubricScreen({
   sentLines,
   sentAt,
   approved,
+  showingPublished = false,
+  conflict = false,
   rejectionNote = null,
   hubHref,
   formCache,
@@ -235,13 +239,28 @@ export function PortalRubricScreen({
           <Check size={18} aria-hidden />
           <span>
             {sentAt
-              ? `L’office a accepté cette modification le ${formatPortalDate(sentAt)}. Elle apparaîtra sur votre fiche dès qu’il l’aura recopiée.`
-              : 'L’office a accepté cette modification. Elle apparaîtra sur votre fiche dès qu’il l’aura recopiée.'}
+              ? `Mise en ligne en cours : l’office a accepté votre envoi du ${formatPortalDate(sentAt)}. Il apparaîtra sur votre fiche dès qu’il l’aura recopié.`
+              : 'Mise en ligne en cours : l’office a accepté cette modification. Elle apparaîtra sur votre fiche dès qu’il l’aura recopiée.'}
             <SentLines lines={sentLines} />
+            {showingPublished && !conflict && !formDirty && !rubric.readOnlyReason && (
+              <span className="portal-sent-lines">
+                {!sentLines.length && 'La valeur acceptée n’est pas disponible sur cet appareil. '}
+                Les champs ci-dessous montrent la version en ligne.
+              </span>
+            )}
           </span>
         </div>
       ) : null}
 
+      {conflict && rubric.state !== 'unavailable' && !rubric.readOnlyReason && (
+        <p className="notice notice--warn" role="alert">
+          <AlertTriangle size={18} aria-hidden />
+          <span>
+            L’office a modifié cette rubrique. En ligne : {rubric.summary(editor.baseline, archetype) || 'Pas encore renseigné'}.
+            {' '}Votre saisie a été conservée. Vérifiez-la avant de valider.
+          </span>
+        </p>
+      )}
       {rubric.state === 'unavailable' || rubric.readOnlyReason ? (
         <>
           <p className="notice notice--warn">{rubric.readOnlyReason}</p>

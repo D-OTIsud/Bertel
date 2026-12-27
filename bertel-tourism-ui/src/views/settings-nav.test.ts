@@ -12,11 +12,23 @@ describe('settings-nav (Phase 7.1 — rail gated par rôle)', () => {
     expect(resolveSettingsSection('tourism_agent', 'partner-selections', { canManagePartnerSelections: true })).toBe('partner-selections');
     expect(resolveSettingsSection('tourism_agent', 'partner-selections')).toBe(DEFAULT_SETTINGS_SECTION);
   });
+  it('distingue l’apparence de mon organisation de celle par défaut de la plateforme', () => {
+    const labels = buildSettingsNav('super_admin', { canManageOrgBranding: true })
+      .flatMap((group) => group.sections.map((section) => section.label));
+    expect(labels).toContain('Apparence de mon organisation');
+    expect(labels).toContain('Apparence par défaut (plateforme)');
+  });
+
   it('super-admin voit « Mon compte » ET « Plateforme »', () => {
     const groups = buildSettingsNav('super_admin');
     expect(groups.map((g) => g.id)).toEqual(['account', 'platform']);
     const platform = groups.find((g) => g.id === 'platform');
-    expect(platform?.sections.map((s) => s.id)).toEqual(['appearance', 'markers', 'referentiels', 'smtp', 'ai', 'partner-keys', 'organisations', 'test-corpus', 'diagnostic']);
+    expect(platform?.sections.map((s) => s.id)).toEqual(['appearance', 'markers', 'referentiels', 'smtp', 'ai', 'partner-keys', 'organisations', 'test-corpus']);
+  });
+
+  it('renvoie l’ancien lien Diagnostic vers Session & rôle, qui le contient', () => {
+    expect(resolveSettingsSection('super_admin', 'diagnostic')).toBe('session');
+    expect(resolveSettingsSection('tourism_agent', 'diagnostic')).toBe('session');
   });
 
   it('un rôle non super-admin ne voit QUE « Mon compte » (pas de groupe plateforme)', () => {
@@ -32,7 +44,7 @@ describe('settings-nav (Phase 7.1 — rail gated par rôle)', () => {
   });
 
   it('settingsSectionIds aplatit les sections accessibles', () => {
-    expect(settingsSectionIds('super_admin')).toEqual(['profile', 'preferences', 'session', 'legal', 'appearance', 'markers', 'referentiels', 'smtp', 'ai', 'partner-keys', 'organisations', 'test-corpus', 'diagnostic']);
+    expect(settingsSectionIds('super_admin')).toEqual(['profile', 'preferences', 'session', 'legal', 'appearance', 'markers', 'referentiels', 'smtp', 'ai', 'partner-keys', 'organisations', 'test-corpus']);
     expect(settingsSectionIds('owner')).toEqual(['profile', 'preferences', 'session', 'legal']);
   });
 

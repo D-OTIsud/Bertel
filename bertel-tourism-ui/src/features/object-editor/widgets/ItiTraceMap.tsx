@@ -10,7 +10,9 @@ import { saveObjectWorkspaceItineraryTrack } from '../../../services/object-work
 import type { ObjectWorkspaceItineraryStageSummary } from '../../../services/object-workspace-parser';
 import { ConfirmDialog } from '../primitives';
 import { itineraryMapBounds, itineraryStagePoint } from './itinerary-map-utils';
+import { MapPrintStill, useMapPrintStill } from './MapPrintStill';
 import { strictErrorMessage } from '../../../lib/strict-error-message';
+import { TYPE_COLORS } from '../../../config/type-colors';
 
 export interface ItiTraceImport {
   distanceKm: string;
@@ -56,6 +58,7 @@ export function ItiTraceMap({ objectId, initialTrack, stages = [], onImported, o
     return point ? [{ stage, index, point }] : [];
   });
   const bounds = itineraryMapBounds([...(track?.coordinates ?? []), ...stagePoints.map(({ point }) => point)]);
+  const { still, capture } = useMapPrintStill(stagePoints.map(({ point }) => [point[0], point[1]]));
   const west = bounds?.[0], south = bounds?.[1], east = bounds?.[2], north = bounds?.[3];
   // Primitive dependencies avoid resetting the map when an editor types a name.
   const fitRoute = useCallback(() => {
@@ -119,10 +122,11 @@ export function ItiTraceMap({ objectId, initialTrack, stages = [], onImported, o
           <Map ref={mapRef} mapStyle={DEFAULT_APP_MAP_STYLE}
             initialViewState={bounds ? { bounds, fitBoundsOptions: { padding: FIT_PADDING, maxZoom: 16 } } : { ...REUNION_MAP_CENTER, zoom: 9 }}
             onLoad={fitRoute} onResize={fitRoute} attributionControl={{ compact: true }} dragRotate={false} scrollZoom={false}
+            canvasContextAttributes={{ preserveDrawingBuffer: true }} onIdle={(event) => capture(event.target)}
             cursor={placementActive ? 'crosshair' : 'grab'} onClick={(event) => { if (placementActive) onPlacePoint?.(event.lngLat.lng, event.lngLat.lat); }} style={{ width: '100%', height: '100%' }}>
             {trackData && <Source id="iti-track" type="geojson" data={trackData}>
               <Layer id="iti-track-outline" type="line" paint={{ 'line-color': '#ffffff', 'line-width': 8 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
-              <Layer id="iti-track-line" type="line" paint={{ 'line-color': '#2a7a45', 'line-width': 4 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
+              <Layer id="iti-track-line" type="line" paint={{ 'line-color': TYPE_COLORS.ITI, 'line-width': 4 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
             </Source>}
             {stagePoints.map(({ stage, index, point }) => <Marker key={stage.recordId ?? stage.uid ?? `stage-${index}`} longitude={point[0]} latitude={point[1]} anchor="center">
               <button type="button" className={`iti-trace-point${selectedStageIndex === index ? ' is-selected' : ''}`} aria-label={`Étape ${index + 1}${stage.name ? ` : ${stage.name}` : ''}`} aria-pressed={selectedStageIndex === index}
@@ -130,6 +134,7 @@ export function ItiTraceMap({ objectId, initialTrack, stages = [], onImported, o
             </Marker>)}
             <NavigationControl position="bottom-right" showCompass={false} visualizePitch={false} />
           </Map>
+          <MapPrintStill still={still} renderPoint={(index) => <span className="iti-trace-point">{stagePoints[index] ? stagePoints[index].index + 1 : ''}</span>} />
           <button type="button" className="btn sm iti-trace-map__recenter" onClick={fitRoute}><LocateFixed size={14} aria-hidden /> Recentrer le parcours</button>
           {placementActive && <div className={`iti-trace-map__notice${placementError ? ' iti-trace-map__notice--error' : ''}`} role={placementError ? 'alert' : 'status'}>{placementError || 'Cliquez sur la carte pour positionner l’étape'}</div>}
           {dragOver && <div className="iti-trace-map__drop-hint">Déposez le fichier GPX ou KML</div>}

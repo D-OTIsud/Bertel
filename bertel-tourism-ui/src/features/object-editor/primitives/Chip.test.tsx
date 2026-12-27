@@ -9,9 +9,14 @@ it('disables adding an unavailable reference while allowing its selected value t
   fireEvent.click(unavailable);
   expect(onClick).not.toHaveBeenCalled();
   rerender(<Chip label="Historique" disabled on onClick={onClick} />);
-  const selected = screen.getByRole('button', { name: 'Historique — à requalifier' });
+  const selected = screen.getByRole('button', { name: 'Historique — à remplacer' });
   expect(selected).toBeEnabled();
   expect(selected).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(selected);
   expect(onClick).toHaveBeenCalledTimes(1);
+});
+
+it('marks a display-only tag so the disabled dimming skips it', () => {
+  render(<Chip label="Obligatoire" />);
+  expect(screen.getByRole('button', { name: 'Obligatoire' })).toHaveAttribute('data-static');
 });

@@ -5,7 +5,7 @@ import { useSessionStore } from '@/store/session-store';
 import TeamAdminPage from './TeamAdminPage';
 
 jest.mock('@/lib/supabase', () => ({ getApiClient: jest.fn(), getSupabaseClient: jest.fn() }));
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), warning: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), warning: jest.fn(), error: jest.fn(), dismiss: jest.fn() } }));
 jest.mock('@/services/team-profile', () => ({ getMemberProfile: () => new Promise(() => {}) }));
 
 function pendingResult() {
@@ -28,6 +28,11 @@ const write = jest.fn();
 const change = (value: string) => fireEvent.change(document.querySelector('#team-org')!, { target: { value } });
 const choose = (org: string) => fireEvent.change(screen.getByLabelText('Rôle métier de Agent ' + org), { target: { value: 'viewer' } });
 const flush = () => act(async () => {});
+/** « Modifier » sur la ligne, puis une action de la fenêtre qu'il ouvre. */
+const rowAction = (member: string, action: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `Modifier ${member}` }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: member })).getByRole('button', { name: action }));
+};
 const session = { user: { id: 'admin' }, access_token: 'synthetic' };
 const getSession = jest.fn();
 
@@ -93,8 +98,8 @@ test.each(['missing', 'changed', 'pending'])('unconfirmed session %s cannot use 
 test('failed B hides A and its confirmation, then retry addresses MB exactly once', async () => {
   render(<TeamAdminPage />);
   await flush();
-  fireEvent.click(screen.getByText('Désactiver'));
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  rowAction('Agent A', 'Désactiver');
+  expect(screen.getByRole('dialog', { name: 'Désactiver ce membre ?' })).toBeInTheDocument();
   read.mockRejectedValueOnce(new Error('Indisponible'));
   change('B');
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -143,13 +148,17 @@ test('a same-team retry invalidates a pending mutation and reuses no old grants'
   matrix.mockRejectedValueOnce(new Error('Indisponible'));
   render(<TeamAdminPage />);
   await flush();
-  expect(screen.getByLabelText(/Rôle métier/)).toBeDisabled();
-  expect(screen.getByRole('button', { name: /0 permission/ })).toBeDisabled();
-  fireEvent.click(screen.getByText('Désactiver'));
-  fireEvent.click(within(screen.getByRole('dialog')).getByText('Désactiver'));
+  const role = { name: 'Rôle métier de Agent A' };
+  expect(screen.getByRole('combobox', role)).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier Agent A' }));
+  const editor = screen.getByRole('dialog', { name: 'Agent A' });
+  expect(within(editor).queryByRole('button', { name: 'Droits' })).not.toBeInTheDocument();
+  fireEvent.click(within(editor).getByRole('button', { name: 'Désactiver' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Désactiver ce membre ?' })).getByRole('button', { name: 'Désactiver' }));
   fireEvent.click(screen.getByText('Réessayer'));
   await act(async () => { pending.resolve(null); });
-  expect(screen.getByLabelText(/Rôle métier/)).toBeEnabled();
+  // La fenêtre « Modifier » garde son propre sélecteur pendant sa fermeture.
+  expect(await screen.findByRole('combobox', role)).toBeEnabled();
   expect(matrix.mock.calls).toEqual([['A'], ['A']]);
   expect(toast.success).not.toHaveBeenCalled();
   choose('A');
@@ -163,7 +172,7 @@ test.each(['team', 'session', 'token', 'valid'])('deletion validates the actor a
   const post = globalThis.fetch = jest.fn().mockResolvedValue({ ok: true } as Response);
   render(<TeamAdminPage />);
   await flush();
-  fireEvent.click(screen.getByText('Supprimer'));
+  rowAction('Agent A', 'Supprimer');
   fireEvent.click(screen.getByText('Supprimer définitivement'));
   expect(getSession).toHaveBeenCalledTimes(1);
   if (kind === 'team') { change('B'); change('A'); }
@@ -197,11 +206,18 @@ test('invitation result remains available after refreshing the same team', async
   await flush();
 });
 
-test.each(['Modifier le profil de Agent A', '0 permission', 'Permissions par rôle'])('org change closes %s', async label => {
+test.each([
+  ['Modifier', null, 'Agent A'],
+  ['le profil', 'Nom et adresse', 'Profil de Agent A'],
+  ['les droits', 'Droits', 'Agent A'],
+  ['la matrice des rôles', 'matrix', 'Permissions par rôle'],
+])('org change closes %s', async (_what, action, title) => {
   render(<TeamAdminPage />);
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: label }));
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  if (action === 'matrix') fireEvent.click(screen.getByRole('button', { name: 'Permissions par rôle' }));
+  else if (action) rowAction('Agent A', action);
+  else fireEvent.click(screen.getByRole('button', { name: 'Modifier Agent A' }));
+  expect(screen.getByRole('dialog', { name: new RegExp(title) })).toBeInTheDocument();
   change('B');
   expect(screen.queryByRole('dialog')).toBeNull();
   await flush();

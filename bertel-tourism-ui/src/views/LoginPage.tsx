@@ -10,6 +10,7 @@ import { loginEmailSchema, type LoginFormValues } from '../lib/schemas';
 import { requestPasswordReset, signInWithGoogle, signInWithEmailPassword } from '../services/auth';
 import { GUEST_SIGNED_OUT_MESSAGE, useSessionStore } from '../store/session-store';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -46,6 +47,8 @@ export default function LoginPage() {
   const setGuest = useSessionStore((state) => state.setGuest);
 
   const [submitting, setSubmitting] = useState(false);
+  // L'échec reste affiché au-dessus du formulaire jusqu'à la tentative suivante.
+  const [loginError, setLoginError] = useState<{ message: string; fromForm: boolean } | null>(null);
 
   // Premier contact d'un partenaire : `?espace=1` est posé par son lien d'invitation,
   // `?from=/espace...` par un retour depuis le portail. Dans les deux cas la page parle
@@ -66,6 +69,7 @@ export default function LoginPage() {
     register,
     handleSubmit,
     getValues,
+    setFocus,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginEmailSchema),
@@ -82,20 +86,27 @@ export default function LoginPage() {
   }, [role, router, searchParams, status]);
 
   useEffect(() => {
-    if (!errorMessage) return;
-    if (status === 'error' || errorMessage === GUEST_SIGNED_OUT_MESSAGE) {
-      toast.error(errorMessage);
-    }
-  }, [errorMessage, status]);
+    if (errorMessage === GUEST_SIGNED_OUT_MESSAGE) toast.error(errorMessage);
+  }, [errorMessage]);
+
+  // Les champs, désactivés pendant l'envoi, avaient perdu le focus : on le rend au mot de passe.
+  useEffect(() => {
+    if (loginError?.fromForm) setFocus('password');
+  }, [loginError, setFocus]);
+
+  const shownError = loginError?.message ?? (status === 'error' ? errorMessage : null);
+  const describedBy = (fieldErrorId: string | false) =>
+    [fieldErrorId, shownError && 'login-error'].filter(Boolean).join(' ') || undefined;
 
   if (status === 'ready') return null;
 
   async function onEmailSubmit(values: LoginFormValues) {
     setSubmitting(true);
+    setLoginError(null);
     try {
       await signInWithEmailPassword(values.email, values.password);
     } catch (error) {
-      toast.error((error as Error).message);
+      setLoginError({ message: (error as Error).message, fromForm: true });
     } finally {
       setSubmitting(false);
     }
@@ -139,10 +150,11 @@ export default function LoginPage() {
       }
     }
     setSubmitting(true);
+    setLoginError(null);
     try {
       await signInWithGoogle();
     } catch (error) {
-      toast.error((error as Error).message);
+      setLoginError({ message: (error as Error).message, fromForm: false });
     } finally {
       setSubmitting(false);
     }
@@ -210,6 +222,11 @@ export default function LoginPage() {
 
       {!demoMode ? (
         <>
+          {shownError ? (
+            <p id="login-error" role="alert" className="inline-alert inline-alert--danger auth-alert">
+              {shownError}
+            </p>
+          ) : null}
           <form method="dialog" onSubmit={handleSubmit(onEmailSubmit)} className="auth-form" noValidate>
             <div className="auth-field">
               <label htmlFor="login-email">Adresse e-mail</label>
@@ -219,22 +236,27 @@ export default function LoginPage() {
                 placeholder="prenom.nom@exemple.com"
                 autoComplete="email"
                 disabled={submitting}
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={describedBy(Boolean(errors.email) && 'login-email-error')}
                 {...register('email')}
               />
-              {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
+              {errors.email && (
+                <p id="login-email-error" className="text-sm text-destructive">{errors.email.message}</p>
+              )}
             </div>
             <div className="auth-field">
               <label htmlFor="login-password">Mot de passe</label>
-              <Input
+              <PasswordInput
                 id="login-password"
-                type="password"
                 placeholder="••••••••"
                 autoComplete="current-password"
                 disabled={submitting}
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={describedBy(Boolean(errors.password) && 'login-password-error')}
                 {...register('password')}
               />
               {errors.password && (
-                <p className="text-sm text-destructive">{errors.password.message}</p>
+                <p id="login-password-error" className="text-sm text-destructive">{errors.password.message}</p>
               )}
               <button
                 type="button"

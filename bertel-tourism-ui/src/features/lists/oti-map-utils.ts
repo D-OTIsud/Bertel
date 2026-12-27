@@ -20,7 +20,10 @@ export interface LocatedPoi<T extends OtiMapPoint> {
  * des pins en % du conteneur (les markers DOM ne font pas partie du canvas). */
 export interface OtiMapSnapshot {
   url: string;
-  pins: Array<{ n: number; xPct: number; yPct: number }>;
+  /** Largeur / hauteur de la carte au moment du cliché : le papier garde ce cadrage. */
+  ratio: number;
+  /** Positions en % du cliché, par lieu : le numéro se lit dans l'ordre actuel de la liste. */
+  pins: Array<{ id: string; xPct: number; yPct: number }>;
 }
 
 export function locatedPois<T extends OtiMapPoint>(pois: T[]): Array<LocatedPoi<T>> {
@@ -49,21 +52,30 @@ export function bboxOf(points: Array<{ lat: number; lon: number }>): [number, nu
   return [minLon, minLat, maxLon, maxLat];
 }
 
+/** Numéros des repères du cliché d'après la liste actuelle : un lieu réordonné change de numéro, un lieu retiré disparaît. */
+export function numberPins<T extends OtiMapPoint & { id: string }>(pins: OtiMapSnapshot['pins'], pois: T[]) {
+  const numbers = new Map(locatedPois(pois).map(({ poi, n }) => [poi.id, n]));
+  return pins.flatMap((pin) => {
+    const n = numbers.get(pin.id);
+    return n === undefined ? [] : [{ ...pin, n }];
+  });
+}
+
 /** Projette les pins en pourcentages du conteneur ; écarte ceux hors champ (carte déplacée). */
 export function projectPins(
-  located: Array<{ n: number; lat: number; lon: number }>,
+  located: Array<{ poi: { id: string }; lat: number; lon: number }>,
   project: (lngLat: [number, number]) => { x: number; y: number },
   width: number,
   height: number,
 ): OtiMapSnapshot['pins'] {
   if (width <= 0 || height <= 0) return [];
   const pins: OtiMapSnapshot['pins'] = [];
-  for (const { n, lat, lon } of located) {
+  for (const { poi, lat, lon } of located) {
     const { x, y } = project([lon, lat]);
     const xPct = (x / width) * 100;
     const yPct = (y / height) * 100;
     if (xPct < 0 || xPct > 100 || yPct < 0 || yPct > 100) continue;
-    pins.push({ n, xPct: Math.round(xPct * 100) / 100, yPct: Math.round(yPct * 100) / 100 });
+    pins.push({ id: poi.id, xPct: Math.round(xPct * 100) / 100, yPct: Math.round(yPct * 100) / 100 });
   }
   return pins;
 }

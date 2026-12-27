@@ -56,7 +56,7 @@ export const DEMARRER_FAQ: FaqEntry[] = [
     question: 'Pourquoi certains modules me sont invisibles ?',
     keywords: ['rôle', 'accès', 'module', 'menu', 'invisible'],
     related: ['connexion'],
-    answer: `Les modules du menu (Explorer, Dashboard, CRM, Modération, Audits, Publications, Listes, RGPD, Paramètres…) sont **filtrés par rôle** : chaque module n'apparaît que pour les rôles autorisés (par exemple **owner**, **super_admin**, **tourism_agent** selon le module).
+    answer: `Les modules disponibles dépendent de votre rôle. Vous pouvez voir par exemple Explorer et le Tableau de bord sans avoir accès au CRM ou à la Modération.
 
 **Un module que vous utilisiez a disparu, ou vous en manque un ?** Ce n'est pas un bug : c'est votre rôle qui détermine ce qui s'affiche. Voyez l'**administrateur de votre organisation** pour faire évoluer vos droits si besoin.`,
   },
@@ -68,7 +68,7 @@ export const DEMARRER_FAQ: FaqEntry[] = [
     related: ['explorer-recherche', 'connexion'],
     answer: `Appuyez sur **Ctrl/⌘ + K** n'importe où dans l'application pour ouvrir la **palette de commandes**. Elle combine trois usages :
 
-- **Naviguer** : tapez le nom d'un module (Explorer, CRM, Dashboard…) pour y aller directement.
+- Pour ouvrir un module, tapez son nom dans la palette, par exemple **Explorer**, **CRM** ou **Tableau de bord**.
 - **Chercher une fiche** : tapez un nom d'établissement, la fiche correspondante apparaît et s'ouvre en un clic.
 - **Créer une fiche** : l'action « Créer une fiche » est disponible depuis la palette si votre compte en a le droit.
 

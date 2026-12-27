@@ -140,7 +140,8 @@ it('sendMemberSignInLink passe par resetPasswordForEmail vers /set-password', as
 // « client absent » qu'on éprouve ici est donc celui d'auth.ts, pas une copie locale.
 it('sendMemberSignInLink échoue proprement si Supabase n’est pas configuré (client absent)', async () => {
   getSupabaseClient.mockReturnValue(null);
-  await expect(sendMemberSignInLink('a@b.c')).rejects.toThrow('Supabase non configure.');
+  await expect(sendMemberSignInLink('a@b.c')).rejects.toThrow('La connexion n’est pas configurée.');
+  expect(resetPasswordForEmail).not.toHaveBeenCalled();
 });
 
 it('sendMemberMagicLink refuse de créer un compte au passage', async () => {

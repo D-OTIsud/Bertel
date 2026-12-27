@@ -341,6 +341,7 @@ GRANT USAGE ON SCHEMA api TO anon, authenticated, service_role;
 -- I18N Helper: Pick translation from JSONB with fallback
 -- Usage: api.i18n_pick('{"fr": "Bonjour", "en": "Hello"}', 'en', 'fr')
 -- Returns: "Hello" (or "Bonjour" if 'en' not found, or any available language as last resort)
+-- Partner serializers strip null values. Preserve the final fallback when a base field is absent.
 -- Language codes are normalized to lowercase following project conventions
 CREATE OR REPLACE FUNCTION api.i18n_pick(
   p_i18n_data JSONB,
@@ -7316,6 +7317,8 @@ $$;
 
 -- =====================================================
 -- Enhanced API function: Get multiple objects with deep data
+-- Fresh predecessor only: supabase/migrations/20261225091000_deep_data_open_now.sql adds the
+-- `open_now` key (open/closed state of a published record, null when unknown).
 -- =====================================================
 CREATE OR REPLACE FUNCTION api.get_objects_with_deep_data(
   p_object_ids TEXT[],

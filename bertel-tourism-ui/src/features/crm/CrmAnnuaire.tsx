@@ -23,7 +23,7 @@ import { crmQueryKeys } from '../../lib/crm-query-keys';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, CircleHelp, UserPlus } from 'lucide-react';
-import { listCrmDirectory, listDemandTopics, type CrmDirectoryFilters } from '../../services/crm';
+import { listCrmDirectory, listDemandTopics, type CrmDirectoryEntry, type CrmDirectoryFilters } from '../../services/crm';
 import { effectiveCrmSearch, useCrmSearchStore } from '../../store/crm-search-store';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -40,7 +40,49 @@ import {
 import { CrmActorNewModal } from './CrmActorModals';
 import { EmptyState } from '../../components/common/EmptyState';
 import { SkeletonBlock } from '../../components/common/SkeletonBlock';
-import { CRM_READ_ONLY_REASON, formatRelative, interactionTypeLabelOf, topicTintOf } from './crm-view-utils';
+import { CRM_READ_ONLY_REASON, formatRelative, interactionTypeLabelOf, sortableName, topicTintOf } from './crm-view-utils';
+
+
+const PAGE_SIZE = 50;
+
+type SortKey = 'name' | 'places' | 'last' | 'count';
+interface Sort { key: SortKey; dir: 'ascending' | 'descending' }
+
+const SORTS: Record<SortKey, (a: CrmDirectoryEntry, b: CrmDirectoryEntry) => number> = {
+  name: (a, b) => sortableName(a.displayName).localeCompare(sortableName(b.displayName), 'fr'),
+  places: (a, b) => (a.objects[0]?.objectName ?? '').localeCompare(b.objects[0]?.objectName ?? '', 'fr'),
+  last: (a, b) => (a.lastInteractionAt ?? '').localeCompare(b.lastInteractionAt ?? ''),
+  count: (a, b) => a.interactionCount - b.interactionCount,
+};
+
+/** Le sélecteur des cartes dit le même tri que les en-têtes du tableau, sens compris. */
+const SORT_CHOICES: ReadonlyArray<[SortKey, Sort['dir'], string]> = [
+  ['name', 'ascending', 'Nom (A → Z)'],
+  ['name', 'descending', 'Nom (Z → A)'],
+  ['places', 'ascending', 'Établissement (A → Z)'],
+  ['places', 'descending', 'Établissement (Z → A)'],
+  ['last', 'descending', 'Dernière interaction (la plus récente d’abord)'],
+  ['last', 'ascending', 'Dernière interaction (la plus ancienne d’abord)'],
+  ['count', 'descending', 'Interactions (le plus d’abord)'],
+  ['count', 'ascending', 'Interactions (le moins d’abord)'],
+];
+
+/** Dates et compteurs : le plus récent ou le plus grand d'abord ; les textes de A à Z. */
+function firstDirection(key: SortKey): Sort['dir'] {
+  return key === 'last' || key === 'count' ? 'descending' : 'ascending';
+}
+
+function SortHeader({ label, column, sort, onSort }: { label: string; column: SortKey; sort: Sort | null; onSort: (key: SortKey) => void }) {
+  const active = sort?.key === column ? sort.dir : undefined;
+  return (
+    <th scope="col" aria-sort={active}>
+      <button type="button" className="crm-sort" onClick={() => onSort(column)}>
+        {label}
+        <span aria-hidden="true">{active === 'ascending' ? ' ↑' : active === 'descending' ? ' ↓' : ''}</span>
+      </button>
+    </th>
+  );
+}
 
 /** Pause avant d'interroger le serveur — la frappe reste fluide, le réseau ne suit pas lettre à lettre. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -75,7 +117,7 @@ function CreateActorButton({ canWrite, onOpen }: { canWrite: boolean; onOpen: ()
 
 export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOpenActor: (actorId: string) => void }) {
   const queryClient = useQueryClient();
-  // La recherche est possédée par la TopBar (elle vit hors de l'arbre /crm) — ici on la lit.
+  // La recherche vit dans PageSearch, posé par la page CRM au-dessus de l'annuaire — ici on la lit.
   const rawSearch = useCrmSearchStore((state) => state.search);
   const debouncedSearch = useDebouncedValue(rawSearch, SEARCH_DEBOUNCE_MS);
   const effectiveSearch = effectiveCrmSearch(debouncedSearch);
@@ -143,7 +185,32 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
 
   // Le filtrage est intégralement serveur — plus de tamis client (il ne verrait de toute
   // façon ni les téléphones ni les e-mails, absents du payload).
-  const rows = entries;
+  // Tri local sur la liste reçue ; 50 acteurs à la fois (734 lignes d'un coup auparavant).
+  const [sort, setSort] = useState<Sort | null>(null);
+  const rows = useMemo(() => {
+    if (!sort) return entries;
+    const compare = SORTS[sort.key];
+    return [...entries].sort((a, b) => (sort.dir === 'ascending' ? compare(a, b) : compare(b, a)));
+  }, [entries, sort]);
+  const viewKey = `${JSON.stringify(filters)}|${sort?.key ?? ''}|${sort?.dir ?? ''}`;
+  const [page, setPage] = useState({ key: viewKey, shown: PAGE_SIZE });
+  const shown = page.key === viewKey ? page.shown : PAGE_SIZE;
+  const visible = rows.slice(0, shown);
+  // « 50 de plus » : le clavier arrive sur le premier acteur ajouté, que le bouton reste ou non.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusRow.current === null) return;
+    rootRef.current?.querySelector<HTMLElement>(`[data-row="${focusRow.current}"]`)?.focus();
+    focusRow.current = null;
+  });
+  const showMore = () => {
+    focusRow.current = shown;
+    setPage({ key: viewKey, shown: shown + PAGE_SIZE });
+  };
+  const onSort = (key: SortKey) => setSort((current) => (current?.key === key
+    ? { key, dir: current.dir === 'ascending' ? 'descending' : 'ascending' }
+    : { key, dir: firstDirection(key) }));
 
   // KPI Interactions réactif (PO point 7) : le SERVEUR filtre tous les agrégats (sujet/statut/
   // période appliqués à interaction_count). Quand une période est bornée (`from`), le KPI lit
@@ -195,7 +262,7 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
   );
 
   return (
-    <div className="crm-body crm-directory">
+    <div ref={rootRef} className="crm-body crm-directory">
       <div className="crm-toolbar">
         {compact && (
           <button type="button" ref={filtersTrigger} className="crm-btn"
@@ -222,6 +289,18 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
           }}>
           <div className="crm-directory__filters">
             {filterBar}
+            <label className="crm-filter">
+              <span className="crm-filter__label">Trier par</span>
+              <select className="crm-select" value={sort ? `${sort.key}:${sort.dir}` : ''} onChange={(event) => {
+                const choice = SORT_CHOICES.find(([key, dir]) => `${key}:${dir}` === event.target.value);
+                setSort(choice ? { key: choice[0], dir: choice[1] } : null);
+              }}>
+                <option value="">Ordre par défaut</option>
+                {SORT_CHOICES.map(([key, dir, label]) => (
+                  <option key={`${key}:${dir}`} value={`${key}:${dir}`}>{label}</option>
+                ))}
+              </select>
+            </label>
             <button type="button" className="crm-btn" onClick={() => {
               setFiltersOpen(false);
               filtersTrigger.current?.focus();
@@ -256,7 +335,7 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
 
       {rows.length > 0 && compact && (
         <ul className="crm-people" role="list" aria-label="Annuaire des acteurs">
-          {rows.map((entry) => {
+          {visible.map((entry, index) => {
             const first = entry.objects[0];
             const extraCount = entry.objects.length - 1;
             const labelId = `crm-person-${entry.actorId}`;
@@ -267,6 +346,7 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
                 <button
                   type="button"
                   className="crm-people__card"
+                  data-row={index}
                   aria-labelledby={labelId}
                   aria-describedby={`${labelId}-details`}
                   onClick={() => onOpenActor(entry.actorId)}
@@ -294,7 +374,7 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
                     {topic && (
                       <span className="crm-people__topics">
                         <span className="crm-people__topics-label">Sujets</span>
-                        <span className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`}>{topic.name}</span>
+                        <span className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`} title={topic.name}>{topic.name}</span>
                         {others.length > 0 && (
                           <>
                             <span className="topic-chip crm-people__more" aria-hidden="true">
@@ -313,26 +393,26 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
         </ul>
       )}
       {rows.length > 0 && !compact && (
-        <div className="crm-list" role="region" aria-labelledby="crm-directory-caption" tabIndex={0}>
+        <div className="crm-list" role="region" aria-labelledby="crm-directory-caption">
           <table className="crm-list__table">
             <caption id="crm-directory-caption" className="sr-only">Annuaire des acteurs</caption>
             <thead>
               <tr className="crm-list__head">
-                <th scope="col">Acteur</th>
-                <th scope="col">Établissements</th>
-                <th scope="col">Dernière interaction</th>
-                <th scope="col">Interactions</th>
+                <SortHeader label="Acteur" column="name" sort={sort} onSort={onSort} />
+                <SortHeader label="Établissements" column="places" sort={sort} onSort={onSort} />
+                <SortHeader label="Dernière interaction" column="last" sort={sort} onSort={onSort} />
+                <SortHeader label="Interactions" column="count" sort={sort} onSort={onSort} />
                 <th scope="col">Sujets</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((entry) => {
+              {visible.map((entry, index) => {
                 const first = entry.objects[0];
                 const extraCount = entry.objects.length - 1;
                 return (
                   <tr key={entry.actorId} className="crm-row">
                     <th scope="row">
-                      <button type="button" className="crm-row__id" onClick={() => onOpenActor(entry.actorId)}>
+                      <button type="button" className="crm-row__id" data-row={index} onClick={() => onOpenActor(entry.actorId)}>
                         <Pav name={entry.displayName} tintKey={entry.actorId} photoUrl={entry.photoUrl} />
                         <strong>{entry.displayName}</strong>
                         <ChevronRight className="crm-row__go" size={14} aria-hidden />
@@ -366,15 +446,15 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
                         </>
                       ) : (
                         <>
-                          {entry.interactions12m} · 12 mois
-                          <small>{entry.interactionCount} au total</small>
+                          {entry.interactionCount} au total
+                          <small>{entry.interactions12m} sur les 12 derniers mois</small>
                         </>
                       )}
                     </td>
                     <td>
                       <div className="chip-row">
                         {entry.topTopics.slice(0, 2).map((topic) => (
-                          <span key={topic.code || topic.name} className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`}>
+                          <span key={topic.code || topic.name} className={`topic-chip topic-pill topic--${topicTintOf(topic.code)}`} title={topic.name}>
                             {topic.name}
                           </span>
                         ))}
@@ -386,6 +466,11 @@ export function CrmAnnuaire({ canWrite, onOpenActor }: { canWrite: boolean; onOp
             </tbody>
           </table>
         </div>
+      )}
+      {rows.length > shown && (
+        <button type="button" className="crm-btn crm-load-more" onClick={showMore}>
+          Afficher {Math.min(PAGE_SIZE, rows.length - shown)} acteurs de plus ({shown} sur {rows.length})
+        </button>
       )}
       {rows.length === 0 && (
         // Phase 5.2 — états vides qui enseignent : « aucune donnée » (annuaire vide, CTA

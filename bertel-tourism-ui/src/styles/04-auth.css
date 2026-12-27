@@ -22,6 +22,9 @@
   color: var(--ink-3);
 }
 .auth-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--ink-3);
   text-decoration: none;
 }
@@ -48,7 +51,17 @@
   gap: 2px;
 }
 .legal-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: flex-start;
   font-weight: 600;
+}
+/* Des liens qui se voient : couleur de l'organisation et soulignement. */
+.legal-pane a {
+  color: var(--primary-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .auth-frame {
@@ -272,6 +285,9 @@
 /* Lien discret des cartes auth (« Mot de passe oublié ? », « Retour à la connexion »). */
 .auth-link {
   justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   background: none;
   border: 0;
   padding: 0;
@@ -292,6 +308,30 @@
 }
 
 .auth-test-link { align-self: center; margin-top: 0.5rem; }
+
+.auth-alert { margin: 0; font-size: 0.875rem; }
+.auth-progress { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+
+.auth-password { position: relative; }
+.auth-password input { padding-right: 6.5rem; }
+.auth-password__toggle {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0 12px 12px 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-password__toggle:disabled { opacity: 0.5; cursor: default; }
 .sandbox-banner__exit { margin-left: auto; white-space: nowrap; }
 
 .auth-divider {

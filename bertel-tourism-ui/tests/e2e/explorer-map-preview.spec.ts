@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { routeOfflineMap } from './helpers/offline-map';
 
 test.use({
   viewport: { width: 1600, height: 1000 },
@@ -9,25 +10,10 @@ async function openOfflineExplorer(page: Page, testInfo: TestInfo) {
   const origin = new URL(testInfo.project.use.baseURL as string).origin;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // A local, deterministic map style keeps this interaction check independent of tile services.
-  await page.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === origin) return route.continue();
-    if (url.pathname.includes('/styles/') || url.pathname.endsWith('/style.json')) {
-      return route.fulfill({ json: {
-        version: 8, sources: {},
-        layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e4ece6' } }],
-      } });
-    }
-    if (route.request().resourceType() === 'image') {
-      return route.fulfill({ contentType: 'image/svg+xml', body:
-        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#d5e3dd"/></svg>' });
-    }
-    return route.abort();
-  });
+  await routeOfflineMap(page, origin);
 
   await page.goto('/explorer');
-  await page.getByRole('button', { name: 'Split', exact: true }).click();
+  await page.getByRole('button', { name: 'Liste et carte', exact: true }).click();
   await expect(page.locator('.map-panel canvas.maplibregl-canvas')).toBeVisible();
   return errors;
 }
@@ -241,11 +227,12 @@ test('keeps the popup tip six pixels from the visible glyph above and below with
   // The six-pixel visual gap must still hold on both sides of that smaller glyph.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = await openOfflineExplorer(page, testInfo);
-  await page.getByRole('combobox', { name: 'Rechercher une fiche' }).fill('Hotel Basalte');
+  await page.getByRole('combobox', { name: 'Filtrer les résultats' }).fill('Hotel Basalte');
   await expect(page.locator('.explorer-result-card')).toHaveCount(1);
   const pin = page.locator('.map-marker-pin[aria-label="Ouvrir Hotel Basalte & Lagon"]');
   await expect(pin).toBeVisible();
   await pin.focus();
+  await page.keyboard.press('Enter');
   const popup = page.locator('.map-hover-popup');
   const panel = page.locator('.map-panel');
   await expect(panel).toHaveAttribute('data-map-preview-phase', 'open');
@@ -278,6 +265,7 @@ test('keeps the popup tip six pixels from the visible glyph above and below with
     return Math.hypot(bounds.x + bounds.width / 2 - destination.x, bounds.y + bounds.height / 2 - destination.y);
   }).toBeLessThan(8);
   await pin.focus();
+  await page.keyboard.press('Enter');
   await expect(panel).toHaveAttribute('data-map-preview-phase', 'open');
   await expect(popup).toHaveClass(/maplibregl-popup-anchor-top(?:\s|$)/);
   await expect.poll(async () => Math.abs(((await readVisibleGlyphGap(page))?.gap ?? Infinity) - 6)).toBeLessThan(1.5);
@@ -310,6 +298,7 @@ test('returns keyboard focus to the map when a temporary cluster marker exits', 
   await expect(panel).toHaveAttribute('data-map-preview-phase', 'open');
   await page.mouse.move(100, 50);
   await overlay.focus();
+  await page.keyboard.press('Enter');
   const action = panel.getByRole('button', { name: 'Ouvrir la fiche Hotel Basalte & Lagon', exact: true });
   await expect(action).toBeFocused();
 

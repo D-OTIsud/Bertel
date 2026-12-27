@@ -24,6 +24,22 @@ describe('BarSeriesChart', () => {
     expect(svg.querySelectorAll('rect.bar-series__bar')).toHaveLength(SEMAINES.length * 2);
   });
 
+  it('nomme les couleurs dans une légende quand il y a deux séries, et se mesure à la place disponible', () => {
+    const width = jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(308);
+    try {
+      const series = [{ key: 'jours', label: 'Jours de saisie', color: 'var(--teal)' }, { key: 'creees', label: 'Fiches créées', color: 'var(--warn)' }];
+      const { rerender } = render(<BarSeriesChart bars={SEMAINES} series={series} ariaLabel="Saisie" />);
+      expect(screen.getByRole('img')).toHaveAttribute('viewBox', '0 0 308 210');
+      const legend = screen.getByRole('list', { name: 'Légende' });
+      expect(legend).toHaveTextContent('Jours de saisie');
+      expect(legend).toHaveTextContent('Fiches créées');
+      rerender(<BarSeriesChart bars={SEMAINES} series={series.slice(0, 1)} ariaLabel="Saisie" />);
+      expect(screen.queryByRole('list', { name: 'Légende' })).not.toBeInTheDocument();
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   it('l’axe part de ZÉRO — une valeur de 1 ne doit pas être écrasée par une valeur de 3', () => {
     // C'est la raison d'être de ce composant : `TimeseriesChart` recule sa borne basse de
     // 45 % de l'amplitude, ce qui convient à la complétude (92,3 → 91,4) mais rendrait ici

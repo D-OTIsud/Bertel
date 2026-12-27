@@ -83,8 +83,10 @@ jest.mock('./sections/section-registry', () => ({ MODE_ESSENTIAL: new Set(), get
 }] }));
 jest.mock('./shell/EditorTopbar', () => ({ EditorTopbar: (props: {
   onSaveDraft: () => void; onPublish: () => void; saving: boolean; savingDraft: boolean; statusMessage: string | null;
+  saveFeedback?: string;
 }) => <>
   <output data-testid="status-message">{props.statusMessage}</output>
+  <output data-testid="save-feedback">{props.saveFeedback}</output>
   <button disabled={props.saving || props.savingDraft} onClick={props.onSaveDraft}>Save</button>
   <button disabled={props.saving || props.savingDraft} onClick={props.onPublish}>Publish</button>
 </> }));
@@ -489,6 +491,28 @@ it('the real proposal RPC receives visibility B; its success neither acknowledge
   expect(mockEditor.draft.generalInfo).toMatchObject({ name: 'C', commercialVisibility: 'suspended' });
   expect(mockEditor.dirtySections).toMatchObject({ 'general-info': true, publication: true });
   expect(saveObjectWorkspaceGeneralInfo).not.toHaveBeenCalled();
+});
+
+it('compte les 1,2 s de « Enregistré » à partir de l’image qui l’affiche', async () => {
+  jest.useFakeTimers();
+  try {
+    const frames: FrameRequestCallback[] = [];
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => frames.push(frame));
+    mount();
+    fireEvent.change(screen.getByLabelText('Synthetic name'), { target: { value: 'B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByTestId('save-feedback')).toHaveTextContent('success'));
+    // Tant que l'écran n'a rien affiché (rendu lent de l'éditeur), le délai ne court pas.
+    act(() => { jest.advanceTimersByTime(5000); });
+    expect(screen.getByTestId('save-feedback')).toHaveTextContent('success');
+    act(() => { frames.splice(0).forEach((frame) => frame(performance.now())); });
+    act(() => { jest.advanceTimersByTime(1199); });
+    expect(screen.getByTestId('save-feedback')).toHaveTextContent('success');
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(screen.getByTestId('save-feedback')).toHaveTextContent('idle');
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('a failed save leaves its baseline and recoverable draft intact', async () => {

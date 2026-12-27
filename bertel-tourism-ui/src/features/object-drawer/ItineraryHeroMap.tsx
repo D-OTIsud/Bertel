@@ -7,6 +7,8 @@ import type { ParsedLocation } from '../../services/object-detail-parser';
 import { ItineraryStageCard } from './ItineraryStageCard';
 import type { ItineraryStageRow } from './itinerary-stages';
 import type { ItineraryTrackGeoJson } from './utils';
+import { TYPE_COLORS } from '../../config/type-colors';
+import { MapPrintStill, useMapPrintStill } from '../object-editor/widgets/MapPrintStill';
 
 interface ItineraryHeroMapProps {
   track: ItineraryTrackGeoJson | null;
@@ -32,6 +34,7 @@ export function ItineraryHeroMap({ track, stages, location, metrics, downloadAct
   const stagePoints = useMemo(() => stages
     .map((stage, index) => ({ stage, number: index + 1 }))
     .filter(({ stage }) => stage.coordinates !== null), [stages]);
+  const { still, capture } = useMapPrintStill(stagePoints.map(({ stage }) => [stage.coordinates![0], stage.coordinates![1]]));
 
   const bounds = useMemo(() => {
     const coordinates = [
@@ -108,6 +111,8 @@ export function ItineraryHeroMap({ track, stages, location, metrics, downloadAct
                 attribution?.removeAttribute('open');
               }}
               onResize={fitRoute}
+              canvasContextAttributes={{ preserveDrawingBuffer: true }}
+              onIdle={(event) => capture(event.target)}
               attributionControl={false}
               dragRotate={false}
               scrollZoom={false}
@@ -121,7 +126,7 @@ export function ItineraryHeroMap({ track, stages, location, metrics, downloadAct
                     paint={{ 'line-color': '#ffffff', 'line-width': 7 }}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
                   <Layer id="detail-itinerary-track-line" type="line"
-                    paint={{ 'line-color': '#2a7a45', 'line-width': 4 }}
+                    paint={{ 'line-color': TYPE_COLORS.ITI, 'line-width': 4 }}
                     layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
                 </Source>
               ) : null}
@@ -143,6 +148,7 @@ export function ItineraryHeroMap({ track, stages, location, metrics, downloadAct
               <NavigationControl position="bottom-right" showCompass={false} visualizePitch={false} />
               <AttributionControl position="top-right" compact />
             </Map>
+            <MapPrintStill still={still} renderPoint={(index) => <span className="detail-itinerary-hero__marker">{stagePoints[index]?.number}</span>} />
             {downloadAction ? <div className="detail-itinerary-hero__download">{downloadAction}</div> : null}
             {bounds ? (
               <button type="button" className="detail-itinerary-hero__fit" ref={fitButtonRef} onClick={fitRoute}>

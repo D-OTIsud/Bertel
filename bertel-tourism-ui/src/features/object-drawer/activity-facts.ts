@@ -1,3 +1,5 @@
+import { formatDifficulty } from '../../utils/french-units';
+
 /**
  * Projection d'AFFICHAGE des faits d'une activité encadrée (ASC/ACT) pour le
  * drawer public (PLAN 3.2). Pure. Lit `raw.activity` (object_act, émis par
@@ -51,7 +53,7 @@ export function buildActivityFacts(raw: Record<string, unknown>): ActivityFact[]
   // 2) Niveau — nombre 1..5 => « Niveau n/5 », sinon chaîne legacy préservée.
   const difficultyNum = num(activity.difficulty_level);
   if (difficultyNum !== null && difficultyNum >= 1 && difficultyNum <= 5) {
-    facts.push({ label: 'Niveau', value: `Niveau ${difficultyNum}/5` });
+    facts.push({ label: 'Niveau', value: formatDifficulty(String(difficultyNum)) });
   } else if (difficultyNum === null) {
     const difficulty = str(activity.difficulty_level);
     if (difficulty) facts.push({ label: 'Niveau', value: difficulty });

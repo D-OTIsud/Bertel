@@ -16,7 +16,7 @@ export function BlockSRV({ editor, folded }: SectionProps) {
     <Fs
       num="06"
       title="Prestations au comptoir"
-      sub={`Prestations délivrées au comptoir — ${languagesSection.label} (§${languagesSection.num}), ${openingsSection.label} (§${openingsSection.num})`}
+      sub={`Prestations délivrées au comptoir — ${languagesSection.label}, ${openingsSection.label}`}
       folded={folded}
       pill={{
         tone: selectedCount > 0 ? 'ok' : 'warn',
@@ -39,9 +39,9 @@ export function BlockSRV({ editor, folded }: SectionProps) {
         }
       />
 
-      {/* The shared destinations also drive the numbered editor navigation. */}
-      <OwnedElsewhereNote {...languagesSection} summary={`${langCount} langue(s)`} />
-      <OwnedElsewhereNote {...openingsSection} summary={`${openings.periods.length} période(s)`} />
+      {/* The shared destinations also drive the editor navigation. */}
+      <OwnedElsewhereNote label={languagesSection.label} summary={`${langCount} langue(s)`} />
+      <OwnedElsewhereNote label={openingsSection.label} summary={`${openings.periods.length} période(s)`} />
     </Fs>
   );
 }

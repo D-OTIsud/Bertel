@@ -32,6 +32,13 @@ function setup() {
 }
 
 describe('SectionMedia', () => {
+  it('nomme la rubrique des étapes par son titre, les rubriques n’ont plus de numéro', () => {
+    const hook = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
+    render(<SectionMedia editor={hook.result.current} permissions={allowAll} objectId="o1" archetype="ITI" />);
+    expect(screen.getByText(/depuis la rubrique « Tracé, étapes & praticabilité »/)).toBeInTheDocument();
+    expect(screen.queryByText(/bloc 6/)).not.toBeInTheDocument();
+  });
+
   it('opens the edit modal for an existing media and saves metadata changes', () => {
     const { hook, rerender } = setup();
     act(() => { fireEvent.click(screen.getByRole('button', { name: /Modifier le média/i })); });
@@ -126,6 +133,43 @@ describe('SectionMedia', () => {
   }
 
   const undoButtons = () => screen.queryAllByRole('button', { name: 'Annuler le retrait' });
+
+  describe('Tirage papier : rien de réservé', () => {
+    const offPaper = (element: Element | null) => expect(element).toHaveAttribute('data-print-hide');
+
+    it('le bandeau de retrait (titre du média, « Annuler le retrait ») reste à l’écran', () => {
+      const { remove } = setupThree();
+      remove('Deuxième');
+
+      offPaper(screen.getByRole('button', { name: 'Annuler le retrait' }).closest('.media-removal'));
+    });
+
+    it('les positions « n sur m » et les poignées de tri ne s’impriment pas', () => {
+      setupThree();
+
+      document.querySelectorAll('.media-tile__position, .media-tile__handle').forEach(offPaper);
+      expect(document.querySelectorAll('.media-tile__position')).toHaveLength(3);
+    });
+
+    it('la pastille d’en-tête ne compte, sur papier, que les photos publiques', () => {
+      const modules = fullModulesFixture();
+      const base = modules.media.objectItems[0];
+      modules.media.objectItems = [
+        { ...base, id: 'p1', isPublished: true, visibility: 'public', position: '0' },
+        { ...base, id: 'p2', isPublished: false, visibility: 'public', position: '1' },
+        { ...base, id: 'p3', isPublished: true, visibility: 'private', position: '2' },
+      ];
+      const { result } = renderHook(() => useObjectEditorState('o1', modules));
+      const { container } = render(<SectionMedia editor={result.current} permissions={allowAll} objectId="o1" />);
+      expect(container.querySelector('.fs-pill')).toHaveTextContent('3 / 4');
+      expect(container.querySelectorAll('.sortable-tile[data-internal]')).toHaveLength(2);
+
+      act(() => { window.dispatchEvent(new Event('beforeprint')); });
+      expect(container.querySelector('.fs-pill')).toHaveTextContent('1 / 4');
+      act(() => { window.dispatchEvent(new Event('afterprint')); });
+      expect(container.querySelector('.fs-pill')).toHaveTextContent('3 / 4');
+    });
+  });
 
   describe('Retrait d’un ajout local jamais transmis', () => {
     type Gallery = ReturnType<typeof setupThree>;

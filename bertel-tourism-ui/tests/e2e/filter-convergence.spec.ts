@@ -74,7 +74,7 @@ for (const { labels, status } of [
     const to = await page.locator('#dash-period-to').inputValue();
     expect(from).not.toBe('');
     expect(to).not.toBe('');
-    await page.getByRole('button', { name: 'Ouvrir dans l’Explorateur', exact: true }).click();
+    await page.getByRole('button', { name: 'Ouvrir dans Explorer', exact: true }).click();
     await expect(page).toHaveURL(/\/explorer\?/, { timeout: 15000 });
     const params = new URL(page.url()).searchParams;
     expect(params.getAll('status')).toEqual([status]);
@@ -97,7 +97,7 @@ test('a capacity is remembered in multi-type, restored in mono-type and excluded
   await expect(page.locator('.explorer-active-filters__applied').getByRole('button', { name: /Capacité héb/ })).toContainText('60');
   await expect(page.getByRole('spinbutton', { name: 'Lits — minimum', exact: true })).toHaveValue('20');
   await page.getByRole('button', { name: 'Restaurants', exact: true }).click();
-  await page.getByRole('button', { name: 'Ouvrir dans l’Explorateur', exact: true }).click();
+  await page.getByRole('button', { name: 'Ouvrir dans Explorer', exact: true }).click();
   await expect(page).toHaveURL(/\/explorer\?/);
   await expect(page.getByRole('button', { name: /Retirer le filtre : Statut · Publié/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Retirer le filtre : Capacité héb/ })).toHaveCount(0);
@@ -105,9 +105,10 @@ test('a capacity is remembered in multi-type, restored in mono-type and excluded
   await expect(page.locator('.explorer-active-filters__memorized').getByRole('button', { name: /Capacité héb/ })).toContainText('20');
 });
 
-test('Dashboard search announces Explorer and retains the entered text after navigation', async ({ page }) => {
-  await page.getByRole('combobox', { name: 'Rechercher une fiche dans Explorer' }).fill('jardin');
-  await page.getByRole('link', { name: 'Ouvrir Explorer', exact: true }).click();
+test('Dashboard header search opens Explorer filtered on the entered text', async ({ page }) => {
+  const search = page.getByRole('combobox', { name: 'Rechercher des fiches', exact: true });
+  await search.fill('jardin');
+  await search.press('Enter');
   await expect(page).toHaveURL(/\/explorer/);
-  await expect(page.getByRole('combobox', { name: 'Rechercher une fiche', exact: true })).toHaveValue('jardin');
+  await expect(page.getByRole('combobox', { name: 'Filtrer les résultats', exact: true })).toHaveValue('jardin');
 });

@@ -149,7 +149,7 @@ export function MenuPdfCartes({ objectId, canEdit, reloadToken = 0, hideUploader
               <FileText size={13} aria-hidden /> PDF <ExternalLink size={11} aria-hidden />
             </a>
             {canEdit && (
-              <button type="button" aria-label={`Supprimer la carte ${carte.title}`} style={ICON_BTN} onClick={() => remove(carte.documentId)}>
+              <button type="button" data-print-hide aria-label={`Supprimer la carte ${carte.title}`} style={ICON_BTN} onClick={() => remove(carte.documentId)}>
                 <Trash2 size={15} aria-hidden />
               </button>
             )}

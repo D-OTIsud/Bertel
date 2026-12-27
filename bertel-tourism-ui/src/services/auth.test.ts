@@ -25,7 +25,7 @@ describe('auth service', () => {
     } as never);
 
     await expect(signInWithEmailPassword('user@example.com', 'hunter2')).rejects.toThrow(
-      "Ce mot de passe n'est plus accepte par la politique de securite du projet (mot de passe deja divulgue dans une fuite de donnees). Utilisez un mot de passe plus robuste ou demandez sa reinitialisation."
+      'Ce mot de passe n’est plus accepté par la politique de sécurité du projet (mot de passe déjà divulgué dans une fuite de données). Utilisez un mot de passe plus robuste ou demandez sa réinitialisation.'
     );
     expect(signInWithPassword).toHaveBeenCalledWith({
       email: 'user@example.com',
@@ -88,7 +88,7 @@ describe('auth service', () => {
     it('jette une erreur de configuration quand Supabase est absent', async () => {
       mockedGetSupabaseClient.mockReturnValue(null as never);
 
-      await expect(requestPasswordReset('user@example.com')).rejects.toThrow('Supabase non configure.');
+      await expect(requestPasswordReset('user@example.com')).rejects.toThrow('La connexion n’est pas configurée.');
     });
   });
 });

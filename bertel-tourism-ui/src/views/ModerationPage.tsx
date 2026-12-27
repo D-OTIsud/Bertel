@@ -436,40 +436,41 @@ export default function ModerationPage() {
                       {group.items.length > 1 ? 's' : ''}
                     </span>
                   </span>
-                  {pendingCount > 0 && (
-                    <div className="inline-actions">
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={approveGroupMutation.isPending}
-                        onClick={() => {
-                          setIncludeManual(false);
-                          setApproveGroup(group);
-                        }}
-                      >
-                        Tout approuver
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost-button"
-                        onClick={() => {
-                          setRejectTarget({
-                            kind: 'submission',
-                            id: group.id,
-                            label: group.actorLabel ?? group.objectName,
-                          });
-                          setRejectNote('');
-                          setNoteError(null);
-                        }}
-                      >
-                        Tout rejeter
-                      </button>
-                    </div>
-                  )}
                 </header>
                 {/* Le message du partenaire : c'est souvent lui qui explique la modification. */}
                 {group.note && <p className="mod-submission__note">« {group.note} »</p>}
                 <div className="stack-list">{group.items.map(renderCard)}</div>
+                {/* Audit 3.8 : le geste groupé vient après le dernier changement, une fois tout lu. */}
+                {pendingCount > 0 && (
+                  <footer className="mod-submission__actions inline-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={approveGroupMutation.isPending}
+                      onClick={() => {
+                        setIncludeManual(false);
+                        setApproveGroup(group);
+                      }}
+                    >
+                      Tout approuver
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        setRejectTarget({
+                          kind: 'submission',
+                          id: group.id,
+                          label: group.actorLabel ?? group.objectName,
+                        });
+                        setRejectNote('');
+                        setNoteError(null);
+                      }}
+                    >
+                      Tout rejeter
+                    </button>
+                  </footer>
+                )}
               </section>
             );
           })}

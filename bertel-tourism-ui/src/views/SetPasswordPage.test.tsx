@@ -239,3 +239,54 @@ describe('SetPasswordPage — premier contact partenaire (?espace=1)', () => {
     expect(screen.queryByRole('button', { name: 'C’est parti' })).not.toBeInTheDocument();
   });
 });
+
+describe('SetPasswordPage — dire ce qui bloque', () => {
+  beforeEach(resetMocks);
+
+  function open() {
+    const auth = mockSupabaseAuth();
+    render(<SetPasswordPage />);
+    auth.fireAuthEvent('SIGNED_IN');
+    return auth;
+  }
+  const password = () => screen.getByLabelText('Nouveau mot de passe');
+  const confirm = () => screen.getByLabelText('Confirmer le mot de passe');
+  const save = () => screen.getByRole('button', { name: /Enregistrer/ });
+
+  it('le bouton reste actif et explique, sous le champ fautif, ce qui manque', () => {
+    const { updateUser } = open();
+    expect(save()).toBeEnabled();
+    fireEvent.click(save());
+    expect(screen.getByRole('alert')).toHaveTextContent('au moins 8 caractères');
+    expect(password()).toHaveAttribute('aria-invalid', 'true');
+    expect(password()).toHaveAccessibleDescription(/au moins 8 caractères/);
+    expect(password()).toHaveFocus();
+
+    fireEvent.change(password(), { target: { value: 'motdepasse-solide' } });
+    fireEvent.click(save());
+    expect(screen.getByRole('alert')).toHaveTextContent('ne correspondent pas');
+    expect(password()).not.toHaveAttribute('aria-invalid');
+    expect(confirm()).toHaveAttribute('aria-invalid', 'true');
+    expect(confirm()).toHaveFocus();
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it('montre chaque saisie à la demande', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher le nouveau mot de passe' }));
+    expect(password()).toHaveAttribute('type', 'text');
+    expect(confirm()).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher la confirmation' }));
+    expect(confirm()).toHaveAttribute('type', 'text');
+  });
+
+  it('un refus du serveur reste affiché au-dessus du formulaire', async () => {
+    const { updateUser } = open();
+    updateUser.mockResolvedValueOnce({ error: new Error('Le nouveau mot de passe doit être différent de l’actuel.') });
+    fireEvent.change(password(), { target: { value: 'motdepasse-solide' } });
+    fireEvent.change(confirm(), { target: { value: 'motdepasse-solide' } });
+    fireEvent.click(save());
+    expect(await screen.findByRole('alert')).toHaveTextContent('différent de l’actuel');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});

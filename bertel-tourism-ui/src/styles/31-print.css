@@ -1,0 +1,96 @@
+/* Papier. À l'écran, le cadre de l'application et le panneau d'une fiche ont la hauteur de la
+   fenêtre et défilent à l'intérieur : imprimés tels quels, ils s'arrêtent à la première feuille.
+   Ici tout coule, sans menu ni boutons. Les listes ont leur propre mise en page
+   (features/lists/oti-template.css). Vérifié dans un vrai navigateur : tests/e2e/print.spec.ts. */
+/* Image figée d'une carte (MapPrintStill, éditeur et fiche) : réservée au papier. */
+.map-still { display: none; }
+
+@media print {
+  /* La carte vivante cède la place à son image : repères en pourcentages, donc
+     justes quelle que soit la largeur du papier ; hauteur bornée à une demi-page.
+     Sur une fiche d'itinéraire, la carte d'étape reste sous l'image. */
+  :is(.iti-trace-map, .map-mini, .detail-map-card__canvas, .detail-itinerary-hero__map):has(> .map-still) { height: auto !important; min-height: 0 !important; }
+  :is(.iti-trace-map, .map-mini, .detail-map-card__canvas):has(> .map-still) > :not(.map-still),
+  .detail-itinerary-hero__map:has(> .map-still) > :first-child { display: none !important; }
+  .map-still {
+    display: block;
+    width: 100%;
+    max-width: calc(var(--map-still-ratio) * 520px);
+    margin: 0 auto;
+    break-inside: avoid;
+  }
+  .map-still__sheet { position: relative; aspect-ratio: var(--map-still-ratio); }
+  .map-still__image { display: block; width: 100%; height: 100%; }
+  .map-still__point { position: absolute; width: 0; height: 0; }
+  .map-still__point > * { position: absolute; transform: translate(-50%, -50%); }
+  .map-still__point > :is(.editor-map-pin, .detail-map-pin) { max-width: none; transform: translate(-50%, -100%); }
+  /* Sans les arrière-plans, Chrome grise les chiffres blancs : chiffres foncés sur
+     disque blanc bordé, le disque imprimé quel que soit ce réglage. */
+  .map-still .map-still__point > :is(.iti-trace-point, .detail-itinerary-hero__marker) {
+    background: #fff;
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    box-shadow: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .map-still figcaption { padding: 2px 8px; font-size: 10px; text-align: right; color: var(--ink-3); }
+
+  .app-shell,
+  .app-shell__viewport,
+  .workspace,
+  .workspace > *,
+  .edit-flat,
+  .drawer-panel,
+  .drawer-panel > .crm-app,
+  .drawer-panel .drawer-shell__inner,
+  .drawer-panel .drawer__content {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+
+  /* La fiche part souvent hors de l’équipe : les rubriques réservées, les documents, la saisie en cours et
+     les messages restent à l’écran. Le voile de la photo et le « +N » d’une miniature sortent en
+     aplats blancs quand le navigateur n’imprime pas les fonds. */
+  .detail-section--restricted,
+  .detail-documents-card,
+  .detail-photo-missing,
+  .detail-chip--theme,
+  .drawer-status-row .inline-alert,
+  [data-sonner-toaster],
+  .detail-hero__veil,
+  .detail-hero__thumb-more,
+  .detail-hero__gallery-trigger {
+    display: none !important;
+  }
+
+  /* Les commandes de la fiche restent à l’écran ; les coordonnées et les photos s’impriment. */
+  .object-detail-view :is(.detail-section__link, .detail-map-card__actions, .detail-contact-row__copy,
+    .detail-itinerary-hero__download, .detail-gpx-action, .detail-opening-actions, .maplibregl-ctrl-group) {
+    display: none !important;
+  }
+
+  .detail-theme-print {
+    display: block !important;
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+
+  .app-sidebar,
+  .app-shell__viewport > header,
+  .drawer-header__actions,
+  .drawer-detail-tabs {
+    display: none !important;
+  }
+
+  /* Une fiche ouverte s'imprime seule, même au-dessus du composeur de listes, dont le document
+     à imprimer (.oti-print-portal) masque sinon tout le reste. */
+  body:has(> .drawer-panel) > *:not(.drawer-panel) { display: none !important; }
+  body:has(> .drawer-panel) > .drawer-panel[role='dialog'] { display: block !important; }
+}

@@ -336,6 +336,8 @@ it('keeps create available and reports missing fields on submit', async () => {
   render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
   const create = screen.getByRole('button', { name: /créer la fiche/i });
   expect(create).toBeEnabled();
+  // Pendant l'envoi, le bouton désactivé doit aussi le montrer.
+  expect(create).toHaveClass('disabled:opacity-55');
   fireEvent.click(create);
   expect(mockCreateObject).not.toHaveBeenCalled();
   expect(screen.getByText('Le code postal est obligatoire.')).toBeInTheDocument();
@@ -417,11 +419,13 @@ it.each([
   fireEvent.click(button);
   expect(button).toBeDisabled();
   expect(button).toHaveTextContent('Création…');
-  expect(button).toHaveStyle({ backgroundColor: '#93501f' });
+  // La commande garde la couleur de l'organisation, quel que soit le type choisi.
+  expect(button).toHaveClass('bg-teal');
+  expect(button.getAttribute('style')).toBeNull();
   expect(button.querySelector('svg')).toHaveClass('animate-spin');
   await act(async () => pending.resolve('synthetic-id'));
   expect(button).toHaveTextContent('Créée');
-  expect(button).toHaveStyle({ backgroundColor: '#176b6a' });
+  expect(button).toHaveClass('bg-teal');
   expect(onCreated.mock.calls).toEqual([['synthetic-id']]);
   expect(mockCreateObject.mock.calls).toEqual([[{ type, name: 'Le Piton', postcode: '97414', city: 'Entre-Deux' }]]);
 });
@@ -828,7 +832,8 @@ describe('CreateObjectDialog — validation par champ (chantier 2026-08-28)', ()
     await waitFor(() => expect(screen.getByLabelText(/nom de la fiche/i)).toHaveFocus());
   });
 
-  it('sous 640px, choisit par les sélecteurs et garde les choix au changement de largeur', async () => {
+  // Audit 3.3 : sur téléphone, le type d'abord, puis le nom et le lieu.
+  it('sous 640px : le type à l’étape 1, le nom et le lieu à l’étape 2, « Retour » garde les saisies', async () => {
     const originalMatchMedia = window.matchMedia;
     const listeners = new Set<() => void>();
     const media = {
@@ -848,38 +853,63 @@ describe('CreateObjectDialog — validation par champ (chantier 2026-08-28)', ()
       mockListAccommodationFamilies.mockResolvedValueOnce(ACCOMMODATION_FAMILIES);
       mockCreateObject.mockResolvedValue('HLORUN0000000777');
       render(<CreateObjectDialog open onClose={() => {}} onCreated={() => {}} />);
-      fireEvent.change(screen.getByLabelText(/nom de la fiche/i), { target: { value: 'Le Piton' } });
-      await fillLocation();
+      const form = screen.getByRole('form', { name: 'Créer une fiche' });
+      expect(screen.getByText(/étape 1 sur 2/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/nom de la fiche/i)).not.toBeVisible();
+      expect(screen.getByLabelText(/^Code postal$/)).not.toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Créer la fiche' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
       const category = screen.getByRole('combobox', { name: 'Catégorie' });
       const type = screen.getByRole('combobox', { name: 'Type de fiche' });
-      const create = screen.getByRole('button', { name: 'Créer la fiche' });
-      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      const advance = () => fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));
 
-      fireEvent.click(create);
+      advance();
       await waitFor(() => expect(category).toHaveFocus());
       expect(category).toHaveAttribute('aria-invalid', 'true');
 
       fireEvent.change(category, { target: { value: 'HEB' } });
       await within(type).findByRole('option', { name: 'Hébergement collectif' });
-      fireEvent.click(create);
+      advance();
       await waitFor(() => expect(type).toHaveFocus());
 
       fireEvent.change(type, { target: { value: 'collectif' } });
-      const nature = screen.getByRole('button', { name: 'Gîte' });
-      fireEvent.click(create);
+      advance();
       await waitFor(() => expect(screen.getByRole('group', { name: /choix dans/i })
         .querySelector('[data-nature-choice]')).toHaveFocus());
-      fireEvent.click(nature);
+      fireEvent.click(screen.getByRole('button', { name: 'Gîte' }));
+      // La touche Entrée envoie le formulaire : elle passe à l'étape 2 sans rien créer.
+      fireEvent.submit(form);
 
+      const nameField = screen.getByLabelText(/nom de la fiche/i);
+      expect(screen.getByText(/étape 2 sur 2/i)).toBeInTheDocument();
+      await waitFor(() => expect(nameField).toHaveFocus());
+      // Aucun champ n'est reproché avant une tentative de création.
+      expect(nameField).toHaveAttribute('aria-invalid', 'false');
+      expect(screen.queryByRole('combobox', { name: 'Type de fiche' })).not.toBeInTheDocument();
+      expect(mockCreateObject).not.toHaveBeenCalled();
+      fireEvent.change(nameField, { target: { value: 'Le Piton' } });
+      await fillLocation();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retour' }));
+      const typeAgain = screen.getByRole('combobox', { name: 'Type de fiche' });
+      await waitFor(() => expect(typeAgain).toHaveFocus());
+      expect(typeAgain).toHaveValue('collectif');
+      expect(screen.getByRole('button', { name: 'Gîte', pressed: true })).toBeInTheDocument();
+      advance();
+      expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('Le Piton');
+      expect(screen.getByLabelText(/code postal/i)).toHaveValue('97414');
+
+      // Plus large : tout tient sur une page, puis retour à la même étape.
       resize(false);
       expect(screen.getByRole('button', { name: 'Hébergement collectif', pressed: true })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Gîte', pressed: true })).toBeInTheDocument();
+      expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('Le Piton');
+      expect(screen.queryByRole('button', { name: 'Retour' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/étape \d sur 2/i)).not.toBeInTheDocument();
       resize(true);
-      expect(screen.getByRole('combobox', { name: 'Catégorie' })).toHaveValue('HEB');
-      expect(screen.getByRole('combobox', { name: 'Type de fiche' })).toHaveValue('collectif');
       expect(screen.getByLabelText(/nom de la fiche/i)).toHaveValue('Le Piton');
 
-      fireEvent.click(create);
+      fireEvent.click(screen.getByRole('button', { name: 'Créer la fiche' }));
       await waitFor(() => expect(mockCreateObject).toHaveBeenCalledWith({
         type: 'HLO', name: 'Le Piton', city: 'Entre-Deux', postcode: '97414',
       }));

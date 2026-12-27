@@ -55,7 +55,7 @@ export function Sidebar({ onOpenProfile, onOpenNotifications, unreadNotification
   });
   const pendingModerationCount = pendingModerationQuery.data?.length ?? 0;
 
-  const userLabel = userName || 'Equipe Bertel';
+  const userLabel = userName || 'Équipe Bertel';
   const initials = initialsFromName(userLabel);
   const settingsLabel = NAV_ITEMS.find((item) => item.to === '/settings')?.label ?? 'Paramètres';
 
@@ -63,10 +63,9 @@ export function Sidebar({ onOpenProfile, onOpenNotifications, unreadNotification
     <aside className="app-sidebar" aria-label="Navigation principale">
       <div className="app-sidebar__panel">
         <div className="app-sidebar__brand">
-          <span className="app-sidebar__logo">
+          <span className="app-sidebar__logo" title={brandName}>
             {sidebarLogoUrl ? <img src={sidebarLogoUrl} alt={brandName} width={40} height={40} /> : brandName.slice(0, 1)}
           </span>
-          <span className="app-sidebar__label app-sidebar__brand-name">{brandName}</span>
         </div>
 
         <nav className="app-sidebar__nav" aria-label="Modules">
@@ -162,7 +161,7 @@ export function Sidebar({ onOpenProfile, onOpenNotifications, unreadNotification
                 ? <img className="app-sidebar__avatar app-sidebar__avatar--photo" src={avatarUrl} alt="" />
                 : <span className="app-sidebar__avatar">{initials}</span>}
             </span>
-            <span className="app-sidebar__label app-sidebar__profile-name">{userLabel}</span>
+            <span className="app-sidebar__label app-sidebar__profile-name">Profil</span>
           </button>
         </div>
       </div>

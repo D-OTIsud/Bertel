@@ -632,7 +632,7 @@ describe('parseObjectDetail', () => {
       expect.arrayContaining([
         expect.objectContaining({
           label: 'Periode courante',
-          season: 'Annee en cours',
+          season: 'Année en cours',
           weekdays: expect.arrayContaining(['Lundi', 'Dimanche']),
           slots: expect.arrayContaining(['09:30–17:00']),
         }),

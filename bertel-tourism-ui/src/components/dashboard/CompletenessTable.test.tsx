@@ -33,6 +33,15 @@ describe('CompletenessTable', () => {
     act(() => useDashboardExplorerStore.getState().resetAll());
   });
 
+  it('ne montre aucun code interne et nomme chaque valeur pour l’affichage en cartes', () => {
+    render(<CompletenessTable data={{ rows: [{ ...data.rows[0], missing_top_field: 'public_media', below_80: [{ id: 'HLO9', name: 'Case créole', score: 40, missing_fields: ['capacity'] }] }] }} />);
+    expect(screen.getByText('Média publiable')).toBeInTheDocument();
+    expect(screen.queryByText('public_media')).not.toBeInTheDocument();
+    expect(screen.getByText('171').closest('td')).toHaveAttribute('data-label', 'Fiches');
+    fireEvent.click(screen.getByRole('button', { name: /1 fiche à corriger/ }));
+    expect(screen.getByText('Capacité d’accueil')).toBeInTheDocument();
+  });
+
   it('rend la jauge de complétude (richesse moyenne) et le libellé FR de l’essentiel manquant', () => {
     render(<CompletenessTable data={data} />);
     expect(screen.getByText('96 %')).toBeInTheDocument(); // avg_score HLO

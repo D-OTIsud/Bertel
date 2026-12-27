@@ -43,7 +43,7 @@ export const LISTES_FAQ: FaqEntry[] = [
     related: ['listes-carte', 'explorer-imprimer'],
     answer: `Dans l'écran de composition, le bouton **« Imprimer »** lance l'impression du navigateur. Chaque fiche de la liste devient une **carte « carnet »** (photo, accroche, coordonnées) mise en page pour le papier.
 
-**Pied de page numéroté.** L'impression porte un pied de page avec le numéro de page sur le total (par exemple « OTI du Sud · 2/5 ») — repérage facile pour un carnet à plusieurs pages.
+**Pied de page numéroté.** L'impression porte un pied de page avec le numéro de page sur le total (par exemple « Nom de votre organisme · 2/5 ») — repérage facile pour un carnet à plusieurs pages.
 
 **Astuce.** Utilisez les onglets de canal (Email / PDF / Lien) pour prévisualiser le rendu avant d'imprimer.`,
   },

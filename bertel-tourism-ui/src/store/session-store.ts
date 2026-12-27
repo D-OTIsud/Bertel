@@ -138,7 +138,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   canEditObjects: env.demoMode,
   canCreateObjects: env.demoMode,
   orgId: env.demoMode ? 'ORG-DEMO' : null,
-  orgName: env.demoMode ? 'OTI du Sud' : null,
+  orgName: env.demoMode ? 'OTi du Sud' : null,
   adminRank: null,
   adminRoleCode: null,
   isTestRealm: false,

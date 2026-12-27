@@ -56,67 +56,20 @@
   padding: 18px 28px 0;
   flex: none;
 }
-.crm-app .crm-sub__title {
-  font-family: var(--font-display);
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--ink);
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  white-space: nowrap;
-}
-.crm-app .crm-sub__title small {
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
 .crm-app .crm-sub__actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
-.crm-app .crm-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  max-width: 100%;
-  background: var(--surface-2);
-  border: 1px solid var(--line-soft);
-  padding: 3px;
-  border-radius: 999px;
-  gap: 2px;
-}
-.crm-app .crm-tabs button {
-  height: 30px;
-  padding: 0 16px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-3);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease, opacity 0.12s ease;
-}
-.crm-app .crm-tabs button:hover { color: var(--ink); }
-.crm-app .crm-tabs button.is-on {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: var(--shadow-s);
-}
+.crm-app .crm-sub__actions:empty { display: none; }
+.crm-app .crm-tabs { width: 100%; }
 .crm-app .crm-tabs button .n {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-4);
   background: var(--bg-tint);
   border-radius: 999px;
   padding: 1px 7px;
 }
-.crm-app .crm-tabs button.is-on .n { background: transparent; color: inherit; }
+.crm-app .crm-tabs button[aria-current="true"] .n { background: var(--teal-soft); color: var(--primary-ink); }
 
 /* ---------- Scroll body ---------- */
 .crm-app .crm-body {
@@ -139,8 +92,9 @@
 .crm-app .crm-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 30px;
+  min-height: var(--action-height);
   padding: 0 12px;
   border-radius: 9px;
   border: 1px solid var(--line);
@@ -153,14 +107,15 @@
   transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease, opacity 0.12s ease;
   font-family: inherit;
 }
-.crm-app .crm-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+.crm-app .crm-btn:hover:where(:not(:disabled, [aria-disabled="true"])) { border-color: var(--line-strong); color: var(--ink); }
 .crm-app .crm-btn.primary {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--primary-foreground);
 }
-.crm-app .crm-btn.primary:hover { box-shadow: var(--shadow-s); }
-.crm-app .crm-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.crm-app .crm-btn.primary:hover:where(:not(:disabled, [aria-disabled="true"])) { box-shadow: var(--shadow-s); }
+.crm-app .crm-btn[aria-disabled='true'],
+.crm-app .crm-btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
 .crm-app .crm-btn:active { transform: scale(0.98); }
 .crm-app .crm-btn:disabled:active,
 .crm-app .crm-btn[aria-disabled='true']:active { transform: none; }
@@ -192,14 +147,12 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 @media (max-width: 720px) {
   .crm-app .crm-sub { gap: 8px; padding: 14px 12px 0; }
   .crm-app .crm-sub__actions { flex-wrap: wrap; margin-inline-start: 0; }
-  .crm-app .crm-tabs { border-radius: var(--r-md); }
-  .crm-app .crm-tabs button { padding-inline: 10px; }
   .crm-app .crm-body { padding-inline: 12px; }
 }
 
@@ -245,22 +198,23 @@
   .crm-app .crm-fab { right: 16px; bottom: 16px; height: 52px; width: 52px; padding: 0; justify-content: center; }
   .crm-app .crm-fab__label { display: none; }
 }
-/* .crm-search retiré (PO 2026-07-27) : la recherche acteurs vit dans le champ de la TopBar,
-   il n'y a plus de champ local dans l'annuaire — 0 consommateur restant. */
+/* 3.1-b : la recherche d'acteurs, au-dessus des filtres de l'annuaire. */
+.crm-app .crm-search-row { display: flex; flex: none; padding: 14px 28px 0; }
+@media (max-width: 720px) { .crm-app .crm-search-row { padding-inline: 12px; } }
+@media (max-width: 640px) { .crm-app .crm-search-row { padding: 8px 0 0; } }
 .crm-app .crm-toolbar__sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
 /* 16w — barre de filtres du kanban : personne + fenêtre d'échéance + sans-échéance. */
 .crm-app .crm-toolbar--tasks { gap: 8px 12px; }
 .crm-app .crm-filter { display: inline-flex; align-items: center; gap: 6px; }
-.crm-app .crm-filter__label { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.crm-app .crm-filter__label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .crm-app .crm-filter--check { font-size: 12px; color: var(--ink-3); gap: 5px; }
 .crm-app .crm-filter--check input { accent-color: var(--accent); }
 .crm-app .crm-input-date {
-  height: 30px; padding: 0 8px;
+  min-height: var(--action-height); padding: 0 8px;
   border: 1px solid var(--field-border); border-radius: var(--r-md);
   background: var(--bg-tint); color: var(--ink);
   font-size: 12px;
 }
-.crm-app .crm-toolbar--tasks .crm-select { height: 30px; font-size: 12px; }
 .crm-app .crm-toolbar__right {
   margin-left: auto;
   display: flex;
@@ -325,17 +279,7 @@
 .crm-app .crm-directory__active { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .crm-app .crm-sub { padding: 5px 0 0; }
-  .crm-app .crm-sub__title { font-size: 18px; white-space: normal; }
-  .crm-app .crm-tabs { width: 100%; }
-  .crm-app .crm-tabs button {
-    flex: 1 1 auto;
-    height: auto;
-    min-height: 44px;
-    padding-inline: 5px;
-    justify-content: center;
-    gap: 4px;
-    border-radius: 9px;
-  }
+  .crm-app .crm-tabs button { flex-wrap: wrap; padding-inline: 2px; }
   .crm-app .crm-tabs button .n { padding-inline: 3px; }
   .crm-app .crm-tabs__suffix { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .crm-app .crm-directory { padding: 12px 0 80px; }
@@ -385,36 +329,26 @@
   border-radius: 999px;
   background: var(--accent-tint);
   color: var(--accent-deep);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Teintes de SUJET (rectif PO v5 point 1) — « pilules sujets de teintes différentes ».
-   `.topic-pill` reprend la forme de `.topic-chip` ; la modif `.topic--N` (N = topicTintOf(code),
-   0..7, stable par code) pose un fond pastel doux + un texte foncé AA-lisible. Palette de 8
-   accents HARMONIEUX (la gamme CRM teal/orange/blue/green/plum/amber + un bleu-soft et un rust),
-   pas un arc-en-ciel : même sujet = même couleur dans toutes les vues. Accents only (fonds
-   pastel + texte teinté) — aucun override de canvas, garde-fou org-theme respecté. */
-.crm-app .topic-pill { background: var(--teal-tint); color: var(--accent-deep); }
-.crm-app .topic-pill.topic--0 { background: var(--teal-tint); color: var(--accent-deep); }
-.crm-app .topic-pill.topic--1 { background: var(--crm-orange-tint); color: var(--crm-orange-ink); }
-.crm-app .topic-pill.topic--2 { background: var(--crm-blue-tint); color: var(--crm-blue-ink); }
-.crm-app .topic-pill.topic--3 { background: var(--green-soft); color: var(--crm-green-ink); }
-.crm-app .topic-pill.topic--4 { background: var(--crm-plum-tint); color: var(--crm-plum-ink); }
-.crm-app .topic-pill.topic--5 { background: var(--crm-amber-tint); color: var(--crm-amber-ink); }
-/* topic--6 = ardoise (slate) : hue franchement distincte du bleu (topic--2) — l'ancien
-   rgba(31,116,145,…) n'était que le même bleu à alpha plus faible (collision visuelle).
-   Fond ardoise pastel + encre slate-700 foncée (contraste AA largement au-dessus de 4.5:1). */
-.crm-app .topic-pill.topic--6 { background: rgba(71, 85, 105, 0.18); color: #334155; }
-.crm-app .topic-pill.topic--7 { background: var(--crm-red-tint); color: var(--crm-red-ink); }
+/* L'ellipse ne s'applique pas au texte d'un conteneur flex : bloc en ligne. */
+.crm-app .crm-timeline-wrap .topic-chip { display: inline-block; line-height: 22px; }
+/* Dans le tableau le nom s’enroule : rien n’est coupé. */
+.crm-app .crm-list__table .topic-chip { height: auto; max-width: 100%; min-height: 22px; padding-block: 3px; line-height: 1.35; white-space: normal; overflow-wrap: break-word; border-radius: .75rem; }
+/* Sujets en neutre (audit 3.7) : les teintes sont celles des statuts et des humeurs. Le nom
+   porte le sujet ; les classes `topic--N` restent posées pour une future palette dédiée. */
+.crm-app .topic-pill { background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); }
 
 /* ---------- Annuaire des acteurs ---------- */
 .crm-app .crm-list {
   max-width: 100%;
-  overflow-x: auto;
+  /* clip, pas auto : l'en-tête collant suit le défilement de la page. */
+  overflow: clip;
   background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--r-lg);
@@ -422,7 +356,6 @@
 }
 .crm-app .crm-list__table {
   width: 100%;
-  min-width: 720px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
@@ -433,10 +366,20 @@
   background: var(--bg-tint);
   color: var(--ink-3);
   font-size: 12px;
+  position: sticky;
+  /* Le corps défilant a 18px de marge haute : sans ce recul, les lignes passeraient au-dessus. */
+  top: -18px;
+  z-index: 2;
 }
-.crm-app .crm-list__head th:first-child { width: 27%; }
-.crm-app .crm-list__head th:nth-child(2) { width: 23%; }
-.crm-app .crm-list__head th:nth-child(3) { width: 20%; }
+/* L'en-tête collant ne masque pas la ligne qui reçoit le clavier. */
+.crm-app .crm-row__id { scroll-margin-block: 72px 16px; }
+.crm-app .crm-sort { display: inline-flex; align-items: center; min-height: 24px; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.crm-app .crm-sort:hover { color: var(--ink); text-decoration: underline; }
+@media (pointer: coarse) { .crm-app .crm-sort { min-height: 44px; } }
+.crm-app .crm-list__head th:first-child { width: 24%; }
+.crm-app .crm-list__head th:nth-child(2) { width: 22%; }
+.crm-app .crm-list__head th:nth-child(3) { width: 19%; }
+.crm-app .crm-list__head th:nth-child(4) { width: 14%; }
 .crm-app .crm-row > :is(th, td) {
   padding: 10px 14px;
   border-bottom: 1px solid var(--line-soft);
@@ -459,9 +402,9 @@
 .crm-app .crm-row__id strong { min-width: 0; font-size: 13.5px; font-weight: 700; }
 .crm-app .crm-row__go { flex: none; color: var(--ink-3); }
 .crm-app .crm-cell { font-size: 12.5px; color: var(--ink-2); min-width: 0; }
-.crm-app .crm-cell small { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 1px; }
+.crm-app .crm-cell small { display: block; font-size: 12px; color: var(--ink-3); margin-top: 1px; }
 .crm-app .ctx-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.crm-app .more-n { font-size: 10.5px; color: var(--ink-3); font-weight: 600; }
+.crm-app .more-n { font-size: 12px; color: var(--ink-3); font-weight: 600; }
 
 /* Avatar acteur/objet — carré arrondi teinté (teinte inline par hash) */
 .crm-app .pav {
@@ -484,7 +427,7 @@
 /* Pastille type d'objet */
 .crm-app .type-tag {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.05em;
   padding: 2px 7px;
@@ -500,7 +443,7 @@
   padding: 0 9px;
   border: 0;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -528,7 +471,7 @@
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -634,7 +577,8 @@
   gap: 22px;
   margin-bottom: 14px;
   padding: 0 2px;
-  border-bottom: 1px solid var(--line-soft);
+  /* Filet intérieur : une marge négative débordait de 1px et faisait une barre de défilement. */
+  box-shadow: inset 0 -1px 0 var(--line-soft);
   overflow-x: auto;
 }
 .crm-app .crm-actor-tabs button {
@@ -642,7 +586,6 @@
   align-items: center;
   gap: 7px;
   min-height: 38px;
-  margin-bottom: -1px;
   padding: 0 2px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -663,7 +606,7 @@
   background: var(--surface-2);
   color: var(--ink-4);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 18px;
   text-align: center;
 }

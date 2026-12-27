@@ -4,13 +4,14 @@ import { ChevronDown } from 'lucide-react';
 import { useUiStore } from '../../store/ui-store';
 import { useExplorerStore } from '../../store/explorer-store';
 import { usePrefetchObjectDetail, useExplorerSelectionCardsQuery } from '../../hooks/useExplorerQueries';
+import { useTypeFacts } from '../../hooks/useTypeFacts';
 import { useResultMapPreview } from '../../hooks/useResultMapPreview';
 import type { ObjectCard } from '../../types/domain';
 import { flyStarToSelection } from '../../utils/fly-to-selection';
 import { buildResultSections, buildGradeSections } from '../../utils/explorer-result-sections';
 import { EmptyState } from '../common/EmptyState';
 import { useExplorerEmptyState } from './explorer-empty-state';
-import { ResultCardView } from './ResultCardView';
+import { ResultCardView, ResultColumnsHeader } from './ResultCardView';
 import { resolveSelectionHydrationIds } from './selection-hydration';
 import { cn } from '@/lib/utils';
 
@@ -27,7 +28,6 @@ interface ResultsListProps {
    * parce que la colonne de résultats est une CELLULE DE GRILLE : un frère y
    * ajouterait une cellule et casserait la mise en page.
    */
-  banner?: ReactNode;
   variant?: 'panel' | 'column';
   /** Lazy pagination (§125): load the next server page when the user nears the bottom. */
   hasMore?: boolean;
@@ -89,7 +89,6 @@ export function ResultsList({
   headerActions,
   selectionAction,
   selectionBar,
-  banner,
   variant = 'column',
   hasMore = false,
   isLoadingMore = false,
@@ -289,6 +288,7 @@ export function ResultsList({
   }, [hasMore, isLoadingMore, onLoadMore, cards.length]);
 
   const prefetchObjectDetail = usePrefetchObjectDetail();
+  const facts = useTypeFacts(orderedCards);
   const mapPreview = useResultMapPreview(scrollRef, orderedCards);
   // Annulation du delai d'intention en cours. Un seul suffit : le pointeur n'est
   // que sur une carte a la fois, et `onHoverChange(false)` part avant le
@@ -305,6 +305,7 @@ export function ResultsList({
         card={card}
         domId={toResultCardDomId(card.id)}
         imageLoading={eagerImage ? 'eager' : 'lazy'}
+        fact={facts[card.id]}
         isSelected={isSelected}
         isHovered={hoveredCardId === card.id}
         inSelection={inSelection}
@@ -340,7 +341,7 @@ export function ResultsList({
         <div className="panel-heading">
           <div className="results-panel__title-row">
             <h2 className="eyebrow m-0">Résultats</h2>
-            <span className="results-count">{resultCount} fiches</span>
+            <span className="results-count">{resultCount} {resultCount > 1 ? 'fiches' : 'fiche'}</span>
             {isRefreshing ? <span className="results-refreshing">Mise à jour…</span> : null}
           </div>
           {headerActions ? <div className="results-panel__meta">{headerActions}</div> : null}
@@ -358,7 +359,7 @@ export function ResultsList({
             colonne étroite du mode partagé plutôt que de tronquer le titre ou le total. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-display text-[13px] font-bold tracking-tight text-ink">
           <h2 className="m-0 truncate">Résultats</h2>
-          <span className="truncate font-sans text-xs font-medium text-ink-3">{resultCount} fiches</span>
+          <span className="truncate font-sans text-xs font-medium text-ink-3">{resultCount} {resultCount > 1 ? 'fiches' : 'fiche'}</span>
           {selectionAction}
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -366,24 +367,23 @@ export function ResultsList({
         </div>
       </div>
 
-      {banner}
-
       {showLoading ? <ResultsListSkeleton /> : null}
 
       {!showLoading && !isRefreshing && visibleCards.length === 0 ? (
         /* D29 : l'EmptyState « filtered » existant (icône + CTA) remplace le bloc nu —
-           « Réinitialiser les filtres » remet l'Explorer à zéro en un clic. */
+           « Effacer les filtres » remet l'Explorer à zéro en un clic. */
         <div className="p-3">
           <EmptyState
             mode="filtered"
             title={emptyState.title}
             description={emptyState.description}
-            action={{ label: 'Réinitialiser les filtres', onClick: () => resetAllFilters() }}
+            action={{ label: 'Effacer les filtres', onClick: () => resetAllFilters() }}
           />
         </div>
       ) : null}
 
       <div ref={scrollRef} onMouseMove={mapPreview.trackPointer} onMouseLeave={mapPreview.leaveList} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+        {!showLoading && visibleCards.length > 0 ? <ResultColumnsHeader sticky={!sections.grouped} /> : null}
         {sections.grouped
           ? sections.groups.map((grp, groupIndex) => (
               <div key={grp.group} className="flex flex-col gap-2">

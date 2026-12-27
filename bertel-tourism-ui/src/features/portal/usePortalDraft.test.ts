@@ -200,7 +200,7 @@ describe('clearPortalDraft / clearAllPortalDrafts', () => {
   });
   it('clearAllPortalDrafts purge brouillons ET instantanés du compte, et seulement du compte', () => {
     writePortalDraft(USER, OBJ, server(), dirty(), 'a');
-    writePortalSent(USER, OBJ, { submittedAt: '2026-09-03T10:00:00.000Z', lines: { contacts: ['Téléphone : 0692'] } });
+    writePortalSent(USER, OBJ, { contacts: { submittedAt: '2026-09-03T10:00:00.000Z', lines: ['Téléphone : 0692'] } });
     writePortalDraft('u2', OBJ, server(), dirty(), 'b');
 
     clearAllPortalDrafts(USER);
@@ -216,13 +216,12 @@ describe('clearPortalDraft / clearAllPortalDrafts', () => {
 describe('instantané envoyé (portal-sent)', () => {
   it('écrit puis relit ce qui a été envoyé, par rubrique', () => {
     writePortalSent(USER, OBJ, {
-      submittedAt: '2026-09-03T10:00:00.000Z',
-      lines: { contacts: ['Téléphone : 0692 45 12 30'] },
+      contacts: { submittedAt: '2026-09-03T10:00:00.000Z', lines: ['Téléphone : 0692 45 12 30'] },
     });
 
     const sent = readPortalSent(USER, OBJ);
-    expect(sent?.submittedAt).toBe('2026-09-03T10:00:00.000Z');
-    expect(sent?.lines.contacts).toEqual(['Téléphone : 0692 45 12 30']);
+    expect(sent?.contacts?.submittedAt).toBe('2026-09-03T10:00:00.000Z');
+    expect(sent?.contacts?.lines).toEqual(['Téléphone : 0692 45 12 30']);
   });
 
   it('rend null quand l’instantané est illisible, jamais une valeur approximative', () => {

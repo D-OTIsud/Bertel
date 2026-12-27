@@ -14,7 +14,7 @@ export const REGLAGES_FAQ: FaqEntry[] = [
     keywords: ['logo', 'couleur', 'thème', 'marque', 'branding', 'organisation'],
     routes: ['/settings'],
     related: ['reglages-branding-plateforme', 'reglages-compte'],
-    answer: `Direction **Paramètres → Mon organisation → Apparence de l'organisation**.
+    answer: `Direction **Paramètres → Mon organisation → Apparence de mon organisation**.
 
 Vous y personnalisez le **logo** et la **palette de couleurs** de **votre organisation** : une fois enregistrés, ils s'appliquent à l'application pour les membres rattachés à cette organisation (héritage champ par champ du thème plateforme).
 
@@ -31,11 +31,11 @@ Vous y personnalisez le **logo** et la **palette de couleurs** de **votre organi
     keywords: ['plateforme', 'branding', 'logo', 'thème', 'super-admin', 'marqueurs'],
     routes: ['/settings'],
     related: ['reglages-branding', 'reglages-referentiels'],
-    answer: `Direction **Paramètres → Plateforme → Apparence**.
+    answer: `Direction **Paramètres → Plateforme → Apparence par défaut (plateforme)**.
 
-Cette section porte le **branding par défaut de toute l'application** (logo, couleurs, marqueurs carte…) et n'est visible que pour les comptes **super-admin**.
+Cette section porte l'**apparence par défaut de toute l'application** (nom, logo, couleurs ; les marqueurs de la carte ont leur section) et n'est visible que pour les comptes **super-admin**.
 
-**Périmètre.** Elle s'applique à l'ensemble de la plateforme ; les organisations peuvent ensuite surcharger une partie de ces éléments via **Apparence de l'organisation** (voir la question liée).
+**Périmètre.** Elle s'applique à l'ensemble de la plateforme ; les organisations peuvent ensuite surcharger une partie de ces éléments via **Apparence de mon organisation** (voir la question liée).
 
 **Marqueurs et référentiels** ont leurs propres sections dans le même groupe Plateforme.`,
   },
@@ -105,7 +105,7 @@ Cette section porte le **branding par défaut de toute l'application** (logo, co
     answer: `Deux relais possibles :
 
 - **L'administrateur de votre organisation**, pour tout ce qui touche à vos droits, votre équipe ou vos paramètres.
-- **L'équipe Bertel de l'OTI du Sud**, pour un bug ou une question qui dépasse votre organisation : écrivez au [support Bertel](${BERTEL_SUPPORT_URL}).
+- **L'équipe Bertel de l'OTi du Sud**, pour un bug ou une question qui dépasse votre organisation : écrivez au [support Bertel](${BERTEL_SUPPORT_URL}).
 
 **Pour un signalement de bug**, précisez : la **page** concernée, l'**action** tentée, le **message d'erreur exact** et, si possible, une **capture d'écran** sans données personnelles sensibles.
 

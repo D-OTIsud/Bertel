@@ -44,7 +44,7 @@
 .portal-photo-album__primary { position:absolute; top:7px; left:7px; display:inline-flex; align-items:center; gap:4px; padding:3px 6px; border:1px solid var(--line); border-radius:5px; background:var(--surface); color:var(--ink); font-size:.625rem; font-weight:800; line-height:1.4; }
 .portal-photo-album__primary svg,.portal-photo-details__primary svg { color:var(--warning,var(--ink-2)); }
 .portal-photo-album__status { display:block; margin-top:4px; color:var(--ink-3); font-size:.75rem; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
-.portal-photo-album__status--refused { color:var(--danger); }
+.portal-photo-album__status--refused { color:var(--destructive); }
 .portal-photo-album__empty { margin:0; padding:20px 0; color:var(--ink-3); line-height:1.65; }
 .portal-shell .portal-photo-text-button,.portal-modal .portal-photo-text-button { display:inline-flex; align-items:center; justify-content:flex-start; gap:6px; width:auto; min-width:48px; min-height:48px; padding:6px 0; border:0; border-radius:5px; background:transparent; color:var(--teal); font-size:.85rem; font-weight:750; line-height:1.4; text-align:left; cursor:pointer; }
 .portal-photo-text-button:hover:not(:disabled) { text-decoration:underline; text-underline-offset:3px; }
@@ -83,7 +83,7 @@
 .portal-photo-details__hero > .portal-photo-placeholder { display:flex; }
 .portal-photo-details__hero > div { min-width:0; }
 .portal-photo-state { display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:5px; background:var(--surface-soft); color:var(--ink-2); font-size:.75rem; font-weight:700; }
-.portal-photo-state--refused { color:var(--danger); }
+.portal-photo-state--refused { color:var(--destructive); }
 .portal-photo-details__primary { display:flex; align-items:center; gap:5px; margin-top:10px; color:var(--ink-2); font-size:.75rem; }
 .portal-photo-caption { margin:8px 0 0; color:var(--ink-3); font-size:.8rem; line-height:1.5; }
 .portal-photo-caption svg { display:inline; vertical-align:-3px; margin-right:4px; }
@@ -94,7 +94,7 @@
 .portal-photo-metadata__form input,.portal-photo-metadata__form textarea,.portal-photo-upload input,.portal-photo-upload textarea,.portal-photo-appeal textarea { width:100%; min-width:0; }
 .portal-photo-metadata__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .portal-photo-metadata__actions > button { min-height:48px; }
-.portal-photo-refusal { padding:14px 16px; border-left:3px solid color-mix(in srgb,var(--danger) 50%,var(--line)); background:var(--surface-soft); border-radius:0 8px 8px 0; }
+.portal-photo-refusal { padding:14px 16px; border-left:3px solid color-mix(in srgb,var(--destructive) 50%,var(--line)); background:var(--surface-soft); border-radius:0 8px 8px 0; }
 .portal-photo-refusal p { margin:8px 0 0; line-height:1.6; }
 .portal-photo-analysis { border-bottom:1px solid var(--line); }
 .portal-photo-analysis summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; padding:8px 0; font-size:.9rem; font-weight:700; cursor:pointer; }
@@ -108,7 +108,7 @@
 .portal-photo-replacement > p { margin:0; }
 .portal-photo-details__hero--replacement > img { height:150px; }
 .portal-photo-details__actions { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; }
-.portal-modal .portal-photo-danger { color:var(--danger); }
+.portal-modal .portal-photo-danger { color:var(--destructive); }
 .portal-photo-appeal { display:grid; gap:16px; }
 .portal-photo-upload { display:grid; gap:18px; }
 .portal-photo-upload > p { margin:0; }

@@ -142,9 +142,7 @@ export function PartnerKeysSettings() {
     <section className="settings-pane settings-admin partner-keys" aria-labelledby="partner-keys-heading">
       <header className="settings-pane__head settings-admin__header">
         <div className="settings-admin__heading">
-          <span className="settings-admin__icon"><KeyRound size={22} aria-hidden /></span>
           <div>
-            <p className="settings-admin__eyebrow">Intégrations · Super-admin</p>
             <h2 id="partner-keys-heading" ref={headingRef} tabIndex={-1}>Clés API partenaire</h2>
             <p>Une clé par partenaire : on retire un accès sans toucher aux autres.</p>
           </div>

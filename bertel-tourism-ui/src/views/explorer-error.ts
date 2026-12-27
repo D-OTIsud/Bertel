@@ -18,7 +18,7 @@ export function buildExplorerErrorBanner(
   }
   if (cardsIsError && referencesIsError) {
     return {
-      title: "Chargement partiel de l'Explorateur",
+      title: 'Chargement partiel d’Explorer',
       description:
         "Plusieurs requêtes n'ont pas abouti. Les dernières données valides restent affichées ; les filtres et la recherche fonctionnent toujours.",
     };

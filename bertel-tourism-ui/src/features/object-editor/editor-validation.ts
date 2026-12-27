@@ -159,7 +159,7 @@ const VALIDATION_RULES: ValidationRule[] = [
       ? null
       : {
           section: '09',
-          message: 'Une chambre PMR est déclarée (§06) — sélectionnez les équipements d’accessibilité correspondants.',
+          message: 'Une chambre PMR est déclarée — sélectionnez les équipements d’accessibilité correspondants.',
           tone: 'warn',
         };
   },

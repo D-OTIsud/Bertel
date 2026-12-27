@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Bot, Check, KeyRound, Plus, RefreshCw, ShieldAlert, ShieldCheck, Wifi } from 'lucide-react';
+import { Check, KeyRound, Plus, RefreshCw, ShieldAlert, ShieldCheck, Wifi } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabase';
 import {
   listAiProviders,
@@ -176,7 +176,6 @@ export function AiProviderSettings() {
     <section aria-labelledby="ai-provider-heading" className="settings-pane settings-admin">
       <div className="settings-pane__head settings-admin__header">
         <div className="settings-admin__heading">
-          <span className="settings-admin__icon"><Bot size={22} aria-hidden="true" /></span>
           <div>
             <h2 id="ai-provider-heading">Fournisseurs IA</h2>
             <p>Configurez le moteur de traduction des descriptions et d’extraction des cartes de restaurant.</p>
@@ -190,11 +189,13 @@ export function AiProviderSettings() {
           <div className="settings-admin__section-head">
             <div>
               <h3 id="ai-configured-heading">Fournisseurs configurés</h3>
-              <p id="ai-test-hint">Un seul fournisseur actif. Le test utilise sa configuration enregistrée.</p>
+              <p id="ai-test-hint">Un seul fournisseur actif à la fois.{providers.length > 0 && ' Le test utilise sa configuration enregistrée.'}</p>
             </div>
-            <button type="button" className="ghost-button" onClick={runTest} disabled={testing || loading || !!loadError || !providers.some((p) => p.isActive)} aria-describedby="ai-test-hint">
-              <Wifi size={16} aria-hidden="true" /> {testing ? 'Test…' : 'Tester la connexion'}
-            </button>
+            {providers.length > 0 && (
+              <button type="button" className="ghost-button" onClick={runTest} disabled={testing || loading || !!loadError || !providers.some((p) => p.isActive)} aria-describedby="ai-test-hint">
+                <Wifi size={16} aria-hidden="true" /> {testing ? 'Test…' : 'Tester la connexion'}
+              </button>
+            )}
           </div>
           {loadError ? (
             <div className="settings-admin__note settings-admin__note--danger" role="alert">

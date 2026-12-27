@@ -678,7 +678,8 @@ export function explorerCardsHasNextPage(
 export async function getObjectResource(
   objectId: string,
   langPrefs: string[],
-  options: { render?: boolean } = {},
+  // `businessTimezone: false` : lectures groupées qui n'affichent aucun horaire (impression de la sélection).
+  options: { render?: boolean; businessTimezone?: boolean } = {},
 ): Promise<ObjectDetail> {
   const render = options.render ?? false;
   const session = useSessionStore.getState();
@@ -692,8 +693,14 @@ export async function getObjectResource(
     };
   }
 
+  const zone = options.businessTimezone === false ? Promise.resolve(null) : readBusinessTimezone(client, objectId);
+  const withZone = async (detail: ObjectDetail): Promise<ObjectDetail> => {
+    const businessTimezone = await zone;
+    return businessTimezone ? { ...detail, raw: { ...detail.raw, business_timezone: businessTimezone } } : detail;
+  };
+
   try {
-    return await tryGetObjectWithDeepData(objectId, langPrefs, client, render);
+    return await withZone(await tryGetObjectWithDeepData(objectId, langPrefs, client, render));
   } catch (deepError) {
     console.warn('Deep data indisponible, fallback sur get_object_resource.', deepError);
   }
@@ -713,7 +720,26 @@ export async function getObjectResource(
   }
 
   const payload = assertObjectPayload(data);
-  return normalizeObjectDetailPayload(payload, objectId);
+  return withZone(normalizeObjectDetailPayload(payload, objectId));
+}
+
+/**
+ * Fuseau de l'établissement : « aujourd'hui » et la semaine des horaires se lisent dans CE fuseau,
+ * et aucun des deux RPC de fiche ne le rend. Un refus de lecture ne doit pas empêcher d'ouvrir la
+ * fiche : elle retombe alors sur le fuseau par défaut.
+ */
+async function readBusinessTimezone(
+  client: NonNullable<ReturnType<typeof getSupabaseClient>>,
+  objectId: string,
+): Promise<string | null> {
+  try {
+    const { data, error } = await client.from('object').select('business_timezone').eq('id', objectId).maybeSingle();
+    if (error) console.warn('Fuseau de la fiche indisponible.', error);
+    return typeof data?.business_timezone === 'string' ? data.business_timezone : null;
+  } catch (error) {
+    console.warn('Fuseau de la fiche indisponible.', error);
+    return null;
+  }
 }
 
 /**
@@ -964,7 +990,7 @@ export async function createObjectPrivateNote(input: {
       lang: session.langPrefs[0] ?? 'fr',
       created_by: {
         id: session.userId ?? 'demo-user',
-        display_name: session.userName || 'Equipe demo',
+        display_name: session.userName || 'Équipe démo',
         avatar_url: null,
         email: session.email || null,
       },
@@ -1011,7 +1037,7 @@ export async function createObjectPrivateNote(input: {
     ...(data as Omit<CreatedObjectPrivateNote, 'created_by'>),
     created_by: {
       id: session.userId,
-      display_name: session.userName || session.email || 'Equipe',
+      display_name: session.userName || session.email || 'Équipe',
       avatar_url: null,
       email: session.email || null,
     },

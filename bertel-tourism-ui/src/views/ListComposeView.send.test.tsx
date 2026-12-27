@@ -135,9 +135,12 @@ describe('ListComposeView — envoi et sauvegarde confirmée (MET-02)', () => {
     jest.mocked(getList).mockResolvedValue(baseDetail());
     const { container } = renderView();
     await screen.findByLabelText('Nom de la liste');
-    for (const channel of ['Email', 'PDF', 'Lien', 'Email']) {
+    for (const channel of ['E-mail', 'PDF', 'Page web', 'E-mail']) {
       fireEvent.click(screen.getByRole('button', { name: channel }));
-      expect(container.querySelector('[data-testid="oti-template"]')).toHaveAttribute('data-internal', String(channel === 'PDF'));
+      const preview = container.querySelector('#list-preview [data-testid="oti-template"]');
+      // « E-mail » montre le courriel réel : aucun modèle OTI, donc aucun libellé de service.
+      if (channel === 'E-mail') expect(preview).toBeNull();
+      else expect(preview).toHaveAttribute('data-internal', String(channel === 'PDF'));
       expect(document.querySelector('.oti-print-portal [data-testid="oti-template"]')).toHaveAttribute('data-internal', 'true');
     }
   });
@@ -393,10 +396,11 @@ describe('ListComposeView — confirmed static list contents', () => {
     jest.mocked(setListItems).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     renderView();
     fireEvent.click(await screen.findByLabelText('Retirer Lieu Y'));
-    fireEvent.click(screen.getByRole('button', { name: active ? /lien actif/i : /partager par lien/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Partager' }));
+    fireEvent.click(screen.getByRole('button', { name: active ? /gérer le lien partagé/i : /partager par lien/i }));
     await waitFor(() => expect(setListItems).toHaveBeenCalledWith('list-1', [expect.objectContaining({ object_id: 'X' })],
       expect.objectContaining({ expectedItems: [x, y] })));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /partager par lien/i })).toBeNull();
     expect(shareList).not.toHaveBeenCalled();
     await act(async () => finish(baseDetail({ items: [x], ...(active ? shared : {}) })));
     const modal = await screen.findByRole('dialog', { name: /partager par lien/i });
@@ -427,6 +431,7 @@ describe('ListComposeView — confirmed static list contents', () => {
     jest.mocked(setListItems).mockResolvedValue(baseDetail({ items: [x] }));
     renderView();
     fireEvent.change(await screen.findByLabelText('Note pour Lieu Y'), { target: { value: 'À garder' } });
+    if (action === 'Partager par lien') fireEvent.click(screen.getByRole('button', { name: 'Partager' }));
     fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + action, 'i') }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Lieu Y/);
     expect(sendListByEmail).not.toHaveBeenCalled();
@@ -440,11 +445,13 @@ describe('ListComposeView — confirmed static list contents', () => {
     jest.mocked(setListItems).mockRejectedValueOnce(new Error('Connexion interrompue'));
     renderView();
     fireEvent.click(await screen.findByLabelText('Retirer Lieu Y'));
+    fireEvent.click(screen.getByRole('button', { name: 'Partager' }));
     fireEvent.click(screen.getByRole('button', { name: /partager par lien/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Connexion interrompue');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /partager par lien/i })).toBeNull();
     expect(shareList).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /^Enregistrer$/ })).toBeEnabled();
+    // La feuille « Partager » finit sa fermeture avant que le reste redevienne accessible.
+    expect(await screen.findByRole('button', { name: /^Enregistrer$/ })).toBeEnabled();
   });
 });
 
@@ -665,7 +672,7 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
       jest.mocked(getList).mockResolvedValue(baseDetail());
       renderView();
       const editor = await screen.findByLabelText("Mot d'introduction");
-      const send = screen.getByRole('button', { name: 'Envoyer l’e-mail' });
+      const send = screen.getByRole('button', { name: 'Envoyer' });
       fireEvent.change(editor, { target: { value: 'Texte à conserver' } });
       fireEvent.click(send);
       expect(screen.getByRole('status')).toHaveFocus();
@@ -673,8 +680,6 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
       expect(editor).not.toBeVisible();
       fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
       fireEvent.click(screen.getByRole('button', { name: 'Aperçu en anglais' }));
-      fireEvent.click(screen.getByRole('link', { name: 'Aller à l’envoi' }));
-      expect(screen.getByRole('heading', { name: 'Envoyer la liste' })).toHaveFocus();
       fireEvent.click(send);
       expect(screen.getByRole('button', { name: 'E-mail' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: 'Aperçu en français' })).toHaveAttribute('aria-pressed', 'true');
@@ -696,12 +701,11 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
       const note = await screen.findByLabelText('Note pour Hôtel Basalte & Lagon');
       fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
       saved = baseDetail({ items: [hotel('Privilégier la chambre familiale.')] });
-      const send = screen.getByRole('button', { name: 'Envoyer l’e-mail' });
+      const send = screen.getByRole('button', { name: 'Envoyer' });
       fireEvent.click(send);
       const panel = await screen.findByRole('region', { name: 'Envoi suspendu' });
       expect(panel).toBeVisible();
       expect(send).toBeDisabled();
-      expect(screen.queryByRole('link', { name: 'Aller à l’envoi' })).toBeNull();
       fireEvent.click(within(panel).getByRole('button', { name: 'Remplacer et relire' }));
       await waitFor(() => expect(note).toHaveValue('Privilégier la chambre familiale.'));
       expect(screen.getByRole('status')).toHaveFocus();
@@ -979,6 +983,11 @@ describe('ListComposeView — « Envoi suspendu » quand la version enregistrée
 
 describe('ListComposeView — aperçu email et langue d’envoi', () => {
   const shown = (container: HTMLElement) => container.querySelector('[data-testid="oti-template"]');
+  // « E-mail » : le courriel réel de l'aperçu, construit comme celui de l'envoi.
+  const emailShown = () => {
+    const doc = new DOMParser().parseFromString(screen.getByTitle('Aperçu de l’e-mail').getAttribute('srcdoc') ?? '', 'text/html');
+    return { lang: doc.documentElement.lang, name: doc.title, text: doc.body.textContent ?? '' };
+  };
   beforeEach(() => {
     jest.clearAllMocks();
     useSessionStore.setState({ authAuthority: { userId: 'user-1', epoch: 1, hydrated: true }, status: 'ready', userId: 'user-1', orgId: 'ORG1', role: 'tourism_agent', demoMode: false });
@@ -992,23 +1001,22 @@ describe('ListComposeView — aperçu email et langue d’envoi', () => {
     const prompt = jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
     const { container } = renderView();
     await screen.findByLabelText('Nom de la liste');
-    fireEvent.click(screen.getByRole('button', { name: 'Lien' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Page web' }));
     expect(shown(container)).toHaveAttribute('data-intro', '');
     fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
     expect(prompt).not.toHaveBeenCalled();
     expect(sendListByEmail).not.toHaveBeenCalled();
-    expect(shown(container)).toHaveAttribute('data-intro', 'Bonjour à vous');
+    expect(emailShown().text).toContain('Bonjour à vous');
     expect(screen.getByText('Texte envoyé à défaut de traduction')).toBeInTheDocument();
   });
   it('EN list by default: the e-mail preview uses the FR title and introduction fallbacks of the witness, and sends without an extra step', async () => {
     jest.mocked(getList).mockResolvedValue(baseDetail({ lang: 'en', name: 'Ma sélection', nameEn: null, introFr: 'Bonjour à vous', introEn: null }));
     const prompt = jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
-    const { container } = renderView();
+    renderView();
     expect(await screen.findByLabelText('Nom de la liste')).toHaveValue('');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Aperçu en anglais' })).toHaveAttribute('aria-pressed', 'true'));
-    expect(shown(container)).toHaveAttribute('data-lang', 'en');
-    expect(shown(container)).toHaveAttribute('data-name', 'Ma sélection');
-    expect(shown(container)).toHaveAttribute('data-intro', 'Bonjour à vous');
+    expect(emailShown()).toMatchObject({ lang: 'en', name: 'Ma sélection' });
+    expect(emailShown().text).toContain('Bonjour à vous');
 
     fireEvent.click(screen.getByRole('button', { name: /^envoyer$/i }));
     expect(prompt).toHaveBeenCalledTimes(1);
@@ -1021,26 +1029,25 @@ describe('ListComposeView — aperçu email et langue d’envoi', () => {
 
   it('EN list: an English title and introduction typed locally replace the fallbacks in the e-mail preview', async () => {
     jest.mocked(getList).mockResolvedValue(baseDetail({ lang: 'en', name: 'Ma sélection', nameEn: null, introFr: 'Bonjour à vous', introEn: null }));
-    const { container } = renderView();
+    renderView();
     fireEvent.change(await screen.findByLabelText('Nom de la liste'), { target: { value: 'My selection' } });
     fireEvent.change(screen.getByLabelText("Mot d'introduction"), { target: { value: 'Welcome' } });
-    expect(shown(container)).toHaveAttribute('data-name', 'My selection');
-    expect(shown(container)).toHaveAttribute('data-intro', 'Welcome');
+    expect(emailShown().name).toBe('My selection');
+    expect(emailShown().text).toContain('Welcome');
   });
 
   it('a preview in the other language: Envoyer first restores the sending language and asks for a review, then sends on the next click', async () => {
     jest.mocked(getList).mockResolvedValue(baseDetail({ name: 'Ma sélection', nameEn: '', introFr: 'Bonjour à vous', introEn: null }));
     jest.mocked(updateList).mockResolvedValue(baseDetail({ name: 'Ma sélection', nameEn: '', introFr: 'Brouillon FR', introEn: null }));
     const prompt = jest.spyOn(window, 'prompt').mockReturnValue('voyageur@example.com');
-    const { container } = renderView();
+    renderView();
     const intro = await screen.findByLabelText("Mot d'introduction");
     fireEvent.change(intro, { target: { value: 'Brouillon FR' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Aperçu en anglais' }));
-    expect(shown(container)).toHaveAttribute('data-lang', 'en');
     // Same EN → FR fallbacks as the sender, even for an empty EN title.
-    expect(shown(container)).toHaveAttribute('data-name', 'Ma sélection');
-    expect(shown(container)).toHaveAttribute('data-intro', 'Bonjour à vous');
+    expect(emailShown()).toMatchObject({ lang: 'en', name: 'Ma sélection' });
+    expect(emailShown().text).toContain('Bonjour à vous');
 
     const send = screen.getByRole('button', { name: /^envoyer$/i });
     fireEvent.click(send);
@@ -1048,9 +1055,11 @@ describe('ListComposeView — aperçu email et langue d’envoi', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Aperçu affiché en français, la langue d’envoi de cette liste. Relisez-le, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.',
     );
+    // Audit 3.10 : une consigne de relecture n'est pas un avertissement ambre.
+    expect(screen.getByRole('status')).not.toHaveClass('bg-warn-bg');
     expect(screen.getByRole('button', { name: 'Aperçu en français' })).toHaveAttribute('aria-pressed', 'true');
-    expect(shown(container)).toHaveAttribute('data-lang', 'fr');
-    expect(shown(container)).toHaveAttribute('data-intro', 'Brouillon FR');
+    expect(emailShown().lang).toBe('fr');
+    expect(emailShown().text).toContain('Brouillon FR');
     // Neither the saved language nor the local draft changed.
     expect(screen.getByRole('button', { name: 'Éditer en français' })).toHaveAttribute('aria-pressed', 'true');
     expect(intro).toHaveValue('Brouillon FR');

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePrinting } from '../primitives/usePrinting';
 import { Pencil, Trash2 } from 'lucide-react';
 import { Chip, Field, Fs, Input, Readout } from '../primitives';
 import { LegalDocumentEditModal } from '../widgets/LegalDocumentEditModal';
@@ -12,6 +13,7 @@ import {
 import {
   buildNewDocumentRecord,
   computeLegalExpiryFlag,
+  findLapsedDocument,
   formatLegalValidity,
   hasExpiredRequiredDocument,
   hasExpiringRequiredDocument,
@@ -50,12 +52,13 @@ function docListHeader(showActions: boolean) {
   const labels = ['Document', 'Référence', 'Validité', 'État', showActions ? '' : ''];
   return (
     <div
+      className="rep-table__head"
       style={{
         display: 'grid',
         gridTemplateColumns: LEGAL_DOC_COLS,
         gap: 8,
         padding: '6px 12px',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: 700,
         color: 'var(--ink-4)',
         letterSpacing: '0.06em',
@@ -84,6 +87,10 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
     .map((record, index) => ({ record, index }))
     .filter((entry) => !isIdentityLegalType(entry.record.typeCode));
   const documentTypeOptions = legal.typeOptions.filter((option) => !isIdentityLegalType(option.code));
+  // ref_legal_type.is_public : ce qui n'est pas public reste à l'écran, hors de l'export papier.
+  const isReserved = (typeCode: string) =>
+    legal.records.some((record) => record.typeCode.toLowerCase() === typeCode && !record.isPublic);
+  const noPublicDocument = !documentEntries.some((entry) => entry.record.isPublic);
 
   // 'add' opens a blank modal; a number opens the modal on legal.records[index].
   const [docModal, setDocModal] = useState<'add' | number | null>(null);
@@ -117,14 +124,21 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
     return option ? buildNewDocumentRecord(option) : null;
   }
 
-  const requiredExpired = hasExpiredRequiredDocument(legal.records, today);
-  const requiredExpiring = hasExpiringRequiredDocument(legal.records, today);
+  // La pastille d'en-tête dit aussi un fait : sur papier elle ne part que des pièces publiques.
+  const printing = usePrinting();
+  const headerRecords = printing ? legal.records.filter((record) => record.isPublic) : legal.records;
+  const headerDocumentCount = printing ? documentEntries.filter((entry) => entry.record.isPublic).length : documentEntries.length;
+  const requiredExpired = hasExpiredRequiredDocument(headerRecords, today);
+  const requiredExpiring = hasExpiringRequiredDocument(headerRecords, today);
+  const lapsed = findLapsedDocument(headerRecords, today);
   const pill = requiredExpired
     ? { tone: 'req' as const, label: 'Document obligatoire expiré' }
-    : requiredExpiring
+    : lapsed
+      ? { tone: 'warn' as const, label: `Document ${lapsed.label.toLowerCase()}` }
+      : requiredExpiring
       ? { tone: 'warn' as const, label: 'Document obligatoire à renouveler' }
       : isItinerary
-        ? { tone: 'ok' as const, label: `${documentEntries.length} document(s)` }
+        ? { tone: 'ok' as const, label: `${headerDocumentCount} document(s)` }
         : siret
         ? { tone: 'ok' as const, label: 'SIRET renseigné' }
         : { tone: 'warn' as const, label: 'SIRET manquant' };
@@ -161,7 +175,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
       {canWrite ? (
         <>
           <div className="grid-2">
-            <Field label="SIRET" hint="14 chiffres = SIREN (9) + NIC (5). Le SIREN se remplit automatiquement.">
+            <Field label="SIRET" internal={isReserved('siret')} hint="14 chiffres = SIREN (9) + NIC (5). Le SIREN se remplit automatiquement.">
               <Input
                 value={siret}
                 placeholder="12345678900012"
@@ -170,7 +184,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
                 onChange={(value) => editor.replaceModule('legal', upsertSiretWithDerivedSiren(legal, value))}
               />
             </Field>
-            <Field label="SIREN" hint="9 chiffres — renseigné automatiquement depuis le SIRET, modifiable.">
+            <Field label="SIREN" internal={isReserved('siren')} hint="9 chiffres — renseigné automatiquement depuis le SIRET, modifiable.">
               <Input
                 value={readLegalScalar(legal.records, 'siren')}
                 placeholder="123456789"
@@ -181,7 +195,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
             </Field>
           </div>
           <div className="grid-2" style={{ marginTop: 10 }}>
-            <Field label="Raison sociale">
+            <Field label="Raison sociale" internal={isReserved('raison_sociale')}>
               <Input
                 value={readLegalScalar(legal.records, 'raison_sociale')}
                 placeholder="Dénomination de l'exploitant"
@@ -189,7 +203,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
                 onChange={(value) => setScalar('raison_sociale', value)}
               />
             </Field>
-            <Field label="Numéro de TVA">
+            <Field label="Numéro de TVA" internal={isReserved('vat_number')}>
               <Input
                 value={readLegalScalar(legal.records, 'vat_number')}
                 placeholder="FR00123456789"
@@ -201,7 +215,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
           </div>
           {isAccommodation && (
             <div className="grid-2" style={{ marginTop: 10 }}>
-              <Field label="N° de taxe de séjour" hint="Numéro d'enregistrement ou d'autorisation de collecte.">
+              <Field label="N° de taxe de séjour" internal={isReserved('tourist_tax')} hint="Numéro d'enregistrement ou d'autorisation de collecte.">
                 <Input
                   value={readLegalScalar(legal.records, 'tourist_tax')}
                   placeholder="Numéro de taxe de séjour"
@@ -216,22 +230,22 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
       ) : (
         <>
           <div className="grid-2">
-            <Field label="SIRET">
+            <Field label="SIRET" internal={isReserved('siret')}>
               <Readout value={siret} mono placeholder="—" />
             </Field>
-            <Field label="SIREN">
+            <Field label="SIREN" internal={isReserved('siren')}>
               <Readout value={readLegalScalar(legal.records, 'siren')} mono placeholder="—" />
             </Field>
-            <Field label="Raison sociale">
+            <Field label="Raison sociale" internal={isReserved('raison_sociale')}>
               <Readout value={readLegalScalar(legal.records, 'raison_sociale')} placeholder="—" />
             </Field>
-            <Field label="Numéro de TVA">
+            <Field label="Numéro de TVA" internal={isReserved('vat_number')}>
               <Readout value={readLegalScalar(legal.records, 'vat_number')} mono placeholder="—" />
             </Field>
           </div>
           {isAccommodation && (
             <div className="grid-2" style={{ marginTop: 10 }}>
-              <Field label="N° de taxe de séjour">
+              <Field label="N° de taxe de séjour" internal={isReserved('tourist_tax')}>
                 <Readout value={readLegalScalar(legal.records, 'tourist_tax')} mono placeholder="—" />
               </Field>
             </div>
@@ -240,14 +254,15 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
       )}
 
       </>}
+      <div data-internal={noPublicDocument || undefined}>
       <div className="chip-group__label" style={{ marginTop: 16 }}>{isItinerary ? 'Documents du parcours' : 'Documents légaux'}</div>
-      <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '0 0 8px' }}>
+      <p data-print-hide style={{ fontSize: 12, color: 'var(--ink-4)', margin: '0 0 8px' }}>
         {isItinerary ? 'Arrêtés, autorisations et justificatifs du parcours. On enregistre le type, la référence, la validité et le justificatif' : 'Licences, assurances, certificats… On enregistre le type, la référence, la validité et le justificatif'}{' '}
-        (PDF ou image, 10 Mo max). Un document obligatoire expiré est signalé en rouge.
+        (PDF ou image, 10 Mo max). Un document expiré est signalé en tête de rubrique.
       </p>
 
       {documentEntries.length > 0 ? (
-        <>
+        <div className="rep-table">
           {docListHeader(canWrite)}
           <div className="repeater">
             {documentEntries.map((entry) => {
@@ -257,14 +272,15 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
                 <div
                   key={`${record.recordId ?? 'doc'}-${index}`}
                   className="rep-row"
+                  data-internal={!record.isPublic || undefined}
                   style={{ gridTemplateColumns: LEGAL_DOC_COLS, alignItems: 'center' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 600 }}>{record.typeLabel || record.typeCode}</span>
                     {record.isRequired && <Chip label="Obligatoire" sm />}
                   </div>
-                  <div>{readLegalReference(record) || '—'}</div>
-                  <div style={{ fontSize: 12 }}>
+                  <div data-cell-label="Référence">{readLegalReference(record) || '—'}</div>
+                  <div data-cell-label="Validité" style={{ fontSize: 12 }}>
                     <span className="mono">{formatLegalValidity(record)}</span>
                     {record.documentUrl && (
                       <ObjectDocumentLink
@@ -272,6 +288,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
                         objectId={editor.objectId}
                         documentId={record.documentId}
                         href={record.documentUrl}
+                        className="legal-document-link"
                         style={{ display: 'block', color: 'var(--accent)', textDecoration: 'underline', marginTop: 2 }}
                       >
                         Voir le justificatif
@@ -307,7 +324,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
               );
             })}
           </div>
-        </>
+        </div>
       ) : (
         <p style={{ fontSize: 12, color: 'var(--ink-4)' }}>Aucun document légal enregistré.</p>
       )}
@@ -322,6 +339,7 @@ export function SectionLegal({ editor, permissions, archetype, folded }: Section
             + Ajouter un document
           </button>
         ))}
+      </div>
 
       {docModal === 'add' && (() => {
         const draft = buildAddDraft();

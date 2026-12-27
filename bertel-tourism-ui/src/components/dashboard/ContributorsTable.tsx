@@ -51,9 +51,9 @@ export function ContributorsTable({ data }: { data: DashboardTeamActivity }) {
                   </span>
                 )}
               </td>
-              <td className="contributors__num">{nf.format(c.active_days)}</td>
-              <td className="contributors__num">{nf.format(c.objects_touched)}</td>
-              <td className="contributors__span">
+              <td className="contributors__num" data-label="Jours actifs">{nf.format(c.active_days)}</td>
+              <td className="contributors__num" data-label="Fiches touchées">{nf.format(c.objects_touched)}</td>
+              <td className="contributors__span" data-label="Période couverte">
                 {frDay(c.first_at)} → {frDay(c.last_at)}
               </td>
             </tr>

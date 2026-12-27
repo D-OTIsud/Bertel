@@ -71,3 +71,8 @@ export const STATUS_ACTION_CONFIRM: Record<StatusActionKind, StatusActionConfirm
     tone: 'default',
   },
 };
+
+/** Le serveur annonce un autre statut que celui affiché : la fiche a changé ailleurs, rien ne doit partir. */
+export function isStatusChangedElsewhere(serverStatus: string | undefined, shownStatus: string): boolean {
+  return !!serverStatus && serverStatus !== shownStatus;
+}

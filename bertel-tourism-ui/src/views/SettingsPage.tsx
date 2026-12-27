@@ -3,13 +3,14 @@
 import { SettingsLegalPane } from '../features/settings/SettingsLegalPane';
 import { SettingsDiagnosticPane } from '../features/settings/SettingsDiagnosticPane';
 import { SettingsPreferencesPane } from '../features/settings/SettingsPreferencesPane';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveUserRoleLabel, resolveUserRoleTone } from '../utils/user-role-label';
+import { TYPE_LABEL } from '../features/object-editor/archetypes';
 import { buildMarkerDataUri, defaultMarkerStyles, markerIconCatalog, markerIconChoicesByType, objectTypeOptions, sanitizeCustomMarkerSvg } from '../config/map-markers';
 import { env } from '../lib/env';
 import { settingsThemeSchema, type SettingsThemeFormValues } from '../lib/schemas';
@@ -28,7 +29,7 @@ import { ProfileEditModal } from '../features/settings/ProfileEditModal';
 import { MfaSettings } from '../features/settings/MfaSettings';
 import { SettingsRail } from './SettingsRail';
 import { SettingsMobileNav } from './SettingsMobileNav';
-import { buildSettingsNav, resolveSettingsSection } from './settings-nav';
+import { buildSettingsNav, DEFAULT_SETTINGS_SECTION, resolveSettingsSection } from './settings-nav';
 import TeamAdminPage from './TeamAdminPage';
 import { RefCatalogAdmin } from './RefCatalogAdmin';
 import { ThesaurusAdmin } from './ThesaurusAdmin';
@@ -95,9 +96,13 @@ export default function SettingsPage() {
     [canManageTeam, canManageOrgBranding, canManageActorPortal, canManagePartnerSelections],
   );
   const settingsNav = useMemo(() => buildSettingsNav(role, settingsNavOptions), [role, settingsNavOptions]);
-  const [activeSection, setActiveSection] = useState<string>(() =>
-    resolveSettingsSection(role, typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('section'), settingsNavOptions),
-  );
+  const [activeSection, setActiveSection] = useState<string>(DEFAULT_SETTINGS_SECTION);
+  // Le serveur ne voit pas `?section=` : la lire après le montage (avant l'affichage) évite
+  // qu'il rende une autre rubrique que le navigateur.
+  useLayoutEffect(() => {
+    setActiveSection(resolveSettingsSection(role, new URLSearchParams(window.location.search).get('section'), settingsNavOptions));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- l'adresse n'est lue qu'au montage ; le rôle est suivi ci-dessous.
+  }, []);
   const [referenceManagementView, setReferenceManagementView] = useState<'catalogs' | 'thesaurus'>('catalogs');
   const [thesaurusDirty, setThesaurusDirty] = useState(false);
   const [partnerSelectionDirty, setPartnerSelectionDirty] = useState(false);
@@ -105,6 +110,7 @@ export default function SettingsPage() {
   useEffect(() => {
     setActiveSection((current) => resolveSettingsSection(role, current, settingsNavOptions));
   }, [role, settingsNavOptions]);
+  const consoleRef = useRef<HTMLDivElement>(null);
   function selectSection(id: string) {
     if ((thesaurusDirty || partnerSelectionDirty) && id !== activeSection) { setPendingReferenceNavigation({ section: id }); return; }
     applySection(id);
@@ -113,6 +119,8 @@ export default function SettingsPage() {
     setThesaurusDirty(false);
     setPartnerSelectionDirty(false);
     setActiveSection(id);
+    // La page garde son défilement d'une rubrique à l'autre : la nouvelle s'ouvrirait au milieu.
+    consoleRef.current?.closest('main')?.scrollTo?.({ top: 0 });
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.set('section', id);
@@ -221,7 +229,7 @@ export default function SettingsPage() {
     if (!sanitized) {
       setCustomSvgErrors((current) => ({
         ...current,
-        [type]: 'Le fichier SVG fourni contient des elements non autorises ou un format invalide.',
+        [type]: 'Le fichier SVG fourni contient des éléments non autorisés ou un format invalide.',
       }));
       return;
     }
@@ -314,7 +322,7 @@ export default function SettingsPage() {
 
   return (
     <section className="page-grid p-4">
-      <div className="settings-console">
+      <div ref={consoleRef} className="settings-console">
         <SettingsMobileNav activeSection={activeSection}>
           <SettingsRail groups={settingsNav} activeSection={activeSection} onSelect={selectSection} />
         </SettingsMobileNav>
@@ -369,11 +377,7 @@ export default function SettingsPage() {
 
         <details className="diag">
           <summary><ChevronDown size={16} aria-hidden /> Diagnostic technique</summary>
-          <div className="diag__body">
-            <div className="diag__line"><span className="muted">Environnement Supabase</span><span className="mono">{env.supabaseUrl ? 'configuré' : 'non configuré'}</span></div>
-            <div className="diag__line"><span className="muted">Source du logo</span><span className="mono">{logoSourceLabel}</span></div>
-            <div className="diag__line"><span className="muted">Mode démonstration</span><span className="mono">{demoMode ? 'oui' : 'non'}</span></div>
-          </div>
+          <SettingsDiagnosticPane env={env} demoMode={demoMode} logoSourceLabel={logoSourceLabel} />
         </details>
       </section>
 
@@ -383,8 +387,8 @@ export default function SettingsPage() {
       <section className="settings-pane">
         <div className="settings-pane__head">
           <div>
-            <h2>Apparence (marque blanche)</h2>
-            <p>Logo, palette et styles de marqueurs appliqués globalement via variables CSS et RPC Supabase.</p>
+            <h2>Apparence par défaut (plateforme)</h2>
+            <p>Nom, logo et couleurs repris par toutes les organisations qui ne les remplacent pas. Les repères de la carte se règlent dans « Marqueurs ».</p>
           </div>
           <div className="settings-pane__actions">
             <span className="badge badge--info badge--xs">Super-admin</span>
@@ -392,28 +396,28 @@ export default function SettingsPage() {
               Réinitialiser
             </button>
             <button type="button" className="primary-button" onClick={() => void handleThemeSave()} disabled={!canManageBrandTheme || themeSaving}>
-              {themeSaving ? 'Enregistrement…' : 'Enregistrer le branding'}
+              {themeSaving ? 'Enregistrement…' : 'Enregistrer l’apparence'}
             </button>
           </div>
         </div>
 
         <div className="theme-settings-grid">
           <article className="panel-card panel-card--nested theme-preview-card">
-            <span className="eyebrow">Preview</span>
+            <span className="eyebrow">Aperçu</span>
             <div className="theme-preview-card__hero" style={{ background: `linear-gradient(135deg, ${themeDraft.primaryColor}, ${themeDraft.accentColor})` }}>
               {themeDraft.logoUrl ? <img src={themeDraft.logoUrl} alt={themeDraft.brandName} className="theme-preview-card__logo" /> : <div className="theme-preview-card__logo theme-preview-card__logo--fallback">{themeDraft.brandName.slice(0, 1)}</div>}
               <div>
                 <strong>{themeDraft.brandName}</strong>
-                <span>{canManageBrandTheme ? 'Edition admin active' : 'Consultation seule'}</span>
+                {!canManageBrandTheme && <span>Consultation seule</span>}
               </div>
             </div>
             <div className="theme-preview-swatches">
               {[
-                ['Primaire', themeDraft.primaryColor],
+                ['Principale', themeDraft.primaryColor],
                 ['Accent', themeDraft.accentColor],
                 ['Texte', themeDraft.textColor],
                 ['Fond', themeDraft.backgroundColor],
-                ['Surface', themeDraft.surfaceColor],
+                ['Panneaux', themeDraft.surfaceColor],
               ].map(([label, color]) => (
                 <div key={label} className="theme-preview-swatch">
                   <span>{label}</span>
@@ -468,17 +472,17 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 ) : (
-                  <p className="muted">Seuls les super-admins peuvent modifier le branding.</p>
+                  <p className="muted">Seuls les super-administrateurs peuvent modifier l’apparence.</p>
                 )}
                 <p className="pref__hint">PNG, JPG, WebP ou SVG. Fond transparent recommandé.</p>
               </div>
 
               {[
-                ['primaryColor', 'Couleur primaire'],
-                ['accentColor', 'Couleur accent'],
-                ['textColor', 'Couleur texte'],
-                ['backgroundColor', 'Couleur fond'],
-                ['surfaceColor', 'Couleur surface'],
+                ['primaryColor', 'Couleur principale'],
+                ['accentColor', 'Couleur d’accent'],
+                ['textColor', 'Couleur du texte'],
+                ['backgroundColor', 'Couleur du fond'],
+                ['surfaceColor', 'Couleur des panneaux'],
               ].map(([field, label]) => (
                 <div key={field} className="field-block">
                   <label>{label}</label>
@@ -512,7 +516,7 @@ export default function SettingsPage() {
         <div className="settings-pane__head">
           <div>
             <h2>Marqueurs</h2>
-            <p>Couleur et icône (SVG) affichées au centre du pin pour chaque typologie. Enregistrées avec le branding.</p>
+            <p>Couleur et icône des repères de la carte, pour chaque type de fiche.</p>
           </div>
           <div className="settings-pane__actions">
             <span className="badge badge--info badge--xs">Super-admin</span>
@@ -541,7 +545,6 @@ export default function SettingsPage() {
                   <img src={buildMarkerDataUri(optionMarker)} alt="" aria-hidden className="marker-master__preview" />
                   <span className="marker-master__text">
                     <span className="marker-master__name">{option.label}</span>
-                    <span className="marker-master__codes">{option.backendTypes.join(', ')}</span>
                   </span>
                 </button>
               );
@@ -556,11 +559,11 @@ export default function SettingsPage() {
                 <div className="marker-settings-card__header">
                   <div>
                     <strong>{typeOption.label}</strong>
-                    <p>{typeOption.backendTypes.join(' · ')}</p>
+                    <p>{typeOption.backendTypes.map((code) => TYPE_LABEL[code] ?? code).join(' · ')}</p>
                   </div>
                   <img
                     src={buildMarkerDataUri(marker)}
-                    alt={`Marker ${typeOption.label}`}
+                    alt={`Repère ${typeOption.label}`}
                     className="marker-preview-image"
                   />
                 </div>
@@ -605,7 +608,8 @@ export default function SettingsPage() {
                           }}
                           disabled={!canManageBrandTheme}
                         >
-                          <img src={buildMarkerDataUri(previewStyle)} alt={markerIconCatalog[iconKey].label} className="marker-icon-option__image" />
+                          {iconActive && <Check className="marker-icon-option__tick" size={14} strokeWidth={3} aria-hidden />}
+                          <img src={buildMarkerDataUri(previewStyle)} alt="" className="marker-icon-option__image" />
                           <span>{markerIconCatalog[iconKey].label}</span>
                         </button>
                       );
@@ -616,7 +620,7 @@ export default function SettingsPage() {
                 <details className="marker-advanced">
                   <summary>Avancé — SVG personnalisé</summary>
                   <p className="marker-advanced__note">
-                    Le SVG est nettoyé (sanitisé) avant application : balises et attributs dangereux retirés.
+                    Le fichier SVG est vérifié avant application : les parties dangereuses sont retirées.
                   </p>
                   {canManageCustomIcons ? (
                     <>
@@ -722,17 +726,10 @@ export default function SettingsPage() {
 
       )}
 
-      {/* 7.1 : diagnostic plateforme en libellé clair — l'URL Supabase brute n'est jamais
-          exposée (juste configuré/non). Un diagnostic replié figure aussi dans « Session & rôle ». */}
-      {activeSection === 'diagnostic' && (
-      <SettingsDiagnosticPane env={env} demoMode={demoMode} theme={theme} logoSourceLabel={logoSourceLabel} />
-
-      )}
-
       {/* §211 — tous les catalogues de reference : editeur maitre/detail super-admin. */}
       {activeSection === 'referentiels' && role === 'super_admin' && (
-        <article className="panel-card panel-card--wide">
-          <div className="panel-heading">
+        <section className="settings-pane">
+          <div className="settings-pane__head">
             <div>
               <h2>Listes & référentiels</h2>
               <p>Tous les catalogues de référence, rangés par famille. Les listes en lecture seule indiquent le motif de leur protection.</p>
@@ -743,7 +740,7 @@ export default function SettingsPage() {
             <button type="button" className={`ghost-button${referenceManagementView === 'thesaurus' ? ' is-active' : ''}`} aria-pressed={referenceManagementView === 'thesaurus'} onClick={() => setReferenceManagementView('thesaurus')}>Thésaurus</button>
           </nav>
           {referenceManagementView === 'catalogs' ? <RefCatalogAdmin /> : <ThesaurusAdmin onDirtyChange={setThesaurusDirty} />}
-        </article>
+        </section>
       )}
 
       {activeSection === 'smtp' && role === 'super_admin' && <SmtpSettings />}
@@ -767,14 +764,14 @@ export default function SettingsPage() {
           TeamAdminPage porte son propre gating + chargement + contrôles serveur (vraie frontière). */}
       {activeSection === 'team' && canManageTeam && <TeamAdminPage />}
 
-      {/* Task 11 — Apparence de l'organisation (Mon organisation) : formulaire de branding
-          partagé avec l'action « Branding » du module Organisations (superadmin). */}
+      {/* Task 11 — Apparence de mon organisation (Mon organisation) : formulaire de branding
+          partagé avec l'action « Apparence » du module Organisations (superadmin). */}
       {activeSection === 'org-branding' && canManageOrgBranding && orgId && (
         <article className="panel-card">
           <section className="settings-pane">
             <div className="settings-pane__head">
               <div>
-                <h2>Apparence de l’organisation</h2>
+                <h2>Apparence de mon organisation</h2>
                 <p className="muted">Personnalisez l’identité visuelle vue par les membres de votre organisation. Les champs vides héritent du thème plateforme.</p>
               </div>
             </div>

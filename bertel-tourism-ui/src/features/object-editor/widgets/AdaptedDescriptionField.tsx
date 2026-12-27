@@ -4,6 +4,7 @@ import { EditorModal, LangTabs } from '../primitives';
 import { MarkdownContent } from '../../../components/markdown/MarkdownContent';
 import { MarkdownEditorLazy } from '../../../components/markdown/MarkdownEditorLazy';
 import { readTranslatableField, updateTranslatableField } from '../sections/descriptions-field';
+import { normalizePlaceVisibility } from '../visibility-vocab';
 import type { ObjectEditorState } from '../useObjectEditorState';
 import type {
   ObjectWorkspaceDescriptionsModule,
@@ -65,7 +66,7 @@ export function AdaptedDescriptionField({ editor, descriptions, objectScope, can
   }));
 
   return (
-    <div className="adapted-desc">
+    <div className="adapted-desc" data-internal={normalizePlaceVisibility(objectScope.visibility) !== 'public' || undefined}>
       {filled ? (
         <div className="adapted-desc__card">
           <MarkdownContent markdown={previewMarkdown} className="adapted-desc__preview" />

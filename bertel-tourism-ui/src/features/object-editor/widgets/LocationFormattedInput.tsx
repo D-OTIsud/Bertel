@@ -10,6 +10,11 @@ interface LocationFormattedInputProps {
   placeholder?: string;
   mono?: boolean;
   'aria-label'?: string;
+  /** Injectés par <Field> : le libellé, l’erreur et l’obligation restent reliés au champ. */
+  id?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+  'aria-required'?: boolean;
 }
 
 /** Free-text location field — applies corpus title-case rules on blur. */
@@ -19,6 +24,7 @@ export function LocationFormattedInput({
   placeholder,
   mono,
   'aria-label': ariaLabel,
+  ...fieldWiring
 }: LocationFormattedInputProps) {
   const [draft, setDraft] = useState(value);
 
@@ -42,6 +48,7 @@ export function LocationFormattedInput({
       placeholder={placeholder}
       mono={mono}
       aria-label={ariaLabel}
+      {...fieldWiring}
     />
   );
 }

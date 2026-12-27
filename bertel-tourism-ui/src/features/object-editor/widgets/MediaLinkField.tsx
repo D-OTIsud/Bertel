@@ -36,7 +36,7 @@ function MediaThumb({ option }: { option: WorkspaceMediaOption }) {
   return (
     <span style={MEDIA_FALLBACK}>
       <Icon size={20} aria-hidden />
-      <span style={{ fontSize: 10, lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <span style={{ fontSize: 12, lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {option.label}
       </span>
     </span>

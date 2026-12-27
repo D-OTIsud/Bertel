@@ -313,6 +313,7 @@ export function CrmActorFiche({
   onBack,
   onOpenObject,
   backLabel = 'Annuaire des acteurs',
+  anchorObjectId,
 }: {
   actorId: string;
   canWrite: boolean;
@@ -320,6 +321,8 @@ export function CrmActorFiche({
   onOpenObject: (objectId: string) => void;
   /** Libellé du bouton retour (défaut /crm = « Annuaire des acteurs » ; tiroir = « Retour à l'établissement »). */
   backLabel?: string;
+  /** Établissement d'où l'on vient : proposé d'office dans les nouvelles fenêtres. */
+  anchorObjectId?: string;
 }) {
   const queryClient = useQueryClient();
   const actorQuery = useQuery({ queryKey: crmQueryKeys.actor(actorId), queryFn: () => listActorCrm(actorId) });
@@ -698,6 +701,7 @@ export function CrmActorFiche({
         <CrmInteractionModal
           actorId={actorId}
           contexts={objects.map((object) => ({ objectId: object.objectId, objectName: object.objectName }))}
+          defaultObjectId={anchorObjectId}
           topics={topicOptions}
           onClose={() => setModal(null)}
           onSaved={() => void queryClient.invalidateQueries({ queryKey: crmQueryKeys.actor(actorId) })}
@@ -708,6 +712,7 @@ export function CrmActorFiche({
           actorId={actorId}
           picker="select"
           objectOptions={objects.map((object) => ({ objectId: object.objectId, objectName: object.objectName }))}
+          defaultObjectId={anchorObjectId}
           onClose={() => setModal(null)}
           onSaved={() => void queryClient.invalidateQueries({ queryKey: crmQueryKeys.tasks })}
         />

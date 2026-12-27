@@ -58,19 +58,25 @@ describe('OtiTemplate — MapRecap routing', () => {
       staticMap: true,
       mapSnapshot: {
         url: 'data:image/jpeg;base64,SHOT',
+        ratio: 1.6,
+        // Cliché pris avant un réordonnancement et un retrait : « z » n'est plus dans la liste.
         pins: [
-          { n: 1, xPct: 25, yPct: 40 },
-          { n: 2, xPct: 60, yPct: 55 },
+          { id: 'b', xPct: 25, yPct: 40 },
+          { id: 'z', xPct: 45, yPct: 45 },
+          { id: 'a', xPct: 60, yPct: 55 },
         ],
       },
     });
+    expect((container.querySelector('.oti-map') as HTMLElement).style.getPropertyValue('--oti-shot-ratio')).toBe('1.6');
+    expect(container.querySelector('.oti-map')).toHaveClass('oti-map--shot');
     expect(screen.queryByTestId('live-map')).not.toBeInTheDocument();
     const img = container.querySelector('.oti-map img');
     expect(img?.getAttribute('src')).toBe('data:image/jpeg;base64,SHOT');
     const pins = container.querySelectorAll('.oti-map__pin');
     expect(pins).toHaveLength(2);
     expect((pins[0] as HTMLElement).style.left).toBe('25%');
-    expect(pins[1]).toHaveTextContent('2');
+    expect(pins[0]).toHaveTextContent('2');
+    expect(pins[1]).toHaveTextContent('1');
   });
 
   it('static mode without a snapshot yet stays on the honest decorative block', () => {

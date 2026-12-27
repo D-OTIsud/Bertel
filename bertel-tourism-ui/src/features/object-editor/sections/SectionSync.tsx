@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ConfirmDialog, Fs } from '../primitives';
+import { formatDateTimeFr } from '../editor-dates';
 import type { SectionProps } from './section-types';
 import type { ObjectWorkspaceExternalIdentifierItem } from '../../../services/object-workspace-parser';
 import { ExternalIdEditModal } from '../widgets/ExternalIdEditModal';
@@ -28,11 +29,13 @@ function rowLabel(row: ObjectWorkspaceExternalIdentifierItem) {
   return SOURCE_LABELS[code] ?? row.sourceSystem;
 }
 
-function formatWhen(row: ObjectWorkspaceExternalIdentifierItem) {
+function formatWhen(row: ObjectWorkspaceExternalIdentifierItem, timeZone: string) {
   if (row.lastSyncedAt) {
-    return row.lastSyncedAt.includes('Sync') ? row.lastSyncedAt : `Sync OK · ${row.lastSyncedAt}`;
+    const synced = formatDateTimeFr(row.lastSyncedAt, timeZone);
+    return synced ? `Synchronisé le ${synced}` : row.lastSyncedAt;
   }
-  return row.updatedAt || row.createdAt || '—';
+  const changed = formatDateTimeFr(row.updatedAt || row.createdAt, timeZone);
+  return changed ? `Modifié le ${changed}` : '—';
 }
 
 type ModalState = { mode: 'add' | 'edit'; item: ObjectWorkspaceExternalIdentifierItem } | null;
@@ -97,7 +100,7 @@ export function SectionSync({ editor, permissions, objectId, folded }: SectionPr
     <Fs
       num="22"
       title="Identifiants externes & synchronisation"
-      sub="Correspondances inter-systèmes · dernier import · jobs planifiés"
+      sub="Correspondances avec les autres systèmes · dernière synchronisation"
       folded={folded}
       pill={{ tone: pillTone, label: pillLabel }}
     >
@@ -113,7 +116,7 @@ export function SectionSync({ editor, permissions, objectId, folded }: SectionPr
                 <strong>{rowLabel(rowItem)}</strong>
                 <small>{rowItem.externalId}</small>
               </div>
-              <span className="sync-row__when">{formatWhen(rowItem)}</span>
+              <span className="sync-row__when">{formatWhen(rowItem, editor.draft.generalInfo?.businessTimezone || 'Indian/Reunion')}</span>
               <div className="sync-row__actions">
                 <button
                   type="button"

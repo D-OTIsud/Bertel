@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openSection } from './helpers/editor';
 
 /**
  * Smoke test for the full-page object editor (/objects/[objectId]/edit).
@@ -40,6 +41,7 @@ test('an addressless fiche keeps its commune and GPS fields', async ({ page }) =
 
 test('the commercial name error focuses the missing field from both correction actions', async ({ page }) => {
   await page.goto('/objects/HOTRUN0000000001/edit');
+  await openSection(page, '01');
   const field = page.locator('#section-01').getByRole('textbox', { name: /Nom commercial/ });
   await expect(field).toBeVisible({ timeout: 15000 });
   await field.fill('');
@@ -79,11 +81,12 @@ const journeys = [
 for (const [id, order] of journeys) {
   test('editor navigation and keyboard scrolling match the cards for ' + id, async ({ page }) => {
     await page.goto('/objects/' + id + '/edit');
-    const nav = page.locator('.edit-nav__num');
+    const nav = page.locator('.edit-nav [data-section-link]');
     const cards = page.locator('.edit-main section.fs[data-section]');
     const numbers = order.split(' ');
     const checkOrder = async () => {
-      await expect(nav).toHaveText(numbers);
+      await expect.poll(() => nav.evaluateAll(els => els.map(el => (el as HTMLElement).dataset.sectionLink)))
+        .toEqual(numbers);
       await expect.poll(() => cards.evaluateAll(els => els.map(el => el.id)))
         .toEqual(numbers.map(num => 'section-' + num));
     };
@@ -91,7 +94,7 @@ for (const [id, order] of journeys) {
     const full = page.getByRole('button', { name: 'Complet', exact: true });
     const rapid = page.getByRole('button', { name: 'Rapide', exact: true });
     const target = page.locator('#section-08');
-    const link = page.locator('.edit-nav__item').filter({ has: page.locator('.edit-nav__num', { hasText: /^08$/ }) });
+    const link = page.locator('.edit-nav [data-section-link="08"]');
     await full.click();
     await expect(full).toHaveAttribute('aria-pressed', 'true');
     await checkOrder();
@@ -103,7 +106,7 @@ for (const [id, order] of journeys) {
     await expect(target.locator('.fs__body')).toHaveCount(0);
     await link.focus();
     await page.keyboard.press('Enter');
-    await expect(link).toBeFocused();
+    await expect(target.locator('[data-section-title]')).toBeFocused();
     await expect(target).toBeInViewport();
     await full.click();
     await checkOrder();

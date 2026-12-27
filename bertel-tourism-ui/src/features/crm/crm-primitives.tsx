@@ -19,15 +19,18 @@ import {
   monthLabelOf,
   moodToneOf,
   pavTintOf,
+  readableAuthor,
   tlIcoClassOf,
 } from './crm-view-utils';
 import {
   interactionStatusLabel,
   interactionStatusTone,
+  isKnownInteractionStatus,
   isOpenInteractionStatus,
 } from './crm-status';
 import type { AnyCrmInteractionStatus } from './crm-status';
 import { CrmStatusModal } from './CrmStatusModal';
+import { TlMoreActions } from './TlMoreActions';
 import { strictErrorMessage } from '../../lib/strict-error-message';
 import { PortalMessageDocuments } from '../portal/PortalMessageDocuments';
 
@@ -491,6 +494,11 @@ function TlDeleteConfirm({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Le menu qui l'a ouverte vient de se refermer : le focus va sur le choix sûr.
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
   const prompt =
     replyCount > 0
       ? `Supprimer cette demande et ses ${replyCount} réponse${replyCount > 1 ? 's' : ''} ?`
@@ -524,6 +532,7 @@ function TlDeleteConfirm({
         Oui
       </button>
       <button
+        ref={cancelRef}
         type="button"
         className="crm-btn sm"
         disabled={busy}
@@ -637,6 +646,9 @@ function TlThreadActions({
   // le masquer laisserait l'utilisateur chercher une action qui n'apparaît jamais.
   const noContextReason = item.objectId ? undefined : 'Cette demande n’est rattachée à aucun établissement : une tâche ne peut pas y être liée.';
   const createTaskReason = gateTitle ?? noContextReason ?? createTaskDisabledReason;
+  // « Traiter » tant que la demande est ouverte ou hors registre : jamais un statut deviné
+  // (régression 0f036b6). Seul un statut FERMÉ connu change de verbe.
+  const statusVerb = isKnownInteractionStatus(status) && !isOpenInteractionStatus(status) ? 'Changer le statut' : 'Traiter';
 
   // Le journal n'est lu QUE pour une demande réellement en attente, et seulement à
   // l'ouverture : c'est le seul état où la date sert à quelque chose. Un échec de lecture ne
@@ -676,30 +688,43 @@ function TlThreadActions({
           className="crm-btn sm"
           disabled={canWrite === false}
           title={gateTitle}
+          aria-label={`${statusVerb} (statut : ${interactionStatusLabel(status) ?? 'non reconnu'})`}
           onClick={(event) => {
             event.stopPropagation();
             void openStatus();
           }}
         >
-          {/* Un statut hors registre n'a pas de libellé : on le DIT au lieu d'afficher un
-              bouton muet, et surtout on ne le fait pas passer pour « traitée » (régression
-              0f036b6 — l'ancien bouton bascule aurait proposé « Rouvrir »). */}
-          <Check size={11} aria-hidden /> Statut : {interactionStatusLabel(status) ?? 'non reconnu'}
+          <Check size={11} aria-hidden /> {statusVerb}
         </button>
       ) : null}
-      {onCreateTask ? (
-        <button
-          type="button"
-          className="crm-btn sm"
-          disabled={Boolean(createTaskReason)}
-          title={createTaskReason}
-          onClick={(event) => {
-            event.stopPropagation();
-            onCreateTask(item);
-          }}
-        >
-          <ListChecks size={11} aria-hidden /> Créer une tâche
-        </button>
+      {onCreateTask || onOpenEditor || onOpenDelete ? (
+        <TlMoreActions label="Plus d’actions pour cette demande">
+          {onCreateTask ? (
+            <button
+              type="button"
+              className="crm-btn sm"
+              disabled={Boolean(createTaskReason)}
+              title={createTaskReason}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCreateTask(item);
+              }}
+            >
+              <ListChecks size={11} aria-hidden /> Créer une tâche
+            </button>
+          ) : null}
+          {/* Édition / suppression du commentaire racine (§66) — « comme le super admin ». */}
+          <TlEditDeleteButtons
+            canWrite={canWrite}
+            readOnlyReason={readOnlyReason}
+            hasEdit={Boolean(onOpenEditor)}
+            hasDelete={Boolean(onOpenDelete)}
+            onEdit={() => onOpenEditor?.()}
+            onDelete={() => onOpenDelete?.()}
+          />
+          {/* La raison du grisé se lit aussi au toucher, pas seulement au survol. */}
+          {onCreateTask && createTaskReason ? <p className="tl-more__reason">{createTaskReason}</p> : null}
+        </TlMoreActions>
       ) : null}
       {statusOpen && onChangeStatus ? (
         <CrmStatusModal
@@ -712,15 +737,6 @@ function TlThreadActions({
           onClose={() => setStatusOpen(false)}
         />
       ) : null}
-      {/* Édition / suppression du commentaire racine (§66) — « comme le super admin ». */}
-      <TlEditDeleteButtons
-        canWrite={canWrite}
-        readOnlyReason={readOnlyReason}
-        hasEdit={Boolean(onOpenEditor)}
-        hasDelete={Boolean(onOpenDelete)}
-        onEdit={() => onOpenEditor?.()}
-        onDelete={() => onOpenDelete?.()}
-      />
       {resolveError ? (
         <span className="inline-alert" role="alert">
           {resolveError}
@@ -837,11 +853,14 @@ function TlCard({
           <div className="tl-card__top">
             <strong>{title}</strong>
             {/* Type = pastille secondaire (plus le titre, rectif PO v5 point 4). */}
-            <span className="pill-mini">{interactionTypeLabelOf(item.interactionType)}</span>
+            {title.trim().toLowerCase() !== interactionTypeLabelOf(item.interactionType).toLowerCase() ? (
+              <span className="pill-mini">{interactionTypeLabelOf(item.interactionType)}</span>
+            ) : null}
             <Mood sentimentCode={item.sentimentCode} sentimentName={item.sentimentName} />
             {/* Statut de la demande — registre bilingue crm-status.ts : les 6 statuts du
                 cycle de vie ET les 2 legacy rendent une chip ; un code inconnu ne rend rien
                 (jamais un libellé inventé). Le title date la résolution sur un statut fermé. */}
+            {status && !interactionStatusLabel(status) ? <span className="tl-status tl-status--open">Statut non reconnu</span> : null}
             {status && interactionStatusLabel(status) ? (
               <span
                 className={'tl-status tl-status--' + interactionStatusTone(status)}
@@ -864,7 +883,9 @@ function TlCard({
             {/* WHO : acteur de l'interaction (affichage). */}
             {showActor && item.actorName ? <span className="tl-card__actor">{item.actorName}</span> : null}
             {/* RÉFÉRENT : auteur réel (fix « par Système ») — agent, interlocuteur ou source d'import. */}
-            <span className="tl-card__owner">par {author}</span>
+            <span className="tl-card__owner" title={readableAuthor(author) !== author ? author : undefined}>
+              par {readableAuthor(author)}
+            </span>
             {showContext !== false && (
               <span style={{ marginLeft: 'auto' }}>
                 <CtxTag
@@ -906,7 +927,9 @@ function TlCard({
               return (
                 <div key={reply.id} className="tl-reply">
                   <div className="tl-reply__head">
-                    <span className="tl-reply__author">{replyAuthor}</span>
+                    <span className="tl-reply__author" title={readableAuthor(replyAuthor) !== replyAuthor ? replyAuthor : undefined}>
+                      {readableAuthor(replyAuthor)}
+                    </span>
                     <span className="tl-reply__when">· {formatShort(reply.occurredAt)}</span>
                     <Mood sentimentCode={reply.sentimentCode} sentimentName={reply.sentimentName} />
                   </div>
@@ -934,20 +957,22 @@ function TlCard({
                   {/* Édition / suppression de la réponse (§66) — compact, gaté, stopPropagation. */}
                   {(canEdit || canDelete) && !editingReply && !deletingReply ? (
                     <div className="tl-reply__actions">
-                      <TlEditDeleteButtons
-                        canWrite={canWrite}
-                        readOnlyReason={readOnlyReason}
-                        hasEdit={canEdit}
-                        hasDelete={canDelete}
-                        onEdit={() => {
-                          setDeletingId(null);
-                          setEditingId(reply.id);
-                        }}
-                        onDelete={() => {
-                          setEditingId(null);
-                          setDeletingId(reply.id);
-                        }}
-                      />
+                      <TlMoreActions label={`Plus d’actions pour la réponse de ${readableAuthor(replyAuthor)} du ${formatShort(reply.occurredAt)}`}>
+                        <TlEditDeleteButtons
+                          canWrite={canWrite}
+                          readOnlyReason={readOnlyReason}
+                          hasEdit={canEdit}
+                          hasDelete={canDelete}
+                          onEdit={() => {
+                            setDeletingId(null);
+                            setEditingId(reply.id);
+                          }}
+                          onDelete={() => {
+                            setEditingId(null);
+                            setDeletingId(reply.id);
+                          }}
+                        />
+                      </TlMoreActions>
                     </div>
                   ) : null}
                 </div>

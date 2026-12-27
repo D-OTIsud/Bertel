@@ -6,54 +6,60 @@ function Harness({ refuse = false }: { refuse?: boolean }) {
   const [active, setActive] = useState('a');
   return (
     <SettingsMobileNav activeSection={active}>
-      <div className="settings-rail__group">
-        <div className="settings-rail__group-label">Organisation<span className="settings-rail__scope">OTi du Sud</span></div>
-        {[['a', 'Profil'], ['b', 'Équipe']].map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={`settings-rail__item${active === id ? ' is-active' : ''}`}
-            onClick={() => { if (!refuse) setActive(id); }}
-          >
-            <span className="settings-rail__item-label">{label}</span>
-          </button>
-        ))}
-      </div>
+      {[['a', 'Profil'], ['b', 'Équipe']].map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          className={`settings-rail__item${active === id ? ' is-active' : ''}`}
+          onClick={() => { if (!refuse) setActive(id); }}
+        >
+          <span className="settings-rail__item-label">{label}</span>
+        </button>
+      ))}
     </SettingsMobileNav>
   );
 }
 
-const toggle = () => screen.getByRole('button', { name: /OTi du Sud/ });
+const nav = (container: HTMLElement) => container.querySelector('.settings-mobile-nav') as HTMLElement;
+const back = () => screen.queryByRole('button', { name: 'Paramètres' });
 
 describe('SettingsMobileNav', () => {
-  it('shows the scope and section, then folds and returns focus after a selection', () => {
-    render(<Harness />);
-    expect(toggle()).toHaveTextContent('Organisation · OTi du Sud');
-    expect(toggle()).toHaveTextContent('Profil');
-    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(toggle());
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  beforeEach(() => window.history.replaceState(null, '', '/settings'));
+
+  it('ouvre sur le menu, puis la rubrique choisie avec son retour', () => {
+    const { container } = render(<Harness />);
+    expect(nav(container)).toHaveClass('is-menu');
+    expect(back()).toBeNull();
+
+    screen.getByRole('button', { name: 'Équipe' }).focus();
     fireEvent.click(screen.getByRole('button', { name: 'Équipe' }));
-    expect(toggle()).toHaveTextContent('Équipe');
-    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle()).toHaveFocus();
+
+    expect(nav(container)).not.toHaveClass('is-menu');
+    expect(back()).toHaveFocus();
   });
 
-  it('folds on Escape and on the current section', () => {
-    render(<Harness />);
-    fireEvent.click(toggle());
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Équipe' }), { key: 'Escape' });
-    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle()).toHaveFocus();
-    fireEvent.click(toggle());
+  it('revient au menu et remet le focus sur la rubrique courante', () => {
+    window.history.replaceState(null, '', '/settings?section=a');
+    const { container } = render(<Harness />);
+    expect(nav(container)).not.toHaveClass('is-menu');
+
+    fireEvent.click(back()!);
+
+    expect(nav(container)).toHaveClass('is-menu');
+    expect(screen.getByRole('button', { name: 'Profil' })).toHaveFocus();
+    // Recharger depuis le sommaire doit rouvrir le sommaire, pas la rubrique.
+    expect(window.location.search).toBe('');
+  });
+
+  it('rouvre la rubrique courante quand on la rechoisit', () => {
+    const { container } = render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Profil' }));
-    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(nav(container)).not.toHaveClass('is-menu');
   });
 
-  it('stays open while the section has not actually changed', () => {
-    render(<Harness refuse />);
-    fireEvent.click(toggle());
+  it('reste sur le menu tant que la rubrique ne change pas (abandon refusé)', () => {
+    const { container } = render(<Harness refuse />);
     fireEvent.click(screen.getByRole('button', { name: 'Équipe' }));
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(nav(container)).toHaveClass('is-menu');
   });
 });

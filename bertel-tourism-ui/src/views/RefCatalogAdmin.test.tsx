@@ -105,8 +105,23 @@ describe('RefCatalogAdmin', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Permissions/ }));
 
     expect(await screen.findByText(/lu en dur par le contrôle/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Modifier Extrait KBIS' })).toBeDisabled();
+    expect(screen.getByRole('heading', { level: 2, name: 'Permissions' }).parentElement).toHaveTextContent('Lecture seule');
+    // En lecture seule, aucun crayon ni corbeille d’apparence active.
+    expect(screen.queryByRole('button', { name: /Modifier Extrait KBIS|Supprimer Extrait KBIS/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Ajouter/ })).not.toBeInTheDocument();
+  });
+
+  it('dit « équipe technique » plutôt que « migration » et « chargement » pour une lecture refusée', async () => {
+    mock.getRefCatalog.mockImplementation(async (catalogKey) => detail({
+      catalogKey, access: 'readonly', readonlyReason: 'Domaine structurel. S’édite par migration.',
+    }));
+    const view = renderAdmin();
+    expect(await screen.findByText(/Modifiable uniquement par l’équipe technique/)).toBeInTheDocument();
+    expect(screen.queryByText(/migration/)).not.toBeInTheDocument();
+    view.unmount();
+    mock.getRefCatalog.mockRejectedValue(new Error('network'));
+    renderAdmin();
+    expect(await screen.findByText('Le chargement a échoué.')).toBeInTheDocument();
   });
 
   it('garde la corbeille accessible et explique le blocage tant que la valeur est referencee', async () => {
@@ -130,7 +145,7 @@ describe('RefCatalogAdmin', () => {
     renderAdmin();
 
     expect(await screen.findByRole('button', { name: /Ajouter/ })).toBeDisabled();
-    expect(screen.getByText(/metadata/)).toBeInTheDocument();
+    expect(screen.getByText(/Informations complémentaires/)).toBeInTheDocument();
   });
 
   it('cree sans cle puis edite avec la cle canonique de la ligne', async () => {
@@ -138,8 +153,8 @@ describe('RefCatalogAdmin', () => {
     await screen.findByText('Extrait KBIS');
 
     fireEvent.click(screen.getByRole('button', { name: /Ajouter/ }));
-    fireEvent.change(screen.getByLabelText('code'), { target: { value: 'inpi' } });
-    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Extrait INPI' } });
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'inpi' } });
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Extrait INPI' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => expect(mock.upsertRefRow).toHaveBeenCalledWith(
       'ref_legal_type',
@@ -149,7 +164,7 @@ describe('RefCatalogAdmin', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'Modifier Extrait KBIS' }));
-    fireEvent.change(screen.getByLabelText('name'), { target: { value: 'KBIS' } });
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'KBIS' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => expect(mock.upsertRefRow).toHaveBeenLastCalledWith(
       'ref_legal_type',

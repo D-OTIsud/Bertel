@@ -91,6 +91,18 @@ describe('SectionCapacity', () => {
     expect(screen.getByDisplayValue('48')).toHaveAttribute('type', 'number');
   });
 
+  it('keeps the internal validity dates where the print styles hide them', () => {
+    const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
+    const { container } = render(<SectionCapacity editor={result.current} permissions={allowAll} />);
+    // editor-print.css hides `.cap-rows input[type='date']`, `.cap-head` columns 5–6 and [data-internal].
+    const dates = container.querySelectorAll('input[type="date"]');
+    expect(dates).toHaveLength(2);
+    dates.forEach((date) => expect(date.closest('.cap-rows')).not.toBeNull());
+    const head = container.querySelector('.cap-head')!;
+    expect([head.children[4].textContent, head.children[5].textContent]).toEqual(['Depuis', "Jusqu'au"]);
+    expect(screen.getByText(/dates de validité sont internes/)).toHaveAttribute('data-internal');
+  });
+
   it('disables « Ajouter une capacité » when every available metric is already used', () => {
     // Fixture: 1 metric option, 1 row using it → nothing left to add. The old
     // fallback duplicated options[0] and guaranteed a UNIQUE failure at save.

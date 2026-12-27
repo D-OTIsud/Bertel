@@ -35,7 +35,7 @@ export function renderPendingChangeSubmittedEmailHtml(data: PendingChangeSubmitt
   <tr><td style="padding:20px 26px 26px;">
     <a href="${escapeHtml(data.appUrl)}" style="display:inline-block;background:#0e7a6f;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;padding:11px 20px;">Examiner les modifications</a>
     <div style="font-size:12px;color:#5b5754;margin-top:12px;">Connectez-vous à Bertel pour les consulter. Si votre équipe les a déjà traitées, elles ne seront plus dans la file en attente.</div>
-    <div style="font-size:11px;color:#8a857f;margin-top:14px;">Vous recevez cet e-mail parce que vous pouvez modérer les modifications de cette fiche.</div>
+    <div style="font-size:11px;color:#716c66;margin-top:14px;">Vous recevez cet e-mail parce que vous pouvez modérer les modifications de cette fiche.</div>
   </td></tr>
 </table>
 </td></tr></table>

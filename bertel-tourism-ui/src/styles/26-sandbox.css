@@ -136,7 +136,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--brand-teal);
+  color: var(--teal);
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;

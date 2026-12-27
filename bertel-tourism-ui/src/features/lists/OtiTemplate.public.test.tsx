@@ -69,12 +69,17 @@ describe('OtiTemplate public', () => {
   ] as const)('counts items on mobile (%s, %s)', (template, lang, one, two) => {
     const count = (items: OtiPoi[]) => {
       const { container, unmount } = view({ template, lang, items });
-      const text = container.querySelector('.oti-secthead__count .oti-m')?.textContent;
+      const text = container.querySelector('.oti-secthead__count')?.textContent;
       unmount();
       return text;
     };
     expect(count([poi])).toBe(one);
     expect(count([poi, { ...poi, id: 'fictif-2' }])).toBe(two);
+  });
+
+  it('compte des lieux, pas des étapes, à l’impression d’une sélection qui n’est pas un parcours', () => {
+    const { container } = view({ publicMobile: false, items: [poi, { ...poi, id: 'fictif-2' }] });
+    expect(container.querySelector('.oti-secthead__count')).toHaveTextContent('2 lieux');
   });
 
   it('uses English labels', () => {
@@ -96,6 +101,8 @@ describe('OtiTemplate public', () => {
     const { container } = view({ items: [{ ...poi, image: 'https://photo.example/a.jpg', note }] });
     expect(container.querySelector('.oti-pcard--img')).not.toBeNull();
     expect(screen.getByText(note)).toBeInTheDocument();
-    expect(container.querySelector('img')).toBeNull();
+    // Les seules images sont les photos du lieu (fond et carte) : la note n'en crée aucune.
+    const sources = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    expect(new Set(sources)).toEqual(new Set(['https://photo.example/a.jpg']));
   });
 });

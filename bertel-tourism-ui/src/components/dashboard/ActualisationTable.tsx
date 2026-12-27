@@ -9,25 +9,26 @@ import { resolveTypeLabel } from '../../utils/labels';
 
 interface Props {
   data: DashboardActualisation;
+  scope?: string;
 }
 
 /** D7 : couleur + zone écrite (WCAG 1.4.1) ; tokens à la place des hex. */
 function RateBar({ rate }: { rate: number }) {
   const zone = meterZone(rate, 60);
   return (
-    <div className="rate-bar" role="img" aria-label={`Taux d'actualisation ${rate} % — ${zone.label}`}>
+    <div className="rate-bar" role="img" aria-label={`Taux d'actualisation ${rate.toLocaleString('fr-FR')} % — ${zone.label}`}>
       <div className="rate-bar__fill" style={{ width: `${rate}%`, background: zone.color }} aria-hidden="true" />
       <span className="rate-bar__label" aria-hidden="true">
-        {rate} %
+        {rate.toLocaleString('fr-FR')} %
       </span>
-      <span className="rate-bar__zone" style={{ color: zone.color }} aria-hidden="true">
+      <span className="rate-bar__zone" style={{ color: zone.ink }} aria-hidden="true">
         {zone.label}
       </span>
     </div>
   );
 }
 
-export function ActualisationTable({ data }: Props) {
+export function ActualisationTable({ data, scope }: Props) {
   const selectedBuckets = useDashboardExplorerStore((s) => s.selectedBuckets);
   const hot = useDashboardExplorerStore((s) => s.hot);
   const vis = useDashboardExplorerStore((s) => s.vis);
@@ -49,7 +50,7 @@ export function ActualisationTable({ data }: Props) {
         <div>
           <span className="eyebrow">Fraîcheur</span>
           <h2>Taux d'actualisation</h2>
-          <p>Seuil : {data.threshold_days} jours</p>
+          <p>Seuil : {data.threshold_days} jours{scope ? ` · ${scope}` : ''}</p>
         </div>
       </div>
 
@@ -68,7 +69,7 @@ export function ActualisationTable({ data }: Props) {
           <tbody>
             {data.rows.map((row) => (
               <tr key={row.type}>
-                <td className="actualisation-table__type">
+                <td className="actualisation-table__type" data-label="Type">
                   <button
                     type="button"
                     className={`actualisation-table__type-btn${activeTypes.includes(row.type) ? ' actualisation-table__type-btn--active' : ''}`}
@@ -79,11 +80,11 @@ export function ActualisationTable({ data }: Props) {
                     {resolveTypeLabel(row.type)}
                   </button>
                 </td>
-                <td>{row.total}</td>
-                <td className="actualisation-table__ok">{row.up_to_date}</td>
-                <td className="actualisation-table__warn">{row.to_review}</td>
-                <td className="actualisation-table__bad">{row.stale}</td>
-                <td className="actualisation-table__rate-cell">
+                <td data-label="Total">{row.total}</td>
+                <td className="actualisation-table__ok" data-label="À jour">{row.up_to_date}</td>
+                <td className="actualisation-table__warn" data-label="À revoir">{row.to_review}</td>
+                <td className="actualisation-table__bad" data-label="Obsolète">{row.stale}</td>
+                <td className="actualisation-table__rate-cell" data-label="Taux">
                   <RateBar rate={row.rate} />
                 </td>
               </tr>

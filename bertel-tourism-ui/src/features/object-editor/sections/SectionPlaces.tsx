@@ -78,7 +78,7 @@ export function SectionPlaces({ editor, permissions, archetype, folded }: Sectio
               >
                 {place.label || `Site ${index + 1}`}
               </button>
-              <span className="pill-mini">{place.rawVisibility === null && !place.visibilityEdited ? 'Non définie' : place.visibility}</span>
+              <span className="pill-mini" data-print-hide>{place.rawVisibility === null && !place.visibilityEdited ? 'Non définie' : place.visibility}</span>
               {!readOnly && (
                 <button type="button" className="del" onClick={() => setDeletingIndex(index)}>
                   Supprimer

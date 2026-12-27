@@ -111,12 +111,12 @@ export function PlaceEditModal({
                 />
               </div>
               {coordMismatch && (
-                <p style={{ color: 'var(--danger)', fontSize: 12, margin: '0 0 8px' }}>
+                <p style={{ color: 'var(--destructive)', fontSize: 12, margin: '0 0 8px' }}>
                   Renseignez les deux coordonnées ou aucune.
                 </p>
               )}
               {coordOutOfRange && (
-                <p style={{ color: 'var(--danger)', fontSize: 12, margin: '0 0 8px' }}>
+                <p style={{ color: 'var(--destructive)', fontSize: 12, margin: '0 0 8px' }}>
                   Coordonnées hors plage (latitude -90 à 90, longitude -180 à 180).
                 </p>
               )}

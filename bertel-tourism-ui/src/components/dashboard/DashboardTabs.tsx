@@ -44,7 +44,7 @@ export function DashboardTabs() {
   return (
     <div
       ref={listRef}
-      className="dashboard-tabs"
+      className="dashboard-tabs page-sections"
       role="tablist"
       aria-label="Sections du tableau de bord"
       onKeyDown={handleKeyDown}
@@ -59,7 +59,7 @@ export function DashboardTabs() {
           role="tab"
           aria-selected={activeTab === tab.key}
           tabIndex={rovingKey === tab.key ? 0 : -1}
-          className={activeTab === tab.key ? 'dashboard-tab dashboard-tab--active' : 'dashboard-tab'}
+          className="dashboard-tab"
           onFocus={() => setFocusKey(tab.key)}
           onClick={() => setActiveTab(tab.key)}
         >

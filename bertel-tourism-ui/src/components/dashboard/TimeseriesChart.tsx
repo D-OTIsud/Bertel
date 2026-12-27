@@ -1,14 +1,13 @@
 'use client';
 
-import { useCallback, useState } from 'react';
 import type { MetricSnapshotPoint } from '../../types/metric-snapshot';
+import { useFittedWidth } from './useFittedWidth';
 
 interface Props {
   points: MetricSnapshotPoint[];
   /** Libellé de la métrique — sert l'accessibilité et l'infobulle. */
   label: string;
   describedBy?: string;
-  fitWidth?: boolean;
   color?: string;
   unit?: string;
   decimals?: number;
@@ -35,30 +34,17 @@ export function TimeseriesChart({
   points,
   label,
   describedBy,
-  fitWidth = false,
   color = 'var(--teal)',
   unit = '',
   decimals = 0,
   height = 210,
 }: Props) {
-  const [width, setWidth] = useState(MAX_WIDTH);
-  // Sur téléphone, adapter le tracé à la place disponible pour garder les
-  // libellés à leur taille CSS. La hauteur du panneau reste inchangée.
-  const observeWidth = useCallback((svg: SVGSVGElement | null) => {
-    if (!svg) return;
-    const measure = () => setWidth(Math.min(MAX_WIDTH, Math.max(220, svg.clientWidth)));
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, []);
+  const [viewWidth, observeWidth] = useFittedWidth(MAX_WIDTH);
 
   if (points.length === 0) {
     return <p className="dashboard-widget-state">Aucun relevé sur cette période.</p>;
   }
 
-  const viewWidth = fitWidth ? width : MAX_WIDTH;
   const iw = viewWidth - PAD.left - PAD.right;
   const ih = height - PAD.top - PAD.bottom;
 
@@ -76,15 +62,23 @@ export function TimeseriesChart({
   const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const area = `M${PAD.left},${PAD.top + ih} L${line.split(' ').join(' L')} L${PAD.left + iw},${PAD.top + ih} Z`;
 
-  const gridValues = [0, 1, 2, 3].map((k) => min + ((max - min) * k) / 3);
+  // Les graduations suivent la précision de la métrique, sans modifier la courbe
+  // ni ses marges. Entre 360 et 361 fiches, il n'y a que deux graduations entières.
+  const factor = 10 ** decimals;
+  const low = Math.ceil(min * factor);
+  const high = Math.floor(max * factor);
+  const gridValues = high < low ? [rawMin] : [...new Set(
+    [0, 1, 2, 3].map((k) => Math.round(low + ((high - low) * k) / 3) / factor),
+  )];
   const last = points[points.length - 1];
 
   const ticks = [0, Math.floor((points.length - 1) / 2), points.length - 1]
     .filter((v, i, a) => a.indexOf(v) === i);
 
   return (
+    <>
     <svg
-      ref={fitWidth ? observeWidth : undefined}
+      ref={observeWidth}
       viewBox={`0 0 ${viewWidth} ${height}`}
       width="100%"
       height={height}
@@ -117,5 +111,7 @@ export function TimeseriesChart({
       <polyline points={line} fill="none" stroke={color} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={x(points.length - 1)} cy={y(last.value)} r="5" fill={color} stroke="var(--surface)" strokeWidth="2.5" />
     </svg>
+    {min > 0 && <p className="timeseries-chart__note">L’échelle verticale ne part pas de zéro.</p>}
+    </>
   );
 }

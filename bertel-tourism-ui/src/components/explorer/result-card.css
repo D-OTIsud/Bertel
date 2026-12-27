@@ -1,7 +1,40 @@
 /* A card can occupy the full list, the narrower split pane or the editor preview. */
+.explorer-result-card,
+.explorer-result-columns {
+  --result-columns: 56px minmax(0, 1.3fr) 80px minmax(0, 1fr) minmax(0, .55fr) 44px;
+}
+
 .explorer-result-card {
   container: explorer-card / inline-size;
   padding: 8px 4px 8px 8px;
+}
+
+/* En-têtes de la liste pleine largeur : mêmes pistes que la carte. La marge annule le
+   gap de la liste quand la ligne est masquée. */
+.explorer-result-columns {
+  container: explorer-columns / inline-size;
+  flex: none;
+  margin-bottom: -8px;
+}
+/* -12px : la marge intérieure de la liste (p-3) laisserait sinon filer une bande de fiche au-dessus. */
+.explorer-result-columns--sticky { position: sticky; top: -12px; z-index: 1; }
+.explorer-result-columns__row { display: none; }
+
+@container explorer-columns (min-width: 734px) {
+  /* 720px de contenu carte + ses 12px de marge intérieure et 2px de bordure. */
+  .explorer-result-columns__row {
+    display: grid;
+    grid-template-columns: var(--result-columns);
+    column-gap: 12px;
+    padding: 2px 4px 10px 8px;
+    border-inline: 1px solid transparent;
+    background: var(--surface);
+    color: var(--ink-3);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
 }
 
 .explorer-result-card__layout {
@@ -22,7 +55,7 @@
   grid-area: state;
   justify-self: center;
   padding-inline: 5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .explorer-result-card__body {
@@ -80,7 +113,7 @@
 
 @container explorer-card (min-width: 720px) {
   .explorer-result-card__layout {
-    grid-template-columns: 56px minmax(0, 1.3fr) 80px minmax(0, 1fr) minmax(0, .55fr) 44px;
+    grid-template-columns: var(--result-columns);
     grid-template-rows: auto;
     grid-template-areas: "photo title state details chips pick";
     align-items: center;
@@ -97,4 +130,14 @@
     padding-inline: 9px;
     font-size: 12px;
   }
+}
+
+/* Étiquettes au doigt : la pastille garde sa taille, une zone invisible porte la cible à 44 px.
+   La rangée s'élargit d'autant (marge négative) pour que « overflow: hidden » ne la coupe pas. */
+@media (pointer: coarse) {
+  .explorer-result-card__chips { padding-block: 10px; margin-block: -10px; padding-inline-end: 10px; margin-inline-end: -10px; }
+  .explorer-result-card__chips button { position: relative; min-width: 44px; }
+  .explorer-result-card__chips button::after { content: ''; position: absolute; inset: -10px 0; }
+  .explorer-result-card__chips button[aria-expanded] { min-width: 24px; }
+  .explorer-result-card__chips button[aria-expanded]::after { inset: -10px -9px; }
 }

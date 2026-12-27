@@ -11,6 +11,11 @@ interface PendingFieldControlProps {
   approving?: boolean;
   placeholder?: string;
   mono?: boolean;
+  /** Injectés par <Field> : le libellé reste relié au champ. */
+  id?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+  'aria-required'?: boolean;
 }
 
 /**
@@ -26,9 +31,10 @@ export function PendingFieldControl({
   approving = false,
   placeholder,
   mono,
+  ...fieldWiring
 }: PendingFieldControlProps) {
   if (!pending || pending.status !== 'pending') {
-    return <Input value={value} onChange={onChange} placeholder={placeholder} mono={mono} />;
+    return <Input value={value} onChange={onChange} placeholder={placeholder} mono={mono} {...fieldWiring} />;
   }
 
   const currentValue = pending.beforeValue || value;

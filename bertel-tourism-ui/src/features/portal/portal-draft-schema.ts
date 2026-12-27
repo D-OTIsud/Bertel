@@ -35,6 +35,8 @@ export interface PortalDraftPayload {
   modules: Partial<Record<WorkspaceModuleId, unknown>>;
   /** Server baseline for the saved slices; absent only on migrated v1 drafts. */
   baseline?: Partial<Record<WorkspaceModuleId, unknown>>;
+  /** Les conflits restent à vérifier même si le partenaire recharge avant de valider. */
+  conflicts?: WorkspaceModuleId[];
   savedAt: string;
 }
 
@@ -110,6 +112,7 @@ export function parsePortalDraft(raw: string | null | undefined): PortalDraftPay
     fingerprint: typeof record.fingerprint === 'string' ? record.fingerprint : '',
     note: typeof record.note === 'string' ? record.note : '',
     modules: keepPortalModules(record.modules),
+    ...(Array.isArray(record.conflicts) ? { conflicts: PORTAL_MODULES.filter((id) => (record.conflicts as unknown[]).includes(id)) } : {}),
     ...(record.baseline && typeof record.baseline === 'object' && !Array.isArray(record.baseline)
       ? { baseline: keepPortalModules(record.baseline) } : {}),
     savedAt: typeof record.savedAt === 'string' ? record.savedAt : '',

@@ -8,6 +8,7 @@ import { useNameMatchQuery, type NameMatchScope } from '../../hooks/useNameMatch
 import { STATUS_LABELS } from '../../lib/object-status-labels';
 import { resolveTypeLabel } from '../../utils/labels';
 import { cn } from '@/lib/utils';
+import { TypeGlyph } from '../common/TypeGlyph';
 
 export interface ExplorerSearchSuggestionsProps {
   /** Terme saisi, brut (non trimé) : le seuil de caractères est appliqué ici. */
@@ -87,8 +88,8 @@ export function ExplorerSearchSuggestions({
                 index === activeIndex ? 'bg-surface2 outline outline-2 -outline-offset-2 outline-primary-ink' : 'hover:bg-surface2',
               )}
             >
-              <span aria-hidden className="h-9 w-9 flex-none overflow-hidden rounded-[8px] bg-surface2">
-                {match.imageUrl && (
+              <span aria-hidden className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-[8px] bg-surface2">
+                {match.imageUrl ? (
                   <PhotoVariantImage
                     src={match.imageUrl}
                     size="small"
@@ -99,6 +100,8 @@ export function ExplorerSearchSuggestions({
                     decoding="async"
                     className="h-full w-full object-cover"
                   />
+                ) : (
+                  <TypeGlyph type={match.type} size={18} />
                 )}
               </span>
               <span className="flex min-w-0 flex-col">

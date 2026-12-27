@@ -48,7 +48,7 @@ export function MfaSettings({ disabled = false }: { disabled?: boolean }) {
     <p>Associez votre application d’authentification personnelle. Conservez un accès de secours avant l’activation obligatoire par le propriétaire.</p>
     {!client ? <p>Disponible pour un compte connecté hors démonstration.</p> : <>
       <p>Session : {level === 'aal2' ? 'second facteur validé' : 'second facteur à valider'}.</p>
-      {!pending && <button type="button" disabled={busy} onClick={() => void run(async () => {
+      {!pending && <button type="button" className="primary-button" disabled={busy} onClick={() => void run(async () => {
         const result = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Bertel ${new Date().toISOString()}` });
         if (result.error) throw result.error;
         setPending({ id: result.data.id, secret: result.data.totp.secret });
@@ -56,7 +56,7 @@ export function MfaSettings({ disabled = false }: { disabled?: boolean }) {
       {pending && <div>
         <p>Ajoutez un compte TOTP « Bertel » dans votre application avec cette clé. Elle ne sera plus affichée après validation.</p>
         <code aria-label="Clé secrète TOTP">{pending.secret}</code>
-        <button type="button" disabled={busy} onClick={() => void run(async () => {
+        <button type="button" className="ghost-button" disabled={busy} onClick={() => void run(async () => {
           const result = await client.auth.mfa.unenroll({ factorId: pending.id });
           if (result.error) throw result.error;
           setPending(null);
@@ -79,7 +79,7 @@ export function MfaSettings({ disabled = false }: { disabled?: boolean }) {
         });
       }}>
         <label>Code à six chiffres <input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required disabled={busy} /></label>
-        <button type="submit" disabled={busy || code.length !== 6}>Valider le second facteur</button>
+        <button type="submit" className="primary-button" disabled={busy || code.length !== 6}>Valider le second facteur</button>
       </form>}
       <p>Accès perdu : contactez le responsable de la plateforme pour une vérification d’identité et une récupération supervisée. Une réinitialisation de mot de passe ne remplace pas le second facteur.</p>
     </>}

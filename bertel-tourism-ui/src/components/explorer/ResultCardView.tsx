@@ -8,9 +8,9 @@ import { tagChipStyle } from '../../utils/explorer-card';
 import { cardClassementRating, cardLabelLogos, cardTypeDisplay } from '../../utils/explorer-card-display';
 import type { ClassementUnit } from '../../utils/explorer-card-display';
 import { CLASSEMENT_ICON } from './classement-icons';
-import { defaultMarkerStyles, markerIconCatalog } from '../../config/map-markers';
-import { normalizeExplorerObjectType } from '../../utils/facets';
-import { remplissageDetail, remplissageTone } from '../../utils/remplissage';
+import { TypeGlyph } from '../common/TypeGlyph';
+import { essentialLabel, remplissageDetail, remplissageTone } from '../../utils/remplissage';
+import { STATUS_LABELS } from '../../lib/object-status-labels';
 import { cn } from '@/lib/utils';
 import { useEditorReturnTarget } from '@/features/object-editor/editor-origin';
 import { PhotoVariantImage } from '@/components/common/PhotoVariantImage';
@@ -33,7 +33,7 @@ const RATING_UNIT_LABEL: Record<ClassementUnit, readonly [string, string]> = {
 };
 
 /**
- * §204 — pastille « N manquants » de la liste de travail (éditeurs seulement :
+ * §204 — pastille « Manque : … » de la liste de travail (éditeurs seulement :
  * le RPC n'émet `missing_essentials` qu'à eux).
  *
  * L'ABSENCE du champ ne signifie PAS « fiche complète » — elle signifie
@@ -46,17 +46,20 @@ function RemplissagePastille({ card }: { card: ObjectCard }) {
   if (!missing) return null;
   const tone = remplissageTone(missing.length);
   if (!tone) return null;
+  const detail = remplissageDetail(missing, card.missingEssentialsModel);
+  const first = essentialLabel(missing[0], card.missingEssentialsModel);
   return (
     <span
       data-testid="remplissage-pastille"
-      className={cn('badge shrink-0', {
+      className={cn('badge min-w-0 max-w-full whitespace-normal', {
         'badge--muted': tone === 'neutral',
         'badge--warn': tone === 'warning',
         'badge--danger': tone === 'danger',
       })}
-      title={remplissageDetail(missing, card.missingEssentialsModel)}
+      title={detail}
     >
-      {missing.length} manquant{missing.length > 1 ? 's' : ''}
+      <span aria-hidden="true">Manque : {first.charAt(0).toLocaleLowerCase('fr-FR') + first.slice(1)}{missing.length > 1 ? ` +${missing.length - 1}` : ''}</span>
+      <span className="sr-only">{detail}</span>
     </span>
   );
 }
@@ -255,6 +258,8 @@ interface ResultCardViewProps {
   card: ObjectCard;
   domId?: string;
   imageLoading?: 'eager' | 'lazy';
+  /** Date d'un événement ou parcours d'un itinéraire : remplace le libellé du type, que le picto dit déjà. */
+  fact?: string;
   /** When false (the §09 preview), the card is inert: no navigation, label filtering or selection. */
   interactive?: boolean;
   isSelected?: boolean;
@@ -274,6 +279,7 @@ export function ResultCardView({
   card,
   domId,
   imageLoading = 'eager',
+  fact,
   interactive = true,
   isSelected = false,
   isHovered = false,
@@ -292,14 +298,12 @@ export function ResultCardView({
   const localChanges = useEditorReturnTarget(card.id, titleButtonRef, interactive && Boolean(onOpen));
   const display = cardTypeDisplay(card);
   const rating = cardClassementRating(card);
-  // Picto + couleur du type : repris EXACTEMENT de la légende carte (même table marqueur), donc la
-  // carte résultat ne peut pas diverger des pins ni de MapLegend.
-  const markerStyle = defaultMarkerStyles[normalizeExplorerObjectType(card.type)];
-  const typeGlyph = markerIconCatalog[markerStyle.icon].glyph;
   const labelLogos = cardLabelLogos(card);
   const city = card.location?.city?.trim() || 'Lieu non renseigné';
   const taxonomyLabel = pickTaxonomyLabel(card);
   const capacityLine = card.render?.capacity?.trim();
+  // Une fiche non publiée ressemblait à une fiche en ligne (le statut n'apparaissait qu'en tableau).
+  const unpublishedLabel = card.status && card.status !== 'published' ? STATUS_LABELS[card.status] : undefined;
 
   const tagChips = card.tagChips ?? [];
   const neutralLabels = Array.isArray(card.labels) ? card.labels : [];
@@ -348,7 +352,7 @@ export function ResultCardView({
       <div className="explorer-result-card__layout">
         <div className="thumb relative h-14 w-14">
           <div className="h-full w-full overflow-hidden rounded-[10px] bg-surface2">
-            {card.image && (
+            {card.image ? (
               <PhotoVariantImage
                 src={card.image}
                 size="small"
@@ -359,6 +363,10 @@ export function ResultCardView({
                 loading={imageLoading}
                 decoding="async"
               />
+            ) : (
+              <span data-placeholder aria-hidden="true" className="flex h-full w-full items-center justify-center">
+                <TypeGlyph type={card.type} className="h-6 w-6" />
+              </span>
             )}
           </div>
           {rating != null ? (
@@ -397,25 +405,14 @@ export function ResultCardView({
           </h3>
           {localChanges && <span className="text-xs font-semibold text-warn-ink" role="status">Modifications non enregistrées</span>}
           <div className="explorer-result-card__details text-xs text-ink-3">
+            {unpublishedLabel ? <span className="badge badge--warn shrink-0">{unpublishedLabel}</span> : null}
             <span className="inline-flex items-center gap-1" title={display.typeLabel}>
               {/*
                 Picto de type : glyphe + couleur du marqueur (cf. MapLegend / map-markers), affiché
-                comme un simple picto en ligne — même traitement que la commune, plus de pastille. Le
-                glyphe vient d'une constante interne de confiance (markerIconCatalog), jamais d'une
-                entrée utilisateur.
+                comme un simple picto en ligne — même traitement que la commune, plus de pastille.
               */}
-              <svg
-                viewBox="0 0 24 24"
-                className="h-3 w-3 shrink-0"
-                fill="none"
-                stroke={markerStyle.color}
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-                dangerouslySetInnerHTML={{ __html: typeGlyph }}
-              />
-              {display.typeLabel}
+              <TypeGlyph type={card.type} className="h-3 w-3 shrink-0" />
+              {fact ? <><span className="sr-only">{display.typeLabel} : </span>{fact}</> : display.typeLabel}
             </span>
             <span className="inline-flex min-w-0 items-center gap-1">
               <MapPin className="h-3 w-3 shrink-0 text-ink-4" aria-hidden />
@@ -470,5 +467,16 @@ export function ResultCardView({
         ) : null}
       </div>
     </article>
+  );
+}
+
+/** En-têtes de la liste pleine largeur (audit 3.2) ; masqués quand la carte s'empile. */
+export function ResultColumnsHeader({ sticky }: { sticky: boolean }) {
+  return (
+    <div aria-hidden="true" className={cn('explorer-result-columns', sticky && 'explorer-result-columns--sticky')}>
+      <div className="explorer-result-columns__row">
+        <span /><span>Fiche</span><span>État</span><span>Détails</span><span>Tags</span><span />
+      </div>
+    </div>
   );
 }

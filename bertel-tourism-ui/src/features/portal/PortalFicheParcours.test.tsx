@@ -142,13 +142,14 @@ function Harness({ initial }: { initial: string }) {
   return <PortalFichePage objectId={OBJ} />;
 }
 
-function renderRouted(initial = '') {
+function renderRouted(initial = '', reactStrictMode = false) {
   historyStack = initial ? [initial] : [''];
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <Harness initial={initial} />
     </QueryClientProvider>,
+    { reactStrictMode },
   );
 }
 
@@ -173,7 +174,7 @@ test('Accessibilité et Équipements se valident séparément sans écraser les 
   });
   primeServices(modules);
   mockedPortal.submitActorFiche.mockResolvedValue({ submissionId: 'accessibility-send', taskId: 'task', changeCount: 1, assigneeCount: 1 });
-  renderRouted();
+  const view = renderRouted();
   async function open(label: string) {
     const lists = await screen.findAllByRole('list', { name: 'Les rubriques de votre fiche' });
     await userEvent.click(within(lists[0]).getByText(label));
@@ -208,6 +209,21 @@ test('Accessibilité et Équipements se valident séparément sans écraser les 
       payment_methods: [{ payment_method_code: 'carte_bleue' }], environment_tags: [{ environment_tag_code: 'mountain' }] },
     metadata: expect.objectContaining({ section: 'characteristics', field: 'Équipements et moyens de paiement' }),
   })]);
+  view.unmount();
+  mockedPortal.listMySubmissions.mockResolvedValue([submission({
+    id: 'accessibility-send',
+    changes: [{ id: 'c1', section: 'characteristics', field: 'Équipements et moyens de paiement', status: 'approved', reviewNote: null, reviewerLabel: null }],
+  })]);
+  renderRouted('rubrique=accessibility');
+  expect(await screen.findByLabelText('Places PMR')).not.toBeChecked();
+  expect(task('Accessibilité')).not.toHaveTextContent('Accepté');
+  expect(task('Équipements et moyens de paiement')).toHaveTextContent('Accepté');
+  expect(screen.queryByText(/l’office a accepté votre envoi/)).not.toBeInTheDocument();
+  await open('Équipements et moyens de paiement');
+  expect(await screen.findByLabelText('Wi-Fi')).toBeChecked();
+  expect(screen.getByLabelText('Carte bancaire')).toBeChecked();
+  expect(screen.queryByText(/acc_unknown/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Envoyer à l’office' })).not.toBeInTheDocument();
 });
 
 test.each([false, true])('Photos ouvre le bon accès au workspace writesEnabled=%s sans modifier les autres rubriques', async writesEnabled => {
@@ -432,14 +448,14 @@ describe('parcours — ce que l’office a fait (IMPORTANT 7)', () => {
     ]);
   }
 
-  it('une soumission résolue `approved` PRODUIT le badge « Accepté — en cours de report »', async () => {
+  it('une soumission résolue `approved` PRODUIT le badge « Accepté — mise en ligne en cours »', async () => {
     primeApproved();
 
     renderPage();
 
     const list = await screen.findByRole('list', { name: 'Les rubriques de votre fiche' });
     const pricing = within(list).getByText('Vos tarifs').closest('a');
-    expect(pricing).toHaveTextContent('Accepté — en cours de report');
+    expect(pricing).toHaveTextContent('Accepté — mise en ligne en cours');
   });
 
   it('`applied` ne produit RIEN : la machine a déjà réécrit la fiche', async () => {
@@ -462,22 +478,23 @@ describe('parcours — ce que l’office a fait (IMPORTANT 7)', () => {
     // Sans l'instantané, la notice s'afficherait sans date ni contenu — c'est-à-dire sans
     // ce qui empêche justement la ressaisie.
     writePortalSent(USER, OBJ, {
-      submittedAt: '2026-09-01T08:00:00.000Z',
-      lines: { pricing: ['À partir de 90 € par nuit'] },
+      pricing: { submittedAt: '2026-09-01T08:00:00.000Z', lines: ['À partir de 90 € par nuit'] },
     });
     primeApproved();
     searchParams = new URLSearchParams('rubrique=pricing');
 
     renderPage();
 
-    expect(await screen.findByText(/L’office a accepté cette modification le 1 septembre/)).toBeInTheDocument();
-    expect(screen.getByText('À partir de 90 € par nuit')).toBeInTheDocument();
+    const notice = await screen.findByText(/Mise en ligne en cours : l’office a accepté votre envoi du 1 septembre/);
+    expect(within(notice.closest('.notice') as HTMLElement).getByText('À partir de 90 € par nuit')).toBeInTheDocument();
+    // La liste, visible à côté sur ordinateur, montre la même valeur acceptée et non l'ancienne.
+    const list = screen.getByRole('list', { name: 'Les rubriques de votre fiche' });
+    expect(within(list).getByText('Vos tarifs').closest('a')).toHaveTextContent('À partir de 90 € par nuit');
   });
 
   it('l’instantané SURVIT tant qu’un report manuel est attendu, et part quand tout est appliqué', async () => {
     writePortalSent(USER, OBJ, {
-      submittedAt: '2026-09-01T08:00:00.000Z',
-      lines: { pricing: ['À partir de 90 € par nuit'] },
+      pricing: { submittedAt: '2026-09-01T08:00:00.000Z', lines: ['À partir de 90 € par nuit'] },
     });
     primeApproved();
     const view = renderPage();
@@ -748,5 +765,192 @@ describe('parcours — la rubrique retenue pendant une vérification (IMPORTANT 
         '1 rubrique modifiée · gardée sur cet appareil, à envoyer quand l’office aura terminé sa vérification.',
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe('parcours — une valeur acceptée, pas encore en ligne, survit au rechargement', () => {
+  const tarif = (amount: string) => fixture({
+    pricing: {
+      prices: [{
+        recordId: 'p1', kindId: 'k1', kindCode: 'adulte', kindLabel: 'Adulte', unitId: 'u1', unitCode: 'par_nuit',
+        unitLabel: 'Par nuit', amount, amountMax: '', currency: 'EUR', seasonCode: '', indicationCode: 'principal',
+        ageMinEnfant: '', ageMaxEnfant: '', ageMinJunior: '', ageMaxJunior: '', validFrom: '', validTo: '',
+        conditions: '', source: '', periods: [],
+      }],
+      priceKindOptions: [{ id: 'k1', code: 'adulte', label: 'Adulte' }],
+      priceUnitOptions: [{ id: 'u1', code: 'par_nuit', label: 'Par nuit' }],
+      priceTypeOptions: [], discounts: [], promotions: [], unavailableReason: null,
+    },
+  });
+  const envoi = (id: string, section: string, submittedAt: string, status = 'pending') => submission({
+    id, submittedAt, status, resolvedAt: status === 'pending' ? null : '2026-09-10T08:00:00.000Z',
+    changes: [{ id: `${id}-1`, section, field: section, status, reviewNote: null, reviewerLabel: null }],
+  });
+  const accepted = () => envoi('tarif', 'pricing', '2026-09-01T08:00:00.000Z', 'approved');
+
+  function load(history: portal.MySubmission[], amount = '20', query = 'rubrique=pricing') {
+    primeServices(tarif(amount));
+    mockedPortal.listMySubmissions.mockResolvedValue(history);
+    return renderRouted(query);
+  }
+  async function sendFromBar(submissionId: string) {
+    mockedPortal.submitActorFiche.mockResolvedValueOnce({ submissionId, taskId: 't', changeCount: 1, assigneeCount: 1 });
+    await userEvent.click(await screen.findByRole('button', { name: 'Envoyer à l’office' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Envoyer' })).not.toBeInTheDocument());
+  }
+  async function typeAndValidate(label: string, value: string) {
+    const field = await screen.findByLabelText(label);
+    await userEvent.clear(field);
+    await userEvent.type(field, value);
+    await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
+  }
+  /** Le partenaire envoie 25 € ; la fiche en ligne dit 20 €. */
+  async function send25() {
+    const view = load([]);
+    await typeAndValidate('À partir de', '25');
+    await sendFromBar('tarif');
+    view.unmount();
+  }
+  const row = () =>
+    within(screen.getAllByRole('list', { name: 'Les rubriques de votre fiche' })[0]).getByText('Vos tarifs').closest('li')!;
+
+  it('le champ repart de 25 € avec la date de SON envoi, même après l’envoi des seules coordonnées, sans rien à envoyer', async () => {
+    await send25();
+
+    // En vérification : la valeur envoyée reste dans le champ.
+    let view = load([envoi('tarif', 'pricing', '2026-09-01T08:00:00.000Z')]);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(25);
+    view.unmount();
+
+    // L'office accepte le tarif, puis le partenaire n'envoie que ses coordonnées.
+    view = load([accepted()], '20', 'rubrique=contacts');
+    await typeAndValidate('Téléphone', '0262000000');
+    await sendFromBar('contacts');
+    expect(mockedPortal.submitActorFiche.mock.calls[1][1].map((change) => change.metadata?.section)).toEqual(['contacts']);
+    view.unmount();
+
+    load([envoi('contacts', 'contacts', '2026-09-05T08:00:00.000Z'), accepted()]);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(25);
+    expect(screen.getByText(/l’office a accepté votre envoi du 1 septembre/)).toBeInTheDocument();
+    expect(row()).toHaveTextContent('À partir de 25 €');
+    expect(row()).not.toHaveTextContent('20 €');
+    expect(row()).toHaveTextContent('Accepté — mise en ligne en cours');
+    expect(screen.queryByRole('button', { name: 'Envoyer à l’office' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['20', false], ['20', true], ['25', false], ['22', false],
+  ] as const)('un retour volontaire à 20 € survit au rechargement, en ligne %s € (strict=%s)', async (published, strict) => {
+    await send25();
+    const view = load([accepted()]);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(25);
+    await typeAndValidate('À partir de', '20');
+    view.unmount();
+
+    primeServices(tarif(published));
+    mockedPortal.listMySubmissions.mockResolvedValue([accepted()]);
+    const restored = renderRouted('rubrique=pricing', strict);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(20);
+    await waitFor(() => expect(row()).toHaveTextContent('Modifié — à envoyer'));
+    if (published === '22') {
+      expect(screen.getByText(/L’office a modifié cette rubrique/)).toHaveTextContent('22 €');
+      restored.unmount();
+      load([accepted()], published);
+      expect(await screen.findByLabelText('À partir de')).toHaveValue(20);
+      expect(screen.getByText(/L’office a modifié cette rubrique/)).toHaveTextContent('22 €');
+      await userEvent.click(screen.getByRole('button', { name: 'Envoyer à l’office' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+      expect(await screen.findByText(/certaines rubriques ont aussi changé/)).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(/L’office a modifié cette rubrique/)).not.toBeInTheDocument();
+    }
+    expect(mockedPortal.submitActorFiche).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la fiche en ligne a bougé depuis l’envoi, la valeur envoyée n’est pas reposée et l’écran le dit', async () => {
+    await send25();
+    load([accepted()], '22');
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(22);
+    expect(screen.getByText(/Les champs ci-dessous montrent la version en ligne/)).toBeInTheDocument();
+    expect(row()).toHaveTextContent('En ligne : À partir de 22 €');
+    expect(row()).toHaveTextContent('Accepté : À partir de 25 €');
+  });
+
+  it('sans rien de gardé sur cet appareil, la version en ligne et l’acceptation sont distinguées, sans valeur inventée', async () => {
+    load([accepted()]);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(20);
+    expect(screen.getByText(/La valeur acceptée n’est pas disponible sur cet appareil/)).toBeInTheDocument();
+    expect(row()).toHaveTextContent('En ligne : À partir de 20 €');
+    expect(row()).toHaveTextContent('Valeur acceptée non disponible sur cet appareil');
+  });
+
+  it.each(['20', '25', '22'])('29 € non validés restent dans le champ après actualisation à %s € en ligne', async (published) => {
+    await send25();
+    const view = load([accepted()]);
+    const field = await screen.findByLabelText('À partir de');
+    await userEvent.clear(field);
+    await userEvent.type(field, '29');
+    view.unmount();
+    load([accepted()], published);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(29);
+    expect(row()).toHaveTextContent('À partir de 25 €');
+    if (published === '25') {
+      expect(row()).not.toHaveTextContent('mise en ligne en cours');
+      expect(screen.queryByText(/dès qu’il l’aura recopié/)).not.toBeInTheDocument();
+    }
+    if (published === '22') {
+      expect(screen.getByText(/L’office a modifié cette rubrique/)).toHaveTextContent('22 €');
+    } else {
+      expect(screen.queryByText(/L’office a modifié cette rubrique/)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: 'Envoyer à l’office' })).not.toBeInTheDocument();
+    expect(mockedPortal.submitActorFiche).toHaveBeenCalledTimes(1);
+  });
+
+  it('une divergence sur le tarif ne supprime pas les coordonnées en cours de saisie', async () => {
+    await send25();
+    const view = load([accepted()]);
+    const price = await screen.findByLabelText('À partir de');
+    await userEvent.clear(price);
+    await userEvent.type(price, '29');
+    act(() => applyQuery('rubrique=contacts'));
+    await userEvent.type(await screen.findByLabelText('Téléphone'), '0262000000');
+    view.unmount();
+
+    load([accepted()], '22', 'rubrique=contacts');
+    expect(await screen.findByLabelText('Téléphone')).toHaveValue('0262000000');
+    expect(screen.queryByText(/L’office a modifié cette rubrique/)).not.toBeInTheDocument();
+    act(() => applyQuery('rubrique=pricing'));
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(29);
+    expect(screen.getByText(/L’office a modifié cette rubrique/)).toHaveTextContent('22 €');
+    expect(mockedPortal.submitActorFiche).toHaveBeenCalledTimes(1);
+  });
+
+  it('une autre soumission du même module ne reprend ni les lignes ni la date du précédent envoi', async () => {
+    await send25();
+    load([envoi('autre', 'pricing', '2026-09-06T08:00:00.000Z', 'approved')]);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(20);
+    expect(screen.getByText(/l’office a accepté votre envoi du 6 septembre/)).toBeInTheDocument();
+    expect(screen.queryByText(/25 €/)).not.toBeInTheDocument();
+    expect(row()).toHaveTextContent('Valeur acceptée non disponible sur cet appareil');
+  });
+
+  it('un accès direct ne rouvre pas une rubrique masquée et un autre compte ne reprend pas l’envoi', async () => {
+    await send25();
+    primeServices(tarif('20'));
+    mockedPortal.getPortalSectionVisibility.mockResolvedValue({ floorModules: FLOOR, maskedModules: ['pricing'] });
+    mockedPortal.listMySubmissions.mockResolvedValue([accepted()]);
+    const masked = renderRouted('rubrique=pricing');
+    await screen.findByRole('list', { name: 'Les rubriques de votre fiche' });
+    expect(screen.queryByText('Vos tarifs')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('À partir de')).not.toBeInTheDocument();
+    expect(screen.queryByText(/25 €/)).not.toBeInTheDocument();
+    masked.unmount();
+    useSessionStore.setState({ userId: 'u2' });
+    load([accepted()]);
+    expect(await screen.findByLabelText('À partir de')).toHaveValue(20);
+    expect(row()).toHaveTextContent('Valeur acceptée non disponible sur cet appareil');
+    expect(screen.queryByText(/25 €/)).not.toBeInTheDocument();
   });
 });

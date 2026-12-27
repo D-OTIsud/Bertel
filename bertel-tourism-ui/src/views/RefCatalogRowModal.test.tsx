@@ -88,12 +88,20 @@ beforeEach(() => {
   mock.upsertRefRow.mockResolvedValue(undefined);
 });
 
+describe('RefCatalogRowModal — boutons', () => {
+  it('donne à « Annuler » et « Enregistrer » le traitement partagé des boutons', () => {
+    render(tree({}, newClient()));
+    expect(screen.getByRole('button', { name: 'Annuler' })).toHaveClass('ghost-button');
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toHaveClass('primary-button');
+  });
+});
+
 describe('RefCatalogRowModal — resynchronisation du draft (constat 1, revue T8)', () => {
   it("n'ecrase pas la ligne B avec les valeurs de A apres un cycle annuler A -> ouvrir B", async () => {
     const client = newClient();
     const { rerender } = render(tree({ row: ROW_A, open: true }, client));
 
-    expect(screen.getByLabelText('name')).toHaveValue('Row A');
+    expect(screen.getByLabelText('Nom')).toHaveValue('Row A');
 
     // Le parent referme la modale (elle reste MONTEE — contrat Modal) ; `row` n'a pas
     // encore change a cet instant.
@@ -102,8 +110,8 @@ describe('RefCatalogRowModal — resynchronisation du draft (constat 1, revue T8
     // Reouverture de la MEME instance sur une AUTRE ligne.
     rerender(tree({ row: ROW_B, open: true }, client));
 
-    expect(screen.getByLabelText('name')).toHaveValue('Row B');
-    expect(screen.getByLabelText('code')).toHaveValue('B');
+    expect(screen.getByLabelText('Nom')).toHaveValue('Row B');
+    expect(screen.getByLabelText('Code')).toHaveValue('B');
 
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
 
@@ -121,7 +129,7 @@ describe('RefCatalogRowModal — resynchronisation du draft (constat 1, revue T8
     const { rerender } = render(tree({ row: ROW_A, open: true }, client));
 
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cette valeur est utilisee par des fiches.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cette valeur est utilisée par des fiches.');
 
     rerender(tree({ row: ROW_A, open: false }, client));
     rerender(tree({ row: ROW_B, open: true }, client));
@@ -136,7 +144,7 @@ describe('RefCatalogRowModal — etats des listes de reference (constat 2, revue
     const client = newClient();
     render(tree({ row: ROW_A, open: true }, client));
 
-    const select = screen.getByLabelText('family_id') as HTMLSelectElement;
+    const select = screen.getByLabelText('Famille') as HTMLSelectElement;
     expect(select).toBeDisabled();
     expect(select).toHaveValue('f1'); // la vraie valeur reste visible, pas "—"
     expect(screen.getByRole('status')).toHaveTextContent('Chargement…');
@@ -148,9 +156,9 @@ describe('RefCatalogRowModal — etats des listes de reference (constat 2, revue
     render(tree({ row: ROW_A, open: true }, client));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Impossible de charger les valeurs de reference.',
+      'Impossible de charger les valeurs de référence.',
     );
-    const select = screen.getByLabelText('family_id') as HTMLSelectElement;
+    const select = screen.getByLabelText('Famille') as HTMLSelectElement;
     expect(select).toHaveValue('f1');
   });
 
@@ -160,7 +168,7 @@ describe('RefCatalogRowModal — etats des listes de reference (constat 2, revue
 
     expect(await screen.findByRole('option', { name: 'Famille 1' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Famille 2' })).toBeInTheDocument();
-    const select = screen.getByLabelText('family_id') as HTMLSelectElement;
+    const select = screen.getByLabelText('Famille') as HTMLSelectElement;
     expect(select).not.toBeDisabled();
     expect(select).toHaveValue('f1');
   });

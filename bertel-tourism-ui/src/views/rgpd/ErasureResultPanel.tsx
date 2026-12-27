@@ -105,7 +105,7 @@ export function ErasureResultPanel({
         <div>
           <p className="text-sm font-semibold text-ink">{title}</p>
           <p className="text-xs text-ink-2">
-            Opération tracée au registre des effacements (operationId ci-dessous) — journal d&apos;audit rédigé pour les
+            Opération tracée au registre des effacements (numéro d&apos;opération ci-dessous) — journal d&apos;audit rédigé pour les
             champs attribuables à ce sujet, pas une purge globale.
           </p>
         </div>
@@ -136,17 +136,17 @@ export function ErasureResultPanel({
         {mode !== undefined && (
           <div className="flex justify-between gap-3">
             <dt className="text-ink-2">Mode</dt>
-            <dd className="text-right text-ink">{mode === 'delete' ? 'Suppression dure' : 'Anonymisation'}</dd>
+            <dd className="text-right text-ink">{mode === 'delete' ? 'Suppression définitive' : 'Anonymisation'}</dd>
           </div>
         )}
         <div className="flex justify-between gap-3">
-          <dt className="text-ink-2">operationId</dt>
+          <dt className="text-ink-2">Numéro d’opération</dt>
           <dd className="break-all text-right font-mono text-xs text-ink">{result.operationId}</dd>
         </div>
         {referenceRow}
         {authStatusLabel && (
           <div className="flex justify-between gap-3">
-            <dt className="text-ink-2">Compte auth</dt>
+            <dt className="text-ink-2">Compte de connexion</dt>
             <dd className="text-right text-ink">{authStatusLabel}</dd>
           </div>
         )}
@@ -159,7 +159,7 @@ export function ErasureResultPanel({
           icon={<AlertTriangle size={16} />}
           title="Statut non confirmé"
         >
-          L&apos;effacement a été enregistré (operationId ci-dessus), mais son statut de nettoyage n&apos;a pas pu être
+          L&apos;effacement a été enregistré (numéro d&apos;opération ci-dessus), mais son statut de nettoyage n&apos;a pas pu être
           rechargé pour confirmation. Reprenez l&apos;opération pour vérifier son état réel.
         </Callout>
       )}
@@ -171,7 +171,7 @@ export function ErasureResultPanel({
       )}
       {result.counts.failed > 0 && (
         <Callout variant="danger" ariaLabel="Tâches échouées" icon={<ShieldAlert size={16} />} title="Nettoyage incomplet">
-          {result.counts.failed} tâche(s) de nettoyage ont échoué. Reprenez l&apos;opération avec l&apos;operationId
+          {result.counts.failed} tâche(s) de nettoyage ont échoué. Reprenez l&apos;opération avec le numéro
           ci-dessus.
         </Callout>
       )}

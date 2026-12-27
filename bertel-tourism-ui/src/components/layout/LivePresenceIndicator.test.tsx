@@ -19,7 +19,7 @@ describe('LivePresenceIndicator', () => {
 
   it('shows the live count in the trigger', () => {
     render(<LivePresenceIndicator />);
-    expect(screen.getByRole('button', { name: /1 live/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1 en ligne/i })).toBeInTheDocument();
   });
 
   it('opens the panel on click and marks the current user', async () => {
@@ -29,7 +29,7 @@ describe('LivePresenceIndicator', () => {
       { userId: 'u2', name: 'Jean', avatar: 'JE', color: '#4cb3ff' },
     ]);
     render(<LivePresenceIndicator />);
-    await user.click(screen.getByRole('button', { name: /2 live/i }));
+    await user.click(screen.getByRole('button', { name: /2 en ligne/i }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Marie · Vous')).toBeInTheDocument();
     expect(screen.getByText('Jean')).toBeInTheDocument();
@@ -38,7 +38,7 @@ describe('LivePresenceIndicator', () => {
   it('opens on hover and closes on Escape', async () => {
     const user = userEvent.setup();
     render(<LivePresenceIndicator />);
-    await user.hover(screen.getByRole('button', { name: /1 live/i }));
+    await user.hover(screen.getByRole('button', { name: /1 en ligne/i }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -47,7 +47,7 @@ describe('LivePresenceIndicator', () => {
   it('tells you when you are alone online', async () => {
     const user = userEvent.setup();
     render(<LivePresenceIndicator />);
-    await user.click(screen.getByRole('button', { name: /1 live/i }));
+    await user.click(screen.getByRole('button', { name: /1 en ligne/i }));
     expect(screen.getByText('Vous êtes seul·e en ligne.')).toBeInTheDocument();
   });
 

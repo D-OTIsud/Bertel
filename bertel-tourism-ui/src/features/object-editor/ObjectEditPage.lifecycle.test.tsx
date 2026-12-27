@@ -5,6 +5,7 @@ import { fullModulesFixture, allowAll } from './sections/section-fixture.test-ut
 import type { ObjectWorkspaceResource } from '../../services/object-workspace';
 
 let mockResource: ObjectWorkspaceResource;
+let mockUserId: string | null = null;
 const mockSetStatus = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('../../hooks/useExplorerQueries', () => ({
@@ -17,8 +18,9 @@ jest.mock('../../hooks/useExplorerQueries', () => ({
 jest.mock('../../store/ui-store', () => ({ useUiStore: () => jest.fn() }));
 jest.mock('../../store/session-store', () => ({
   useSessionStore: Object.assign(
-    (selector: (state: { langPrefs: string[]; userId: null }) => unknown) => selector({ langPrefs: ['fr'], userId: null }),
-    { getState: () => ({ langPrefs: ['fr'], userId: null }), subscribe: () => () => {} },
+    (selector: (state: { langPrefs: string[]; userId: string | null }) => unknown) => selector({ langPrefs: ['fr'], userId: mockUserId }),
+    // Lu dès le chargement des modules : le compte ne doit être évalué qu’à la demande.
+    { getState: () => ({ langPrefs: ['fr'], get userId() { return mockUserId; } }), subscribe: () => () => {} },
   ),
 }));
 jest.mock('../../hooks/useToast', () => ({ useToast: () => ({ success: jest.fn() }) }));
@@ -47,7 +49,9 @@ function mount(status = 'draft', publishedAt = '') {
   mockResource = { id: 'HOT-LIFECYCLE', name: 'Fiche témoin', type: 'HOT',
     detail: {} as ObjectWorkspaceResource['detail'], modules, permissions: allowAll };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ObjectEditPage objectId="HOT-LIFECYCLE" /></QueryClientProvider>);
+  const tree = () => <QueryClientProvider client={client}><ObjectEditPage objectId="HOT-LIFECYCLE" /></QueryClientProvider>;
+  const view = render(tree());
+  return () => view.rerender(tree());
 }
 
 function openConfirmation() {
@@ -56,6 +60,7 @@ function openConfirmation() {
 }
 
 beforeEach(() => {
+  mockUserId = null;
   window.localStorage.clear();
   mockSetStatus.mockReset().mockResolvedValue('archived');
 });
@@ -123,4 +128,38 @@ it('restores an archived fiche without requiring a justification', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Restaurer' }));
   await waitFor(() => expect(mockSetStatus).toHaveBeenCalledWith('hidden'));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+function expectNothingSent() {
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(mockSetStatus).not.toHaveBeenCalled();
+}
+
+it('referme la confirmation d’archivage quand le droit est retiré', () => {
+  const rerender = mount();
+  openConfirmation();
+  // allowAll est un Proxy : le recopier le viderait.
+  mockResource = { ...mockResource, permissions: new Proxy(allowAll, { get: (target, key) => key === 'publication'
+    ? { ...allowAll.publication, canDirectWrite: false } : Reflect.get(target, key) }) };
+  rerender();
+  expectNothingSent();
+});
+
+it('referme la confirmation quand le statut change sur le serveur', () => {
+  const rerender = mount('hidden', '2026-11-01T08:00:00Z');
+  openConfirmation();
+  const { generalInfo, publication } = mockResource.modules;
+  mockResource = { ...mockResource, modules: { ...mockResource.modules,
+    generalInfo: { ...generalInfo, status: 'archived' }, publication: { ...publication, status: 'archived' } } };
+  rerender();
+  expectNothingSent();
+});
+
+it('revérifie le compte au clic avant d’archiver', () => {
+  mount();
+  const dialog = openConfirmation();
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Fermeture' } });
+  mockUserId = 'autre-compte';
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Archiver' }));
+  expectNothingSent();
 });

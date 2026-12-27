@@ -45,6 +45,7 @@ export function CrmInteractionModal({
   actorId,
   contexts,
   fixedContext,
+  defaultObjectId,
   actorOptions,
   topics,
   onClose,
@@ -56,6 +57,8 @@ export function CrmInteractionModal({
   contexts?: Array<{ objectId: string; objectName: string }>;
   /** Vue établissement : contexte imposé (pas de select). */
   fixedContext?: { objectId: string; objectName: string };
+  /** Fiche ouverte depuis un établissement : il est proposé d'office, sans être imposé. */
+  defaultObjectId?: string;
   /** Vue établissement : acteur optionnel parmi les acteurs liés. */
   actorOptions?: Array<{ actorId: string; displayName: string }>;
   topics: Array<{ code: string; name: string }>;
@@ -68,7 +71,10 @@ export function CrmInteractionModal({
   const [kind, setKind] = useState<string>('call');
   // §66 — établissement REQUIS : si l'acteur n'a QU'UN établissement, il est pré-sélectionné ;
   // sinon le placeholder « — Établissement — » force un choix explicite (plus de « Général »).
-  const [ctx, setCtx] = useState<string>(() => (contexts && contexts.length === 1 ? contexts[0].objectId : ''));
+  const [ctx, setCtx] = useState<string>(() => {
+    if (contexts?.some((object) => object.objectId === defaultObjectId)) return defaultObjectId ?? '';
+    return contexts && contexts.length === 1 ? contexts[0].objectId : '';
+  });
   const [pickedActor, setPickedActor] = useState<string>('');
   const [topicCode, setTopicCode] = useState<string>('');
   const [sentimentCode, setSentimentCode] = useState<string>('');

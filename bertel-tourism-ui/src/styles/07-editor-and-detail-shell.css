@@ -20,90 +20,18 @@
   display: grid;
   gap: 1.1rem;
   width: 100%;
-  /* Default accent — keyed to brand teal; per-type classes override below. */
+  /* Commandes, liens et sélections : couleur de l'organisation, quel que soit le type. */
   --accent: var(--theme-primary);
-  --accent-deep: #0d4f4e;
+  --accent-deep: color-mix(in srgb, var(--theme-primary) 75%, black);
   --accent-tint: var(--teal-tint);
 }
 
-.object-detail-view.acc-teal {
-  --accent: #176b6a;
-  --accent-deep: #0d4f4e;
-  --accent-tint: rgba(23, 107, 106, 0.08);
-}
-
-.object-detail-view.acc-orange {
-  --accent: #c96d3b;
-  --accent-deep: #93501f;
-  --accent-tint: rgba(201, 109, 59, 0.10);
-}
-
-.object-detail-view.acc-blue {
-  --accent: #1e7491;
-  --accent-deep: #0e5872;
-  --accent-tint: rgba(30, 116, 145, 0.10);
-}
-
-.object-detail-view.acc-green {
-  --accent: #2a7a45;
-  --accent-deep: #1a5a30;
-  --accent-tint: rgba(42, 122, 69, 0.10);
-}
-
-.object-detail-view.acc-plum {
-  --accent: #6c4f8a;
-  --accent-deep: #4d3866;
-  --accent-tint: rgba(108, 79, 138, 0.10);
-}
-
-.object-detail-view.acc-rust {
-  --accent: #a45330;
-  --accent-deep: #7a3b20;
-  --accent-tint: rgba(164, 83, 48, 0.10);
-}
-
-/* ─── Full-page object editor accents (same palette as detail view) ─────── */
+/* ─── Full-page object editor accents (same as detail view) ─────────────── */
 
 .object-editor {
   --accent: var(--theme-primary);
-  --accent-deep: #0d4f4e;
+  --accent-deep: color-mix(in srgb, var(--theme-primary) 75%, black);
   --accent-tint: var(--teal-tint);
-}
-
-.object-editor.acc-teal {
-  --accent: #176b6a;
-  --accent-deep: #0d4f4e;
-  --accent-tint: rgba(23, 107, 106, 0.08);
-}
-
-.object-editor.acc-orange {
-  --accent: #c96d3b;
-  --accent-deep: #93501f;
-  --accent-tint: rgba(201, 109, 59, 0.10);
-}
-
-.object-editor.acc-blue {
-  --accent: #1e7491;
-  --accent-deep: #0e5872;
-  --accent-tint: rgba(30, 116, 145, 0.10);
-}
-
-.object-editor.acc-green {
-  --accent: #2a7a45;
-  --accent-deep: #1a5a30;
-  --accent-tint: rgba(42, 122, 69, 0.10);
-}
-
-.object-editor.acc-plum {
-  --accent: #6c4f8a;
-  --accent-deep: #4d3866;
-  --accent-tint: rgba(108, 79, 138, 0.10);
-}
-
-.object-editor.acc-rust {
-  --accent: #a45330;
-  --accent-deep: #7a3b20;
-  --accent-tint: rgba(164, 83, 48, 0.10);
 }
 
 /* Object edit route — fill main column edge-to-edge, no workspace padding */
@@ -181,7 +109,7 @@
 }
 
 .drawer-detail-tab__count {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--ink-3);
   background: var(--surface-2);
@@ -202,7 +130,7 @@
 }
 
 .detail-section__link {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--ink-2);
   background: none;
@@ -211,6 +139,14 @@
   text-decoration: underline;
   text-underline-offset: 0.16em;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .detail-section__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 .detail-hero--mosaic {
@@ -301,7 +237,7 @@
   font-weight: 800;
   color: #fffdf8;
   background: rgba(24, 49, 59, 0.48);
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 
 .detail-hero__location-pill {
@@ -315,7 +251,7 @@
   padding: 0.28rem 0.55rem;
   border-radius: 999px;
   background: rgba(255, 253, 248, 0.92);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: #17393e;
   max-width: calc(100% - 1rem);
@@ -324,7 +260,7 @@
 .detail-hero__media-count {
   margin: 0.45rem 0 0;
   padding: 0 0.15rem;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -360,12 +296,12 @@
 .detail-rooms-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
 }
 
 .detail-rooms-table thead th {
   text-align: left;
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -388,7 +324,7 @@
 .detail-rooms-table tbody td strong {
   display: block;
   font-family: var(--font-display), sans-serif;
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   color: var(--ink);
   font-weight: 600;
   letter-spacing: -0.005em;
@@ -459,7 +395,7 @@
     .detail-rooms-table td[data-label]::before {
       content: attr(data-label);
       content: attr(data-label) / "";
-      font: 600 0.72rem/1.4 var(--font-sans), sans-serif;
+      font: 600 0.75rem/1.4 var(--font-sans), sans-serif;
       color: var(--ink-3);
     }
   }
@@ -490,7 +426,7 @@
 .detail-mice__name {
   margin: 0;
   font-family: var(--font-display), sans-serif;
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   color: var(--ink);
 }
@@ -499,7 +435,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 0.7rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
   font-family: var(--font-mono), monospace;
 }
@@ -525,7 +461,7 @@
   gap: 0.75rem;
   padding: 0.5rem 0;
   border-bottom: 1px dashed var(--line-soft);
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
 }
 
 .detail-tariff-row:last-child {
@@ -544,13 +480,13 @@
 }
 
 .detail-tariff-row__sub {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 
 .detail-tariff-row__amount {
   font-family: var(--font-display), sans-serif;
-  font-size: 0.96rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -559,7 +495,7 @@
 .detail-tariff-row__amount small {
   font-family: var(--font-sans), sans-serif;
   font-weight: 500;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 
@@ -576,7 +512,7 @@
 .detail-week-grid > div {
   background: var(--surface);
   padding: 0.5rem 0.75rem;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -584,7 +520,7 @@
 
 .detail-week-grid__head {
   background: var(--bg-tint);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -595,14 +531,14 @@
   background: var(--bg-tint);
   font-weight: 600;
   color: var(--ink);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
 }
 
 .detail-week-grid__day small {
   display: block;
   color: var(--ink-3);
   font-weight: 500;
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
 }
 
@@ -612,7 +548,7 @@
 
 .detail-week-grid__slot {
   font-family: var(--font-mono), monospace;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--ink);
   letter-spacing: 0.02em;
 }
@@ -691,7 +627,7 @@
   background: var(--surface);
   color: var(--ink-2);
   box-shadow: var(--shadow-s);
-  font: 700 11px var(--font-sans), sans-serif;
+  font: 700 0.75rem var(--font-sans), sans-serif;
   cursor: pointer;
 }
 
@@ -700,7 +636,7 @@
 }
 
 .detail-itinerary-hero__map .maplibregl-ctrl-attrib {
-  font: 10px var(--font-sans), sans-serif;
+  font: 12px var(--font-sans), sans-serif;
 }
 
 .detail-itinerary-hero__map .maplibregl-ctrl-attrib-button {
@@ -867,7 +803,7 @@
 
 .detail-itinerary-stages__heading :is(h2, h3) {
   margin: 0;
-  font: 600 15px/1.5 var(--font-display), sans-serif;
+  font: 600 0.875rem/1.5 var(--font-display), sans-serif;
   letter-spacing: -0.3px;
   color: var(--ink);
 }
@@ -882,7 +818,7 @@
   border-radius: var(--radius-pill);
   background: var(--accent-tint, var(--green-soft));
   color: var(--accent-deep, var(--acc-iti));
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 

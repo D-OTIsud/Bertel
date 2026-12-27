@@ -43,6 +43,23 @@ describe('ResultsList', () => {
     expect(screen.queryByText(/Établissements labellisés/)).toBeNull();
   });
 
+  it('en pleine largeur, nomme les colonnes au-dessus des fiches (audit 3.2)', () => {
+    const { container } = renderResultsList({ cards: [makeCard({ id: 'a' })] });
+    const header = container.querySelector('.explorer-result-columns');
+    expect(header).toHaveAttribute('aria-hidden', 'true');
+    expect(header).toHaveTextContent('FicheÉtatDétailsTags');
+  });
+
+  it('propose « Effacer les filtres » quand aucune fiche ne correspond (audit 3.2)', () => {
+    renderResultsList({ cards: [] });
+    expect(screen.getByRole('button', { name: 'Effacer les filtres' })).toBeInTheDocument();
+  });
+
+  it('accorde le compteur : « 1 fiche » (audit §4)', () => {
+    renderResultsList({ cards: [makeCard({ id: 'a' })] });
+    expect(screen.getByText('1 fiche')).toBeInTheDocument();
+  });
+
   it('shows the corpus total (totalCount) in the header, not just the loaded card count', () => {
     // Infinite scroll: only 2 cards are loaded but the corpus has 137 — the header must
     // announce the real total, matching the map, not the number of loaded rows.

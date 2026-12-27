@@ -12,6 +12,7 @@ jest.mock('../../hooks/useExplorerQueries', () => ({
   useExplorerSelectionCardsQuery: () => ({ data: noSelectionCards, isFetching: false }),
 }));
 jest.mock('../../utils/fly-to-selection', () => ({ flyStarToSelection: jest.fn() }));
+jest.mock('../../hooks/useTypeFacts', () => ({ useTypeFacts: () => ({}) }));
 
 function card(id: string): ObjectCard {
   return {

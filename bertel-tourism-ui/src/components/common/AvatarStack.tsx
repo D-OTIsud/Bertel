@@ -14,7 +14,7 @@ export function AvatarStack({ people }: AvatarStackProps) {
   }
 
   return (
-    <div className="avatar-stack" aria-label={`${people.length} utilisateurs presents`}>
+    <div className="avatar-stack" aria-label={`${people.length} utilisateurs présents`}>
       {visiblePeople.map((person) => (
         <span
           key={person.userId}

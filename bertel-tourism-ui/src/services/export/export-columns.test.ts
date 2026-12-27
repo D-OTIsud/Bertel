@@ -19,9 +19,18 @@ describe('helpers du registre (§208)', () => {
       openingToText({
         label: 'Haute saison', slots: ['09:00–12:00'], weekdays: ['Lundi'],
         weekdaySlots: [{ weekday: 'Lun–Ven', slots: ['09:00–12:00', '14:00–18:00'] }, { weekday: 'Sam', slots: ['09:00–12:00'] }],
-        details: ['Fermé jours fériés'], season: '', allYears: false, startDate: '2026-06-01', endDate: '2026-09-30',
+        details: ['Fermé jours fériés'], season: '', allYears: false, recurrence: 'fixed', isClosure: false, startDate: '2026-06-01', endDate: '2026-09-30',
       }),
     ).toBe('Haute saison — 01/06/2026 → 30/09/2026 — Lun–Ven 09:00–12:00, 14:00–18:00 · Sam 09:00–12:00 — Fermé jours fériés');
+  });
+  it('openingToText écrit « ouvert » pour un jour ouvert sans heures', () => {
+    expect(
+      openingToText({
+        label: 'Haute saison', slots: [], weekdays: ['Lundi', 'Mardi'],
+        weekdaySlots: [{ weekday: 'Lundi', slots: [] }, { weekday: 'Mardi', slots: ['09:00–12:00'] }],
+        details: [], season: '', allYears: true, recurrence: 'always', isClosure: false, startDate: '', endDate: '',
+      }),
+    ).toBe("Haute saison — Toute l'année — Lundi ouvert · Mardi 09:00–12:00");
   });
   it('namedList résout name→label→code (readNamedValue) et joint', () => {
     expect(namedList([{ name: 'Wi-Fi' }, { label: 'Piscine' }, { code: 'raw_code' }])).toBe('Wi-Fi | Piscine | raw_code');

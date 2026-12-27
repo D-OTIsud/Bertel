@@ -59,17 +59,20 @@ type EventTemporal = {
   };
 };
 
-function eventClock(value: unknown) {
-  let zone = typeof value === 'string' && /^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(value)
-    ? value : DEFAULT_ZONE;
-  const formatter = () => new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'longOffset' });
-  let offsets: Intl.DateTimeFormat;
+/** The venue's IANA zone, or La Réunion when it is missing or unknown. */
+export function businessTimeZone(value: unknown): string {
+  if (typeof value !== 'string' || !/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(value)) return DEFAULT_ZONE;
   try {
-    offsets = formatter();
+    new Intl.DateTimeFormat('en-GB', { timeZone: value });
+    return value;
   } catch {
-    zone = DEFAULT_ZONE;
-    offsets = formatter();
+    return DEFAULT_ZONE;
   }
+}
+
+function eventClock(value: unknown) {
+  const zone = businessTimeZone(value);
+  const offsets = new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'longOffset' });
   function offsetAt(ms: number): number {
     const name = offsets.formatToParts(ms).find(part => part.type === 'timeZoneName')?.value;
     if (name === 'GMT') return 0;

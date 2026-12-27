@@ -18,7 +18,7 @@
   align-items: center;
   gap: 0.6rem;
   color: var(--ink-3);
-  font-size: 0.86rem;
+  font-size: 0.875rem;
 }
 
 .detail-opening-date > svg {
@@ -27,8 +27,14 @@
 
 .detail-opening-info {
   color: var(--ink-3);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   line-height: 1.4;
+}
+
+.detail-opening-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.detail-opening-actions > a { text-decoration: none; }
+@media (pointer: coarse) {
+  .detail-opening-actions > * { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 .detail-opening-hero {
@@ -102,7 +108,7 @@
   border-radius: 5px;
   background: var(--theme-primary);
   color: #fffdf8;
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 900;
   letter-spacing: 0.04em;
   padding: 0.28rem 0.42rem;
@@ -111,14 +117,14 @@
 
 .detail-opening-period__today {
   font-family: var(--font-display), sans-serif;
-  font-size: 1.2rem;
+  font-size: 1.125rem;
   font-weight: 800;
   color: var(--ink, #17393e);
 }
 
 .detail-opening-period__meta {
   color: var(--ink-3);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
 }
 
 .detail-opening-period__week {
@@ -130,7 +136,7 @@
   min-height: 44px;
   padding: 0.75rem 0;
   color: var(--theme-primary);
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   font-weight: 800;
   line-height: 1.5;
   cursor: pointer;
@@ -145,7 +151,7 @@
   width: 100%;
   margin-bottom: 0.6rem;
   border-collapse: collapse;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
 }
 
 .detail-opening-day th,
@@ -363,7 +369,7 @@
 .workspace-tooltip__trigger:hover,
 .workspace-tooltip__trigger:focus-visible {
   background: rgba(24, 49, 59, 0.08);
-  color: var(--text-main);
+  color: var(--text);
 }
 
 .workspace-tooltip__bubble {
@@ -377,7 +383,7 @@
   border-radius: 0.5rem;
   background: #fff;
   box-shadow: 0 12px 28px rgb(15 23 42 / 16%);
-  color: var(--text-main);
+  color: var(--text);
   font-size: 0.78rem;
   line-height: 1.35;
   opacity: 0;
@@ -447,7 +453,7 @@
   border: 1px solid rgba(24, 49, 59, 0.18);
   border-radius: 0.6rem;
   background: #fff;
-  color: var(--text-main);
+  color: var(--text);
   font-size: 0.875rem;
 }
 
@@ -633,12 +639,12 @@
 
 .detail-gallery-modal__meta strong {
   font-family: var(--font-display), sans-serif;
-  font-size: 0.98rem;
+  font-size: 1rem;
 }
 
 .detail-gallery-modal__meta span {
   color: rgba(255, 253, 248, 0.68);
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
 }
 
 .detail-gallery-modal__thumbs {

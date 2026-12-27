@@ -15,6 +15,8 @@ interface DeepObjectPayload {
   actors?: unknown;
   organizations?: unknown;
   parent_objects?: unknown;
+  /** For a published record, the state its Explorer card shows. Absent or null = unknown. */
+  open_now?: unknown;
 }
 
 /**
@@ -57,6 +59,7 @@ export function normalizeObjectDetailPayload(payload: unknown, fallbackObjectId:
       actors: readArray(objectPayload.actors).length > 0 ? objectPayload.actors : payload.actors,
       organizations: readArray(payload.organizations).length > 0 ? payload.organizations : objectPayload.organizations,
       parent_objects: readArray(payload.parent_objects),
+      ...(typeof payload.open_now === 'boolean' ? { open_now: payload.open_now } : {}),
       deep_data: true,
     };
 

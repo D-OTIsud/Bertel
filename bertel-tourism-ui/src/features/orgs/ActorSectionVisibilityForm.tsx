@@ -62,6 +62,9 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
 
   const floor = matrixQuery.data?.floorModules ?? [];
   const masked = matrixQuery.data?.maskedModules ?? [];
+  // Photos fermées par la plateforme : une phrase plus bas, pas un interrupteur verrouillé.
+  const photosClosed = floor.includes('media');
+  const listed = photosClosed ? rubrics.filter((rubric) => rubric.id !== 'photos') : rubrics;
 
   const toggle = useMutation({
     mutationFn: ({ moduleId, visible }: { moduleId: string; visible: boolean }) =>
@@ -95,7 +98,6 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
             </option>
           ))}
         </select>
-        <span className="muted">Chaque type de fiche a ses propres rubriques, et son propre réglage.</span>
       </div>
 
       {matrixQuery.isLoading && (
@@ -124,6 +126,7 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
       <div>
         <h3 className="perm-group__head">Rubriques · {TYPE_LABEL[objectType] ?? objectType}</h3>
         <span className="muted">
+          Cochez les rubriques que le prestataire peut remplir ; une rubrique décochée disparaît de son portail.
           Chaque changement s’applique immédiatement à tous les prestataires de ce type de fiche.
         </span>
       </div>
@@ -134,7 +137,7 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
         // sourdine), même écran de réglages. Inventer des classes ici les aurait laissées
         // sans style.
         <ul className="perm-list">
-          {rubrics.map((rubric) => {
+          {listed.map((rubric) => {
             // Le plancher passe AVANT le masque : un module du plancher n'est pas « fermé
             // par l'office », il est hors de portée — et le rouvrir échouerait en 22023.
             const locked = floor.includes(rubric.module);
@@ -151,13 +154,15 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
                 />
                 <label htmlFor={`asv-${rubric.id}`} className="perm-row__label">
                   {rubric.title}
-                  <span className="perm-inherit">
-                    {locked
-                      ? 'verrouillé — cette rubrique reste à l’office'
-                      : visible
-                        ? 'le prestataire peut la remplir'
-                        : 'fermée — le prestataire ne la voit pas'}
-                  </span>
+                  {(locked || !visible || rubric.id === 'photos') && (
+                    <span className="perm-inherit">
+                      {locked
+                        ? 'réservée à l’office'
+                        : !visible
+                          ? 'masquée'
+                          : 'ajout et modification seulement quand la plateforme ouvre la galerie'}
+                    </span>
+                  )}
                 </label>
               </li>
             );
@@ -166,8 +171,7 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
       )}
 
       {/* Le reste de la fiche. L'agent doit savoir qu'il existe — sinon il cherchera où ouvrir
-          les photos ou la publication. La gestion interne n'est jamais visible ; les photos, elles,
-          ne se règlent pas ICI mais le portail peut les montrer ou les faire gérer. */}
+          les photos ou la publication. */}
       <div className="field-block">
         <h3 className="perm-group__head">Hors de ces réglages</h3>
         {/* Même vocabulaire de liste que les interrupteurs ci-dessus (`perm-list`) : un <ul>
@@ -183,11 +187,13 @@ export function ActorSectionVisibilityForm({ orgId }: { orgId: string }) {
               identifiants de synchronisation, diffusion, relations et sous-lieux.
             </span>
           </li>
-          <li>
-            <strong>Photos</strong>
-            <br />
-            <span className="muted">La consultation ou la gestion des photos est définie séparément.</span>
-          </li>
+          {photosClosed && (
+            <li>
+              <strong>Photos</strong>
+              <br />
+              <span className="muted">Non proposées aux prestataires sur la plateforme.</span>
+            </li>
+          )}
         </ul>
       </div>
     </div>

@@ -44,7 +44,7 @@ describe('SubjectResolver', () => {
     const input = screen.getByLabelText(/Identifiant du sujet/i);
     fireEvent.change(input, { target: { value: 'pas-un-uuid' } });
     expect(onResolved).toHaveBeenLastCalledWith('');
-    expect(screen.getByText(/Format d'UUID invalide/i)).toBeInTheDocument();
+    expect(screen.getByText(/36 caractères attendus/)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: ACTOR.id } });
     expect(onResolved).toHaveBeenLastCalledWith(ACTOR.id);
   });

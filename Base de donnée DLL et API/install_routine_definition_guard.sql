@@ -53,6 +53,22 @@
 \ir ../supabase/migrations/20261223170000_checked_list_items.sql
 \ir ../bertel-tourism-ui/tests/sql/checked-list-items.sql
 
+\echo '== The record page says open or closed like the Explorer card =='
+\ir ../supabase/migrations/20261225091000_deep_data_open_now.sql
+\ir tests/test_deep_data_open_now.sql
+
+\echo '== A period that names no day is unknown, not closed =='
+\ir ../supabase/migrations/20261225120000_opening_unknown_without_days.sql
+\ir tests/test_opening_unknown_without_days.sql
+
+\echo '== The record page receives the days marked closed =='
+\ir ../supabase/migrations/20261225121000_opening_closed_days.sql
+\ir tests/test_opening_closed_days.sql
+
+\echo '== A shared list is signed with its own organisation, or with nobody =='
+\ir ../supabase/migrations/20261226090000_public_list_publisher.sql
+\ir tests/test_public_list_publisher.sql
+
 DO $guard_final_state$
 BEGIN
   IF (SELECT count(*) FROM pg_catalog.pg_event_trigger

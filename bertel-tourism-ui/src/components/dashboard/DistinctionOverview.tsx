@@ -59,7 +59,7 @@ export function DistinctionOverview({ data }: Props) {
       </div>
 
       <div className="distinction-overview__hero">
-        <strong className="distinction-overview__pct">{data.distinction_pct} %</strong>
+        <strong className="distinction-overview__pct">{data.distinction_pct.toLocaleString('fr-FR')} %</strong>
         <span className="distinction-overview__sub">
           {data.with_distinction.toLocaleString('fr-FR')} objets distingués
           {' / '}

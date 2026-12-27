@@ -3,6 +3,7 @@ import { Chip, ChipSet, Fs, StatCard } from '../primitives';
 import { SectionApplicabilitySwitch } from '../primitives/SectionApplicabilitySwitch';
 import { canEditVisitorInformation, sustainabilityScope } from '../section-applicability';
 import type { SectionProps } from './section-types';
+import { usePrinting } from '../primitives/usePrinting';
 import type {
   ObjectWorkspaceSustainabilityAction,
   ObjectWorkspaceSustainabilityCategory,
@@ -29,6 +30,7 @@ export function SectionSustainability({ editor, archetype, folded, permissions }
   const module = editor.draft.sustainability;
   const visitorInformation = editor.draft.visitorInformation;
   const scope = sustainabilityScope(editor.draft);
+  const printing = usePrinting();
   const [expandedByCategory, setExpandedByCategory] = useState<Record<string, boolean>>(() =>
     initialExpandedByCategory(module.categories),
   );
@@ -118,7 +120,7 @@ export function SectionSustainability({ editor, archetype, folded, permissions }
 
           {module.categories.map((category, index) => {
             const localSelected = category.actions.filter((a) => a.selected).length;
-            const isOpen = expandedByCategory[category.id] ?? false;
+            const isOpen = printing || (expandedByCategory[category.id] ?? false);
             const panelId = `sust-cat-${category.id}`;
 
             return (

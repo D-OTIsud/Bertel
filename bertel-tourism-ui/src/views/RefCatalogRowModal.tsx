@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueries } from '@tanstack/react-query';
 import { Modal } from '../components/common/Modal';
 import {
-  buildCatalogFieldSpec, buildRowKey, formatRowLabel, rowKeyString,
+  buildCatalogFieldSpec, buildRowKey, catalogFieldLabel, formatRowLabel, rowKeyString,
   type CatalogField,
 } from '../features/settings/catalog-fields';
 import { getRefCatalog, upsertRefRow, type RefCatalogDetail } from '../services/ref-catalogs';
@@ -158,8 +158,8 @@ export function RefCatalogRowModal({ catalog, row, open, onOpenChange, onSaved }
       title={row ? 'Modifier la valeur' : 'Ajouter une valeur'}
       footer={
         <>
-          <button type="button" onClick={() => onOpenChange(false)}>Annuler</button>
-          <button type="button" onClick={() => save.mutate()} disabled={save.isPending}>
+          <button type="button" className="ghost-button" onClick={() => onOpenChange(false)}>Annuler</button>
+          <button type="button" className="primary-button" onClick={() => save.mutate()} disabled={save.isPending}>
             Enregistrer
           </button>
         </>
@@ -168,7 +168,7 @@ export function RefCatalogRowModal({ catalog, row, open, onOpenChange, onSaved }
       {error && <p role="alert" className="form-error">{error}</p>}
       {fields.map((field) => (
         <div key={field.name} className="field-block">
-          <label htmlFor={`catalog-field-${field.name}`}>{field.name}</label>
+          <label htmlFor={`catalog-field-${field.name}`}>{catalogFieldLabel(field.name)}</label>
           {renderControl(field, draft[field.name],
             (value) => setDraft((current) => ({ ...current, [field.name]: value })),
             optionsByTarget.get(field.target ?? ''))}
@@ -184,7 +184,7 @@ export function RefCatalogRowModal({ catalog, row, open, onOpenChange, onSaved }
                   <label htmlFor={`i18n-${field.name}-${lang.code}`}>{lang.label}</label>
                   <input
                     id={`i18n-${field.name}-${lang.code}`}
-                    aria-label={`${field.name} — ${lang.label}`}
+                    aria-label={`${catalogFieldLabel(field.name)} — ${lang.label}`}
                     value={String(
                       (draft[`${field.name}_i18n`] as Record<string, string>)?.[lang.code] ?? '')}
                     placeholder={String(draft[field.name] ?? '')}
@@ -222,7 +222,7 @@ function renderControl(
   const id = `catalog-field-${field.name}`;
   if (field.kind === 'boolean') {
     return <input id={id} type="checkbox" checked={Boolean(value)} disabled={field.locked}
-      aria-label={field.name} onChange={(e) => onChange(e.target.checked)} />;
+      aria-label={catalogFieldLabel(field.name)} onChange={(e) => onChange(e.target.checked)} />;
   }
   if (field.kind === 'reference') {
     return renderReferenceSelect(field, value, onChange, refState);
@@ -230,7 +230,7 @@ function renderControl(
   if (field.kind === 'select') {
     const list = (field.options ?? []).map((o) => ({ value: o, label: o }));
     return (
-      <select id={id} value={String(value ?? '')} disabled={field.locked} aria-label={field.name}
+      <select id={id} value={String(value ?? '')} disabled={field.locked} aria-label={catalogFieldLabel(field.name)}
         onChange={(e) => onChange(e.target.value)}>
         <option value="">—</option>
         {list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -239,7 +239,7 @@ function renderControl(
   }
   const inputType = field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text';
   return <input id={id} type={inputType} value={String(value ?? '')} disabled={field.locked}
-    aria-label={field.name} onChange={(e) => onChange(e.target.value)} />;
+    aria-label={catalogFieldLabel(field.name)} onChange={(e) => onChange(e.target.value)} />;
 }
 
 /**
@@ -273,7 +273,7 @@ function renderReferenceSelect(
   return (
     <>
       <select id={id} value={stringValue} disabled={field.locked || isLoading}
-        aria-label={field.name} aria-busy={isLoading}
+        aria-label={catalogFieldLabel(field.name)} aria-busy={isLoading}
         onChange={(e) => onChange(e.target.value)}>
         <option value="">—</option>
         {!hasCurrentInList && <option value={stringValue}>{fallbackLabel}</option>}
@@ -282,7 +282,7 @@ function renderReferenceSelect(
       {isLoading && <span role="status" className="field-block__hint">Chargement…</span>}
       {isError && (
         <span role="alert" className="field-block__error">
-          Impossible de charger les valeurs de reference.
+          Impossible de charger les valeurs de référence.
         </span>
       )}
     </>
@@ -293,15 +293,15 @@ function renderReferenceSelect(
  *  jamais remonter à l'utilisateur. Couvre aussi bien les échecs d'ECRITURE (upsert/delete/
  *  reorder) que de LECTURE (list_ref_catalogs/get_ref_catalog) — FORBIDDEN et UNKNOWN_CATALOG
  *  sont levés par les cinq RPC, revue T9 constat 1. */
-export function humaniseCatalogError(message: string): string {
+export function humaniseCatalogError(message: string, access: 'read' | 'write' = 'write'): string {
   if (message.includes('FORBIDDEN')) return 'Accès réservé aux super-administrateurs.';
   if (message.includes('UNKNOWN_CATALOG')) return 'Ce catalogue est introuvable.';
   if (message.includes('LOCKED_CATALOG')) return 'Ce catalogue est en lecture seule.';
   if (message.includes('CODE_IMMUTABLE')) return "Le code d'une valeur existante ne se change pas.";
-  if (message.includes('STILL_REFERENCED')) return 'Cette valeur est utilisee par des fiches.';
-  if (message.includes('ROW_NOT_FOUND')) return 'Cette valeur a ete supprimee entre-temps.';
+  if (message.includes('STILL_REFERENCED')) return 'Cette valeur est utilisée par des fiches.';
+  if (message.includes('ROW_NOT_FOUND')) return 'Cette valeur a été supprimée entre-temps.';
   if (message.includes('REQUIRED_HIDDEN_COLUMN')) return 'Une information obligatoire manque.';
-  if (message.includes('UNKNOWN_COLUMN')) return 'Ce champ ne peut pas etre enregistre ici.';
-  if (message.includes('INCOMPLETE_ORDER')) return 'La liste a change : rechargez avant de reordonner.';
-  return "L'enregistrement a echoue.";
+  if (message.includes('UNKNOWN_COLUMN')) return 'Ce champ ne peut pas être enregistré ici.';
+  if (message.includes('INCOMPLETE_ORDER')) return 'La liste a changé : rechargez avant de réordonner.';
+  return access === 'read' ? 'Le chargement a échoué.' : 'L’enregistrement a échoué.';
 }

@@ -49,7 +49,7 @@ export function ProfileDrawer({ open, onOpenChange }: ProfileDrawerProps) {
   const liveMembers = useUiStore((state) => state.liveMembers);
   const [editOpen, setEditOpen] = useState(false);
 
-  const userLabel = userName || 'Equipe Bertel';
+  const userLabel = userName || 'Équipe Bertel';
   const initials = initialsFromName(userLabel);
   const roleLabel = resolveUserRoleLabel(role, adminRank);
   const roleTone = resolveUserRoleTone(role);

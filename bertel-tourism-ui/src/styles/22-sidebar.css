@@ -1,27 +1,20 @@
 /* ============================================================
-   App sidebar — expand-on-hover overlay (sidebar redesign 2026-06-22)
-   Rail stays 64px in the .app-shell grid track (no reflow); the panel
-   grows to --sidebar-w-expanded on hover/focus-within and floats over
-   the workspace. Pure CSS, Bertel tokens only, no new dependency.
+   App sidebar — un rail nommé : icône et libellé toujours visibles (3.1),
+   sans expansion au survol. Pure CSS, Bertel tokens only.
    ============================================================ */
-:root {
-  --sidebar-w-expanded: 280px; /* matches the `rail` spacing token */
-}
-
 .app-sidebar {
   position: relative;
   width: var(--sidebar-w);
   height: 100%;
-  /* above the TopBar header (z-40) so the expanded panel floats over it instead
-     of slipping under it; still below drawers/dialogs (>=50). */
+  /* above the TopBar header (z-40), below drawers/dialogs (>=50). */
   z-index: 45;
 }
 
-/* D12 : < 768px le rail (64px) mangeait le viewport — masqué ; le bouton Menu
+/* D12 : < 768px le rail mangeait le viewport — masqué ; le bouton Menu
    de la TopBar (md:hidden, même seuil) ouvre le tiroir MobileNavDrawer.
    UX-07 : même seuil pour la grille du shell — sans ça .app-shell garde ses
    deux colonnes `var(--sidebar-w) minmax(0, 1fr)` et le viewport se place tout
-   seul dans la première (64px), même rail masqué. */
+   seul dans la première, même rail masqué. */
 @media (max-width: 767px) {
   .app-sidebar { display: none; }
 
@@ -74,37 +67,23 @@
 
 .app-sidebar__panel {
   position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: var(--sidebar-w);
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
-  padding: 14px 12px;
+  gap: 2px;
+  padding: 12px 4px;
   background: var(--surface);
   border-right: 1px solid var(--line);
-  overflow: hidden;
-  transition: box-shadow 200ms ease;
-}
-
-/* :has(:focus-visible), not :focus-within — a mouse click leaves focus on the
-   clicked link/button; :focus-within would hold the panel open after the pointer
-   leaves. :focus-visible only matches keyboard focus, so the panel collapses on
-   pointer-out yet still expands for keyboard navigation (accessibility). */
-.app-sidebar__panel:hover,
-.app-sidebar__panel:has(:focus-visible) {
-  width: var(--sidebar-w-expanded);
-  box-shadow: var(--shadow-m);
-  border-radius: 0 14px 14px 0;
+  /* Petite hauteur : le rail défile au lieu de couper ses dernières entrées. */
+  overflow: hidden auto;
 }
 
 .app-sidebar__brand {
   display: flex;
-  align-items: center;
-  height: 40px;
-  margin-bottom: 10px;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 8px;
 }
 
 .app-sidebar__logo {
@@ -131,23 +110,29 @@
 .app-sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.app-sidebar__item {
+.app-sidebar__item,
+.app-sidebar__profile {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  height: 40px;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 4px 0;
   border-radius: 11px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
+  text-align: center;
   background: transparent;
   border: 0;
   cursor: pointer;
-  text-align: left;
   text-decoration: none;
   transition: background-color 150ms ease, color 150ms ease;
+}
+.app-sidebar__item {
+  color: var(--ink-3);
 }
 .app-sidebar__item:hover {
   background: var(--surface-2);
@@ -166,7 +151,7 @@
 .app-sidebar__iconbox {
   position: relative;
   width: 40px;
-  height: 40px;
+  height: 24px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -176,40 +161,30 @@
   height: 18px;
 }
 
-
-
 /* §120 — pastille numérique sobre sur l'entrée Modération (suggestions en attente). */
 .app-sidebar__badge {
   position: absolute;
-  top: 3px;
-  right: 1px;
-  min-width: 16px;
-  height: 16px;
+  top: -4px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   display: grid;
   place-items: center;
   border-radius: 999px;
   background: var(--accent-brand);
-  color: #fff;
-  font-size: 0.625rem;
+  color: var(--accent-brand-foreground);
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;
 }
 
 .app-sidebar__label {
-  opacity: 0;
-  transform: translateX(-6px);
-  transition: opacity 150ms ease, transform 150ms ease;
+  max-width: 100%;
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.2;
-}
-.app-sidebar__panel:hover .app-sidebar__label,
-.app-sidebar__panel:has(:focus-visible) .app-sidebar__label {
-  opacity: 1;
-  transform: translateX(0);
-  transition-delay: 60ms;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .app-sidebar__divider {
@@ -222,21 +197,11 @@
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .app-sidebar__profile {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  border-radius: 11px;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  overflow: hidden;
-  text-align: left;
   color: var(--ink);
-  transition: background-color 150ms ease;
 }
 .app-sidebar__profile:hover {
   background: var(--surface-2);
@@ -247,7 +212,7 @@
 }
 .app-sidebar__avatarbox {
   width: 40px;
-  height: 44px;
+  height: 32px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -273,8 +238,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-sidebar__panel,
-  .app-sidebar__label,
   .app-sidebar__item,
   .app-sidebar__profile {
     transition: none;

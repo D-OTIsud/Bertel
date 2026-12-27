@@ -293,7 +293,7 @@ export function ExportExcelModal({ open, onOpenChange }: { open: boolean; onOpen
               <ol>
                 <li>Notez ce bilan : {report.exported} / {report.requested}. Il disparaît à la fermeture.</li>
                 <li>Ouvrez le fichier Excel, feuille «&nbsp;Fiches&nbsp;».</li>
-                <li>Fermez cette fenêtre, puis comparez le fichier avec la sélection dans l'Explorateur.</li>
+                <li>Fermez cette fenêtre, puis comparez le fichier avec la sélection dans Explorer.</li>
               </ol>
               <button type="button" className="ghost-button" onClick={() => { setChecking(false); checkButtonRef.current?.focus(); }}>
                 Revenir au bilan

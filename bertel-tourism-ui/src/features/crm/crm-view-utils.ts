@@ -59,12 +59,20 @@ export function topicTintOf(code: string): number {
   return hash % TOPIC_TINT_COUNT;
 }
 
-/** Initiales d'affichage (2 premiers mots, préfixe de forme juridique ignoré). */
+const CIVILITY = '(?:M\\.|Mme|Mlle|Mr\\.?|M|Monsieur|Madame|Mademoiselle|Dr\\.?)';
+const LEADING_CIVILITY = new RegExp(`^${CIVILITY}(?:\\s+(?:et|&)\\s+${CIVILITY})?\\s+`, 'i');
+
+/** Nom sans civilité ni forme juridique en tête : ce qui distingue les personnes. */
+export function sortableName(name: string): string {
+  const bare = name.trim().replace(LEADING_CIVILITY, '').replace(/^(SARL|SAS|SCI|EARL|EI)\s+/i, '');
+  return bare || name.trim();
+}
+
+/** Initiales d'affichage (2 premiers mots, civilité et forme juridique ignorées). */
 export function initialsOf(name: string): string {
-  const initials = name
-    .replace(/^(SARL|SAS|SCI|EARL|EI)\s+/i, '')
+  const initials = sortableName(name)
     .split(/[\s'—-]+/)
-    .filter(Boolean)
+    .filter((word) => /\p{L}/u.test(word))
     .slice(0, 2)
     .map((word) => word[0])
     .join('')
@@ -137,6 +145,12 @@ export function dueBadgeClassOf(dueAt: string | null, status: string, now: Date 
   if (group === 'late') return 'late';
   if (group === 'today') return 'today';
   return '';
+}
+
+/** Jours calendaires écoulés depuis l'échéance (les jours sont comparés, pas les heures). */
+export function calendarDaysLate(dueAt: string, now: Date): number {
+  const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((day(now) - day(new Date(dueAt))) / 86_400_000);
 }
 
 /** JJ/MM/AAAA (fr-FR) ; null/invalide → '—' / valeur brute. */
@@ -260,6 +274,22 @@ export function interactionAuthorOf({
   source: string | null;
 }): string {
   return ownerName || interlocutorEmail || (source?.startsWith('import') ? 'Import initial' : 'Système');
+}
+
+/** Boîtes partagées : leur adresse dit plus que le nom qu'on en tirerait. */
+const SHARED_MAILBOXES: ReadonlySet<string> = new Set([
+  'accueil', 'admin', 'booking', 'bonjour', 'commercial', 'contact', 'direction', 'hello', 'info', 'infos', 'mail', 'reservation', 'reservations', 'resa',
+]);
+
+/** « jean.dupont@… » → « Jean Dupont » (audit 3.7) ; tout le reste est rendu tel quel. */
+export function readableAuthor(author: string): string {
+  const local = /^([^@\s]+)@[^@\s]+$/.exec(author)?.[1];
+  const parts = local?.split(/[._-]+/).filter(Boolean) ?? [];
+  const personal = parts.length >= 2 && parts.every((part) => /^\p{L}+$/u.test(part) && !SHARED_MAILBOXES.has(part.toLowerCase()));
+  if (!personal) return author;
+  return parts
+    .map((part) => (part.length === 1 ? `${part.toUpperCase()}.` : `${part[0].toUpperCase()}${part.slice(1).toLowerCase()}`))
+    .join(' ');
 }
 
 /** Raison standard du gating page-wide (no-write-trap) — permission write_crm_notes. */

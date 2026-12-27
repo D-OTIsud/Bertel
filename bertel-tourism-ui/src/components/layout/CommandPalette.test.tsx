@@ -51,7 +51,7 @@ describe('CommandPalette (D24)', () => {
   it('liste la navigation rôle-filtrée et navigue au clic', () => {
     useUiStore.setState({ commandPaletteOpen: true });
     renderPalette();
-    fireEvent.click(screen.getByRole('option', { name: /Dashboard/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Tableau de bord/ }));
     expect(pushMock).toHaveBeenCalledWith('/dashboard');
     expect(useUiStore.getState().commandPaletteOpen).toBe(false);
   });
@@ -61,7 +61,7 @@ describe('CommandPalette (D24)', () => {
     useUiStore.setState({ commandPaletteOpen: true });
     renderPalette();
     expect(screen.queryByRole('option', { name: /CRM/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /Dashboard/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Tableau de bord/ })).toBeInTheDocument();
   });
 
   it('filtre par saisie et recherche les fiches (tsvector via service, debounce)', async () => {
@@ -126,14 +126,14 @@ describe('CommandPalette (D24)', () => {
       let resolve!: (rows: unknown[]) => void;
       (searchPaletteObjects as jest.Mock).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
       renderPalette();
-      type('dash');
+      type('tableau');
       await advance(250);
-      const item = screen.getByRole('option', { name: /Dashboard/ });
+      const item = screen.getByRole('option', { name: /Tableau de bord/ });
       if (mode === 'clavier') key('ArrowDown');
       else fireEvent.mouseEnter(item);
-      await act(async () => resolve([{ id: 'HOT-2', name: 'Dash Hôtel', type: 'HOT' }]));
+      await act(async () => resolve([{ id: 'HOT-2', name: 'Hôtel du Tableau', type: 'HOT' }]));
       await advance(10);
-      expect(screen.getByRole('option', { name: /Dash Hôtel/ })).toBeVisible();
+      expect(screen.getByRole('option', { name: /Hôtel du Tableau/ })).toBeVisible();
       expect(item).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', item.id);
       key('Enter');
@@ -206,7 +206,7 @@ describe('CommandPalette (D24)', () => {
       const unregister = registerNavigationGuard(() => false);
       useUiStore.setState({ commandPaletteOpen: true });
       renderPalette();
-      fireEvent.click(screen.getByRole('option', { name: /Dashboard/ }));
+      fireEvent.click(screen.getByRole('option', { name: /Tableau de bord/ }));
       expect(pushMock).not.toHaveBeenCalled();
       expect(useUiStore.getState().commandPaletteOpen).toBe(true);
       unregister();
@@ -226,7 +226,7 @@ describe('CommandPalette (D24)', () => {
       const unregister = registerNavigationGuard(() => true);
       useUiStore.setState({ commandPaletteOpen: true });
       renderPalette();
-      fireEvent.click(screen.getByRole('option', { name: /Dashboard/ }));
+      fireEvent.click(screen.getByRole('option', { name: /Tableau de bord/ }));
       expect(pushMock).toHaveBeenCalledWith('/dashboard');
       unregister();
     });
@@ -234,7 +234,7 @@ describe('CommandPalette (D24)', () => {
     it('sans garde active, la navigation se fait normalement', () => {
       useUiStore.setState({ commandPaletteOpen: true });
       renderPalette();
-      fireEvent.click(screen.getByRole('option', { name: /Dashboard/ }));
+      fireEvent.click(screen.getByRole('option', { name: /Tableau de bord/ }));
       expect(pushMock).toHaveBeenCalledWith('/dashboard');
     });
   });

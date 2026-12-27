@@ -29,6 +29,9 @@ describe('ErasureResultPanel', () => {
       />,
     );
     expect(screen.getByText('Sujet supprimé')).toBeInTheDocument();
+    expect(screen.getByText('Suppression définitive')).toBeInTheDocument();
+    expect(screen.getByText('Numéro d’opération')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/operationId|\bdure\b|Compte auth/);
   });
 
   it('ne rend JAMAIS un titre de succès quand status=partial, même avec ok absent', () => {
@@ -174,7 +177,7 @@ describe('ErasureResultPanel', () => {
     expect(screen.getByText('request-ref')).toBeInTheDocument();
     expect(screen.queryByText('Sujet')).not.toBeInTheDocument();
     expect(screen.queryByText('Mode')).not.toBeInTheDocument();
-    expect(screen.queryByText('operationId')).not.toBeInTheDocument();
+    expect(screen.queryByText('Numéro d’opération')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reprendre le nettoyage de cette opération' }));
     expect(onResume).toHaveBeenCalledTimes(1);
   });

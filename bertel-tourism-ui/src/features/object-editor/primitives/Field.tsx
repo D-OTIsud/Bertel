@@ -8,6 +8,8 @@ interface FieldProps {
   /** Erreur inline : rend un <p role="alert"> et pose aria-invalid sur l'enfant. */
   error?: string;
   required?: boolean;
+  /** Reserved value: shown on screen, left out of the printed export. */
+  internal?: boolean;
   children: ReactNode;
 }
 
@@ -19,7 +21,7 @@ interface FieldProps {
  * Plafond : l'enfant doit transmettre id/aria-* à son contrôle natif
  * (Input/Textarea/Select le font) ; un contrôle composé prend `id` explicitement.
  */
-export function Field({ label, hint, error, required, children }: FieldProps) {
+export function Field({ label, hint, error, required, internal, children }: FieldProps) {
   const uid = useId();
   const inputId = `field-${uid}`;
   const hintId = hint ? `hint-${uid}` : undefined;
@@ -36,7 +38,7 @@ export function Field({ label, hint, error, required, children }: FieldProps) {
     : children;
 
   return (
-    <div className="field">
+    <div className="field" data-internal={internal || undefined}>
       <div className="field__label">
         <label htmlFor={inputId}>
           {label}

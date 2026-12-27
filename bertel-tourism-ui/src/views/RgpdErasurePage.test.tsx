@@ -110,7 +110,7 @@ function identity(userId: string, epoch = 1) {
 }
 
 function setUuidSubject() {
-  fireEvent.click(screen.getByText(/coller un UUID/i));
+  fireEvent.click(screen.getByRole('button', { name: /Je connais déjà l.identifiant/ }));
   fireEvent.change(screen.getByLabelText(/Identifiant du sujet/i), { target: { value: VALID_UUID } });
 }
 
@@ -1146,5 +1146,30 @@ describe('RgpdErasurePage', () => {
       await act(async () => start.resolve(reply(completedFor(requestId))));
       await waitFor(() => expect(toast.success).toHaveBeenCalled());
     });
+  });
+});
+
+// Audit 3.13 : mots simples et bouton inactif qui dit pourquoi.
+describe('RgpdErasurePage, mots simples', () => {
+  const jargon = /UUID|PII|cascade|\bdure\b|actor\.id/i;
+  beforeEach(() => { window.localStorage.clear(); identity(USER_A); });
+
+  it('dit pourquoi le bouton est inactif, puis ce qui va se passer', () => {
+    render(<RgpdErasurePage />);
+    const submit = screen.getByRole('button', { name: 'Anonymiser le sujet' });
+    expect(submit).toBeDisabled();
+    expect(submit).toHaveAccessibleDescription('Choisissez d’abord le sujet à effacer.');
+    setUuidSubject();
+    expect(submit).toBeEnabled();
+    expect(submit).toHaveAccessibleDescription('Action journalisée. Une confirmation sera demandée.');
+  });
+
+  it('ne montre aucun jargon technique, dans les deux modes', () => {
+    const { container } = render(<RgpdErasurePage />);
+    expect(container.textContent).not.toMatch(jargon);
+    fireEvent.click(screen.getByRole('radio', { name: /Supprimer définitivement/ }));
+    expect(container.textContent).not.toMatch(jargon);
+    fireEvent.click(screen.getByRole('button', { name: /Je connais déjà l.identifiant/ }));
+    expect(container.textContent).not.toMatch(jargon);
   });
 });

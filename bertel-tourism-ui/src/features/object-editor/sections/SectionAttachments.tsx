@@ -17,7 +17,7 @@ import { appendCreatedOption } from './membership-edit';
 export function SectionAttachments({ editor, folded, objectId = '' }: SectionProps) {
   const relationships = editor.draft.relationships;
   const memberships = editor.draft.memberships;
-  const publisher = relationships.organizationLinks.find((item) => item.roleCode === 'publisher') ?? relationships.organizationLinks[0];
+  const publisherCount = relationships.organizationLinks.filter((item) => item.roleCode === 'publisher').length;
   const paidCount = memberships.items.filter((item) => item.status === 'paid').length;
   const [orgPickerOpen, setOrgPickerOpen] = useState(false);
   const [memberDialog, setMemberDialog] = useState<{ open: boolean; index: number | null }>({ open: false, index: null });
@@ -54,16 +54,16 @@ export function SectionAttachments({ editor, folded, objectId = '' }: SectionPro
     <Fs
       num="17"
       title="Rattachements organisationnels"
-      sub="Publisher, partenaires et adhésions OTI"
+      sub="Organisation éditrice, partenaires et adhésions OTi"
       folded={folded}
-      pill={{ tone: publisher ? 'ok' : 'warn', label: publisher ? 'Publisher OK' : 'À vérifier' }}
+      pill={publisherCount > 0 ? undefined : { tone: 'warn', label: 'Aucune organisation éditrice' }}
     >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 16 }}>
         <StatCard label="Adhésions actives" value={String(paidCount)} suffix={`/ ${memberships.items.length}`} />
-        <StatCard label="Organisation éditrice" value={publisher ? '1' : '0'} suffix="publisher" />
+        <StatCard label="Organisation éditrice" value={String(publisherCount)} />
       </div>
 
-      <div className="chip-group__label">Organisations liées — publisher & partenaires</div>
+      <div className="chip-group__label">Organisations liées — éditrice et partenaires</div>
       {relationships.organizationLinkWriteUnavailableReason ? (
         <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '0 0 12px' }}>
           <strong style={{ color: 'var(--ink-3)' }}>Lecture seule.</strong>{' '}
@@ -89,6 +89,7 @@ export function SectionAttachments({ editor, folded, objectId = '' }: SectionPro
             <>
               <span className="rep-row__handle" aria-hidden />
               <Select
+                aria-label={`Organisation rattachée ${index + 1}`}
                 value={item.id}
                 options={[
                   ...(relationships.orgOptions.some((option) => option.id === item.id)
@@ -102,6 +103,7 @@ export function SectionAttachments({ editor, folded, objectId = '' }: SectionPro
                 }}
               />
               <Select
+                aria-label={`Rôle de ${item.name}`}
                 value={item.roleCode}
                 options={relationships.orgRoleOptions.map((option) => ({ v: option.code, l: option.label, disabled: option.disabled }))}
                 onChange={(roleCode) => replaceLinks(setOrgRole(relationships.organizationLinks, index, roleCode, relationships.orgRoleOptions))}
@@ -110,13 +112,14 @@ export function SectionAttachments({ editor, folded, objectId = '' }: SectionPro
                 type="button"
                 className="pill-mini"
                 aria-pressed={item.isPrimary}
+                data-print-keep={item.isPrimary || undefined}
                 aria-label={item.isPrimary ? 'Organisation principale' : 'Définir comme organisation principale'}
                 title={item.isPrimary ? 'Organisation principale' : 'Définir comme principale'}
                 onClick={() => setPrimaryLink(index)}
               >
                 {item.isPrimary ? 'Principale' : '—'}
               </button>
-              <Input value={item.note} placeholder="Note" onChange={(note) => updateLink(index, { note })} />
+              <Input aria-label={`Note sur ${item.name}`} value={item.note} placeholder="Note" onChange={(note) => updateLink(index, { note })} />
               <button
                 type="button"
                 className="del"

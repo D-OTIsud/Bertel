@@ -35,7 +35,7 @@ export function readSmtpConfig(): SmtpConfig | null {
   if (!host || !fromEmail) return null; // non configuré → l'appelant renvoie une erreur claire
   const port = Number.parseInt((process.env.SMTP_PORT ?? '587').trim(), 10) || 587;
   const secure = (process.env.SMTP_SECURE ?? 'false').trim().toLowerCase() === 'true';
-  const fromName = (process.env.SMTP_FROM_NAME ?? 'Bertel — OTI du Sud').trim();
+  const fromName = (process.env.SMTP_FROM_NAME ?? 'Bertel').trim();
   const user = (process.env.SMTP_USER ?? '').trim() || null;
   const pass = (process.env.SMTP_PASSWORD ?? '').trim() || null;
   return { host, port, secure, fromEmail, fromName, user, pass };

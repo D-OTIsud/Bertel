@@ -33,7 +33,7 @@ describe('BlockersModal', () => {
     );
     expect(screen.getByRole('heading', { name: '1 point avant publication' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publier' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /Commune manquante.*02 · Localisation/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Commune manquante\s*Localisation/ }));
     expect(onCorrect).toHaveBeenCalledWith(issue);
     expect(onGoToSection).toHaveBeenCalledWith('02');
     expect(onPublish).not.toHaveBeenCalled();
@@ -67,6 +67,16 @@ describe('BlockersModal', () => {
     render(<BlockersModal {...baseProps} />);
     expect(screen.queryByText("Erreurs d'enregistrement")).not.toBeInTheDocument();
     expect(screen.queryByText(/conseil/)).not.toBeInTheDocument();
+  });
+
+  it('sur une fiche publiée, ne propose pas de la publier de nouveau', () => {
+    const issue = { section: '02', field: 'commune' as const, message: 'La commune est obligatoire.', tone: 'req' as const };
+    const { rerender } = render(<BlockersModal {...baseProps} published requiredBlockers={[issue]} />);
+    expect(screen.getByRole('heading', { name: '1 point à corriger' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publier' })).not.toBeInTheDocument();
+    rerender(<BlockersModal {...baseProps} published />);
+    expect(screen.getByText('La fiche est publiée.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publier' })).not.toBeInTheDocument();
   });
 
   it('publishes only on an explicit click when nothing blocks', () => {

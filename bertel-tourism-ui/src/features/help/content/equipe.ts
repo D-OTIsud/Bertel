@@ -4,8 +4,8 @@
  *  `InviteMemberDialog.tsx` (invitation multi-adresses, un seul rôle appliqué au lot,
  *  récap par adresse, bouton Renvoyer), `permission-presets.ts` (rôles métier :
  *  Lecteur/Contributeur/Éditeur), `seeds_data.sql` (rôles admin ORG : Référent
- *  équipe/Gestionnaire ORG/Administrateur ORG), `MembersTable.tsx` (bouton Modifier,
- *  suppression définitive, jamais sur soi-même), `MemberProfileModal.tsx` (Task 6 :
+ *  équipe/Gestionnaire ORG/Administrateur ORG), `MembersTable.tsx` et `member-actions.ts`
+ *  (un « Modifier » par ligne ; suppression définitive, jamais sur soi-même), `MemberProfileModal.tsx` (Task 6 :
  *  identité d'un membre — nom, e-mail de connexion, rang plateforme réservé à un
  *  owner, envoi de liens d'accès), et mémoire §164 (invitation par e-mail, hard
  *  delete). */
@@ -45,7 +45,7 @@ export const EQUIPE_FAQ: FaqEntry[] = [
 - **Rôle métier** (édition de contenu) : **Lecteur** (consultation seule), **Contributeur** (saisie et enrichissement des fiches, sans validation éditoriale), **Éditeur** (contrôle qualité, correction, validation, publication).
 - **Rôle admin d'organisation** (gestion de l'équipe elle-même) : **Référent équipe**, **Gestionnaire ORG**, **Administrateur ORG** — par rang croissant. Seul un rang suffisant peut gérer les membres de rang inférieur ou inviter.
 
-**Chaque rôle applique automatiquement un préréglage de permissions** ; des ajustements fins restent possibles au cas par cas depuis la fiche du membre.`,
+**Chaque rôle applique automatiquement un préréglage de permissions** ; des ajustements fins restent possibles au cas par cas avec **« Modifier »** sur la ligne du membre, puis **« Droits »**.`,
   },
   {
     id: 'equipe-renvoyer',
@@ -63,7 +63,7 @@ export const EQUIPE_FAQ: FaqEntry[] = [
     question: 'Retirer un compte de l\'organisation ?',
     keywords: ['supprimer', 'retirer', 'départ', 'compte'],
     related: ['equipe-roles'],
-    answer: `Le bouton **« Supprimer »** de la table Équipe supprime le compte **plateforme définitivement**, avec **toutes** ses adhésions à des organisations (pas seulement celle affichée) — une confirmation explicite le rappelle avant validation.
+    answer: `Dans la table Équipe, **« Modifier »** sur la ligne du membre rassemble ses réglages. Le bouton **« Supprimer »** y supprime le compte **plateforme définitivement**, avec **toutes** ses adhésions à des organisations (pas seulement celle affichée) — une confirmation explicite le rappelle avant validation.
 
 **Réservé aux administrateurs plateforme.** Seul un **owner** ou un **super administrateur** peut supprimer un compte ; un administrateur d'organisation (même de rang 50) ne voit pas ce bouton et retire l'accès via « Désactiver ». Le compte d'un **owner** ne peut jamais être supprimé directement, et supprimer un **super administrateur** est réservé à un **owner**.
 
@@ -77,7 +77,7 @@ export const EQUIPE_FAQ: FaqEntry[] = [
     question: 'Modifier l\'identité d\'un membre (nom, e-mail, rang plateforme) ?',
     keywords: ['modifier', 'profil', 'identité', 'nom', 'e-mail', 'rang plateforme', 'lien de connexion'],
     related: ['equipe-roles', 'equipe-mdp-collegue'],
-    answer: `Le bouton **« Modifier »** de la table Équipe ouvre la fiche d'identité du membre : **nom affiché**, **photo**, **e-mail de connexion**, et propose d'envoyer un **lien d'accès** (invitation ou réinitialisation du mot de passe selon que le compte s'est déjà connecté, ou lien de connexion à usage unique).
+    answer: `**« Modifier »** sur la ligne du membre, puis **« Nom et adresse »**, ouvre sa fiche d'identité : **nom affiché**, **photo**, **e-mail de connexion**, et propose d'envoyer un **lien d'accès** (invitation ou réinitialisation du mot de passe selon que le compte s'est déjà connecté, ou lien de connexion à usage unique).
 
 **Qui peut l'utiliser ?** Un superuser plateforme, ou un administrateur d'ORG de rang ≥ 30 — jamais sur son propre compte (votre profil s'édite depuis Paramètres → Mon compte).
 

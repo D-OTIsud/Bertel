@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { openSection } from './helpers/editor';
 
 // The demo hotel has three publication blockers (commune, description and
 // accroche) and one advisory about description length. No save is submitted.
@@ -6,6 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/objects/HOTRUN0000000001/edit');
   await expect(page.locator('#section-01')).toBeVisible({ timeout: 15_000 });
+  await openSection(page, '01');
 });
 
 async function bounds(locator: Locator) {
@@ -156,7 +158,10 @@ test.describe('Desktop editor', () => {
     const rail = page.getByRole('complementary', { name: 'Suivi de la fiche' });
     const header = page.locator('.edit-top');
     await expect(header.getByRole('button', { name: 'Enregistrer' })).toBeInViewport();
-    await expect(rail.getByText('Brouillon', { exact: true })).toBeInViewport();
+    // Le statut vit dans l'en-tête, une seule fois ; le panneau de suivi ne le répète pas.
+    await expect(header.getByText('Brouillon', { exact: true })).toHaveCount(1);
+    await expect(header.getByText('Brouillon', { exact: true })).toBeInViewport();
+    await expect(rail.getByText('Brouillon', { exact: true })).toHaveCount(0);
     const advice = rail.getByRole('heading', { name: /Conseils\s*1/i });
     await expect(advice).toBeVisible();
     await expect(rail.getByRole('button', { name: /descriptif est court/i })).toBeVisible();

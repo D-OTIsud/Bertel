@@ -17,7 +17,7 @@ export type ErasureMode = 'anonymize' | 'delete';
 export const ERASURE_KIND_LABELS: Record<ErasureSubjectKind, string> = {
   actor: 'Acteur — identité, canaux, consentements, CRM lié',
   incident: "Déclarant d'un signalement (incident)",
-  review: "Auteur d'un avis (object_review)",
+  review: "Auteur d'un avis",
   object_legal: 'Donnée légale — entrepreneur individuel',
   contact_channel: 'Coordonnée de contact',
   user: 'Compte utilisateur interne',
@@ -25,12 +25,12 @@ export const ERASURE_KIND_LABELS: Record<ErasureSubjectKind, string> = {
 
 /** Human hint about what identifier to paste for a given subject kind. */
 export const ERASURE_ID_HINT: Record<ErasureSubjectKind, string> = {
-  actor: "UUID de l'acteur (actor.id)",
-  incident: 'UUID du signalement (incident_report.id)',
-  review: "UUID de l'avis (object_review.id)",
-  object_legal: 'UUID de la ligne légale (object_legal.id)',
-  contact_channel: 'UUID de la coordonnée (contact_channel.id)',
-  user: "UUID du compte (auth.users.id / app_user_profile.id)",
+  actor: "Identifiant de l'acteur",
+  incident: 'Identifiant du signalement',
+  review: "Identifiant de l'avis",
+  object_legal: 'Identifiant de la donnée légale',
+  contact_channel: 'Identifiant de la coordonnée',
+  user: 'Identifiant du compte',
 };
 
 export interface ErasureInput {

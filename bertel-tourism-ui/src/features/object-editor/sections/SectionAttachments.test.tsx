@@ -25,6 +25,17 @@ describe('SectionAttachments — §17 org-link authoring (§48)', () => {
     expect(result.current.dirtySections.relationships).toBe(true);
   });
 
+  it('ne compte pas un partenaire comme organisation éditrice, et garde son lien', () => {
+    const modules = fullModulesFixture();
+    modules.relationships.organizationLinks = [{ ...modules.relationships.organizationLinks[0], roleId: 'contributor', roleCode: 'contributor' }];
+    const { result } = renderHook(() => useObjectEditorState('o1', modules));
+    render(<SectionAttachments editor={result.current} permissions={allowAll} />);
+
+    expect(screen.getByText('Organisation éditrice').closest('.stat-card')).toHaveTextContent(/^Organisation éditrice0$/);
+    expect(screen.getByText('Aucune organisation éditrice')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('ORG contributrice')).toBeInTheDocument();
+  });
+
   it('adds an org link via the OrgPicker modal, defaulting to publisher', () => {
     const modules = fullModulesFixture();
     modules.relationships.organizationLinks = [];

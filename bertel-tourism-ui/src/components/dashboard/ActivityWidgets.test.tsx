@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server.node';
 
 import { ActivityRhythmChart } from './ActivityRhythmChart';
 import { ContributorsTable } from './ContributorsTable';
@@ -130,6 +131,27 @@ describe('CrmBacklogWidget', () => {
     expect(within(vide).getByText('0')).toBeInTheDocument();
   });
 
+  it.each([
+    [143, '143 demandes attendent depuis plus d’un an'],
+    [1, '1 demande attend depuis plus d’un an'],
+    [0, 'Aucune demande n’attend depuis plus d’un an'],
+  ])('met en titre le nombre de demandes de plus d’un an (%i)', (count, title) => {
+    const data: DashboardCrmActivity = {
+      ...CRM,
+      open_by_age: CRM.open_by_age.map((b) => (b.bucket === 'gt_1y' ? { ...b, count } : b)),
+    };
+    render(<CrmBacklogWidget data={data} />);
+    expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
+  });
+
+  it('dessine la barre de plus d’un an en rouge, les trois autres en couleur principale', () => {
+    // Rendu serveur : jsdom efface les valeurs var() des styles en ligne.
+    const html = renderToStaticMarkup(<CrmBacklogWidget data={CRM} />);
+    expect([...html.matchAll(/background:var\((--[\w-]+)\)/g)].map((m) => m[1])).toEqual([
+      '--teal', '--teal', '--teal', '--destructive',
+    ]);
+  });
+
   it('calcule la part de l’arriéré de plus d’un an et dit d’où elle vient', () => {
     render(<CrmBacklogWidget data={CRM} />);
     // 143 / 170 = 84 %
@@ -197,6 +219,8 @@ describe('NetTimeWidget', () => {
   it('affiche la moyenne dès qu’une demande a bouclé, accordée au singulier', () => {
     render(<NetTimeWidget data={{ ...CRM, net: { avg_days: 1, count: 1 } }} />);
     expect(screen.getByText(/1 jour en moyenne sur 1 demande/)).toBeInTheDocument();
+    // Audit 3.6: once a real average exists, the invented example leaves the screen.
+    expect(screen.queryByText(/Exemple de calcul/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Aucune demande n’a encore parcouru/)).not.toBeInTheDocument();
   });
 

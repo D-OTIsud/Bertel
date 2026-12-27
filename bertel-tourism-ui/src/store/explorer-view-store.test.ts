@@ -15,8 +15,17 @@ describe('explorer-view-store (D16/D17)', () => {
   it('démarre en Split avec les colonnes par défaut', () => {
     const state = useExplorerViewStore.getState();
     expect(state.viewMode).toBe('split');
-    expect(state.tableColumns).toEqual(['name', 'type', 'city', 'status', 'updated', 'rating', 'labels']);
+    expect(state.tableColumns).toEqual(['name', 'type', 'city', 'status', 'updated', 'labels']);
     expect(state.tableSort).toBeNull();
+  });
+
+  it.each([
+    ['l’ancien choix par défaut, jamais touché', ['name', 'type', 'city', 'status', 'updated', 'rating', 'labels'], ['name', 'type', 'city', 'status', 'updated', 'labels']],
+    ['un choix personnel', ['name', 'rating'], ['name', 'rating']],
+  ])('au chargement, %s', async (_label, saved, expected) => {
+    localStorage.setItem('bertel-explorer-view', JSON.stringify({ state: { tableColumns: saved }, version: 0 }));
+    await useExplorerViewStore.persist.rehydrate();
+    expect(useExplorerViewStore.getState().tableColumns).toEqual(expected);
   });
 
   it('setViewMode change le mode', () => {

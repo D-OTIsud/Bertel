@@ -190,8 +190,8 @@ export function ClassificationEditModal({
             )}
             {currentScheme.displayGroup === 'accessibility_labels' && (
               <p className="muted" style={{ marginTop: 6 }}>
-                La couverture par type de handicap (moteur, auditif, visuel, mental) se gère dans la section
-                {EDITOR_SECTION_REFERENCES.accessibility.label} (§{EDITOR_SECTION_REFERENCES.accessibility.num}).
+                La couverture par type de handicap (moteur, auditif, visuel, mental) se gère dans la rubrique
+                {' '}{EDITOR_SECTION_REFERENCES.accessibility.label}.
               </p>
             )}
           </div>

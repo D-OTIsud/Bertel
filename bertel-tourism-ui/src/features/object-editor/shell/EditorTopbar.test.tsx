@@ -207,6 +207,28 @@ describe('EditorTopbar — design validé (état local, publication, actions)', 
     expect(screen.getByRole('button', { name: 'Publier' })).toBeDisabled();
   });
 
+  // Audit 3.5 : « Publier » n'a plus de sens sur une fiche publiée.
+  it('sur une fiche publiée, remplace « Publier » par un menu qui propose de dépublier', () => {
+    const onUnpublish = jest.fn();
+    render(<EditorTopbar {...baseProps} publicationStatus="published" onUnpublish={onUnpublish} />);
+    expect(screen.queryByRole('button', { name: 'Publier' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Plus d’actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dépublier…' }));
+    expect(onUnpublish).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Dépublier…' })).toBeNull();
+  });
+
+  it('sur une fiche publiée sans droit de publication, ni « Publier » ni menu', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="published" />);
+    expect(screen.queryByRole('button', { name: 'Publier' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Plus d’actions' })).toBeNull();
+  });
+
+  it('sur une fiche publiée, les points restants sont à corriger, pas « avant publication »', () => {
+    render(<EditorTopbar {...baseProps} publicationStatus="published" blockerCount={2} onShowBlockers={jest.fn()} />);
+    expect(screen.getByRole('button', { name: /2 blocages/ })).toHaveTextContent('2 blocages à corriger');
+  });
+
   it('place Publier puis Enregistrer côte à côte dans la zone de validation', () => {
     const { container } = render(<EditorTopbar {...baseProps} dirtyCount={1} />);
     const actions = container.querySelector('.edit-top__commit-actions') as HTMLElement;

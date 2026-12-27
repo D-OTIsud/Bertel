@@ -9,39 +9,11 @@
 }
 .dashboard-widget-state { color: var(--ink-3); font-size: 0.8rem; }
 .dashboard-widget-state--error { color: var(--destructive); }
-.dashboard-widget-skeleton { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+/* width : dans un conteneur centré, les barres sans largeur propre restaient invisibles. */
+.dashboard-widget-skeleton { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 4px 0; }
 
 /* ── Dashboard — onglets par vocation ──────────────────────────────────────── */
-.dashboard-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
-  margin: 4px 0 12px;
-}
-.dashboard-tab {
-  min-height: 2.5rem;
-  padding: 8px 14px;
-  font-size: theme('fontSize.sm.0');
-  line-height: theme('fontSize.sm.1.lineHeight');
-  font-weight: 600;
-  color: var(--ink-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  cursor: pointer;
-  transition: color var(--motion-fast) ease, border-bottom-color var(--motion-fast) ease;
-}
-.dashboard-tab:hover { color: var(--ink-1); }
-.dashboard-tab--active {
-  color: var(--ink-1);
-  border-bottom-color: var(--teal);
-}
-
-@media (pointer: coarse) {
-  .dashboard-tab {
-    min-height: 2.75rem;
-  }
-}
+.dashboard-tabs { margin: 4px 0 12px; }
 
 /* ── Dashboard — filtres avancés ───────────────────────────────────────────── */
 /* Fix 5 — règle .dashboard-filter-error dupliquée supprimée ; la règle préexistante (~ligne 7905) reste active. */
@@ -70,18 +42,19 @@
 .meter__fill { display: block; height: 100%; border-radius: 999px; background: var(--teal); }
 .meter__pct { font-size: 0.82rem; font-weight: 700; color: var(--text); }
 /* D7 : zone écrite (Bon/Moyen/Faible) — la couleur de la jauge n'est plus le seul encodage. */
-.meter__zone { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; }
+.meter__zone { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; }
 .completeness-table__meter-col { min-width: 190px; }
 
 .timeseries-chart { display: block; overflow: visible; }
 .timeseries-chart__grid { stroke: var(--line); stroke-width: 1; }
-.timeseries-chart__axis { font-size: 11px; font-weight: 600; fill: var(--text-muted); }
+.timeseries-chart__axis { font-size: 0.75rem; font-weight: 600; fill: var(--text-muted); }
 
 .timeseries-metrics { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .timeseries-metrics__btn {
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  min-height: 1.75rem;
   padding: 0.25rem 0.6rem;
   border-radius: 6px;
   cursor: pointer;
@@ -114,7 +87,7 @@
   display: inline-flex;
   align-items: flex-start;
   gap: 0.35rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   line-height: 1.45;
 }
@@ -190,6 +163,49 @@
   text-align: left;
   color: inherit;
   padding: 0;
+  min-height: 1.5rem;
 }
 .actualisation-table__type-btn:hover { color: var(--teal); }
 .actualisation-table__type-btn--active { color: var(--teal); font-weight: 700; }
+
+.timeseries-chart__note { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--text-muted); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0.5rem 0 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--ink-2); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.chart-legend span { width: 0.625rem; height: 0.625rem; border-radius: 0.2rem; }
+@media (pointer: coarse) {
+  .timeseries-metrics__btn, .actualisation-table__type-btn, .type-cell-btn, .below-toggle { min-height: 2.75rem; }
+}
+/* La place dépend aussi du panneau de filtres. En dessous de la largeur du
+   tableau complet, chaque type garde les intitulés au côté de ses valeurs. */
+@container dashboard-widget (width < 56rem) {
+  .actualisation-table-wrap { overflow-x: visible; }
+  .actualisation-table, .actualisation-table tbody, .actualisation-table tr { display: block; }
+  .actualisation-table thead { display: none; }
+  .actualisation-table tbody tr { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.25rem; margin-bottom: 0.75rem; }
+  .actualisation-table td { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 0.75rem; min-width: 0; border-bottom: 0; padding: 0.3rem 0.5rem; }
+  .actualisation-table td[data-label]::before { content: attr(data-label); font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+  .actualisation-table td.actualisation-table__type::before { content: none; }
+  .type-cell-btn { white-space: normal; text-align: left; }
+  .completeness-table__meter-col { min-width: 0; }
+  .meter { width: 4.5rem; }
+  .actualisation-table__rate-cell .rate-bar { flex: 1; max-width: 12rem; }
+}
+@container dashboard-widget (width < 32rem) {
+  .actualisation-table .below-row td { padding: 0; }
+  .below-list { width: 100%; padding: 0.5rem; }
+  .below-item { grid-template-columns: auto minmax(0, 1fr); gap: 0.4rem 0.65rem; }
+  .below-item__name { white-space: normal; overflow-wrap: anywhere; }
+  .below-item__missing { grid-column: 1 / -1; justify-content: flex-start; }
+  .below-item__tag { white-space: normal; font-size: 0.75rem; }
+  .below-item__edit { grid-column: 1 / -1; text-align: center; padding: 0.625rem; font-size: 0.8125rem; }
+
+  .kpi-panel .contributors, .contributors tbody, .contributors tr { display: block; }
+  .contributors thead { display: none; }
+  .contributors tbody tr { margin-bottom: 0.75rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+  .kpi-panel .contributors td { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.3rem 0; overflow-wrap: anywhere; white-space: normal; }
+  .contributors td:first-child { font-weight: 700; }
+  .contributors td[data-label] { justify-content: space-between; }
+  .contributors td[data-label]::before { content: attr(data-label); font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+  .kpi-panel .crm-backlog__topic { grid-template-columns: 1fr; gap: 0.25rem; }
+  .kpi-panel .crm-backlog__topicname { white-space: normal; overflow-wrap: anywhere; }
+}

@@ -26,7 +26,7 @@ describe('ChipMultiSelect (inline)', () => {
   it('blocks new historical choices while preserving a selected historical choice and its explicit removal', () => {
     const onToggle = jest.fn();
     render(<ChipMultiSelect options={options.map((option) => ({ ...option, disabled: true }))} selected={['wifi']} onToggle={onToggle} />);
-    const selected = screen.getByRole('button', { name: 'Wi-Fi — à requalifier' });
+    const selected = screen.getByRole('button', { name: 'Wi-Fi — à remplacer' });
     const unavailable = screen.getByRole('button', { name: 'Piscine — indisponible' });
     expect(selected).toBeEnabled();
     expect(selected).toHaveAttribute('aria-pressed', 'true');
@@ -40,7 +40,7 @@ describe('ChipMultiSelect (inline)', () => {
   it('keeps an unknown historical selection visible and removable', () => {
     const onToggle = jest.fn();
     render(<ChipMultiSelect options={options} selected={['legacy']} onToggle={onToggle} />);
-    fireEvent.click(screen.getByRole('button', { name: 'legacy — à requalifier' }));
+    fireEvent.click(screen.getByRole('button', { name: 'legacy — à remplacer' }));
     expect(onToggle).toHaveBeenCalledWith('legacy');
   });
 });
@@ -100,7 +100,7 @@ describe('ChipMultiSelect (modal mode)', () => {
     expect(onChange).toHaveBeenLastCalledWith(['old']);
     fireEvent.click(screen.getByRole('button', { name: /Choisir/i }));
     const dialog = within(screen.getByRole('dialog'));
-    fireEvent.click(dialog.getByRole('button', { name: 'Ancien — à requalifier' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Ancien — à remplacer' }));
     const historical = dialog.getByRole('button', { name: 'Ancien — indisponible' });
     expect(historical).toBeDisabled();
     fireEvent.click(historical);

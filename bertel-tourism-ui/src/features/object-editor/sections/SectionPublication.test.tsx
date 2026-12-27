@@ -5,6 +5,7 @@ import { useObjectEditorState } from '../useObjectEditorState';
 import { SectionPublication } from './SectionPublication';
 import { allowAll, fullModulesFixture } from './section-fixture.test-utils';
 import { useSetObjectStatusMutation } from '../../../hooks/useExplorerQueries';
+import { useSessionStore } from '../../../store/session-store';
 import { useObjectLifecycleDetailsQuery } from '../../../hooks/useObjectLifecycleDetailsQuery';
 import type { ObjectWorkspacePermissions } from '../../../services/object-workspace';
 
@@ -70,7 +71,7 @@ describe('SectionPublication (§21)', () => {
   it.each(['draft', 'hidden'])('explains unsaved changes without blocking publication from %s', async status => {
     const initial = fullModulesFixture();
     const { result } = renderHook(() => useObjectEditorState('o1', initial));
-    const editor = { ...result.current, isDirty: true, draft: {
+    const editor = { ...result.current, serverStatus: status, isDirty: true, draft: {
       ...result.current.draft, generalInfo: { ...result.current.draft.generalInfo, status },
     } };
     renderSection(<SectionPublication editor={editor} permissions={allowAll} objectId="o1" />);
@@ -89,8 +90,9 @@ describe('SectionPublication (§21)', () => {
 
   it.each(['clean', 'read-only', 'published'])('omits the section risk explanation for %s', mode => {
     const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
-    const editor = { ...result.current, isDirty: mode !== 'clean', draft: {
-      ...result.current.draft, generalInfo: { ...result.current.draft.generalInfo, status: mode === 'published' ? 'published' : 'draft' },
+    const status = mode === 'published' ? 'published' : 'draft';
+    const editor = { ...result.current, serverStatus: status, isDirty: mode !== 'clean', draft: {
+      ...result.current.draft, generalInfo: { ...result.current.draft.generalInfo, status },
     } };
     renderSection(<SectionPublication editor={editor} permissions={mode === 'read-only' ? denyPublication : allowAll} objectId="o1" />);
     expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
@@ -136,7 +138,7 @@ describe('SectionPublication (§21)', () => {
     const { rerender } = renderSection(section());
     const select = screen.getByRole('combobox');
     expect(select).toHaveValue('private');
-    expect(screen.getByRole('option', { name: /Privée — à requalifier/ })).toBeDisabled();
+    expect(screen.getByRole('option', { name: /Privée — à remplacer/ })).toBeDisabled();
     expect(result.current.isDirty).toBe(false);
     expect(result.current.draft.generalInfo.commercialVisibility).toBe('private');
     fireEvent.change(select, { target: { value: next } });
@@ -339,5 +341,91 @@ describe('SectionPublication (§21)', () => {
     expect(screen.queryByText('Supprimer définitivement la fiche')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Supprimer définitivement/ }));
     expect(screen.getByText('Supprimer définitivement la fiche')).toBeInTheDocument();
+  });
+});
+
+describe('confirmations §21 devenues caduques', () => {
+  /** Ouvre la confirmation `name` sur une fiche au statut `status`, et permet de rejouer le rendu. */
+  function openOn(status: string, name: string) {
+    const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
+    const client = new QueryClient();
+    const tree = (next: string, permissions = allowAll) => {
+      const editor = { ...result.current, serverStatus: next, draft: { ...result.current.draft,
+        generalInfo: { ...result.current.draft.generalInfo, status: next } } };
+      return <QueryClientProvider client={client}><SectionPublication editor={editor} permissions={permissions} objectId="o1" /></QueryClientProvider>;
+    };
+    const view = render(tree(status));
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    return (next = status, permissions = allowAll) => view.rerender(tree(next, permissions));
+  }
+
+  afterEach(() => useSessionStore.setState({ userId: null }));
+
+  it('quand le droit de publication est retiré', () => {
+    const rerender = openOn('draft', 'Publier');
+    rerender('draft', denyPublication);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('quand le statut de la fiche change', () => {
+    const rerender = openOn('published', 'Dépublier');
+    rerender('archived');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('quand la fiche est archivée ailleurs : la saisie reste et plus aucune action n’est proposée', () => {
+    // Vraie relecture du hook : il garde le brouillon, seul le statut lu sur le serveur change.
+    const initial = fullModulesFixture();
+    const archived = {
+      ...initial,
+      generalInfo: { ...initial.generalInfo, status: 'archived' },
+      publication: { ...initial.publication, status: 'archived' },
+    };
+    function Live({ modules }: { modules: typeof initial }) {
+      const editor = useObjectEditorState('o1', modules);
+      return <SectionPublication editor={editor} permissions={allowAll} objectId="o1" />;
+    }
+    const client = new QueryClient();
+    const tree = (modules: typeof initial) => <QueryClientProvider client={client}><Live modules={modules} /></QueryClientProvider>;
+    const view = render(tree(initial));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'suspended' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dépublier' }));
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: 'À vérifier.' } });
+
+    view.rerender(tree(archived));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByRole('combobox')).toHaveValue('suspended');
+    expect(screen.getByText(/statut de la fiche a changé ailleurs \(Archivé\)/i)).toBeInTheDocument();
+    for (const name of ['Dépublier', 'Archiver', 'Restaurer', 'Publier']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('après son propre changement, une relecture encore ancienne n’est pas un changement venu d’ailleurs', async () => {
+    // Démo (rien n’est enregistré) ou relecture échouée : le serveur lu garde l’ancien statut.
+    const initial = fullModulesFixture();
+    function Live() {
+      const editor = useObjectEditorState('o1', initial);
+      return <SectionPublication editor={editor} permissions={allowAll} objectId="o1" />;
+    }
+    renderSection(<Live />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dépublier' }));
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: 'Pause.' } });
+    await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Dépublier' })); });
+
+    expect(screen.queryByText(/changé ailleurs/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publier' })).toBeInTheDocument();
+  });
+
+  it('au clic, quand le compte a changé', () => {
+    openOn('draft', 'Publier');
+    useSessionStore.setState({ userId: 'autre-compte' });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Publier' }));
+    expect(mutateAsync).not.toHaveBeenCalled();
   });
 });

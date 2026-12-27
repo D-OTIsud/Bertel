@@ -544,7 +544,7 @@ function AccountErasurePage() {
         Bertel est un référentiel touristique : la quasi-totalité des données est publique
         (établissements = personnes morales). Cet outil agit <strong>uniquement</strong> sur les données
         personnelles d&apos;un sujet précis (acteur, contacts privés, CRM, déclarant, avis…) — jamais sur le
-        référentiel public. L&apos;anonymisation conserve la structure ; la suppression dure cascade.
+        référentiel public. L&apos;anonymisation conserve la structure ; la suppression efface définitivement le sujet et ses données liées.
       </Callout>
 
       {(visibleRecovery || unusableReference) && (
@@ -572,7 +572,7 @@ function AccountErasurePage() {
             <select
               value={subjectKind}
               onChange={(event) => setSubjectKind(event.target.value as ErasureSubjectKind)}
-              className="w-full rounded-shellLg border border-line bg-surface px-3 py-2 text-sm text-ink"
+              className="w-full rounded-shellLg border border-input bg-surface px-3 py-2 text-sm text-ink"
             >
               {ERASURE_SUBJECT_KINDS.map((kind) => (
                 <option key={kind} value={kind}>
@@ -602,7 +602,7 @@ function AccountErasurePage() {
               onChange={(event) => setReason(event.target.value)}
               rows={2}
               placeholder="Ex. demande d'effacement reçue le … / réf. dossier …"
-              className="w-full rounded-shellLg border border-line bg-surface px-3 py-2 text-sm text-ink"
+              className="w-full rounded-shellLg border border-input bg-surface px-3 py-2 text-sm text-ink"
             />
           </label>
         </fieldset>
@@ -623,8 +623,10 @@ function AccountErasurePage() {
           <p id="rgpd-submit-help" className={isDelete ? 'text-xs text-danger-ink' : 'text-xs text-ink-2'}>
             {blocked
               ? 'Nouvelle demande bloquée — voir l’avertissement ci-dessus.'
+              : !hasSubject && !busy
+              ? 'Choisissez d’abord le sujet à effacer.'
               : isDelete
-              ?'Irréversible — confirmation par saisie requise.'
+              ? 'Irréversible — confirmation par saisie requise.'
               : 'Action journalisée. Une confirmation sera demandée.'}
           </p>
         </div>
@@ -668,7 +670,7 @@ function AccountErasurePage() {
               <span className="flex justify-between gap-2">
                 <span className="text-ink-2">Mode</span>
                 <span className={dialogIsDelete ? 'font-medium text-danger-ink' : 'font-medium text-teal'}>
-                  {dialogIsDelete ? 'Suppression dure' : 'Anonymisation'}
+                  {dialogIsDelete ? 'Suppression définitive' : 'Anonymisation'}
                 </span>
               </span>
             </span>

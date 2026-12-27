@@ -141,8 +141,8 @@ export function BlockVIS({ editor, folded, permissions, typeCode, loiMeetingSumm
 
       {typeCode === 'LOI' && loiMeetingSummary}
 
-      <OwnedElsewhereNote num="13" label="Tarifs & extras" summary={pricing.prices.length + ' ligne(s) tarifaire(s)'} />
-      <OwnedElsewhereNote num="14" label="Périodes d'ouverture" summary={openings.periods.length + ' période(s)'} />
+      <OwnedElsewhereNote label="Tarifs & extras" summary={pricing.prices.length + ' ligne(s) tarifaire(s)'} />
+      <OwnedElsewhereNote label="Périodes d'ouverture" summary={openings.periods.length + ' période(s)'} />
     </Fs>
   );
 }

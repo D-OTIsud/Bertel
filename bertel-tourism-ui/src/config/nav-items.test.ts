@@ -1,6 +1,12 @@
 import { visibleNavItems } from './nav-items';
 
 describe('visibleNavItems — gating lecture seule (canEditObjects)', () => {
+  it('Audits et Publications ne sont proposés nulle part, même en démo à un éditeur', () => {
+    const tos = visibleNavItems('super_admin', true, true).map((item) => item.to);
+    expect(tos).not.toContain('/audits');
+    expect(tos).not.toContain('/publications');
+  });
+
   it('sans rôle → aucune entrée', () => {
     expect(visibleNavItems(null, false, false)).toEqual([]);
     expect(visibleNavItems(null, true, true)).toEqual([]);

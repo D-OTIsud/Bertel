@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ResultsTableView } from './ResultsTableView';
 import { useExplorerStore } from '../../store/explorer-store';
@@ -37,6 +37,7 @@ function renderTable(props: Partial<Parameters<typeof ResultsTableView>[0]> = {}
 describe('ResultsTableView (D17 — table dense Explorer)', () => {
   beforeEach(() => {
     useExplorerStore.setState({ selectedObjectIds: [], visibleObjectIds: [] });
+    useExplorerStore.getState().setSearch('');
     useExplorerViewStore.setState({
       viewMode: 'table',
       tableColumns: [...DEFAULT_TABLE_COLUMNS],
@@ -55,6 +56,17 @@ describe('ResultsTableView (D17 — table dense Explorer)', () => {
     expect(screen.getByText('Brouillon')).toBeInTheDocument();
     // 1 ligne d'en-tête + 2 lignes de données
     expect(screen.getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('dit le tri en vigueur : nom par défaut, pertinence en recherche, colonne choisie', () => {
+    renderTable();
+    expect(screen.getByText('Tri : nom (A → Z)')).toBeInTheDocument();
+    act(() => useExplorerStore.getState().setSearch('volcan'));
+    expect(screen.getByText('Tri : pertinence')).toBeInTheDocument();
+    act(() => useExplorerViewStore.getState().cycleTableSort('city'));
+    expect(screen.getByText('Tri : commune, croissant')).toBeInTheDocument();
+    act(() => useExplorerViewStore.getState().cycleTableSort('city'));
+    expect(screen.getByText('Tri : commune, décroissant')).toBeInTheDocument();
   });
 
   it('affiche le total du corpus (totalCount) dans l’en-tête, pas seulement les lignes chargées', () => {

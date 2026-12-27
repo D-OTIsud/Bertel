@@ -46,8 +46,11 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('./ObjectDetailView', () => ({
-  ObjectDetailView: ({ data }: { data: { name: string } }) => (
-    <div data-testid="detail-view">{data.name}</div>
+  ObjectDetailView: ({ data, onEditSection }: { data: { name: string }; onEditSection?: (section: string) => void }) => (
+    <div data-testid="detail-view">
+      {data.name}
+      {onEditSection ? <button type="button" onClick={() => onEditSection('14')}>Horaires à compléter</button> : null}
+    </div>
   ),
 }));
 
@@ -85,6 +88,20 @@ describe('ObjectDrawerShell', () => {
         expect(screen.getByTestId('detail-view')).toBeInTheDocument();
       }
     } finally { unregister(); }
+  });
+
+  test('depuis la carte des horaires, ouvre l’éditeur sur sa section', () => {
+    const onClose = jest.fn();
+    render(<ObjectDrawerShell objectId="RESRUN0000000001" onClose={onClose} />, { wrapper });
+    fireEvent.click(screen.getByRole('button', { name: 'Horaires à compléter' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/objects/RESRUN0000000001/edit#section-14');
+  });
+
+  test('un lecteur n’a pas d’action d’édition depuis la fiche', () => {
+    useSessionStore.setState({ role: 'tourism_agent', canEditObjects: false });
+    render(<ObjectDrawerShell objectId="RESRUN0000000001" onClose={() => {}} />, { wrapper });
+    expect(screen.queryByRole('button', { name: 'Horaires à compléter' })).not.toBeInTheDocument();
   });
 
   test.each([false, true])('respecte le verdict de la garde (%s) avant l’administration des organisations', (allowed) => {
@@ -319,5 +336,41 @@ describe('ObjectDrawerShell', () => {
     expect(screen.queryByRole('button', { name: /modifier/i })).not.toBeInTheDocument();
     expect(mockPrefetch).not.toHaveBeenCalled();
     expect(prefetchWorkspaceSpy).not.toHaveBeenCalled();
+  });
+
+  // Audit 3.4 : sur téléphone, le nom et « Fermer » en tête, le reste dans un menu.
+  test('sur téléphone, range la présence, l’impression et la modification dans un menu', () => {
+    const stub = window.matchMedia;
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: query === '(max-width: 760px)', media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(),
+    }));
+    const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+    const onClose = jest.fn();
+    try {
+      render(<ObjectDrawerShell objectId="RESRUN0000000001" onClose={onClose} />, { wrapper });
+      expect(screen.queryByRole('button', { name: 'Imprimer' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Modifier' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Fermer' })).toBeInTheDocument();
+      const menu = screen.getByRole('button', { name: 'Actions de la fiche' });
+      expect(menu).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(menu);
+      expect(screen.getByText('0 en ligne')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Modifier' })).toBeInTheDocument();
+      screen.getByRole('button', { name: 'Imprimer' }).focus();
+      fireEvent.click(screen.getByRole('button', { name: 'Imprimer' }));
+      expect(print).toHaveBeenCalledTimes(1);
+      expect(menu).toHaveAttribute('aria-expanded', 'false');
+      expect(menu).toHaveFocus();
+
+      fireEvent.click(menu);
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Imprimer' }), { key: 'Escape' });
+      expect(menu).toHaveAttribute('aria-expanded', 'false');
+      expect(menu).toHaveFocus();
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = stub;
+      print.mockRestore();
+    }
   });
 });

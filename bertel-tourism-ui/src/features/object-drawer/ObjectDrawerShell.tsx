@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { EyeOff, Pencil, Printer, X } from 'lucide-react';
+import { ActionsMenu } from '../../components/common/ActionsMenu';
 import { AvatarStack } from '../../components/common/AvatarStack';
 import { StatusPill } from '../../components/common/StatusPill';
 import { useObjectDetailQuery, usePrefetchObjectWorkspace } from '../../hooks/useExplorerQueries';
@@ -15,6 +16,8 @@ import { rememberEditorOrigin } from '../object-editor/editor-origin';
 import { confirmNavigation } from '../../lib/navigation-guard';
 import { STATUS_LABELS } from '../../lib/object-status-labels';
 import { cn } from '../../lib/utils';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 /**
  * Delai avant le prechargement automatique de l'editeur, en millisecondes.
@@ -111,6 +114,7 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
   // travail et imposee par les policies d'ecriture — le tiroir ne l'a pas.
   const canEdit = useSessionStore((state) => state.canEditObjects);
   const prefetchWorkspace = usePrefetchObjectWorkspace();
+  const phone = useMediaQuery('(max-width: 760px)');
 
   const resolvedData = data ?? null;
   const isShellLoading = isLoading || !resolvedData;
@@ -130,6 +134,7 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
   const typeLabel = resolveTypeLabel(resolvedData?.type);
   const typeLineUpper = typeLabel ? typeLabel.toUpperCase() : '';
   const title = resolvedData?.name ?? 'Chargement…';
+  useDocumentTitle(resolvedData?.name ? `${resolvedData.name} · Fiche · Bertel` : null);
 
   // Nature/sous-catégorie taxonomique (demande CES) : le type seul ne dit pas si
   // une fiche HLO est un meublé, une chambre d'hôtes… On n'affiche pas une nature
@@ -172,7 +177,7 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
     return () => clearTimeout(timer);
   }, [canEdit, hasDetail, isOrg, objectId, prefetchWorkspace]);
 
-  function openFullPageEditor() {
+  function openFullPageEditor(section?: string) {
     if (!objectId) {
       return;
     }
@@ -182,7 +187,7 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
     if (!isCurrentEditor && !confirmNavigation()) return;
     onClose();
     if (!isCurrentEditor) rememberEditorOrigin(objectId);
-    router.push(destination);
+    router.push(section ? `${destination}#section-${section}` : destination);
   }
 
   function openTeamAdmin() {
@@ -191,9 +196,39 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
     router.push('/team');
   }
 
+  const presence = (
+    <>
+      <StatusPill tone="green">{peers.length} en ligne</StatusPill>
+      <AvatarStack people={peers} />
+    </>
+  );
+  const printButton = (
+    <button type="button" className="drawer-header__btn-secondary" onClick={() => window.print()}>
+      <Printer className="h-4 w-4" strokeWidth={2} />
+      <span>Imprimer</span>
+    </button>
+  );
+  const editButton = canEdit && !isOrg ? (
+    <button
+      type="button"
+      className="drawer-header__btn-primary"
+      onMouseEnter={() => objectId && prefetchWorkspace(objectId)}
+      onFocus={() => objectId && prefetchWorkspace(objectId)}
+      onClick={() => openFullPageEditor()}
+    >
+      <Pencil className="h-4 w-4" strokeWidth={2} />
+      Modifier
+    </button>
+  ) : null;
+  const closeButton = (
+    <button type="button" className="drawer-header__icon-btn drawer-header__icon-btn--plain" onClick={onClose} aria-label="Fermer">
+      <X className="h-5 w-5" strokeWidth={2} />
+    </button>
+  );
+
   return (
     <div key={objectId} className={cn('drawer-shell__inner', unpublishedStatus && 'drawer-shell__inner--unpublished')}>
-      <div className="drawer-header" aria-busy={isShellLoading}>
+      <div className={cn('drawer-header', phone && 'drawer-header--compact')} aria-busy={isShellLoading}>
         {isShellLoading ? (
           <DrawerHeaderSkeleton />
         ) : (
@@ -211,32 +246,26 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
             <h2 className="font-display text-2xl font-semibold">{title}</h2>
           </div>
         )}
-        <div className="drawer-header__actions">
-          <StatusPill tone="green">{peers.length} live</StatusPill>
-          <AvatarStack people={peers} />
-          {/* D26 : l'étoile « favoris » (useState transitoire, jamais persistée) est retirée —
-              elle promettait un favori qui n'existait pas. Reviendra avec la table
-              workspace_user_favorites (backend, remonté à la session API). */}
-          <button type="button" className="drawer-header__btn-secondary" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" strokeWidth={2} />
-            <span>Imprimer</span>
-          </button>
-          {canEdit && !isOrg && (
-            <button
-              type="button"
-              className="drawer-header__btn-primary"
-              onMouseEnter={() => objectId && prefetchWorkspace(objectId)}
-              onFocus={() => objectId && prefetchWorkspace(objectId)}
-              onClick={openFullPageEditor}
-            >
-              <Pencil className="h-4 w-4" strokeWidth={2} />
-              Modifier
-            </button>
-          )}
-          <button type="button" className="drawer-header__icon-btn drawer-header__icon-btn--plain" onClick={onClose} aria-label="Fermer">
-            <X className="h-5 w-5" strokeWidth={2} />
-          </button>
-        </div>
+        {phone ? (
+          <div className="drawer-header__actions drawer-header__actions--compact">
+            <ActionsMenu label="Actions de la fiche" triggerClassName="drawer-header__icon-btn" panelClassName="drawer-header__menu">
+              {presence}
+              {printButton}
+              {editButton}
+            </ActionsMenu>
+            {closeButton}
+          </div>
+        ) : (
+          <div className="drawer-header__actions">
+            {presence}
+            {/* D26 : l'étoile « favoris » (useState transitoire, jamais persistée) est retirée —
+                elle promettait un favori qui n'existait pas. Reviendra avec la table
+                workspace_user_favorites (backend, remonté à la session API). */}
+            {printButton}
+            {editButton}
+            {closeButton}
+          </div>
+        )}
       </div>
 
       <div className="drawer-status-row">
@@ -263,7 +292,8 @@ export function ObjectDrawerShell({ objectId, onClose }: ObjectDrawerShellProps)
             {isOrg ? (
               <OrgUnsupportedPanel onOpenAdmin={openTeamAdmin} />
             ) : (
-              <ObjectDetailView data={resolvedData} raw={previewRaw as Record<string, unknown>} />
+              <ObjectDetailView data={resolvedData} raw={previewRaw as Record<string, unknown>}
+                onEditSection={canEdit ? openFullPageEditor : undefined} />
             )}
           </section>
         )}

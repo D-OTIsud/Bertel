@@ -148,7 +148,7 @@ export function dateFr(iso: string | null | undefined): string {
 
 /** Une période d'ouverture en clair. weekdaySlots OBLIGATOIRE (jamais slots[] seuls — créneaux détachés des jours, cas réels §151). */
 export function openingToText(o: OpeningItem): string {
-  const days = (o.weekdaySlots ?? []).map((ws) => `${ws.weekday} ${ws.slots.join(', ')}`).join(' · ');
+  const days = (o.weekdaySlots ?? []).map((ws) => `${ws.weekday} ${ws.slots.join(', ') || 'ouvert'}`).join(' · ');
   const period = o.allYears ? "Toute l'année" : joinParts([dateFr(o.startDate), dateFr(o.endDate)], ' → ');
   return joinParts([o.label !== period ? o.label : '', period, days, (o.details ?? []).join(', ')], ' — ');
 }
@@ -172,8 +172,9 @@ function priceAmounts(d: ParsedObjectDetail): number[] {
   // object_price.amount vaut la CHAÎNE 'n/a' quand absent — filtrer avant tout Math.min (piège maison).
   return d.operations.prices.map((p) => Number(p.amount)).filter((n) => Number.isFinite(n));
 }
-function priceLine(p: { label: string; amount: string; currency: string; periodLabel: string }): string {
-  const amount = Number.isFinite(Number(p.amount)) ? `${p.amount} ${p.currency || 'EUR'}` : '';
+function priceLine(p: { label: string; amount: string; amountMax?: string; amountLabel?: string; currency: string; periodLabel: string }): string {
+  const range = p.amountMax ? `${p.amount} – ${p.amountMax}` : p.amount;
+  const amount = p.amountLabel ?? (Number.isFinite(Number(p.amount)) ? `${range} ${p.currency || 'EUR'}` : '');
   return joinParts([p.label, amount, p.periodLabel], ' — ');
 }
 function triState(value: boolean | null | undefined, yes: string, no: string): string {
@@ -199,7 +200,7 @@ function legalValue(d: ParsedObjectDetail, typeCode: string): string {
  * qu'un champ absent rend '' , jamais un placeholder. Filtré ICI, à la colonne, exactement comme
  * la sentinelle 'n/a' des tarifs : parseLegal garde ses défauts, dont l'UI dépend.
  */
-const LEGAL_PLACEHOLDERS = new Set(['Document legal', 'Statut inconnu', 'non precisee', 'n/a']);
+const LEGAL_PLACEHOLDERS = new Set(['Document légal', 'Statut inconnu', 'non precisee', 'n/a']);
 function withoutPlaceholder(value: string): string {
   return LEGAL_PLACEHOLDERS.has(value.trim()) ? '' : value;
 }

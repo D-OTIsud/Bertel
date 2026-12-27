@@ -1,5 +1,6 @@
 import { initials } from '../../../lib/presence';
 import type { EditorPeer } from '../presence/editor-presence';
+import { avatarColors } from '../../../lib/theme';
 
 interface SectionPresenceBadgeProps {
   peers: EditorPeer[];
@@ -29,7 +30,7 @@ export function SectionPresenceBadge({ peers }: SectionPresenceBadgeProps) {
           <span
             key={peer.userId}
             className="section-presence__chip"
-            style={{ background: peer.color || 'var(--accent)' }}
+            style={avatarColors(peer.color)}
           >
             {initials(peer.name) || '?'}
           </span>

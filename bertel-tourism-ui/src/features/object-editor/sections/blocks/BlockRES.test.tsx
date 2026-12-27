@@ -113,7 +113,6 @@ describe('BlockRES — §06 ne porte ni l’édition ni les pointeurs §07/§14 
     render(<BlockRES editor={result.current} permissions={allowAll} />);
 
     // Cuisine/cartes/service section must not echo capacity (§07) or hours (§14) — they are noise here.
-    expect(screen.queryByText(/Géré dans la section 07/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Géré dans la section 14/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Géré dans la rubrique/)).not.toBeInTheDocument();
   });
 });

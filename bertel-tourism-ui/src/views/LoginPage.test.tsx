@@ -213,3 +213,50 @@ describe('LoginPage — toast de déconnexion', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 });
+
+describe('LoginPage — échec de connexion', () => {
+  const signIn = jest.requireMock('../services/auth').signInWithEmailPassword as jest.Mock;
+  beforeEach(resetMocks);
+
+  function submitCredentials() {
+    fireEvent.change(screen.getByLabelText('Adresse e-mail'), { target: { value: 'a@example.invalid' } });
+    fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'mauvais-mot-de-passe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
+  }
+
+  it('garde l’erreur au-dessus du formulaire, reliée aux champs, et rend la main au mot de passe', async () => {
+    signIn.mockRejectedValueOnce(new Error('Identifiants invalides — vérifiez l’e-mail et le mot de passe.'));
+    render(<LoginPage />);
+    submitCredentials();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Identifiants invalides');
+    const password = screen.getByLabelText('Mot de passe');
+    expect(password).toHaveAccessibleDescription(/Identifiants invalides/);
+    expect(screen.getByLabelText('Adresse e-mail')).toHaveAccessibleDescription(/Identifiants invalides/);
+    await waitFor(() => expect(password).toHaveFocus());
+    expect(toast.error).not.toHaveBeenCalled();
+
+    signIn.mockResolvedValueOnce(undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('une session en erreur reste affichée au lieu de disparaître', () => {
+    mockSessionState = { ...mockSessionState, status: 'error', errorMessage: 'La session n’a pas pu être vérifiée.' };
+    render(<LoginPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('La session n’a pas pu être vérifiée.');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('montre le mot de passe à la demande', () => {
+    render(<LoginPage />);
+    const password = screen.getByLabelText('Mot de passe');
+    expect(password).toHaveAttribute('type', 'password');
+    expect(password).toHaveAttribute('spellcheck', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher le mot de passe' }));
+    expect(password).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Masquer le mot de passe' }));
+    expect(password).toHaveAttribute('type', 'password');
+  });
+});

@@ -7,10 +7,12 @@
 export interface MeterZone {
   label: 'Bon' | 'Moyen' | 'Faible';
   color: string;
+  /** Encre du libellé : la couleur de la jauge n'est pas lisible en texte. */
+  ink: string;
 }
 
 export function meterZone(score: number, midThreshold: number): MeterZone {
-  if (score >= 80) return { label: 'Bon', color: 'var(--teal)' };
-  if (score >= midThreshold) return { label: 'Moyen', color: 'var(--warn)' };
-  return { label: 'Faible', color: 'var(--red)' };
+  if (score >= 80) return { label: 'Bon', color: 'var(--teal)', ink: 'var(--teal)' };
+  if (score >= midThreshold) return { label: 'Moyen', color: 'var(--warn)', ink: 'var(--warn-ink)' };
+  return { label: 'Faible', color: 'var(--red)', ink: 'var(--danger-ink)' };
 }

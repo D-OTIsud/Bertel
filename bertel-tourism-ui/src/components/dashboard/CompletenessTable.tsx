@@ -8,9 +8,11 @@ import { useDashboardExplorerStore } from '../../store/explorer-store';
 import { activeDrilldownTypes, toggleDrilldownType } from '../../lib/dashboard-type-drilldown';
 import { meterZone } from './meter-zone';
 import { TypePill } from './TypePill';
+import { REMPLISSAGE_ESSENTIAL_OPTIONS, REMPLISSAGE_V4_ESSENTIAL_OPTIONS } from '../../utils/remplissage';
 
-/** Clés d'essentiels (api.get_dashboard_completeness) → libellés FR. */
+/** Clés d'essentiels (api.get_dashboard_completeness) → libellés FR, v4 compris : aucun code brut. */
 const FIELD_LABELS: Record<string, string> = {
+  ...Object.fromEntries([...REMPLISSAGE_ESSENTIAL_OPTIONS, ...REMPLISSAGE_V4_ESSENTIAL_OPTIONS].map((o) => [o.code, o.label])),
   name: 'Nom',
   subcategory: 'Sous-catégorie',
   location: 'Lieu',
@@ -62,16 +64,16 @@ function Meter({ score, completePct }: { score: number; completePct: number }) {
     <span
       className="meter-cell"
       role="img"
-      aria-label={`Remplissage ${score} % — ${zone.label} ; ${completePct} % des fiches complètes`}
-      title={`${completePct} % des fiches complètes`}
+      aria-label={`Remplissage ${score.toLocaleString('fr-FR')} % — ${zone.label} ; ${completePct.toLocaleString('fr-FR')} % des fiches complètes`}
+      title={`${completePct.toLocaleString('fr-FR')} % des fiches complètes`}
     >
       <span className="meter" aria-hidden="true">
         <span className="meter__fill" style={{ width: `${score}%`, background: zone.color }} />
       </span>
       <span className="meter__pct" aria-hidden="true">
-        {score} %
+        {score.toLocaleString('fr-FR')} %
       </span>
-      <span className="meter__zone" style={{ color: zone.color }} aria-hidden="true">
+      <span className="meter__zone" style={{ color: zone.ink }} aria-hidden="true">
         {zone.label}
       </span>
     </span>
@@ -97,7 +99,7 @@ function BelowList({ rows }: { rows: CompletenessRow['below_80'] }) {
           .sort((a, b) => a.score - b.score)
           .map((fiche) => (
             <li key={fiche.id} className="below-item">
-              <span className="below-item__score" style={{ color: meterZone(fiche.score, 50).color }}>
+              <span className="below-item__score" style={{ color: meterZone(fiche.score, 50).ink }}>
                 {fiche.score}
               </span>
               <span className="below-item__name">{fiche.name}</span>
@@ -120,9 +122,10 @@ function BelowList({ rows }: { rows: CompletenessRow['below_80'] }) {
 
 interface Props {
   data: DashboardCompleteness;
+  scope?: string;
 }
 
-export function CompletenessTable({ data }: Props) {
+export function CompletenessTable({ data, scope }: Props) {
   const selectedBuckets = useDashboardExplorerStore((s) => s.selectedBuckets);
   const hot = useDashboardExplorerStore((s) => s.hot);
   const vis = useDashboardExplorerStore((s) => s.vis);
@@ -148,7 +151,7 @@ export function CompletenessTable({ data }: Props) {
         <div>
           <span className="eyebrow">Qualité</span>
           <h2>Remplissage par type</h2>
-          <p>Richesse perçue visiteur et premier essentiel manquant, par famille.</p>
+          <p>Richesse perçue visiteur et premier essentiel manquant, par famille.{scope ? ` ${scope}.` : ''}</p>
         </div>
       </div>
 
@@ -169,7 +172,7 @@ export function CompletenessTable({ data }: Props) {
               return (
                 <Fragment key={row.type}>
                   <tr>
-                    <td className="actualisation-table__type">
+                    <td className="actualisation-table__type" data-label="Type">
                       <button
                         type="button"
                         className={`type-cell-btn${activeTypes.includes(row.type) ? ' type-cell-btn--active' : ''}`}
@@ -180,18 +183,18 @@ export function CompletenessTable({ data }: Props) {
                         <TypePill type={row.type} />
                       </button>
                     </td>
-                    <td>{row.total.toLocaleString('fr-FR')}</td>
-                    <td className="completeness-table__meter-col">
+                    <td data-label="Fiches">{row.total.toLocaleString('fr-FR')}</td>
+                    <td className="completeness-table__meter-col" data-label="Remplissage">
                       <Meter score={row.avg_score} completePct={row.complete_pct} />
                     </td>
-                    <td>
+                    <td data-label="Champ manquant n°1">
                       {row.missing_top_field ? (
                         <span className="pill-mini">{fieldLabel(row.missing_top_field)}</span>
                       ) : (
                         <span className="actualisation-table__ok">—</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="À corriger">
                       {row.below_80.length > 0 ? (
                         <button
                           type="button"

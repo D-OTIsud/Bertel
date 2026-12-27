@@ -15,7 +15,9 @@
  * la barre `.rate-bar` et `TimeseriesChart` sont déjà dessinées à la main.
  */
 
-const W = 900;
+import { useFittedWidth } from './useFittedWidth';
+
+const MAX_WIDTH = 900;
 const PAD = { left: 44, right: 12, top: 14, bottom: 26 };
 
 export interface BarSeriesPoint {
@@ -45,11 +47,12 @@ export function BarSeriesChart({
   emptyLabel?: string;
   height?: number;
 }) {
+  const [width, observeWidth] = useFittedWidth(MAX_WIDTH);
   if (bars.length === 0) {
     return <p className="dashboard-widget-state">{emptyLabel}</p>;
   }
 
-  const iw = W - PAD.left - PAD.right;
+  const iw = width - PAD.left - PAD.right;
   const ih = height - PAD.top - PAD.bottom;
 
   // Borne haute : le maximum réel, jamais moins de 1 — une série entièrement à zéro
@@ -59,7 +62,9 @@ export function BarSeriesChart({
   const gap = Math.min(10, slot * 0.22);
   const barW = Math.max(2, (slot - gap) / series.length);
 
-  const gridValues = [0, 1, 2, 3].map((k) => (max * k) / 3);
+  // Les comptes sont entiers. Positionner aussi le trait sur la valeur affichée
+  // évite deux graduations « 1 » à des hauteurs différentes quand le maximum est 2.
+  const gridValues = [...new Set([0, 1, 2, 3].map((k) => Math.round((max * k) / 3)))];
 
   // Trois graduations d'axe X seulement : au-delà, elles se chevauchent sur douze points.
   const ticks = [0, Math.floor((bars.length - 1) / 2), bars.length - 1].filter(
@@ -67,8 +72,10 @@ export function BarSeriesChart({
   );
 
   return (
+    <>
     <svg
-      viewBox={`0 0 ${W} ${height}`}
+      ref={observeWidth}
+      viewBox={`0 0 ${width} ${height}`}
       width="100%"
       height={height}
       role="img"
@@ -90,7 +97,7 @@ export function BarSeriesChart({
             textAnchor="end"
             className="timeseries-chart__axis"
           >
-            {Math.round(gv)}
+            {gv}
           </text>
         </g>
       ))}
@@ -130,5 +137,13 @@ export function BarSeriesChart({
         </text>
       ))}
     </svg>
+    {series.length > 1 && (
+      <ul className="chart-legend" aria-label="Légende">
+        {series.map((serie) => (
+          <li key={serie.key}><span aria-hidden="true" style={{ background: serie.color }} />{serie.label}</li>
+        ))}
+      </ul>
+    )}
+    </>
   );
 }

@@ -1,3 +1,5 @@
+import { avatarColors } from '../../../lib/theme';
+
 export type ProvenanceSource = 'Apidae' | 'INSEE' | 'Prestataire' | 'OTI' | 'Manuel' | 'Importé' | 'DataTourisme' | 'Acceslibre';
 
 interface ProvenanceProps {
@@ -27,7 +29,8 @@ export function Provenance({ source, who, when, locked, pendingReview, onApprove
 
   return (
     <div className={`prov${pendingReview ? ' prov--pending-review' : ''}`}>
-      <span className="prov__src" style={{ background: meta.color }}>
+      {/* A measured ink on the source colour, white only where it reads. */}
+      <span className="prov__src" style={meta.color.startsWith('#') ? avatarColors(meta.color) : { background: meta.color }}>
         {meta.initial}
       </span>
       <span className="prov__lbl">

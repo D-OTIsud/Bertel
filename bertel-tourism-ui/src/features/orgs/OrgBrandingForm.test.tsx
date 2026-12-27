@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { OrgBrandingForm } from './OrgBrandingForm';
 
 jest.mock('@/services/branding', () => ({ getOrgBranding: jest.fn(), saveOrgBranding: jest.fn() }));
@@ -17,7 +17,7 @@ beforeEach(() => {
 test('charge et pré-remplit le nom de marque, placeholder = résolu pour les champs hérités', async () => {
   render(<OrgBrandingForm orgId="ORG1" />);
   expect(await screen.findByDisplayValue('OTI A')).toBeInTheDocument();
-  const primary = screen.getByLabelText(/couleur principale/i) as HTMLInputElement;
+  const primary = screen.getByRole('textbox', { name: 'Couleur principale' }) as HTMLInputElement;
   expect(primary.value).toBe(''); // hérité
   expect(primary.placeholder).toBe('#0F6885'); // résolu
 });
@@ -38,4 +38,25 @@ test('« Revenir au thème plateforme » demande confirmation puis reset', async
   fireEvent.click(screen.getByRole('button', { name: /revenir au thème plateforme/i }));
   fireEvent.click(await screen.findByRole('button', { name: /réinitialiser/i }));
   await waitFor(() => expect(saveOrgBranding).toHaveBeenCalledWith('ORG1', expect.objectContaining({ reset: true })));
+});
+
+test('choisit les couleurs au sélecteur et les montre dans un aperçu', async () => {
+  render(<OrgBrandingForm orgId="ORG1" />);
+  await screen.findByDisplayValue('OTI A');
+  const picker = screen.getByLabelText('Couleur principale : choisir');
+  expect(picker).toHaveAttribute('type', 'color');
+  expect(picker).toHaveValue('#0f6885');
+  fireEvent.change(picker, { target: { value: '#aa2200' } });
+  expect(screen.getByRole('textbox', { name: 'Couleur principale' })).toHaveValue('#aa2200');
+  const preview = screen.getByRole('group', { name: 'Aperçu du thème' });
+  expect(within(preview).getByText('Bouton principal')).toHaveStyle({ backgroundColor: '#aa2200', color: '#FFFFFF' });
+});
+
+test('prévient quand une couleur rend le texte peu lisible, sans bloquer l’enregistrement', async () => {
+  render(<OrgBrandingForm orgId="ORG1" />);
+  await screen.findByDisplayValue('OTI A');
+  expect(screen.queryByText(/peu lisible/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Couleur du texte' }), { target: { value: '#dddddd' } });
+  expect(screen.getByText(/Le texte sera peu lisible sur les panneaux \(contraste 1,3:1, il faut 4,5:1\)\./)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^enregistrer$/i })).toBeEnabled();
 });

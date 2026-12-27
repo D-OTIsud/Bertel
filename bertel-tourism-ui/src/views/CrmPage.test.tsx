@@ -50,6 +50,7 @@ beforeEach(() => {
   localStorage.removeItem('bertel-crm-nav-v2');
   crmMock.listCrmDirectory.mockResolvedValue(mockCrmDirectory);
   crmMock.listCrmTasks.mockResolvedValue(mockCrmTasks);
+  crmMock.listCrmAssignees.mockResolvedValue([]);
   crmMock.listCrmTimeline.mockResolvedValue(mockCrmTimeline);
   crmMock.listActorCrm.mockResolvedValue(actorSnapshot);
   crmMock.listObjectCrm.mockResolvedValue({ interactions: [], topics: [], actors: [], tasks: [] });
@@ -65,8 +66,8 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
     expect(await screen.findByText('Mme Marie Hoarau')).toBeInTheDocument();
     expect(screen.getByText('Acteurs suivis')).toBeInTheDocument();
     // Les 3 onglets sont rendus.
-    expect(screen.getByRole('button', { name: /tâches & relances/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tâches et relances/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Historique' })).toBeInTheDocument();
   });
 
   it('annonce la lecture seule après confirmation et désactive la création', async () => {
@@ -102,6 +103,8 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
     // Ligne annuaire de l'acteur-1 (cohérent avec le mock list_actor_crm).
     fireEvent.click(await screen.findByText('Mme Marie Hoarau'));
     expect(await screen.findByText('Appel tarifs')).toBeInTheDocument();
+    // Audit 3.7 : la fiche garde l'onglet d'origine allumé.
+    expect(within(screen.getByRole('navigation', { name: 'Vues CRM' })).getByRole('button', { name: /^acteurs/i })).toHaveAttribute('aria-current', 'true');
     // Drill-in établissement depuis la carte du rail.
     const rail = screen.getByRole('group', { name: /établissements & rôles/i });
     fireEvent.click(within(rail).getByRole('button', { name: /hotel basalte & lagon/i }));
@@ -117,20 +120,20 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
   it('vue établissement ouverte depuis un onglet : le libellé du retour nomme cet onglet', async () => {
     renderPage();
     await screen.findByText('Mme Marie Hoarau');
-    fireEvent.click(screen.getByRole('button', { name: /tâches & relances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
     await screen.findByText('Rappeler le directeur');
     // Drill-in établissement depuis la ligne de tâche (pas de fiche acteur d'origine).
     fireEvent.click(screen.getByRole('button', { name: /hotel basalte & lagon/i }));
     await screen.findByRole('link', { name: /ouvrir dans l.éditeur/i });
     // Le retour est libellé d'après l'onglet d'origine, pas « Annuaire des acteurs ».
-    expect(screen.getByRole('button', { name: 'Tâches & relances' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tâches et relances' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Annuaire des acteurs' })).not.toBeInTheDocument();
   });
 
   it('persiste la navigation dans localStorage bertel-crm-nav-v2 et la restaure', async () => {
     renderPage();
     await screen.findByText('Mme Marie Hoarau');
-    fireEvent.click(screen.getByRole('button', { name: /tâches & relances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
     await screen.findByText('Rappeler le directeur');
     await waitFor(() =>
       expect(JSON.parse(localStorage.getItem('bertel-crm-nav-v2') ?? '{}')).toMatchObject({ view: 'taches' }),
@@ -148,7 +151,7 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
   it('persiste un move kanban via saveCrmTask (vue tâches)', async () => {
     renderPage();
     await screen.findByText('Mme Marie Hoarau');
-    fireEvent.click(screen.getByRole('button', { name: /tâches & relances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
     await screen.findByText('Rappeler le directeur');
     fireEvent.click(screen.getByRole('button', { name: 'Avancer « Rappeler le directeur »' }));
     await waitFor(() => expect(crmMock.saveCrmTask).toHaveBeenCalledWith({ id: 'task-1', status: 'in_progress' }));
@@ -158,7 +161,7 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
     crmMock.saveCrmTask.mockRejectedValue(new Error('refus RLS'));
     renderPage();
     await screen.findByText('Mme Marie Hoarau');
-    fireEvent.click(screen.getByRole('button', { name: /tâches & relances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
     await screen.findByText('Rappeler le directeur');
     fireEvent.click(screen.getByRole('button', { name: 'Avancer « Rappeler le directeur »' }));
     expect(await screen.findByText(/refus RLS/)).toBeInTheDocument();
@@ -166,8 +169,8 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
 
   it.each([
     [/^Acteurs/, /chargement de l.annuaire/i],
-    [/^Tâches & relances/, /chargement des tâches/i],
-    [/^Timeline$/, /chargement de la timeline/i],
+    [/^Tâches et relances/, /chargement des tâches/i],
+    [/^Historique$/, /chargement de la timeline/i],
   ])('conserve le squelette pendant la restauration du cache (%s)', (tab, loadingLabel) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -194,7 +197,7 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
     expect(container.querySelector('.crm-readonly-pill')).toBeNull();
 
     rerender(view(false));
-    fireEvent.click(screen.getByRole('button', { name: /tâches & relances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
     const create = await screen.findByRole('button', { name: 'Nouvelle tâche' });
     await waitFor(() => {
       expect(client.getQueryData(crmQueryKeys.canWrite)).toBe(canWrite);
@@ -213,7 +216,7 @@ describe('CrmPage (§61 — shell acteur-centré)', () => {
     renderPage();
     await screen.findByText('Mme Marie Hoarau');
     expect(screen.getAllByText(/lecture seule/i).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: /tâches & relances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
     await screen.findByText('Rappeler le directeur');
     expect(screen.getByRole('button', { name: 'Avancer « Rappeler le directeur »' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /nouvelle tâche/i })).toBeDisabled();
@@ -290,9 +293,7 @@ describe('deep-link ?tab= (hub personnel)', () => {
     expect(crmMock.listActorCrm).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: 'Mme Marie Hoarau' }));
     await screen.findByText('Appel tarifs');
-    act(() => useCrmSearchStore.getState().setSearch('payet'));
-    expect(await screen.findByText('Acteurs suivis')).toBeInTheDocument();
-    act(() => useCrmSearchStore.getState().setSearch(''));
+    useCrmSearchStore.setState({ search: '' });
   });
 
   it('?acteur= ouvre directement la fiche de cet acteur', async () => {
@@ -325,43 +326,26 @@ describe('deep-link ?tab= (hub personnel)', () => {
   });
 });
 
-// Portée de la recherche du header (PO 2026-07-27) : elle ne concerne que l'annuaire, donc
-// taper depuis un autre onglet ou un drill-in y ramène — mais seulement quand le terme est
-// réellement appliqué (2 caractères), sinon on éjecterait l'utilisateur pour rien.
-describe('CrmPage — portée de la recherche du header', () => {
+// 3.1-b — la recherche d'acteurs est un filtre de l'annuaire : elle n'apparaît que là, et un terme
+// gardé en mémoire ne déloge personne de son onglet.
+describe('CrmPage — recherche d’acteurs', () => {
   beforeEach(() => {
     useCrmSearchStore.setState({ search: '' });
     window.history.replaceState(null, '', '/crm');
   });
 
-  it('1 caractère depuis Tâches : on RESTE sur Tâches (aucune recherche appliquée)', async () => {
-    window.history.replaceState(null, '', '/crm?tab=taches');
+  it('est posée au-dessus de l’annuaire, et seulement là', async () => {
     renderPage();
-    await screen.findByText('Rappeler le directeur');
-
-    act(() => useCrmSearchStore.getState().setSearch('h'));
-
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Rechercher un acteur')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /tâches et relances/i }));
+    expect(screen.queryByLabelText('Rechercher un acteur')).not.toBeInTheDocument();
   });
 
-  it('2 caractères depuis Tâches : retour à l onglet Acteurs', async () => {
+  it('un terme déjà saisi ne quitte pas l’onglet demandé', async () => {
+    useCrmSearchStore.setState({ search: 'hoarau' });
     window.history.replaceState(null, '', '/crm?tab=taches');
     renderPage();
-    await screen.findByText('Rappeler le directeur');
-
-    act(() => useCrmSearchStore.getState().setSearch('ho'));
-
-    expect(await screen.findByText('Acteurs suivis')).toBeInTheDocument();
-  });
-
-  it('depuis une fiche acteur (drill-in) : la recherche ramène à l annuaire', async () => {
-    renderPage();
-    fireEvent.click(await screen.findByText('Mme Marie Hoarau'));
-    await screen.findByText('Appel tarifs');
-
-    act(() => useCrmSearchStore.getState().setSearch('payet'));
-
-    expect(await screen.findByText('Acteurs suivis')).toBeInTheDocument();
+    expect(await screen.findByText('Rappeler le directeur')).toBeInTheDocument();
+    expect(screen.queryByText('Acteurs suivis')).not.toBeInTheDocument();
   });
 });

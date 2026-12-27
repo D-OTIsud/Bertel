@@ -152,7 +152,8 @@ it('shows a real zero volume, and does not claim a suspension until the service 
   (service.setPartnerSelectionState as jest.Mock).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
   renderPage();
   const volume = await screen.findByLabelText('Volume de Terroir');
-  expect(await within(volume).findByText('0')).toBeInTheDocument();
+  // Une sélection active sans aucune fiche le dit, au lieu d'un « 0 » discret.
+  expect(await within(volume).findByText('Aucune fiche')).toBeInTheDocument();
   expect(service.previewPartnerSelection).toHaveBeenCalledWith(expect.objectContaining({ orgObjectId: 'org-1' }), expect.objectContaining({ pageSize: 1 }));
   fireEvent.click(screen.getByRole('button', { name: 'Suspendre Terroir' }));
   expect(screen.getByText('Active')).toBeInTheDocument();
@@ -160,6 +161,12 @@ it('shows a real zero volume, and does not claim a suspension until the service 
   await act(async () => { finish(saved({ state: 'suspended', revision: 2 })); });
   expect(screen.getByText('Suspendue')).toBeInTheDocument();
   expect(service.setPartnerSelectionState).toHaveBeenCalledTimes(1);
+});
+it('légende l’identifiant technique de chaque sélection', async () => {
+  renderPage();
+  const row = (await screen.findByRole('button', { name: 'Terroir' })).closest('li')!;
+  expect(within(row).getByText('Identifiant')).toBeInTheDocument();
+  expect(within(row).getByText('1006')).toBeInTheDocument();
 });
 it('disregards list responses from an organisation that was left', async () => {
   let finish!: (rows: PartnerSelectionAdmin[]) => void;

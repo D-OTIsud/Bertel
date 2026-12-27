@@ -50,3 +50,21 @@ describe('portail — les cibles tactiles ne repassent pas sous 48 px', () => {
     expect(Number(match?.[1])).toBeGreaterThanOrEqual(48);
   });
 });
+
+describe('portail — choix visibles, couleur de l’office, texte lisible', () => {
+  test.each(['.portal-choice', '.portal-pill', '.portal-a11y__family', '.portal-a11y__chip'])(
+    '%s a un bord visible (3:1)',
+    (selector) => {
+      expect(ruleBody(selector)).toContain('var(--field-border)');
+    },
+  );
+
+  test('la rubrique Accessibilité suit la couleur de l’organisation', () => {
+    const accessibility = readStylesheet(join(__dirname, '..', '..', 'styles', '28-portal-accessibility.css'));
+    expect(accessibility).not.toContain('rgb(23 107 106');
+  });
+
+  test('« Espace partenaire » ne descend pas sous 12 px', () => {
+    expect(ruleBody('.portal-shell__brand-text .eyebrow')).toContain('font-size: 0.75rem');
+  });
+});

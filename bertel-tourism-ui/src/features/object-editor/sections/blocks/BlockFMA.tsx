@@ -107,6 +107,7 @@ export function BlockFMA({ editor, folded }: SectionProps) {
                   onChange={(endAt) => updateOccurrence(index, { endAt: fromReunionInputValue(endAt) })}
                 />
                 <Select
+                  aria-label={`État de l'occurrence ${index + 1}`}
                   value={occurrence.state || 'scheduled'}
                   options={STATE_OPTIONS}
                   onChange={(state) => updateOccurrence(index, { state })}

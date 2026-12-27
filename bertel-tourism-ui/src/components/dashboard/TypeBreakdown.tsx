@@ -10,6 +10,7 @@ import { resolveArchetype, archetypeLabel } from '../../utils/labels';
 
 interface Props {
   data: DashboardTypeBreakdown;
+  scope?: string;
 }
 
 interface ArchetypeSegment {
@@ -60,7 +61,7 @@ function foldByArchetype(rows: DashboardTypeBreakdown['rows']): {
   return { segments, total };
 }
 
-export function TypeBreakdown({ data }: Props) {
+export function TypeBreakdown({ data, scope }: Props) {
   const selectedBuckets = useDashboardExplorerStore((s) => s.selectedBuckets);
   const hot = useDashboardExplorerStore((s) => s.hot);
   const vis = useDashboardExplorerStore((s) => s.vis);
@@ -93,7 +94,7 @@ export function TypeBreakdown({ data }: Props) {
       <div className="panel-heading">
         <div>
           <h2>Corpus par type</h2>
-          <p>{total.toLocaleString('fr-FR')} fiches</p>
+          <p>{total.toLocaleString('fr-FR')} {total > 1 ? 'fiches' : 'fiche'}{scope ? ` — ${scope.replace(/^Fiches /, '')}` : ''}</p>
         </div>
         <span className="kpi-panel__total">{segments.length} familles</span>
       </div>
@@ -105,7 +106,7 @@ export function TypeBreakdown({ data }: Props) {
             key={seg.archetype}
             className={`corpus-stack__seg acc-${seg.archetype.toLowerCase()}`}
             style={{ flexGrow: seg.count }}
-            title={`${seg.label} : ${seg.count} (${seg.pct} %)`}
+            title={`${seg.label} : ${seg.count} (${seg.pct.toLocaleString('fr-FR')} %)`}
           />
         ))}
       </div>

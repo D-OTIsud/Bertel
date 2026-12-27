@@ -15,7 +15,7 @@ describe('BlockASC — honest controls (T1a)', () => {
   it('renvoie les opérateurs et encadrants vers le suivi prestataire 19', () => {
     const { result } = renderHook(() => useObjectEditorState('o1', fullModulesFixture()));
     render(<BlockASC editor={result.current} permissions={allowAll} />);
-    expect(screen.getByText('§19 Suivi prestataire')).toBeInTheDocument();
+    expect(screen.getByText('Suivi prestataire')).toBeInTheDocument();
     expect(screen.queryByText('§ Rattachements')).not.toBeInTheDocument();
   });
 
@@ -96,7 +96,7 @@ describe('BlockASC — single-owner surfaces (§48)', () => {
 
     expect(screen.queryByText(/Ajouter une formule/)).not.toBeInTheDocument();
     expect(screen.queryByText('Formules & sessions')).not.toBeInTheDocument();
-    expect(screen.getByText(/Géré dans la section 13/)).toBeInTheDocument();
+    expect(screen.getByText(/Géré dans la rubrique Tarifs & extras\./)).toBeInTheDocument();
   });
 });
 

@@ -2,6 +2,47 @@
 .page-skeleton__row { display: flex; gap: 16px; }
 .page-skeleton__col { display: flex; flex: 1; flex-direction: column; gap: 8px; justify-content: center; }
 
+/* La navigation CRM change de page. Listes et Tableau de bord affichent des panneaux. */
+.page-intro {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.page-sections {
+  display: flex;
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--line);
+}
+.page-sections > :where(button) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  min-block-size: var(--action-height);
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: .875rem;
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--ink-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.page-sections > button:hover { background: var(--teal-tint); }
+.page-sections > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.page-sections > :is([aria-selected="true"], [aria-current="true"]) { color: var(--ink); }
+.page-sections > :is([aria-selected="true"], [aria-current="true"])::after {
+  content: "";
+  position: absolute;
+  inset: auto 5px 0;
+  border-block-end: 3px solid var(--primary);
+}
+@media (max-width: 640px) {
+  .page-sections > :where(button) { flex: 1 1 0; padding-inline: 3px; gap: 4px; min-height: 44px; }
+}
+
 .editor-loading { display: flex; flex-direction: column; gap: 20px; padding: 20px; }
 .editor-loading__topbar { display: flex; align-items: center; justify-content: space-between; }
 .editor-loading__body { display: grid; grid-template-columns: 220px 1fr; gap: 24px; }

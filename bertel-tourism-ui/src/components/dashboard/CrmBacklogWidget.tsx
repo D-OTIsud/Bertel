@@ -5,15 +5,14 @@ import type { DashboardCrmActivity, DashboardCrmAgeBucket } from '../../types/da
 const nf = new Intl.NumberFormat('fr-FR');
 
 /**
- * Libellés et teinte des quatre tranches. La couleur suit l'ANCIENNETÉ, qui a un sens : plus
- * une demande dort, plus elle coûte. Un dégradé neutre dirait « quatre catégories » là où la
- * réalité dit « ça empire vers la droite ».
+ * Libellés et teinte des quatre tranches. Seule la tranche de plus d'un an est en rouge :
+ * c'est le chiffre à traiter, les trois autres gardent la couleur principale.
  */
 const BUCKETS: Record<DashboardCrmAgeBucket, { label: string; color: string }> = {
   lt_30d: { label: 'Moins de 30 jours', color: 'var(--teal)' },
   d30_90: { label: 'De 30 à 90 jours', color: 'var(--teal)' },
-  d90_1y: { label: 'De 90 jours à 1 an', color: 'var(--warn)' },
-  gt_1y: { label: 'Plus d’un an', color: 'var(--danger)' },
+  d90_1y: { label: 'De 90 jours à 1 an', color: 'var(--teal)' },
+  gt_1y: { label: 'Plus d’un an', color: 'var(--destructive)' },
 };
 
 function frDate(iso: string | null): string {
@@ -21,6 +20,12 @@ function frDate(iso: string | null): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return 'date inconnue';
   return d.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+}
+
+function veryOldTitle(count: number): string {
+  if (count === 0) return 'Aucune demande n’attend depuis plus d’un an';
+  if (count === 1) return '1 demande attend depuis plus d’un an';
+  return `${nf.format(count)} demandes attendent depuis plus d’un an`;
 }
 
 /**
@@ -41,7 +46,7 @@ export function CrmBacklogWidget({ data }: { data: DashboardCrmActivity }) {
       <div className="panel-heading">
         <div>
           <span className="eyebrow">Demandes</span>
-          <h2>Ce qui attend, et depuis quand</h2>
+          <h2>{veryOldTitle(veryOld)}</h2>
           <p>
             {nf.format(total)} demande{total > 1 ? 's' : ''} ouverte{total > 1 ? 's' : ''}, par
             ancienneté puis par sujet.

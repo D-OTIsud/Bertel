@@ -128,6 +128,7 @@ function hubProps(over: Record<string, unknown> = {}): PortalFicheHubProps {
     savedAt: null as string | null,
     draftDiscarded: false,
     sentSnapshot: null,
+    sentDates: new Map<string, string>(),
     justSent: false,
     onSend: jest.fn(),
     onDiscard: jest.fn(),
@@ -167,12 +168,31 @@ describe('PortalFicheHub — la liste des rubriques', () => {
     expect(within(list).queryByText('Vos horaires')).not.toBeInTheDocument();
   });
 
-  it('« Pour compléter votre fiche » ne liste que les rubriques À faire, plus les photos sous l’objectif', () => {
+  it('une seule liste : « À reprendre » puis « À faire » d’abord, avec le geste attendu', () => {
+    const base = hubProps().rubrics;
+    const rubrics = base.map((rubric) =>
+      rubric.id === 'contacts' ? { ...rubric, state: 'filled' as const }
+        : rubric.id === 'pricing' ? { ...rubric, state: 'rejected' as const } : rubric);
+    renderHub({ rubrics });
+
+    expect(screen.queryByRole('region', { name: 'Pour compléter votre fiche' })).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Les rubriques de votre fiche' });
+    const titles = within(list).getAllByRole('listitem').map((item) => item.querySelector('.portal-task__title')?.textContent);
+    const others = base.filter((rubric) => rubric.id !== 'contacts' && rubric.id !== 'pricing').map((rubric) => rubric.title);
+    expect(titles).toEqual(['Vos tarifs', ...others, 'Vos photos', 'Vos coordonnées']);
+    expect(within(list).getByText('Ajoutez des photos (0 sur 4)')).toBeInTheDocument();
+    expect(within(list).getByText('Indiquez vos périodes d’ouverture')).toBeInTheDocument();
+    expect(within(list).getByText('Décrivez votre établissement en quelques lignes')).toBeInTheDocument();
+  });
+
+  it('« Vos photos » sous l’objectif amène à la section photos', async () => {
+    window.HTMLElement.prototype.scrollIntoView = jest.fn();
     renderHub();
 
-    const todo = screen.getByRole('region', { name: 'Pour compléter votre fiche' });
-    expect(within(todo).getByText('Ajoutez des photos (0 sur 4)')).toBeInTheDocument();
-    expect(within(todo).getByText('Indiquez vos coordonnées')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Les rubriques de votre fiche' });
+    await userEvent.click(within(list).getByRole('button', { name: /Vos photos/ }));
+
+    expect(screen.getByRole('region', { name: 'Vos photos' })).toHaveFocus();
   });
 
   it('la barre d’envoi n’apparaît QU’AVEC une rubrique modifiée, et compte les rubriques', () => {
@@ -233,7 +253,8 @@ describe('PortalFicheHub — la liste des rubriques', () => {
     expect(opened.container.querySelector('.portal-panel')).toBeInTheDocument();
     // …et la liste est COMPLÈTE : à partir de 1024 px elle reste sous les yeux pendant
     // la saisie. Une liste vidée en vue rubrique serait un second chemin à tester.
-    expect(opened.container.querySelectorAll('.portal-hub-list .portal-task__link')).toHaveLength(7);
+    // Sept rubriques et la ligne « Vos photos », réservée ici à l'office mais toujours à faire.
+    expect(opened.container.querySelectorAll('.portal-hub-list .portal-task__link')).toHaveLength(8);
     const current = opened.container.querySelector('[aria-current="step"]');
     expect(current).toHaveTextContent('Vos coordonnées');
   });
@@ -273,7 +294,7 @@ describe('PortalFicheHub — la liste des rubriques', () => {
     expect(await screen.findByRole('dialog', { name: 'Quitter sans valider ?' })).toBeInTheDocument();
   });
 
-  it('les liens « Corriger » et « Pour compléter » sont gardés eux aussi', async () => {
+  it('le lien « Corriger » est gardé lui aussi', async () => {
     renderHub({
       activeRubricId: 'contacts',
       rejections: [{ module: 'pricing', rubricId: 'pricing', title: 'Vos tarifs', note: 'Par personne ?' }],
@@ -320,7 +341,22 @@ describe('PortalFicheHub — la liste des rubriques', () => {
 
     const list = screen.getByRole('list', { name: 'Les rubriques de votre fiche' });
     const pricing = within(list).getByText('Vos tarifs').closest('a');
-    expect(pricing).toHaveTextContent('Accepté — en cours de report');
+    expect(pricing).toHaveTextContent('Accepté — mise en ligne en cours');
+  });
+
+  it('après acceptation, la ligne montre la valeur acceptée, pas l’ancienne', () => {
+    renderHub({
+      approvedModules: new Set(['pricing', 'characteristics']),
+      sentSnapshot: {
+        pricing: { submittedAt: '2026-09-02T08:00:00.000Z', lines: ['Menu : 25 €'] },
+        characteristics: { submittedAt: '2026-09-02T08:00:00.000Z', lines: ['Wifi'] },
+      },
+    });
+
+    const list = screen.getByRole('list', { name: 'Les rubriques de votre fiche' });
+    expect(within(list).getByText('Vos tarifs').closest('a')).toHaveTextContent('Menu : 25 €');
+    // Deux rubriques partagent ce module : pas de ligne qui pourrait venir de l'autre.
+    expect(within(list).queryByText('Wifi')).not.toBeInTheDocument();
   });
 
   it('rafraîchissement en échec avec une fiche en cache : on montre la fiche et on le dit', () => {

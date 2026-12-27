@@ -44,4 +44,12 @@ describe.each(['carnet', 'grille', 'itineraire'] as const)('OtiTemplate — cont
       'https://maps.google.com/?q=-21.38,55.61',
     );
   });
+
+  it('propose d’abord d’appeler, puis la carte, puis le site', () => {
+    render(<OtiTemplate template={template} lang="fr" accent="teal" name="Sélection test" items={[poi()]} showMap={false} />);
+
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href')?.split(/[:/]/)[0] + ' ' + link.textContent)).toEqual([
+      'tel 0262 56 12 34', 'https Voir sur la carte', 'https le-longanis.re',
+    ]);
+  });
 });

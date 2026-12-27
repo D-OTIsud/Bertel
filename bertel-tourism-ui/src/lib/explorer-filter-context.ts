@@ -228,7 +228,7 @@ export function deriveExplorerFilterContext(
     const application = appliedValues.length === 0 ? 'memorized' : memorizedValues.length > 0 ? 'partial' : 'applied';
     const reason = application === 'applied' ? undefined
       : application === 'partial' ? `${appliedValues.length} valeur(s) appliquée(s), ${memorizedValues.length} mémorisée(s). Le retrait efface tout le groupe.`
-        : criterion.group === 'search' && options.page === 'dashboard' ? 'La recherche texte ne filtre pas les indicateurs du Dashboard.'
+        : criterion.group === 'search' && options.page === 'dashboard' ? 'La recherche texte ne filtre pas les indicateurs du tableau de bord.'
           : criterion.group === 'status' ? 'Ce statut ne fait pas partie du périmètre effectif de cette page.'
             : 'Valeur conservée sans effet sur cette vue avec les catégories et droits actuels.';
     const item: ContextualFilterCriterion = { ...criterion, application, appliedValues, memorizedValues, reason, removalScope: rule.removalScope ?? 'criterion' };

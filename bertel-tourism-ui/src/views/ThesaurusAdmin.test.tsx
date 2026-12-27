@@ -155,6 +155,7 @@ describe('ThesaurusAdmin editorial workflow', () => {
     mock.fetchThesaurusWorkspace.mockResolvedValue(workspaceWithTechnicalDomainNames());
     renderAdmin();
     await screen.findByLabelText('Libellé préféré (fr)');
+    fireEvent.click(screen.getByRole('button', { name: /^Termes et relations/ }));
     fireEvent.click(screen.getByText(/Hiérarchie et relations/));
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter une relation' }));
     fireEvent.focus(screen.getByLabelText('Concept lié 1'));
@@ -169,11 +170,40 @@ describe('ThesaurusAdmin editorial workflow', () => {
     })));
   });
 
+  it('range chaque terme sous son parent, sans changer l’ordre entre frères', async () => {
+    mock.fetchThesaurusWorkspace.mockResolvedValue(workspace({ concepts: [
+      concept({ concept_id: 'abri', name: 'Abri', code: 'abri', parent_concept_id: 'gite' }),
+      concept(),
+      concept({ concept_id: 'gite', name: 'Gîte', code: 'gite' }),
+      concept({ concept_id: 'studio', name: 'Studio', code: 'studio', parent_concept_id: 'concept-1' }),
+    ] }));
+    renderAdmin();
+    await screen.findByLabelText('Libellé préféré (fr)');
+    const list = screen.getByRole('region', { name: 'Concepts du domaine' });
+    const names = () => [...list.querySelectorAll('.thesaurus__concept strong')].map((item) => item.textContent);
+    expect(names()).toEqual(['Appartement', 'Studio', 'Gîte', 'Abri']);
+  });
+
+  it('découpe le formulaire en trois parties sans perdre la saisie', async () => {
+    renderAdmin();
+    const name = await screen.findByLabelText('Libellé préféré (fr)');
+    expect(screen.queryByRole('button', { name: 'Ajouter un terme' })).not.toBeInTheDocument();
+    fireEvent.change(name, { target: { value: 'Appartement indépendant' } });
+    const terms = screen.getByRole('button', { name: /^Termes et relations/ });
+    fireEvent.click(terms);
+    expect(terms).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Ajouter un terme' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Libellé préféré (fr)' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Identité et sens' }));
+    expect(screen.getByRole('textbox', { name: 'Libellé préféré (fr)' })).toHaveValue('Appartement indépendant');
+  });
+
   it('saves a complete draft without changing the published concept or its stable code', async () => {
     renderAdmin();
     const name = await screen.findByLabelText('Libellé préféré (fr)');
     expect(screen.getByLabelText('Code stable')).toBeDisabled();
     fireEvent.change(name, { target: { value: 'Appartement indépendant' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Termes et relations/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter un terme' }));
     fireEvent.change(screen.getByLabelText('Terme 1'), { target: { value: 'Appart' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }));
@@ -393,7 +423,10 @@ describe('mandatory business definitions in every edited language', () => {
       expect(screen.getByLabelText(`Définition (${language})`)).toBeRequired();
     }
     expect(screen.queryByRole('button', { name: 'Retirer cette langue' })).not.toBeInTheDocument();
+    // Une saisie manquante ramène sur la partie concernée.
+    fireEvent.click(screen.getByRole('button', { name: /^Notes et correspondances/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Soumettre à validation' }));
+    expect(screen.getByRole('button', { name: 'Identité et sens' })).toHaveAttribute('aria-pressed', 'true');
     await screen.findByText('Chaque langue du concept doit avoir un libellé et une définition expliquant son contexte métier.');
     expect(mock.saveThesaurusDraft).not.toHaveBeenCalled();
     expect(mock.validateThesaurusDraft).not.toHaveBeenCalled();

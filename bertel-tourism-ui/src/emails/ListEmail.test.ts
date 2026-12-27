@@ -1,4 +1,6 @@
 import { listEmailSubject, renderListEmailHtml, type ListEmailData } from './ListEmail';
+import { buildListEmailData, LIST_EMAIL_MAX_PLACES } from './list-email-data';
+import { ACCENT_INK } from '@/features/lists/type-meta';
 
 const base: ListEmailData = {
   name: 'Immersion créole & saveurs',
@@ -77,11 +79,39 @@ describe('renderListEmailHtml', () => {
     // e-mail rendu comme identifiant unique, jamais dupliqué en ligne « nom » + ligne « e-mail »
     expect(html.match(new RegExp(mail.replace(/[.]/g, '\\.'), 'g'))?.length).toBe(1);
   });
+
+  it('follows the width of the screen, with a fixed width for Outlook only', () => {
+    const html = renderListEmailHtml(base);
+    const outlook = /<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g;
+    expect(html.match(outlook)?.join('')).toContain('width="640"');
+    // Every other table takes the available width, up to 640px.
+    const tables = html.replace(outlook, '').match(/<table[^>]*>/g) ?? [];
+    expect(tables.length).toBeGreaterThan(2);
+    for (const table of tables) expect(table).toContain('width="100%"');
+    expect(html.replace(outlook, '')).not.toContain('width:640px;max-width');
+  });
 });
 
 describe('listEmailSubject', () => {
   it('includes the list name', () => {
     expect(listEmailSubject('Immersion', 'fr')).toContain('Immersion');
     expect(listEmailSubject('Immersion', 'en')).toContain('Immersion');
+  });
+});
+
+describe('buildListEmailData', () => {
+  const places = [1, 2, 3, 4, 5].map((n) => ({
+    objectId: `P${n}`, name: n === 2 ? '' : `Lieu ${n}`, type: 'HOT', city: null,
+    image: n === 3 ? 'https://img/3.jpg' : null, note: null, phone: null, web: null,
+  }));
+
+  it('garde les quatre premiers lieux, le total et les replis de l’envoi', () => {
+    const data = buildListEmailData({ name: 'Sélection', intro: null, advisorName: null, advisorEmail: null,
+      advisorAvatarUrl: null, publicUrl: 'https://x/l/t', lang: 'fr', accent: 'inconnu', coverUrl: null, places });
+    expect(data.items).toHaveLength(LIST_EMAIL_MAX_PLACES);
+    expect(data.totalCount).toBe(5);
+    expect(data.items[1].name).toBe('P2');
+    expect(data.coverUrl).toBe('https://img/3.jpg');
+    expect(data.accentInk).toBe(ACCENT_INK.teal);
   });
 });

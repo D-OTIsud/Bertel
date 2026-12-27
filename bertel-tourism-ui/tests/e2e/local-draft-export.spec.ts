@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { openSection } from './helpers/editor';
 
 test.beforeEach(async ({ page }, testInfo) => {
   const baseURL = testInfo.project.use.baseURL;
@@ -23,6 +24,7 @@ test('a failed local draft write can export and recover the latest edits', async
   const draftKey = `object-editor-draft:usr-local-marie:${objectId}`;
   const currentName = 'C — saisie actuelle à exporter';
   await page.goto(`/objects/${objectId}/edit`);
+  await openSection(page, '01');
   const name = page.locator('#section-01').getByRole('textbox', { name: /Nom commercial/ });
   await expect(name).toBeVisible();
   await name.fill('B — récupération précédente');
@@ -89,6 +91,7 @@ for (const denied of [['localStorage'], ['localStorage', 'sessionStorage']]) {
     }, denied);
     const objectId = 'HOTRUN0000000001';
     await page.goto(`/objects/${objectId}/edit`);
+    await openSection(page, '01');
     const name = page.locator('#section-01').getByRole('textbox', { name: /Nom commercial/ });
     await expect(name).toBeVisible();
     await name.fill('C — saisie sans accès au stockage');

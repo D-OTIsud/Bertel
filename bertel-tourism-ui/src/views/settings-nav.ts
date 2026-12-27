@@ -4,7 +4,6 @@
 // (7.4) et « Listes & référentiels » (7.5) sont désormais branchés ici.
 
 import {
-  Activity,
   BadgeCheck,
   Bot,
   Brush,
@@ -72,13 +71,13 @@ const ACCOUNT_GROUP: SettingsNavGroup = {
 // 7.4 — « Mon organisation » : Équipe (gated org-admin ≥ 10 via canAdministerTeam). Team
 // emménage ici depuis la route /team (retirée du sidebar). Le gating fin (inviter / défauts
 // ORG ≥ 30) + les contrôles serveur restent dans TeamAdminPage = la vraie frontière.
-// Task 11 — la section « Apparence de l'organisation » (branding par ORG, admin rang ≥ 30)
+// Task 11 — la section « Apparence de mon organisation » (branding par ORG, admin rang ≥ 30)
 // rejoint ce même groupe : le groupe est désormais construit dynamiquement selon les sections
 // réellement accessibles (jamais de section fantôme si aucune n'est gated true).
 function buildOrgGroup(options: SettingsNavOptions): SettingsNavGroup | null {
   const sections: SettingsNavSection[] = [];
   if (options.canManageTeam) sections.push({ id: 'team', label: 'Équipe', icon: Users });
-  if (options.canManageOrgBranding) sections.push({ id: 'org-branding', label: 'Apparence de l’organisation', icon: Brush });
+  if (options.canManageOrgBranding) sections.push({ id: 'org-branding', label: 'Apparence de mon organisation', icon: Brush });
   // Task 19 — la matrice du portail acteurs. MÊME seuil que le branding (rang ≥ 30), et le
   // même que celui d'api.rpc_set_actor_section_visibility : proposer la section plus bas
   // offrirait un écran dont chaque bascule échouerait en 42501.
@@ -93,7 +92,7 @@ const PLATFORM_GROUP: SettingsNavGroup = {
   label: 'Plateforme',
   scope: { label: 'super-admin', gated: true },
   sections: [
-    { id: 'appearance', label: 'Apparence', icon: Palette },
+    { id: 'appearance', label: 'Apparence par défaut (plateforme)', icon: Palette },
     { id: 'markers', label: 'Marqueurs', icon: MapPin },
     { id: 'referentiels', label: 'Listes & référentiels', icon: ListChecks },
     { id: 'smtp', label: 'E-mails & SMTP', icon: Mail, introducedAt: '2026-09-06T00:00:00Z' },
@@ -101,14 +100,13 @@ const PLATFORM_GROUP: SettingsNavGroup = {
     { id: 'partner-keys', label: 'Clés API partenaire', icon: KeyRound },
     { id: 'organisations', label: 'Organisations', icon: Building2 },
     { id: 'test-corpus', label: 'Corpus de test', icon: FlaskConical, introducedAt: '2026-09-04T00:00:00Z' },
-    { id: 'diagnostic', label: 'Diagnostic', icon: Activity },
   ],
 };
 
 export interface SettingsNavOptions {
   /** L'utilisateur peut administrer l'équipe de son ORG (canAdministerTeam) ⇒ groupe « Mon organisation ». */
   canManageTeam?: boolean;
-  /** L'utilisateur peut gérer le branding de son ORG (admin rang ≥ 30) ⇒ section « Apparence de l'organisation ». */
+  /** L'utilisateur peut gérer le branding de son ORG (admin rang ≥ 30) ⇒ section « Apparence de mon organisation ». */
   canManageOrgBranding?: boolean;
   /** L'utilisateur peut régler le portail acteurs de son ORG (admin rang ≥ 30) ⇒ section « Portail acteurs ». */
   canManageActorPortal?: boolean;
@@ -134,6 +132,9 @@ export function settingsSectionIds(role: UserRole | null | undefined, options: S
 /** Section par défaut (premier panneau de « Mon compte »). */
 export const DEFAULT_SETTINGS_SECTION = 'profile';
 
+/** Anciennes sections fusionnées : leurs liens restent valides. */
+const MERGED_SECTIONS: Record<string, string> = { diagnostic: 'session' };
+
 /** Résout la section active : le `?section=` demandé s'il est accessible, sinon le défaut. */
 export function resolveSettingsSection(
   role: UserRole | null | undefined,
@@ -141,5 +142,6 @@ export function resolveSettingsSection(
   options: SettingsNavOptions = {},
 ): string {
   const available = settingsSectionIds(role, options);
-  return requested && available.includes(requested) ? requested : DEFAULT_SETTINGS_SECTION;
+  const target = requested ? MERGED_SECTIONS[requested] ?? requested : null;
+  return target && available.includes(target) ? target : DEFAULT_SETTINGS_SECTION;
 }

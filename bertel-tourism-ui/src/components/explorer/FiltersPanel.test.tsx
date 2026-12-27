@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { FiltersPanel } from './FiltersPanel';
 import { createExplorerStore, useExplorerStore } from '../../store/explorer-store';
 import { useSessionStore } from '../../store/session-store';
@@ -92,7 +92,7 @@ describe('FiltersPanel — portée de l’éditeur de sélections partenaires', 
     expect(screen.queryByText('Remplissage')).not.toBeInTheDocument();
     expect(screen.queryByText('Catégorie')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Section Hébergements/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Labels & certifications')).toBeInTheDocument();
+    expect(screen.getByText('Labels et classements')).toBeInTheDocument();
   });
   it('offers only chosen criterion groups and keeps common groups out of branches', () => {
     const store = createExplorerStore();
@@ -590,10 +590,75 @@ describe('FiltersPanel — sections type-spécifiques repliables', () => {
     expect(screen.queryByText('Type de service')).not.toBeInTheDocument();
   });
 
-  it('les groupes transverses restent non repliables', () => {
+});
+
+describe('FiltersPanel — un seul effacement (audit 3.2)', () => {
+  beforeEach(resetStore);
+
+  it('« Tout effacer » vide la recherche et les filtres d’Explorer', () => {
+    act(() => {
+      useExplorerStore.getState().setSearch('hotel');
+      useExplorerStore.getState().setPmr(true);
+    });
     render(<FiltersPanel />);
-    expect(screen.queryByRole('button', { name: /Localisation/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Accessibilité et services/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tout effacer' }));
+    expect(useExplorerStore.getState().common.search).toBe('');
+    expect(useExplorerStore.getState().common.pmr).toBe(false);
+  });
+
+  it('garde « Réinitialiser » sur le tableau de bord', () => {
+    render(<FiltersPanel contextPage="dashboard" />);
+    expect(screen.getByRole('button', { name: 'Réinitialiser' })).toBeInTheDocument();
+  });
+});
+
+describe('FiltersPanel — groupes repliables (audit 3.2)', () => {
+  beforeEach(() => {
+    resetStore();
+    act(() => useSessionStore.setState({ canEditObjects: true }));
+  });
+
+  it('ouvre les quatre groupes les plus utilisés et replie les autres', () => {
+    render(<FiltersPanel references={GRADED_REFERENCES} />);
+    for (const name of [/^Section Catégorie/, /^Section Statut/, /^Section Localisation/, /^Section Équipements et accessibilité/]) {
+      expect(sectionToggle(name, true)).toBeInTheDocument();
+    }
+    for (const name of [/^Section Remplissage/, /^Section Labels et classements/, /^Section Tags/, /^Section Cadre & environnement/]) {
+      expect(sectionToggle(name, false)).toBeInTheDocument();
+    }
+  });
+
+  it('sans le groupe Statut, ouvre les labels à sa place', () => {
+    act(() => useSessionStore.setState({ canEditObjects: false }));
+    render(<FiltersPanel references={GRADED_REFERENCES} />);
+    expect(sectionToggle(/^Section Labels et classements/, true)).toBeInTheDocument();
+  });
+
+  it('réunit accessibilité, services et équipements en un seul groupe', () => {
+    render(<FiltersPanel />);
+    expect(screen.queryByRole('button', { name: /^Section Services & équipements/ })).not.toBeInTheDocument();
+    const body = document.getElementById(sectionToggle(/^Section Équipements et accessibilité/, true).getAttribute('aria-controls')!)!;
+    expect(within(body).getByRole('checkbox', { name: 'Animaux acceptés' })).toBeInTheDocument();
+    expect(within(body).getByText('Services & équipements')).toBeInTheDocument();
+  });
+
+  it('compte les choix actifs de chaque groupe, repliés ou non', () => {
+    act(() => {
+      const state = useExplorerStore.getState();
+      state.setCities(['Cilaos', 'Saint-Pierre']);
+      state.setPetsAccepted(true);
+      state.setOpenNow(true);
+      state.setAmenityFamilies(['parking']);
+    });
+    render(<FiltersPanel />);
+    expect(sectionToggle(/^Section Localisation/, true)).toHaveTextContent('2 critères actifs');
+    expect(sectionToggle(/^Section Équipements et accessibilité/, true)).toHaveTextContent('3 critères actifs');
+  });
+
+  it('un groupe replié qui filtre déjà s’ouvre à l’arrivée', () => {
+    act(() => useExplorerStore.getState().setEnvironmentTags(['mer']));
+    render(<FiltersPanel />);
+    expect(sectionToggle(/^Section Cadre & environnement/, true)).toBeInTheDocument();
   });
 });
 
@@ -804,6 +869,7 @@ describe('FiltersPanel — capacité d’accueil bornée des deux côtés', () =
 
 describe('§204 — groupe Remplissage', () => {
   const initial = useSessionStore.getState().canEditObjects;
+  beforeEach(resetStore);
   afterEach(() => {
     act(() => {
       useSessionStore.setState({ canEditObjects: initial });
@@ -823,6 +889,7 @@ describe('§204 — groupe Remplissage', () => {
       useSessionStore.setState({ canEditObjects: true });
     });
     render(<FiltersPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /^Section Remplissage/ }));
     expect(screen.getByText('Remplissage')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Complète' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1–2 manquants' })).toBeInTheDocument();
@@ -834,6 +901,7 @@ describe('§204 — groupe Remplissage', () => {
       useSessionStore.setState({ canEditObjects: true });
     });
     render(<FiltersPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /^Section Remplissage/ }));
     const chip = screen.getByRole('button', { name: '3 et plus' });
     expect(chip).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(chip);
@@ -845,6 +913,7 @@ describe('§204 — groupe Remplissage', () => {
       useSessionStore.setState({ canEditObjects: true });
     });
     render(<FiltersPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /^Section Remplissage/ }));
     expect(screen.getByText('Il manque')).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Nom' })).not.toBeInTheDocument();
   });

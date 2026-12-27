@@ -7,6 +7,7 @@ import { hasText } from './editor-text';
 import { parseMainGpsPair } from '../../lib/location-gps';
 import { contactScope, sustainabilityScope, visitScope } from './section-applicability';
 import { countObjectPhotos } from './sections/media-items';
+import { findLapsedDocument, hasExpiredRequiredDocument, hasExpiringRequiredDocument, readLegalScalar } from './sections/legal-edit';
 
 export type SectionCompletionStatus = 'ok' | 'warn' | 'na' | 'quiet';
 
@@ -85,13 +86,7 @@ export const SECTION_COMPLETION_RULES: Record<string, CompletionRule> = {
       (draft) => hasTranslatableText(draft.descriptions.object.description),
     ],
   },
-  // Renumbered 2026-06-11: '05' = Médias, '06' = the type block.
-  '05': {
-    fields: [
-      (draft) => draft.media.objectItems.length > 0,
-      (draft) => draft.media.objectItems.some((item) => item.isMain),
-    ],
-  },
+  // Renumbered 2026-06-11: '05' = Médias (computeSectionCompletion : cible par type), '06' = the type block.
   '06': {
     fields: [
       // §46-gated (RES menus, etc.) → complet ; sinon chambres présentes ; sinon (HEB roomless,
@@ -105,8 +100,8 @@ export const SECTION_COMPLETION_RULES: Record<string, CompletionRule> = {
   '07': {
     fields: [
       // Aligned with the section pill: a metric row with an EMPTY value is not progress.
+      // La politique de groupe reste facultative.
       (draft) => draft.capacityPolicies.capacityItems.some((item) => hasText(item.value)),
-      (draft) => hasText(draft.capacityPolicies.groupPolicy.minSize) || hasText(draft.capacityPolicies.groupPolicy.maxSize),
     ],
   },
   '08': {
@@ -118,6 +113,11 @@ export const SECTION_COMPLETION_RULES: Record<string, CompletionRule> = {
   '09': {
     fields: [
       (draft) => draft.distinctions.accessibilityLabels.length > 0 || draft.distinctions.accessibilityAmenityCoverage.length > 0,
+    ],
+  },
+  '11': {
+    fields: [
+      (draft) => draft.tags.displayed.length > 0,
     ],
   },
   '12': {
@@ -141,15 +141,15 @@ export const SECTION_COMPLETION_RULES: Record<string, CompletionRule> = {
       (draft) => draft.relationships.relatedObjects.length > 0,
     ],
   },
+  // Les adhésions restent facultatives ; il faut une organisation éditrice (un partenaire ne suffit pas).
   '17': {
     fields: [
-      (draft) => draft.relationships.organizationLinks.length > 0,
-      (draft) => draft.memberships.items.length > 0,
+      (draft) => draft.relationships.organizationLinks.some((link) => link.roleCode === 'publisher'),
     ],
   },
   '19': {
     fields: [
-      (draft) => draft.providerFollowUp.notes.length > 0,
+      (draft) => draft.relationships.actors.length > 0,
     ],
   },
   '21': {
@@ -208,6 +208,17 @@ export function computeSectionCompletion(
       ? 100 * measureTypeBlock(draft, archetype, typeCode)
       : null;
   }
+  // Le §06 suit la donnée porteuse de son archétype ; la règle HEB reste le repli.
+  if (num === '06' && archetype && archetype !== 'HEB') {
+    return measureTypeBlock(draft, archetype, typeCode) * 100;
+  }
+  if (num === '05' && typeCode !== 'PNA') {
+    const checks = [
+      countObjectPhotos(draft.media) >= photoTargetFor(archetype, typeCode),
+      draft.media.objectItems.some((item) => item.isMain),
+    ];
+    return Math.round((100 * checks.filter(Boolean).length) / checks.length);
+  }
   if (num === '09' && draft.visitorInformation?.wheelchairAccess) {
     return draft.visitorInformation.wheelchairConflict ? 0 : 100;
   }
@@ -222,7 +233,6 @@ export function computeSectionCompletion(
     return scope.excluded ? null : scope.conflict ? 0 : 100;
   }
   if (archetype === 'ITI') {
-    if (num === '06') return measureTypeBlock(draft, archetype) * 100;
     // Labels and admission charges are optional for a public trail.
     if (num === '08' || num === '13') return 100;
   }
@@ -333,7 +343,9 @@ function measureTypeBlock(draft: ObjectWorkspaceModules, archetype: ArchetypeCod
       // l'archétype SRV — raffinement différé (spec décision PO #5).
       return bool01(characteristics.selectedAmenityCodes.length > 0);
     case 'FMA':
-      return bool01(hasText(event.startDate) || event.occurrences.length > 0);
+      // Une date renseignée, comme validateForPublication : une ligne d’occurrence vide ne compte pas.
+      return bool01(hasText(event.startDate)
+        || event.occurrences.some((occurrence) => hasText(occurrence.startAt) || hasText(occurrence.endAt)));
     default:
       return 1;
   }
@@ -464,6 +476,41 @@ export function computeCompletionStatus(
   return allPresent ? 'green' : 'orange';
 }
 
+/** Sections sans exigence tant qu’elles sont vides : ni « complètes » ni « à compléter ». */
+function isOptionalAndEmpty(num: string, draft: ObjectWorkspaceModules, archetype?: ArchetypeCode): boolean {
+  switch (num) {
+    case '08':
+      return archetype === 'ITI' && !draft.distinctions.distinctionGroups.some((group) => group.items.length > 0);
+    case '10': {
+      const scope = sustainabilityScope(draft);
+      return !scope.excluded && !scope.conflict
+        && !draft.sustainability.categories.some(({ actions }) => actions.some(({ selected }) => selected));
+    }
+    case '13':
+      return (archetype === 'ITI' || archetype === 'SRV')
+        && draft.pricing.prices.length === 0 && draft.pricing.discounts.length === 0;
+    case '16':
+      return draft.places.items.length === 0 && draft.location.zoneCodes.length === 0;
+    case '22':
+      return draft.syncIdentifiers.externalIdentifiers.length === 0 && draft.syncIdentifiers.origins.length === 0;
+    default:
+      return false;
+  }
+}
+
+/** §18 : ce qui reste à traiter, dit en un mot dans le menu. */
+function legalGap(draft: ObjectWorkspaceModules, archetype?: ArchetypeCode, typeCode?: string): string | null {
+  if (draft.legal.unavailableReason) return 'Indisponible';
+  const today = new Date().toISOString().slice(0, 10);
+  if (hasExpiredRequiredDocument(draft.legal.records, today)) return 'Expiré';
+  const lapsed = findLapsedDocument(draft.legal.records, today);
+  if (lapsed) return lapsed.label;
+  if (hasExpiringRequiredDocument(draft.legal.records, today)) return 'À renouveler';
+  // Un sentier ou un site naturel n’a pas de SIRET à fournir.
+  if (archetype !== 'ITI' && typeCode !== 'PNA' && !readLegalScalar(draft.legal.records, 'siret')) return 'Sans SIRET';
+  return null;
+}
+
 export function computeSectionCompletions(
   draft: ObjectWorkspaceModules,
   items: SectionItem[],
@@ -474,9 +521,11 @@ export function computeSectionCompletions(
     const pct = computeSectionCompletion(item.num, draft, archetype, typeCode);
     const visitConflict = item.num === '06' && archetype === 'VIS' && visitScope(draft).conflict;
     const contactConflict = item.num === '03' && contactScope(draft, typeCode).conflict;
-    const stat = visitConflict || contactConflict ? 'warn' : isQuietNaturalSiteSection(item.num, draft, typeCode)
-      ? 'quiet'
-      : completionStatusFor(pct);
+    const legalAlert = item.num === '18' && legalGap(draft, archetype, typeCode) !== null;
+    const stat = visitConflict || contactConflict || legalAlert ? 'warn'
+      : isQuietNaturalSiteSection(item.num, draft, typeCode) || isOptionalAndEmpty(item.num, draft, archetype)
+        ? 'quiet'
+        : completionStatusFor(pct);
     return {
       num: item.num,
       label: item.label,
@@ -497,17 +546,13 @@ export function computeNavHint(
   if (isQuietNaturalSiteSection(num, draft, typeCode)) return '';
   if (num === '03' && contactScope(draft, typeCode).conflict) return 'À vérifier';
   if (pct === null) return 'Non applicable';
+  if (isOptionalAndEmpty(num, draft, archetype)) return 'Facultatif';
   if (num === '06' && archetype === 'VIS' && visitScope(draft).conflict) return 'Visite à vérifier';
   if (num === '10' && sustainabilityScope(draft).conflict) return 'À vérifier';
   if (num === '06' && typeCode === 'PNA' && !draft.visitorInformation?.pnaAccess) return 'Accès à renseigner';
-  if (num === '10' && !sustainabilityScope(draft).conflict &&
-      !draft.sustainability.categories.some(({ actions }) => actions.some(({ selected }) => selected))) {
-    return 'Facultatif';
-  }
   if (archetype === 'ITI' && num === '06') {
     return draft.itinerary.trackGeojson || hasText(draft.itinerary.geometrySummary) ? 'Tracé' : 'Sans tracé';
   }
-  if (archetype === 'ITI' && (num === '08' || num === '13')) return 'Facultatif';
   if (num === '04') {
     const langs = draft.descriptions.availableLanguages;
     const object = draft.descriptions.object;
@@ -538,6 +583,10 @@ export function computeNavHint(
   }
   if (num === '19' && draft.providerFollowUp.notes.length > 0) {
     return `${draft.providerFollowUp.notes.length} note(s)`;
+  }
+  if (num === '18') {
+    const gap = legalGap(draft, archetype, typeCode);
+    if (gap) return gap;
   }
   if (pct >= 100) {
     return '';

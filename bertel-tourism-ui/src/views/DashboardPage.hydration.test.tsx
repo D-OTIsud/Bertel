@@ -58,7 +58,7 @@ it.each(['chaud', 'froid'] as const)('hydrate le Dashboard sans divergence avec 
   let root: Root | undefined;
   try {
     await act(async () => { root = hydrateRoot(container, view(client), { onRecoverableError }); });
-    await waitFor(() => expect(screen.getByText('Labels & certifications')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Labels et classements')).toBeInTheDocument());
     expect(onRecoverableError).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /Retirer le filtre.*Le Tampon/ })).toBeInTheDocument();
     expect(useDashboardExplorerStore.getState().common.cities).toEqual(['Le Tampon']);

@@ -43,6 +43,29 @@ function conceptDepth(concept: ThesaurusConcept, concepts: ThesaurusConcept[]) {
   return depth;
 }
 
+/** Ordre en arbre : chaque enfant suit son parent ; l'ordre du serveur est gardé entre frères. */
+function treeOrder(concepts: ThesaurusConcept[]) {
+  const ids = new Set(concepts.map((item) => item.concept_id));
+  const children = new Map<string, ThesaurusConcept[]>();
+  const roots: ThesaurusConcept[] = [];
+  for (const item of concepts) {
+    const parent = item.parent_concept_id;
+    if (parent && parent !== item.concept_id && ids.has(parent)) children.set(parent, [...(children.get(parent) ?? []), item]);
+    else roots.push(item);
+  }
+  const ordered: ThesaurusConcept[] = [];
+  const seen = new Set<string>();
+  const visit = (item: ThesaurusConcept) => {
+    if (seen.has(item.concept_id)) return;
+    seen.add(item.concept_id);
+    ordered.push(item);
+    children.get(item.concept_id)?.forEach(visit);
+  };
+  roots.forEach(visit);
+  concepts.forEach(visit); // un cycle sans racine reste visible
+  return ordered;
+}
+
 function documentComparison(before: ThesaurusDocument | undefined, after: ThesaurusDocument, concepts: ThesaurusConcept[]) {
   const previous = thesaurusDocumentValues(before, concepts);
   const next = thesaurusDocumentValues(after, concepts);
@@ -184,7 +207,7 @@ export function ThesaurusAdmin({ onDirtyChange: notifyDirty }: { onDirtyChange?:
       <div className={`thesaurus__layout${creating ? ' is-editing' : ''}`}>
         <section className="thesaurus__concepts" aria-label="Concepts du domaine">
           {concepts.length === 0 && <p className="muted">{search ? 'Aucun concept ne correspond à cette recherche.' : 'Aucun concept dans ce domaine. Activez-le dans Configuration pour reprendre son catalogue.'}</p>}
-          {concepts.map((item) => <button type="button" key={item.concept_id} className={`thesaurus__concept${!creating && activeConcept?.concept_id === item.concept_id ? ' is-active' : ''}`} aria-current={!creating && activeConcept?.concept_id === item.concept_id ? 'true' : undefined} style={{ paddingInlineStart: `${12 + (search ? 0 : conceptDepth(item, concepts) * 12)}px` }} onClick={() => navigate({ conceptId: item.concept_id, create: false })}><span><strong>{item.name}</strong><small>{item.code}</small></span><small className={`thesaurus__lifecycle is-${item.lifecycle}`}>{THESAURUS_LIFECYCLE_LABELS[item.lifecycle]}</small></button>)}
+          {(search ? concepts : treeOrder(concepts)).map((item) => <button type="button" key={item.concept_id} className={`thesaurus__concept${!creating && activeConcept?.concept_id === item.concept_id ? ' is-active' : ''}`} aria-current={!creating && activeConcept?.concept_id === item.concept_id ? 'true' : undefined} style={{ paddingInlineStart: `${12 + (search ? 0 : conceptDepth(item, concepts) * 12)}px` }} onClick={() => navigate({ conceptId: item.concept_id, create: false })}><span><strong>{item.name}</strong><small>{item.code}</small></span><small className={`thesaurus__lifecycle is-${item.lifecycle}`}>{THESAURUS_LIFECYCLE_LABELS[item.lifecycle]}</small></button>)}
           <div className="thesaurus__pagination"><button type="button" className="ghost-button" disabled={offset === 0 || workspaceQuery.isFetching} onClick={() => navigate({ offset: Math.max(0, offset - PAGE_SIZE) })}><ArrowLeft size={15} aria-hidden /> Précédents</button><span>{concepts.length ? `${offset + 1}–${offset + concepts.length}` : '0'}{total > 0 && ` / ${total}`}</span><button type="button" className="ghost-button" disabled={concepts.length < PAGE_SIZE || workspaceQuery.isFetching} onClick={() => navigate({ offset: offset + PAGE_SIZE })}>Suivants <ArrowRight size={15} aria-hidden /></button></div>
         </section>
         <div className="thesaurus__detail">

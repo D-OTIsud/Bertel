@@ -9,6 +9,7 @@ import type { ObjectWorkspaceDescriptionScope } from '../../../services/object-w
 import { readTranslatableField, updateTranslatableField } from './descriptions-field';
 import { SpokenLanguagesField } from './commercial-controls';
 import { descLanguageTabs, resolveLanguageLabel } from './spoken-languages';
+import { normalizePlaceVisibility } from '../visibility-vocab';
 
 const EMPTY_FIELD = { baseValue: '', values: {} as Record<string, string> };
 // Canonical description columns are French. localLanguage is a user preference,
@@ -92,6 +93,7 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
 
   const readOnly = onOrg ? !canEditOrg : !canEditCanonical;
   const missingScope = onOrg ? 'personnalisée' : 'par défaut';
+  const reserved = normalizePlaceVisibility(activeScopeData.visibility) !== 'public';
 
   return (
     <Fs
@@ -118,9 +120,10 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
       </div>
 
       {!readOnly && translation && active === BASE_LANGUAGE && (
-        <p className="muted">Choisissez une autre langue pour traduire vos textes en un clic avec l’IA.</p>
+        <p className="muted" data-print-hide>Choisissez une autre langue pour traduire vos textes en un clic avec l’IA.</p>
       )}
       {!readOnly && translation && active !== BASE_LANGUAGE && (
+        <div data-print-hide>
         <AiTranslateButton
           objectId={editor.objectId}
           sourceLanguage={BASE_LANGUAGE}
@@ -148,9 +151,10 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
               : { ...descriptions, object: nextScope });
           }}
         />
+        </div>
       )}
 
-      <Field label="Accroche" required={!onOrg} hint={hint('≤ 160 caractères — accroche courte affichée en tête de la fiche', 'chapo')}>
+      <Field label="Accroche" internal={reserved} required={!onOrg} hint={hint('≤ 160 caractères — accroche courte affichée en tête de la fiche', 'chapo')}>
         <div data-correction-field={onOrg ? undefined : 'chapo'}>
           <MarkdownEditorLazy
             value={readTranslatableField(activeScopeData.chapo, active, BASE_LANGUAGE)}
@@ -166,7 +170,7 @@ export function SectionDescriptions({ editor, permissions, archetype, folded }: 
         })()}
       </Field>
 
-      <Field label="Descriptif" required={!onOrg} hint={hint('Texte principal de la fiche détail', 'description')}>
+      <Field label="Descriptif" internal={reserved} required={!onOrg} hint={hint('Texte principal de la fiche détail', 'description')}>
         <div data-correction-field={onOrg ? undefined : 'description'}>
           <MarkdownEditorLazy
             value={readTranslatableField(activeScopeData.description, active, BASE_LANGUAGE)}

@@ -140,7 +140,7 @@ export function SubjectResolver({
         <span className="text-sm font-medium text-ink-2" id="rgpd-subject-label">
           Sujet à effacer
         </span>
-        <div className="flex items-center gap-2 rounded-shellLg border border-line bg-surface px-3 focus-within:border-ink-3">
+        <div className="flex items-center gap-2 rounded-shellLg border border-input bg-surface px-3 focus-within:border-ink-3">
           <Search size={15} className="shrink-0 text-ink-3" aria-hidden />
           <input
             value={query}
@@ -157,7 +157,7 @@ export function SubjectResolver({
             {loading && <p className="px-3 py-2 text-sm text-ink-2">Recherche…</p>}
             {!loading && results.length === 0 && (
               <p className="px-3 py-2 text-sm text-ink-2">
-                Aucun sujet trouvé pour « {query.trim()} ». Vérifiez l&apos;orthographe ou collez l&apos;UUID.
+                Aucun sujet trouvé pour « {query.trim()} ». Vérifiez l&apos;orthographe ou collez l&apos;identifiant.
               </p>
             )}
             {!loading &&
@@ -199,7 +199,7 @@ export function SubjectResolver({
           disabled={disabled}
           className="text-xs font-medium text-teal underline-offset-2 hover:underline"
         >
-          Je connais déjà l&apos;identifiant (coller un UUID)
+          Je connais déjà l&apos;identifiant (le coller)
         </button>
       </div>
     );
@@ -209,7 +209,7 @@ export function SubjectResolver({
   return (
     <div className="space-y-1">
       <label htmlFor="rgpd-subject-uuid" className="block text-sm font-medium text-ink-2">
-        Identifiant du sujet (UUID)
+        Identifiant du sujet
       </label>
       <input
         id="rgpd-subject-uuid"
@@ -220,11 +220,11 @@ export function SubjectResolver({
         aria-invalid={pasteInvalid}
         placeholder={example ?? '00000000-0000-4000-8000-000000000000'}
         className={`w-full rounded-shellLg border bg-surface px-3 py-2 font-mono text-sm text-ink ${
-          pasteInvalid ? 'border-danger-strong' : 'border-line'
+          pasteInvalid ? 'border-danger-strong' : 'border-input'
         }`}
       />
       <p id={HINT_ID} className={pasteInvalid ? 'text-xs text-danger-ink' : 'text-xs text-ink-2'}>
-        {pasteInvalid ? "Format d'UUID invalide — la soumission est bloquée." : hint}
+        {pasteInvalid ? 'Identifiant incomplet ou mal recopié (36 caractères attendus). La demande reste bloquée.' : hint}
       </p>
       {canSearch && (
         <button

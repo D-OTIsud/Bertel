@@ -1675,7 +1675,7 @@ function parseWorkspaceOpeningPeriodRecord(
     recordId: readString(record.id) || null,
     order: readString(record.order, readString(readRecord(record.extra).workspace_order, String(index + 1))),
     bucket,
-    label: readString(record.label, readString(record.name, hasSchedules ? '' : `Periode ${index + 1}`)),
+    label: readString(record.label, readString(record.name, hasSchedules ? '' : `Période ${index + 1}`)),
     seasonTypeCode: readString(record.period_type_code),
     startDate,
     endDate,
@@ -1796,7 +1796,7 @@ function parseWorkspaceFollowUpNote(record: GenericRecord, index: number): Objec
     createdAt: readString(record.created_at),
     updatedAt: readString(record.updated_at),
     createdById: readString(createdBy.id),
-    createdByName: readString(createdBy.display_name, readString(createdBy.name, readString(createdBy.email, 'Equipe'))),
+    createdByName: readString(createdBy.display_name, readString(createdBy.name, readString(createdBy.email, 'Équipe'))),
     createdByAvatarUrl: readString(createdBy.avatar_url),
   };
 }
@@ -2088,7 +2088,7 @@ function parseWorkspaceMembershipItem(record: GenericRecord, _index: number, det
     orgLabel: readString(record.org_label, orgObjectId === detail.id ? detail.name : 'Organisation'),
     campaignId: readString(record.campaign_id, readString(campaignRecord.id)),
     campaignCode: readString(record.campaign_code, readString(campaignRecord.code)),
-    campaignLabel: readString(record.campaign_name, readString(campaignRecord.name, 'Adhesion')),
+    campaignLabel: readString(record.campaign_name, readString(campaignRecord.name, 'Adhésion')),
     tierId: readString(record.tier_id, readString(tierRecord.id)),
     tierCode: readString(record.tier_code, readString(tierRecord.code)),
     tierLabel: readString(record.tier_name, readString(tierRecord.name, 'Standard')),

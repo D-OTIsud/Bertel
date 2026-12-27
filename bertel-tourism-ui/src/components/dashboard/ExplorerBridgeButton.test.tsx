@@ -24,7 +24,7 @@ describe('ExplorerBridgeButton', () => {
     act(() => useDashboardExplorerStore.getState().setCities(['Le Tampon']));
     render(<ExplorerBridgeButton />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Ouvrir dans l’Explorateur/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ouvrir dans Explorer/ }));
 
     expect(push).toHaveBeenCalledTimes(1);
     const url = push.mock.calls[0][0] as string;
@@ -34,14 +34,14 @@ describe('ExplorerBridgeButton', () => {
 
   it('navigue même sans aucun filtre actif', () => {
     render(<ExplorerBridgeButton />);
-    fireEvent.click(screen.getByRole('button', { name: /Ouvrir dans l’Explorateur/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ouvrir dans Explorer/ }));
     expect(push).toHaveBeenCalledTimes(1);
   });
 
   it('lit l’instance dashboard du store, pas le singleton Explorateur', () => {
     act(() => useDashboardExplorerStore.getState().setCities(['Entre-Deux']));
     render(<ExplorerBridgeButton />);
-    fireEvent.click(screen.getByRole('button', { name: /Ouvrir dans l’Explorateur/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ouvrir dans Explorer/ }));
     expect(decodeQuery(push.mock.calls[0][0] as string)).toContain('Entre-Deux');
   });
 
@@ -52,7 +52,7 @@ describe('ExplorerBridgeButton', () => {
       useDashboardExplorerStore.getState().toggleBucket('RES');
     });
     render(<ExplorerBridgeButton />);
-    const button = screen.getByRole('button', { name: /Ouvrir dans l’Explorateur/ });
+    const button = screen.getByRole('button', { name: /Ouvrir dans Explorer/ });
     expect(button).toHaveAccessibleDescription(/période et valeurs mémorisées non transmises/);
     fireEvent.click(button);
     const params = new URLSearchParams((push.mock.calls[0][0] as string).split('?')[1]);

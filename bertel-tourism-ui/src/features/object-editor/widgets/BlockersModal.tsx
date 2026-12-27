@@ -17,13 +17,16 @@ interface BlockersModalProps {
   warnings: Issue[];
   /** num → human section label. */
   sectionLabels: Record<string, string>;
-  onGoToSection: (num: string) => void;
+  /** Returns what to focus once the dialog has released the keyboard. */
+  onGoToSection: (section: string) => (() => void) | undefined;
   objectName?: string;
   /** Called when a blocker is chosen; the returned task runs once the dialog has closed. */
   onCorrect?: (issue: Issue) => (() => void) | null;
   /** Explicit publication from the review; never triggered automatically. */
   onPublish?: () => void;
   publishDisabled?: boolean;
+  /** La fiche est déjà publiée : le bilan liste ce qui reste à corriger. */
+  published?: boolean;
   reviewButton?: HTMLButtonElement | null;
 }
 
@@ -57,6 +60,7 @@ export function BlockersModal({
   onCorrect,
   onPublish,
   publishDisabled,
+  published = false,
   reviewButton,
 }: BlockersModalProps) {
   const correction = useRef<(() => void) | null>(null);
@@ -69,14 +73,14 @@ export function BlockersModal({
   const count = blockers.length;
   const title = deferred
     ? 'Publication reportée'
-    : !review ? 'Enregistrement incomplet' : count ? `${points(count)} avant publication` : 'Aucun point bloquant';
+    : !review ? 'Enregistrement incomplet' : count ? `${points(count)} ${published ? 'à corriger' : 'avant publication'}` : 'Aucun point bloquant';
   const intro = deferred
     ? 'Une modification a été saisie pendant l’enregistrement. Elle est conservée. Relancez la publication pour enregistrer et publier la dernière version.'
     : !review
       ? "Certaines sections n'ont pas pu être enregistrées."
-      : count ? 'Sélectionnez un champ pour le corriger.' : 'La publication reste à lancer avec le bouton « Publier ».';
+      : count ? 'Sélectionnez un champ pour le corriger.' : published ? 'La fiche est publiée.' : 'La publication reste à lancer avec le bouton « Publier ».';
   const where = (issue: Issue) =>
-    sectionLabels[issue.section] ? `${issue.section} · ${sectionLabels[issue.section]}` : `Section ${issue.section}`;
+    sectionLabels[issue.section] || `Rubrique ${issue.section}`;
 
   return (
     <Dialog open={open} onOpenChange={(next: boolean) => {
@@ -133,7 +137,7 @@ export function BlockersModal({
                   );
                   return target ? (
                     <button type="button" key={`${issue.section}-${issue.message}`} className="issue blockers-action"
-                      onClick={() => onGoToSection(target)}>
+                      onClick={() => { correction.current = onGoToSection(target) ?? null; }}>
                       {content}
                       <span className="issue__go">Aller ›</span>
                     </button>
@@ -156,8 +160,9 @@ export function BlockersModal({
                   className="issue blockers-action"
                   data-blocker={issue.field ?? 'section'}
                   onClick={() => {
-                    correction.current = onCorrect?.(issue) ?? null;
-                    onGoToSection(issue.section);
+                    const task = onCorrect?.(issue);
+                    const reveal = onGoToSection(issue.section);
+                    correction.current = task ?? reveal ?? null;
                   }}
                 >
                   <span className="blockers-action__icon" aria-hidden="true"><CircleAlert size={20} /></span>
@@ -176,7 +181,7 @@ export function BlockersModal({
               <summary>{tips.length} conseil{tips.length > 1 ? 's' : ''} facultatif{tips.length > 1 ? 's' : ''}</summary>
               {tips.map((issue) => (
                 <button type="button" key={`${issue.section}-${issue.message}`} className="issue blockers-action"
-                  onClick={() => onGoToSection(issue.section)}>
+                  onClick={() => { correction.current = onGoToSection(issue.section) ?? null; }}>
                   <span className="issue__dot warn" />
                   <span className="issue__body">
                     <strong>{issue.message}</strong>
@@ -189,7 +194,7 @@ export function BlockersModal({
           )}
         </div>
         <DialogFooter className="blockers-modal__footer">
-          {review ? (
+          {review && !published ? (
             <>
               <span id="blockers-modal-count">{count ? `${points(count)} à corriger` : 'Prête à publier'}</span>
               <button type="button" className="btn primary" aria-describedby="blockers-modal-count"

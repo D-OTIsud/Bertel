@@ -1,6 +1,6 @@
 /* Local composition for the supplied site, stage and media models. */
 .ed-geography-preview strong { display: block; font-size: 13px; line-height: 1.45; }
-.ed-geography-check-note { margin-left: auto; font-size: 11px; }
+.ed-geography-check-note { margin-left: auto; font-size: 12px; }
 .object-editor.ed-record-modal--media .ed-media-type { flex-wrap: wrap; }
 .object-editor.ed-record-modal--media .ed-media-type button { flex: 1 1 110px; }
 .ed-record-modal--media .ed-media-section { display: flex; flex-direction: column; gap: 14px; }

@@ -53,12 +53,12 @@ export function Select({
         const disabled = typeof o !== 'string' && o.disabled;
         return (
           <option key={`${v}-${i}`} value={v} disabled={disabled}>
-            {l}{disabled ? v === value ? ' — à requalifier' : ' — indisponible' : ''}
+            {l}{disabled ? v === value ? ' — à remplacer' : ' — indisponible' : ''}
           </option>
         );
       })}
       {value !== '' && !options.some((option) => (typeof option === 'string' ? option : option.v) === value)
-        && <option value={value} disabled>{value} — à requalifier</option>}
+        && <option value={value} disabled>{value} — {options.length === 0 ? 'liste indisponible' : 'à remplacer'}</option>}
     </select>
   );
 }

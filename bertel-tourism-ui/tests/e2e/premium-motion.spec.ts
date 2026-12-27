@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { openSection } from './helpers/editor';
 
 /**
  * Task 24 — manual visual QA + E2E scenario (demo mode) for the premium-ui-motion plan.
  * Requires demo mode (NEXT_PUBLIC_ENABLE_DEMO_MODE=true) — see playwright.config.ts.
  *
  * Covers the design doc's "Integration and E2E checks":
- *  1. Dashboard -> Explorer -> CRM without a blank workspace.
+ *  1. Tableau de bord -> Explorer -> CRM without a blank workspace.
  *  2/3. Open/close a centered Modal (ConfirmDialog), a drawer-variant Modal
  *       (MobileNavDrawer) and the object drawer (Sheet) — asserting the closing
  *       surface is briefly observable mid-exit before it unmounts.
@@ -23,7 +24,7 @@ import { test, expect } from '@playwright/test';
  * action — the closest verifiable equivalent available in this environment.
  */
 
-test('navigates Dashboard -> Explorer -> CRM without a blank workspace', async ({ page }) => {
+test('navigates Tableau de bord -> Explorer -> CRM without a blank workspace', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page.locator('#main-content')).not.toBeEmpty();
   await expect(page.locator('.dashboard-layout')).toBeVisible({ timeout: 10000 });
@@ -98,16 +99,34 @@ test('opens and closes the ObjectDrawer Sheet from the editor preview', async ({
 test('saves an editor draft and shows success feedback', async ({ page }) => {
   await page.goto('/objects/HOTRUN0000000001/edit');
   await expect(page.locator('.edit-flat.object-editor')).toBeVisible({ timeout: 15000 });
+  await openSection(page, '01');
 
   await page.getByLabel('Nom commercial').fill('Hotel Basalte & Lagon (E2E motion check)');
 
   const saveButton = page.locator('.edit-top .btn.primary');
   await expect(saveButton).toBeEnabled();
+
+  // Relevé image par image dans la page : la preuve ne dépend pas de la vitesse de la machine de
+  // test, qui peut ne pas regarder pendant que « Enregistré » est à l'écran.
+  await saveButton.evaluate((button) => {
+    const shown = { at: 0, heldMs: 0 };
+    Object.assign(window, { saveShown: shown });
+    const frame = () => {
+      const success = button.textContent?.trim() === 'Enregistré';
+      if (success && !shown.at) shown.at = performance.now();
+      if (!success && shown.at) { shown.heldMs = performance.now() - shown.at; return; }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
   await saveButton.click();
 
   // The demo save resolves immediately. Pending feedback is covered with a controlled
   // pending state in EditorTopbar.test.tsx, instead of racing a transient browser frame.
-  await expect(saveButton).toHaveText('Enregistré', { timeout: 5000 });
+  const shown = () => page.evaluate(() => (window as unknown as { saveShown: { at: number; heldMs: number } }).saveShown);
+  await expect.poll(async () => (await shown()).at, { timeout: 5000 }).toBeGreaterThan(0);
+  // Affiché au moins 1,2 s (à une image près), puis retour à « Enregistrer ».
+  await expect.poll(async () => (await shown()).heldMs, { timeout: 5000 }).toBeGreaterThanOrEqual(1150);
   await expect(saveButton).toBeDisabled();
 });
 
@@ -117,8 +136,8 @@ test('switches the Explorer view mode and updates aria-pressed + indicator trans
   const group = page.getByRole('group', { name: "Mode d'affichage des résultats" });
   await expect(group).toBeVisible();
 
-  const listButton = group.getByRole('button', { name: 'Liste' });
-  const splitButton = group.getByRole('button', { name: 'Split' });
+  const listButton = group.getByRole('button', { name: 'Liste', exact: true });
+  const splitButton = group.getByRole('button', { name: 'Liste et carte', exact: true });
   const indicator = group.locator('.view-switch__indicator');
 
   // Default persisted view mode is 'split' (explorer-view-store.ts) on a fresh context.

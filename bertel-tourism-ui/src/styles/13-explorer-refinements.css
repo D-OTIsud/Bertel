@@ -19,7 +19,6 @@
 }
 
 .stat-card,
-.profile-drawer__card,
 .object-drawer-nav__item,
 .checklist-row {
   border-radius: 6px;
@@ -113,6 +112,11 @@
   background: transparent;
   border: none;
   box-shadow: none;
+}
+
+/* Sélection : repère plus grand, cerné de la couleur de l'organisation. */
+.map-marker-pin--selected {
+  transform: scale(1.18);
 }
 
 .map-marker-pin--active {
@@ -216,7 +220,8 @@
 }
 
 .map-marker-pin--selected .map-marker-pin__img {
-  filter: drop-shadow(0 0 0.55rem color-mix(in srgb, var(--accent-brand) 58%, transparent))
+  filter: drop-shadow(2px 0 0 var(--theme-primary)) drop-shadow(-2px 0 0 var(--theme-primary))
+    drop-shadow(0 2px 0 var(--theme-primary)) drop-shadow(0 -2px 0 var(--theme-primary))
     drop-shadow(0 12px 18px rgba(24, 49, 59, 0.2));
 }
 
@@ -410,3 +415,13 @@
 }
 
 /* (.map-hover-card pointer-events lifted onto .map-hover-card-wrap.) */
+
+/* Au doigt, les commandes de la carte font 44 px ; les repères gardent leur dessin, la zone
+   tactile déborde de 3 px (audit 3.2). */
+@media (pointer: coarse) {
+  .map-panel__tool-button { width: 44px; height: 44px; }
+  .map-panel .view-switch__btn { height: 44px; }
+  .maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+  .map-marker-pin::after,
+  .map-cluster-pin::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; }
+}

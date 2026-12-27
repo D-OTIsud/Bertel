@@ -12,7 +12,7 @@ describe('ExplorerActiveFilters — pont dashboard', () => {
 
   it('sur le dashboard, la barre reste rendue même sans aucune puce', () => {
     render(<ExplorerActiveFilters useStore={useDashboardExplorerStore} showExplorerBridge />);
-    expect(screen.getByRole('button', { name: /Ouvrir dans l’Explorateur/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ouvrir dans Explorer/ })).toBeInTheDocument();
   });
 
   it('dans l’Explorateur, la barre se masque toujours quand il n’y a aucune puce', () => {

@@ -23,7 +23,7 @@ export const EXPLORER_FAQ: FaqEntry[] = [
 
 **Un nom partiel suffit**, à partir de deux caractères. Dans l'Explorer, les suggestions sous la barre et les concordances directes suivent le filtre **Statut** : **Hors ligne** retrouve les fiches dépubliées ; sans statut sélectionné, tous les statuts accessibles sont inclus.
 
-**Astuce.** Si vous êtes déjà ailleurs dans l'app (CRM, Dashboard…), la palette est plus rapide que d'aller ouvrir l'Explorer.`,
+Depuis le CRM ou le Tableau de bord, ouvrez la palette pour rechercher une fiche sans passer par Explorer.`,
   },
   {
     id: 'explorer-filtres',
@@ -53,13 +53,13 @@ export const EXPLORER_FAQ: FaqEntry[] = [
     id: 'explorer-vues',
     rubrique: 'explorer',
     question: 'Passer de la liste à la carte ou au tableau ?',
-    keywords: ['carte', 'liste', 'tableau', 'vue', 'affichage'],
+    keywords: ['carte', 'liste', 'tableau', 'vue', 'affichage', 'liste et carte', 'split'],
     related: ['explorer-filtres', 'explorer-fiche'],
-    answer: `Le sélecteur de vue de l'Explorer propose quatre modes : **Liste**, **Table** (vue dense en colonnes), **Carte** et **Split** (liste et carte côte à côte).
+    answer: `Dans Explorer, choisissez **Liste**, **Table**, **Carte** ou **Liste et carte** avec le sélecteur de vue.
 
 **Sur la carte**, les itinéraires (randonnées, parcours) affichent leur **tracé** en plus de leur marqueur.
 
-**Aucun mode n'est « le bon »** : la Table convient pour comparer beaucoup de fiches, la Carte pour une lecture géographique, le Split pour naviguer sans perdre le contexte.`,
+Pour comparer les fiches en colonnes, choisissez **Table**. Pour repérer les lieux sur la carte tout en gardant la liste sous les yeux, choisissez **Liste et carte**.`,
   },
   {
     id: 'explorer-fiche',

@@ -251,6 +251,10 @@ describe('ModerationPage — D9 : attestation du report manuel', () => {
     expect(screen.getByText(/Tarifs à jour/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tout approuver/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tout rejeter/ })).toBeInTheDocument();
+    // Audit 3.8 : on lit les changements avant de pouvoir tout approuver.
+    const cards = screen.getAllByRole('article');
+    const approveAll = screen.getByRole('button', { name: /Tout approuver/ });
+    expect(cards[cards.length - 1].compareDocumentPosition(approveAll) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   // L'ordre du serveur est `submitted_at DESC`. Rendre TOUS les envois puis TOUTES les lignes

@@ -190,6 +190,15 @@ export const mockCards: ObjectCard[] = [
   },
 ];
 
+// Dates d'exemple relatives au jour : une date figée finirait par passer et disparaître.
+function demoDay(offset: number): string {
+  return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+export const mockEventDates: Record<string, Array<{ event_start_date: string; event_end_date: string }>> = {
+  EVTRUN000000005: [{ event_start_date: demoDay(14), event_end_date: demoDay(16) }],
+};
+
 export const mockObjectDetails: Record<string, ObjectDetail> = {
   HOTRUN0000000001: {
     id: 'HOTRUN0000000001',
@@ -402,6 +411,7 @@ export const mockObjectDetails: Record<string, ObjectDetail> = {
       itinerary: {
         distance_km: 8.4,
         duration_min: 192,
+        difficulty_level: 3,
         is_loop: true,
         track_format: 'geojson',
         track: JSON.stringify({

@@ -82,6 +82,7 @@ export function CrmTaskModal({
   objectOptions,
   picker,
   fixedObject,
+  defaultObjectId,
   relatedInteractionId,
   onClose,
   onSaved,
@@ -97,6 +98,8 @@ export function CrmTaskModal({
   actorId?: string;
   objectOptions: Array<{ objectId: string; objectName: string }>;
   picker: 'select' | 'datalist';
+  /** Fiche ouverte depuis un établissement : il est proposé d'office, sans être imposé. */
+  defaultObjectId?: string;
   /**
    * Établissement IMPOSÉ (création depuis une demande) : rendu en lecture seule au lieu du
    * picker. Le verrou est ÉNONCÉ, pas subi — passer une seule option verrouillerait de fait
@@ -128,6 +131,7 @@ export function CrmTaskModal({
   const [objectId, setObjectId] = useState(() => {
     if (task) return task.objectId;
     if (fixedObject) return fixedObject.objectId;
+    if (objectOptions.some((object) => object.objectId === defaultObjectId)) return defaultObjectId ?? '';
     return picker === 'select' && objectOptions.length === 1 ? objectOptions[0].objectId : '';
   });
   // Pré-remplissage de l'échéance DANS LE FUSEAU D'AFFICHAGE DE LA CARTE, jamais en UTC.

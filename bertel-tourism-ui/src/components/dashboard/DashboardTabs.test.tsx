@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { DashboardTabs } from './DashboardTabs';
 import { useDashboardFilterStore } from '../../store/dashboard-filter-store';
 
@@ -35,7 +35,7 @@ describe('DashboardTabs', () => {
     render(<DashboardTabs />);
     const tablist = screen.getByRole('tablist');
     const tabs = screen.getAllByRole('tab');
-    tabs[0].focus();
+    act(() => tabs[0].focus());
 
     fireEvent.keyDown(tablist, { key: 'ArrowRight' });
     expect(tabs[1]).toHaveFocus();
@@ -51,7 +51,7 @@ describe('DashboardTabs', () => {
     render(<DashboardTabs />);
     const tablist = screen.getByRole('tablist');
     const tabs = screen.getAllByRole('tab');
-    tabs[0].focus();
+    act(() => tabs[0].focus());
 
     fireEvent.keyDown(tablist, { key: 'ArrowLeft' });
     expect(tabs[2]).toHaveFocus(); // boucle depuis le premier

@@ -135,7 +135,7 @@
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 .crm-app .crm-actor-docs__file-input { display: none; }
@@ -166,7 +166,7 @@
 .crm-app .crm-actor-docs__meta strong,
 .crm-app .crm-actor-docs__meta small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crm-app .crm-actor-docs__meta strong { color: var(--ink); font-size: 12.5px; }
-.crm-app .crm-actor-docs__meta small { margin-top: 2px; color: var(--ink-4); font-size: 10.5px; }
+.crm-app .crm-actor-docs__meta small { margin-top: 2px; color: var(--ink-4); font-size: 12px; }
 .crm-app .crm-actor-docs__actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 
 /* Ajout documentaire dans le rail droit de l'onglet Documents. */
@@ -200,8 +200,8 @@
 .crm-app .crm-actor-docs-dropzone:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .crm-app .crm-actor-docs-dropzone:disabled { cursor: not-allowed; opacity: 0.58; }
 .crm-app .crm-actor-docs-dropzone strong { font-size: 13px; color: var(--ink); }
-.crm-app .crm-actor-docs-dropzone span { font-size: 11.5px; color: var(--ink-3); }
-.crm-app .crm-actor-docs-dropzone small { margin-top: 8px; font-size: 10.5px; line-height: 1.5; color: var(--ink-4); }
+.crm-app .crm-actor-docs-dropzone span { font-size: 12px; color: var(--ink-3); }
+.crm-app .crm-actor-docs-dropzone small { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--ink-4); }
 .crm-app .crm-actor-docs-upload .inline-alert { margin: 0; }
 
 @media (max-width: 720px) {
@@ -227,7 +227,7 @@
   justify-content: space-between;
 }
 .crm-app .crm-rail__empty { font-size: 12px; color: var(--ink-4); margin: 0; }
-.crm-app .crm-rail__note { margin: 10px 0 0; font-size: 11px; color: var(--ink-4); }
+.crm-app .crm-rail__note { margin: 10px 0 0; font-size: 12px; color: var(--ink-4); }
 /* §66 — bouton « Affecter un établissement » sous la liste des établissements liés. */
 .crm-app .crm-rail__add { margin-top: 10px; align-self: flex-start; }
 
@@ -250,7 +250,7 @@
 .crm-app .crm-portal-access__pick > span {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-3);
 }
@@ -261,7 +261,7 @@
   font-size: 12px;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--r-md);
 }
 
@@ -286,11 +286,10 @@
   display: block;
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Le nom s'enroule : un libellé de type long ne le coupe plus. */
+  overflow-wrap: anywhere;
 }
-.crm-app .rel-row .who small { display: block; font-size: 10.5px; color: var(--ink-4); margin-top: 1px; }
+.crm-app .rel-row .who small { display: block; font-size: 12px; color: var(--ink-4); margin-top: 1px; }
 .crm-app .rel-row:hover .who strong { color: var(--accent-deep); }
 
 /* ---------- Composer — consigner une interaction (vit dans le modal depuis les
@@ -351,7 +350,7 @@
 }
 .crm-app .composer__row--end { justify-content: flex-end; }
 .crm-app .crm-select {
-  height: 28px;
+  min-height: var(--action-height);
   border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--surface);
@@ -404,7 +403,7 @@
 .crm-app .tl-month {
   position: relative;
   margin: 4px 0 10px 48px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -493,7 +492,7 @@
 .crm-app .tl-card__when {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--ink-4);
   white-space: nowrap;
 }
@@ -506,7 +505,7 @@
      le retour à la ligne, et le nom d'acteur ellipsise (cf. .tl-card__actor) au lieu de pousser. */
   flex-wrap: wrap;
   margin-top: 9px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-4);
 }
 .crm-app .tl-card__actor {
@@ -530,7 +529,7 @@
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.01em;
 }
@@ -598,10 +597,10 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 11px;
+  font-size: 12px;
 }
 .crm-app .tl-reply__author { font-weight: 600; color: var(--ink-3); }
-.crm-app .tl-reply__when { color: var(--ink-4); font-family: var(--font-mono); font-size: 10px; }
+.crm-app .tl-reply__when { color: var(--ink-4); font-family: var(--font-mono); font-size: 12px; }
 .crm-app .tl-reply__body { font-size: 12px; color: var(--ink-2); margin: 4px 0 0; line-height: 1.45; }
 
 /* Actions du fil (§65/§66) — « Répondre » + « Marquer traitée / Rouvrir », alignées sous la
@@ -616,6 +615,11 @@
   border-top: 1px dashed var(--line-soft);
 }
 .crm-app .tl-actions .crm-btn { display: inline-flex; align-items: center; gap: 4px; }
+/* Actions secondaires (audit 3.7) : « Plus » ouvre une ligne dans la carte, jamais coupée. */
+.crm-app .tl-more { display: contents; }
+.crm-app .tl-more__panel { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crm-app .tl-more__reason { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--ink-3); }
+.crm-app .tl-card__sum, .crm-app .tl-reply__body { max-width: 90ch; }
 
 /* Composer de réponse inline (§65/§66) — textarea + sentiment + Envoyer/Annuler, encadré
    discret sous la carte (retrait visuel comme une réponse). Accents only (hors thème ORG). */
@@ -687,14 +691,14 @@
 
 /* Bouton « Supprimer » — variante ghost teintée en rouge (token --red, déjà global) : signal
    destructif clair sans casser le thème ORG (accent only). État plein au survol. */
-.crm-app .crm-btn--danger-ghost { color: var(--red); }
-.crm-app .crm-btn--danger-ghost:hover { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
+.crm-app .crm-btn--danger-ghost { color: var(--crm-red-ink); }
+.crm-app .crm-btn--danger-ghost:hover:where(:not(:disabled, [aria-disabled="true"])) { border-color: var(--destructive); color: var(--danger-ink); background: var(--danger-bg); }
 .crm-app .crm-btn.danger {
-  background: var(--red);
-  border-color: var(--red);
-  color: #fff;
+  background: var(--destructive);
+  border-color: var(--destructive);
+  color: var(--destructive-foreground);
 }
-.crm-app .crm-btn.danger:hover { filter: brightness(1.06); }
+.crm-app .crm-btn.danger:hover:where(:not(:disabled, [aria-disabled="true"])) { background: var(--danger-ink); }
 
 /* Actions compactes d'une réponse (§66) — « Modifier » / « Supprimer », alignées à droite,
    discrètes sous le corps de la réponse. */
@@ -711,7 +715,7 @@
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -742,4 +746,4 @@
   font-size: 8.5px;
   font-weight: 700;
 }
-.crm-app .agav.md { width: 28px; height: 28px; font-size: 10px; }
+.crm-app .agav.md { width: 28px; height: 28px; font-size: 12px; }

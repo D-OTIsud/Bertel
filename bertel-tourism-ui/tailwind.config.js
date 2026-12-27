@@ -16,7 +16,6 @@ export default {
       colors: {
         /* P2 fix: these pointed at undefined --bg-base/--bg-surface/--bg-elevated tokens,
            so `.bg-surface` resolved to transparent (inputs rendered see-through). */
-        base: tokenColor('--bg'),
         surface: tokenColor('--surface'),
         elevated: tokenColor('--panel-strong'),
         bg: tokenColor('--bg'),

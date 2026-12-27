@@ -24,7 +24,7 @@ describe('buildActivityFacts', () => {
       },
     });
     expect(map['Durée']).toBe('90 min');
-    expect(map['Niveau']).toBe('Niveau 3/5');
+    expect(map['Niveau']).toBe('3 sur 5 · moyen');
     expect(map['Participants']).toBe('De 2 à 8 personnes');
     expect(map['Âge minimum']).toBe('12 ans');
     expect(map['Encadrement']).toBe('Guide requis');
@@ -74,9 +74,9 @@ describe('buildActivityFacts', () => {
   });
 
   it('difficulté numérique 1 et 5 => « Niveau n/5 »', () => {
-    expect(byLabel({ activity: { difficulty_level: 1 } })['Niveau']).toBe('Niveau 1/5');
-    expect(byLabel({ activity: { difficulty_level: 5 } })['Niveau']).toBe('Niveau 5/5');
-    expect(byLabel({ activity: { difficulty_level: '4' } })['Niveau']).toBe('Niveau 4/5');
+    expect(byLabel({ activity: { difficulty_level: 1 } })['Niveau']).toBe('1 sur 5 · très facile');
+    expect(byLabel({ activity: { difficulty_level: 5 } })['Niveau']).toBe('5 sur 5 · très difficile');
+    expect(byLabel({ activity: { difficulty_level: '4' } })['Niveau']).toBe('4 sur 5 · difficile');
   });
 
   it('difficulté legacy (chaîne) préservée, hors-borne numérique omise', () => {

@@ -4,7 +4,7 @@
  * Le plombier de la fiche : état d'édition, brouillon local, navigation par `?rubrique=`,
  * et l'envoi. Tout le rendu vit dans `PortalFicheHub`.
  *
- * ⚠ MONTÉ SOUS `key={objectId}`. `useObjectEditorState` est INIT-ONCE : elle prend un
+ * Monté par compte et par fiche. `useObjectEditorState` est INIT-ONCE : elle prend un
  * instantané des modules au premier rendu et ne se resynchronise jamais. Changer de fiche
  * sans changer de clé garderait le brouillon de la précédente.
  *
@@ -20,13 +20,14 @@ import { PortalFicheHub, type PortalRejection } from './PortalFicheHub';
 import { PortalSendModal } from './PortalSendModal';
 import { buildPortalRubrics, isPortalRubricSendable, portalTypeLabel, PORTAL_RUBRICS } from './portal-rubrics';
 import {
-  clearPortalSent,
+  dropPortalSent,
   readPortalSent,
   usePortalDraft,
   usePortalFormCache,
   type PortalSentSnapshot,
 } from './usePortalDraft';
 import { readPublicContact } from './portal-bindings';
+import { holdsSentValue, latestByModule, matchingSentValues, settledSentModules, withSentValues } from './portal-sent-values';
 import { getPortalPhotoWorkspace } from '../../services/portal-photos';
 import { MODULE_KEY_MAP } from '../object-editor/editor-state';
 import { useObjectEditorState } from '../object-editor/useObjectEditorState';
@@ -81,11 +82,31 @@ export function PortalFicheEditor({
   const [storageFailed, setStorageFailed] = useState(false);
   const reportStorageFailure = useCallback(() => setStorageFailed(true), []);
 
-  const editor = useObjectEditorState(objectId, resource.modules);
+  // Une valeur envoyée mais pas encore en ligne revient dans les champs. La décision est
+  // prise à l'ouverture de la fiche : elle ne change pas sous les doigts du partenaire.
+  const [sentAtOpen] = useState(() => ({ sent: readPortalSent(userId, objectId), latest: latestByModule(submissions) }));
+  const editorModules = useMemo(
+    () => withSentValues(resource.modules, sentAtOpen.sent, sentAtOpen.latest, archetype, visibility),
+    [resource.modules, sentAtOpen, archetype, visibility],
+  );
+  const editor = useObjectEditorState(objectId, editorModules);
+  /** L'envoi confirmé par le serveur, tant que l'historique relu ne le porte pas encore. */
+  const [confirmed, setConfirmed] = useState<{ submissionId: string; modules: WorkspaceModuleId[] } | null>(null);
+  // Référence de la saisie suivante : ce que le partenaire a ouvert, y compris les
+  // valeurs d'un envoi confirmé pendant cette visite. Les photos gardent leur CAS serveur.
+  const draftReference = useMemo(() => {
+    let reference = editorModules;
+    for (const module of confirmed?.modules ?? []) {
+      if (module === 'media') continue;
+      const key = MODULE_KEY_MAP[module];
+      reference = { ...reference, [key]: editor.baseline[key] };
+    }
+    return reference;
+  }, [editorModules, confirmed, editor.baseline]);
   const draft = usePortalDraft({
     userId,
     objectId,
-    serverModules: resource.modules,
+    serverModules: draftReference,
     editor,
     onStorageFailure: reportStorageFailure,
   });
@@ -106,13 +127,10 @@ export function PortalFicheEditor({
 
   const [sendOpen, setSendOpen] = useState(false);
   const [justSent, setJustSent] = useState(false);
-  const [sentSnapshot, setSentSnapshot] = useState<PortalSentSnapshot | null>(() => null);
+  const [storedSent, setStoredSent] = useState<PortalSentSnapshot | null>(sentAtOpen.sent);
 
   const activeRubricId = searchParams.get('rubrique');
   const hubHref = `/espace/fiches/${objectId}`;
-
-  const resolvedAt = fiche?.lastResolved?.resolvedAt ?? null;
-  const openSubmissionId = fiche?.openSubmission?.id ?? null;
 
   /**
    * La saisie EN COURS d'une rubrique — PERSISTÉE, pas seulement gardée en mémoire.
@@ -125,7 +143,8 @@ export function PortalFicheEditor({
   const formCache = usePortalFormCache({
     userId,
     objectId,
-    serverModules: resource.modules,
+    serverModules: draftReference,
+    publishedModules: resource.modules,
     onStorageFailure: reportStorageFailure,
   });
 
@@ -139,9 +158,6 @@ export function PortalFicheEditor({
     () => splitSubmissions(submissions, fiche?.openSubmission?.id ?? null),
     [submissions, fiche?.openSubmission?.id],
   );
-
-  /** L'envoi confirmé par le serveur, tant que l'historique relu ne le porte pas encore. */
-  const [confirmed, setConfirmed] = useState<{ submissionId: string; modules: WorkspaceModuleId[] } | null>(null);
 
   const pendingModules = useMemo(() => {
     const set = new Set<WorkspaceModuleId>();
@@ -173,37 +189,52 @@ export function PortalFicheEditor({
    * ce signal, la rubrique retombe sur la donnée publiée — l'ANCIENNE valeur — avec le
    * badge « Rempli », et le partenaire ressaisit.
    */
+  // Le DERNIER envoi de chaque rubrique fait foi : envoyer ensuite d'autres rubriques ne doit
+  // pas faire oublier qu'un tarif accepté attend toujours d'être recopié.
+  const latest = useMemo(() => latestByModule(submissions), [submissions]);
   const approvedModules = useMemo(() => {
     const set = new Set<string>();
-    for (const change of resolved?.changes ?? []) {
+    for (const [module, change] of latest) {
       // `applied` = la machine a déjà réécrit la fiche : il n'y a rien à annoncer.
-      if (change.status === 'approved' && change.section && !pendingModules.has(change.section as WorkspaceModuleId)) {
-        set.add(change.section);
-      }
+      if (change.status !== 'approved' || pendingModules.has(module as WorkspaceModuleId)) continue;
+      const entry = storedSent?.[module];
+      // Une recopie manuelle peut laisser la décision à « approved ».
+      if (entry?.submissionId === change.submissionId && holdsSentValue(resource.modules, module, entry)) continue;
+      set.add(module);
     }
     return set;
-  }, [resolved, pendingModules]);
+  }, [latest, pendingModules, resource.modules, storedSent]);
 
+  const settledAt = !fiche?.openSubmission ? fiche?.lastResolved?.resolvedAt : null;
   useEffect(() => {
+    // Refusée, reportée sur la fiche ou remplacée : la rubrique n'a plus rien à montrer.
     const snapshot = readPortalSent(userId, objectId);
-    if (!snapshot) {
-      setSentSnapshot(null);
-      return;
+    if (!snapshot) return;
+    const obsolete = settledSentModules(snapshot, submissions, settledAt);
+    if (obsolete.length) {
+      dropPortalSent(userId, objectId, obsolete);
+      setStoredSent(readPortalSent(userId, objectId));
     }
-    // L'office a tranché après cet envoi et rien n'est plus en vérification : l'instantané
-    // décrit un passé révolu, et le garder ferait afficher « Vous aviez indiqué… » avec une
-    // date périmée. MAIS il reste nécessaire tant qu'une modification ACCEPTÉE n'a pas été
-    // recopiée : la notice de ce cas — le plus fréquent — s'appuie précisément dessus.
-    // Purger sans cette réserve annulait la correction de l'IMPORTANT 7 : la notice
-    // s'affichait sans date et sans le contenu concret qui empêche la ressaisie.
-    const settled = !openSubmissionId && resolvedAt && resolvedAt > snapshot.submittedAt;
-    if (settled && approvedModules.size === 0) {
-      clearPortalSent(userId, objectId);
-      setSentSnapshot(null);
-      return;
+  }, [userId, objectId, submissions, settledAt]);
+
+  const sentSnapshot = useMemo(() => matchingSentValues(storedSent, latest,
+    confirmed && !submissions.some((entry) => entry.id === confirmed.submissionId) ? confirmed.submissionId : undefined),
+    [storedSent, latest, confirmed, submissions]);
+
+  /** La date de l'envoi qui porte la rubrique — jamais celle d'un envoi suivant. */
+  const sentDates = useMemo(() => {
+    const dates = new Map<string, string>();
+    for (const [module, change] of latest) dates.set(module, change.submittedAt);
+    for (const [module, entry] of Object.entries(sentSnapshot ?? {})) {
+      // Envoi à l'instant, pas encore relu dans l'historique.
+      if (entry?.submissionId && !submissions.some((submission) => submission.id === entry.submissionId)) {
+        dates.set(module, entry.submittedAt);
+      } else if (entry && !dates.has(module)) {
+        dates.set(module, entry.submittedAt);
+      }
     }
-    setSentSnapshot(snapshot);
-  }, [userId, objectId, resolvedAt, openSubmissionId, approvedModules]);
+    return dates;
+  }, [latest, sentSnapshot, submissions]);
 
   const rubrics = useMemo(
     () =>
@@ -344,14 +375,19 @@ export function PortalFicheEditor({
   }, [focusRubric, activeRubricId]);
 
   const handleSent = useCallback(
-    ({ submissionId, modules }: { submissionId: string; modules: WorkspaceModuleId[] }) => {
+    ({ submissionId, modules, memoryOnly }: { submissionId: string; modules: WorkspaceModuleId[]; memoryOnly?: PortalSentSnapshot }) => {
       setConfirmed({ submissionId, modules });
       // Sous 1024 px, l'en-tête de fiche — donc la carte « Merci ! » — est masqué en vue
       // rubrique : envoyer depuis un écran de rubrique ne changeait RIEN à l'écran, et le
       // focus tombait dans le vide sur un élément `display:none`. On revient à la fiche.
       if (activeRubricId) router.push(hubHref, { scroll: false });
       setJustSent(true);
-      setSentSnapshot(readPortalSent(userId, objectId));
+      if (memoryOnly) {
+        setStorageFailed(true);
+        setStoredSent((previous) => ({ ...previous, ...memoryOnly }));
+      } else {
+        setStoredSent(readPortalSent(userId, objectId));
+      }
       draft.clear();
       // L'accueil doit refléter tout de suite « Envoyé — en vérification », sans attendre
       // le rafraîchissement : le partenaire y revient souvent dans la seconde.
@@ -373,6 +409,10 @@ export function PortalFicheEditor({
   const address = [location.address1, [location.postcode, location.city].filter(Boolean).join(' ')]
     .filter((part) => part && part.trim())
     .join(', ');
+
+  // useRubricForm fige ses valeurs initiales. Le monter après la reprise du brouillon,
+  // y compris pour un lien direct vers une rubrique.
+  if (!editor.isHydrated) return null;
 
   return (
     <>
@@ -398,6 +438,7 @@ export function PortalFicheEditor({
         rejections={rejections}
         approvedModules={approvedModules}
         discardedRubrics={discardedRubrics}
+        conflictModules={draft.discardedModules}
         refreshFailed={refreshFailed}
         storageFailed={storageFailed}
         formCache={formCache}
@@ -408,6 +449,7 @@ export function PortalFicheEditor({
         savedAt={draft.savedAt}
         draftDiscarded={draft.discarded}
         sentSnapshot={sentSnapshot}
+        sentDates={sentDates}
         justSent={justSent}
         onSend={() => {
           resumeRubricRef.current = null;

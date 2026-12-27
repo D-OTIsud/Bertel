@@ -17,7 +17,7 @@ const base: OrgMember = {
 };
 
 function renderTable(members: OrgMember[]) {
-  render(<MembersTable members={members} currentUserId={null} onManagePermissions={() => {}} />);
+  render(<MembersTable members={members} currentUserId={null} onOpen={() => {}} />);
 }
 
 describe('MembersTable — colonne Dernière activité', () => {
@@ -40,6 +40,36 @@ describe('MembersTable — colonne Dernière activité', () => {
   });
 });
 
+describe('MembersTable — une carte par membre sur les écrans étroits', () => {
+  it('nomme chaque information, qui devient le titre de son champ en carte', () => {
+    renderTable([base]);
+    const row = screen.getByRole('row', { name: /Alice/ });
+    expect(Array.from(row.querySelectorAll('td'), (cell) => cell.getAttribute('data-label')))
+      .toEqual([null, 'Rôle métier', 'Rôle admin', 'Permissions', 'Dernière activité', null]);
+  });
+
+  it('sur téléphone, écrit le rôle et le nombre de droits, sans « Modifier » sur sa propre ligne', () => {
+    const onOpen = jest.fn();
+    render(<MembersTable
+      members={[{ ...base, isPlatformSuperuser: true }, { ...base, membershipId: 'm2', userId: 'u2', displayName: 'Bruno' }]}
+      currentUserId="u1"
+      compact={{ roleNames: () => ['Lecteur'] }}
+      onOpen={onOpen}
+    />);
+    expect(screen.getByText('Lecteur · tous les droits')).toBeInTheDocument();
+    expect(screen.getByText('Lecteur · aucun droit')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Modifier Alice' })).not.toBeInTheDocument();
+    screen.getByRole('button', { name: 'Modifier Bruno' }).click();
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ membershipId: 'm2' }));
+  });
+
+  it('n’écrit l’adresse qu’une fois quand elle tient lieu de nom', () => {
+    renderTable([{ ...base, displayName: 'a@b.c' }]);
+    expect(screen.getAllByText('a@b.c')).toHaveLength(1);
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // Chantier 2026-08-28 n°1, sous-lot 1c — l'écran /team ne montrait pas l'accès qui compte.
 // Mesuré en production : les 6 Éditeurs de l'OTI portent `team_lead` ou `org_admin`, et c'est
@@ -53,14 +83,14 @@ describe('MembersTable — provenance de l’accès (§227)', () => {
       rolePermissionCodes: ['publish_object', 'write_crm_notes'],
     }]);
     // Union = create_object + publish_object + write_crm_notes = 3, pas 4.
-    expect(screen.getByRole('button', { name: /3 permissions/ })).toBeInTheDocument();
+    expect(screen.getByText('3 permissions')).toBeInTheDocument();
     expect(screen.getByText(/dont 2 par le rôle/)).toBeInTheDocument();
   });
 
   it('un membre SANS exception individuelle mais avec un rôle porteur n’affiche plus « 0 permission »', () => {
     renderTable([{ ...base, permissionCodes: [], rolePermissionCodes: ['write_crm_notes'] }]);
-    expect(screen.getByRole('button', { name: /1 permission/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /0 permission/ })).not.toBeInTheDocument();
+    expect(screen.getByText('1 permission')).toBeInTheDocument();
+    expect(screen.queryByText('0 permission')).not.toBeInTheDocument();
   });
 
   it('§227 : un rôle d’administration d’ORG est signalé — rang ≥ 30, il peut s’accorder des permissions', () => {
@@ -81,85 +111,20 @@ describe('MembersTable — provenance de l’accès (§227)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------
-// Task 6 — câblage de la modale de profil (MemberProfileModal, Task 5) depuis la liste des
-// membres. Même règle que « Désactiver »/« Supprimer » : jamais sur sa propre ligne (son
-// propre profil s'édite dans Réglages → Mon compte, pas ici).
-// ---------------------------------------------------------------------------------------
+// Un seul « Modifier » par ligne : rôles, droits, identité, désactivation et suppression sont dans
+// la fenêtre qu'il ouvre (member-actions.test.ts garde la règle SEC-01). Jamais sur sa propre ligne.
 describe('MembersTable — action Modifier', () => {
-  it('rend le bouton Modifier sur une autre ligne que la sienne', () => {
-    render(
-      <MembersTable members={[base]} currentUserId="autre" onManagePermissions={() => {}} onEditProfile={() => {}} />,
-    );
-    // Le nom accessible nomme le membre (trois boutons "Modifier" identiques se répètent
-    // d'une ligne à l'autre) — le texte VISIBLE reste "Modifier".
-    expect(screen.getByRole('button', { name: 'Modifier le profil de Alice' })).toBeInTheDocument();
-    expect(screen.getByText('Modifier')).toBeInTheDocument();
+  it('propose un seul « Modifier » qui nomme le membre', () => {
+    const onOpen = jest.fn();
+    render(<MembersTable members={[base]} currentUserId="autre" onOpen={onOpen} />);
+    const row = screen.getByRole('row', { name: /Alice/ });
+    expect(row.querySelectorAll('button')).toHaveLength(1);
+    screen.getByRole('button', { name: 'Modifier Alice' }).click();
+    expect(onOpen).toHaveBeenCalledWith(base);
   });
 
-  it('n’offre PAS Modifier sur sa propre ligne', () => {
-    render(
-      <MembersTable members={[base]} currentUserId="u1" onManagePermissions={() => {}} onEditProfile={() => {}} />,
-    );
-    expect(screen.queryByRole('button', { name: 'Modifier le profil de Alice' })).not.toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------------------
-// SEC-01 (audit sécurité 2026-09-05) — la suppression définitive est une capacité PLATEFORME :
-// TeamAdminPage ne passe `onDelete` que pour un appelant owner/super_admin (pas un rang d'ORG
-// local), et ce composant masque en plus le bouton sur une cible superuser tant que l'appelant
-// n'est pas owner (le serveur reste seul autorité pour la distinction owner/super_admin fine).
-// « Désactiver » reste offert dans tous les cas — c'est la voie qui reste aux admins d'ORG.
-// ---------------------------------------------------------------------------------------
-describe('MembersTable — action Supprimer (SEC-01)', () => {
-  it('n’affiche pas Supprimer quand onDelete n’est pas fourni (admin d’ORG local)', () => {
-    render(<MembersTable members={[base]} currentUserId="autre" onManagePermissions={() => {}} onDeactivate={() => {}} />);
-    expect(screen.queryByText('Supprimer')).not.toBeInTheDocument();
-    expect(screen.getByText('Désactiver')).toBeInTheDocument();
-  });
-
-  it('affiche Supprimer sur une cible ORDINAIRE dès que onDelete est fourni', () => {
-    render(<MembersTable members={[base]} currentUserId="autre" onManagePermissions={() => {}} onDelete={() => {}} />);
-    expect(screen.getByText('Supprimer')).toBeInTheDocument();
-  });
-
-  it('masque Supprimer sur une cible SUPERUSER quand l’appelant n’est PAS owner', () => {
-    render(
-      <MembersTable
-        members={[{ ...base, isPlatformSuperuser: true }]}
-        currentUserId="autre"
-        onManagePermissions={() => {}}
-        onDelete={() => {}}
-        callerIsOwner={false}
-      />,
-    );
-    expect(screen.queryByText('Supprimer')).not.toBeInTheDocument();
-  });
-
-  it('offre Supprimer sur une cible SUPERUSER quand l’appelant EST owner (le serveur tranche owner vs super_admin)', () => {
-    render(
-      <MembersTable
-        members={[{ ...base, isPlatformSuperuser: true }]}
-        currentUserId="autre"
-        onManagePermissions={() => {}}
-        onDelete={() => {}}
-        callerIsOwner
-      />,
-    );
-    expect(screen.getByText('Supprimer')).toBeInTheDocument();
-  });
-
-  it('n’offre jamais Supprimer sur sa propre ligne, même owner', () => {
-    render(
-      <MembersTable
-        members={[base]}
-        currentUserId="u1"
-        onManagePermissions={() => {}}
-        onDelete={() => {}}
-        callerIsOwner
-      />,
-    );
-    expect(screen.queryByText('Supprimer')).not.toBeInTheDocument();
+  it('n’offre aucun bouton sur sa propre ligne', () => {
+    render(<MembersTable members={[base]} currentUserId="u1" onOpen={() => {}} />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

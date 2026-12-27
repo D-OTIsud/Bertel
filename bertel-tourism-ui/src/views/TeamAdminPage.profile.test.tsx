@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import TeamAdminPage from './TeamAdminPage';
 import { useSessionStore } from '@/store/session-store';
 import { listTeamOrgs } from '@/services/orgs';
@@ -17,7 +17,7 @@ import { getMemberProfile } from '@/services/team-profile';
 // Ce fichier rend un roster d'UNE ligne pour éprouver les deux, plus le câblage lui-même.
 // ---------------------------------------------------------------------------------------
 
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() } }));
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn(), dismiss: jest.fn() } }));
 
 jest.mock('@/services/orgs', () => ({ listTeamOrgs: jest.fn() }));
 
@@ -79,11 +79,17 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+/** « Modifier » sur la ligne, puis « Nom et adresse ». */
+async function openFromRow() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Modifier Alice' }));
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Alice' })).getByRole('button', { name: 'Nom et adresse' }));
+}
+
 async function openProfileModal(role: 'owner' | 'super_admin') {
   setSession(role);
   (listOrgMembers as jest.Mock).mockResolvedValue([ALICE]);
   render(<TeamAdminPage />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Modifier le profil de Alice' }));
+  await openFromRow();
   return screen.findByRole('dialog', { name: 'Profil de Alice' });
 }
 
@@ -106,8 +112,10 @@ describe('TeamAdminPage — câblage de la modale de profil (Task 6)', () => {
   });
 
   test('4. la modale reste montée pendant sa sortie — jamais entourée d’un `&&`', async () => {
-    await openProfileModal('owner');
-    const closeButton = screen.getByRole('button', { name: 'Fermer' });
+    const dialog = await openProfileModal('owner');
+    // La fenêtre « Modifier » finit sa sortie (vrais délais) avant de figer l'horloge.
+    await waitFor(() => expect(document.querySelector('.member-roles')).not.toBeInTheDocument());
+    const closeButton = within(dialog).getByRole('button', { name: 'Fermer' });
 
     jest.useFakeTimers();
     fireEvent.click(closeButton);
@@ -135,7 +143,7 @@ describe('TeamAdminPage — câblage de la modale de profil (Task 6)', () => {
     (listBusinessRoles as jest.Mock).mockResolvedValue(bizRoles);
 
     render(<TeamAdminPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Modifier le profil de Alice' }));
+    await openFromRow();
     expect(await screen.findByRole('dialog', { name: 'Profil de Alice' })).toBeInTheDocument();
 
     // Déclenche un reload SANS toucher à la modale : changer le rôle métier recharge le roster

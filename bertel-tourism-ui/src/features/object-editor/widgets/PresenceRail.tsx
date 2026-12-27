@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { usePresenceRoom } from '../../../hooks/usePresenceRoom';
 import type { PresenceMember } from '../../../types/domain';
 import { formatPresenceDuration, initials } from '../../../lib/presence';
+import { avatarColors } from '../../../lib/theme';
 
 interface PresenceRailProps {
   objectId: string;
@@ -52,7 +53,7 @@ export function PresenceRail({ objectId }: PresenceRailProps) {
   return (
     <div className="card">
       <h3>
-        En cours d'édition <span className="small-act">Live</span>
+        En cours d'édition <span className="small-act">en direct</span>
       </h3>
       {peers.length === 0 ? (
         <p className="rail-empty">Aucun autre éditeur connecté.</p>
@@ -61,7 +62,7 @@ export function PresenceRail({ objectId }: PresenceRailProps) {
           const duration = formatPresenceDuration(peer.onlineSince, now);
           return (
             <div key={`${peer.userId}-${index}`} className="peer">
-              <span className="peer__av" style={{ background: peer.color || 'var(--accent)' }}>
+              <span className="peer__av" style={avatarColors(peer.color)}>
                 {initials(peer.name) || '?'}
               </span>
               <span className="peer__body">

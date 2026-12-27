@@ -14,6 +14,12 @@ describe('meterZone (D7 : zone écrite + couleur)', () => {
     expect(meterZone(59, 60).label).toBe('Faible');
   });
 
+  it('écrit la zone en encre lisible, pas dans la couleur de la jauge', () => {
+    expect(meterZone(90, 50).ink).toBe('var(--teal)');
+    expect(meterZone(60, 50).ink).toBe('var(--warn-ink)');
+    expect(meterZone(10, 50).ink).toBe('var(--danger-ink)');
+  });
+
   it('les couleurs suivent la zone (tokens, pas de hex)', () => {
     expect(meterZone(90, 50).color).toBe('var(--teal)');
     expect(meterZone(60, 50).color).toBe('var(--warn)');

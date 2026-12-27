@@ -41,12 +41,13 @@ const MICE_COLS = '1.4fr 70px 70px 70px 70px 96px';
 function repHeader(columns: string, labels: string[]) {
   return (
     <div
+      className="rep-table__head"
       style={{
         display: 'grid',
         gridTemplateColumns: columns,
         gap: 10,
         padding: '6px 12px',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: 700,
         color: 'var(--ink-4)',
         letterSpacing: '0.06em',
@@ -242,7 +243,7 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
                 <span data-room-label="Tarif">{roomPriceLabel(item.basePrice, item.currency)}</span>
                 <div className="rep-row__act">
                   {item.accessible && (
-                    <span style={{ fontSize: 11, color: 'var(--ink-3)' }} title="Chambre PMR">PMR</span>
+                    <span style={{ fontSize: 12, color: 'var(--ink-3)' }} title="Chambre PMR">PMR</span>
                   )}
                   <button
                     type="button"
@@ -275,7 +276,7 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
           </button>
           {accessibleRoomsCount > 0 && (
             <p className="muted" style={{ marginTop: 4, fontSize: 12 }}>
-              ♿ {accessibleRoomsCount} chambre(s) PMR — équipements dans {EDITOR_SECTION_REFERENCES.accessibility.label} (§{EDITOR_SECTION_REFERENCES.accessibility.num}).
+              ♿ {accessibleRoomsCount} chambre(s) PMR — équipements dans {EDITOR_SECTION_REFERENCES.accessibility.label}.
             </p>
           )}
           </div>
@@ -321,6 +322,7 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
             Salles séminaire & événementiel
           </div>
           {/* cap_boardroom = salle de CONSEIL (boardroom), pas banquet — le drawer dit « Conseil ». */}
+          <div className="rep-table">
           {meetingRooms.items.length > 0 && repHeader(MICE_COLS, ['Salle', 'Surface m²', 'Théâtre', 'Classe', 'Conseil', ''])}
           <Repeater
             items={meetingRooms.items}
@@ -332,10 +334,10 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
               <>
                 {/* Compact summary — full editing is done inside MeetingRoomEditModal */}
                 <span style={{ fontWeight: 600 }}>{item.name || '—'}</span>
-                <span>{item.areaM2 ? `${item.areaM2} m²` : '—'}</span>
-                <span>{item.capacityTheatre || '—'}</span>
-                <span>{item.capacityClassroom || '—'}</span>
-                <span>{item.capacityBoardroom || '—'}</span>
+                <span data-cell-label="Surface">{item.areaM2 ? `${item.areaM2} m²` : '—'}</span>
+                <span data-cell-label="Théâtre">{item.capacityTheatre || '—'}</span>
+                <span data-cell-label="Classe">{item.capacityClassroom || '—'}</span>
+                <span data-cell-label="Conseil">{item.capacityBoardroom || '—'}</span>
                 <div className="rep-row__act">
                   <button
                     type="button"
@@ -357,6 +359,7 @@ export function BlockHEB({ editor, folded, typeCode, essentialCompletionV4 }: Se
               </>
             )}
           />
+          </div>
 
           {/* Per-meeting-room edit modal — opens when editingMeeting is set. Equipment is edited here,
               not in the compact row, so every meeting room can have its own equipment set. */}

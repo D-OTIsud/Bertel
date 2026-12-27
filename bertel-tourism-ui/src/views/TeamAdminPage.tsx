@@ -22,6 +22,7 @@ import {
 import type { MemberRef, RoleMatrix } from '@/features/team/role-permission-matrix';
 import { listTeamOrgs, type OrgSummary } from '@/services/orgs';
 import { MembersTable } from '@/features/team/MembersTable';
+import { memberActions, type MemberAction } from '@/features/team/member-actions';
 import { RoleSelect } from '@/features/team/RoleSelect';
 import { InviteMemberDialog } from '@/features/team/InviteMemberDialog';
 import { isVisibleTeamPermission, MemberPermissionsDrawer } from '@/features/team/MemberPermissionsDrawer';
@@ -31,6 +32,15 @@ import { businessRoleLabel, reviewRoleChange } from '@/features/team/permission-
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ShieldCheck } from 'lucide-react';
 import { strictErrorMessage } from '../lib/strict-error-message';
+import { MemberRolesDialog } from '@/features/team/MemberRolesDialog';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+
+// Un seul « Annuler » à la fois : un nouveau changement remplace le précédent.
+const UNDO_TOAST = 'team-role-undo';
+
+/** `admin: undefined` = inchangé, `null` = retiré. */
+type RoleChange = { business?: string; admin?: string | null };
+type RoleUndo = { scope: { org: string | null; version: number }; membershipId: string; userId: string; applied: string; previous: string };
 
 type Session = ReturnType<typeof useSessionStore.getState>;
 function teamScope(s: Session) {
@@ -97,6 +107,12 @@ function ScopedTeam({ live }: { live: () => boolean }) {
   // Les deux identifiants doivent encore correspondre après un rechargement.
   const [managed, setManaged] = useState<OrgMember | null>(null);
   const [editingProfile, setEditingProfile] = useState<OrgMember | null>(null);
+  // Changement de rôle en attente de confirmation : rôle d'administration (il ouvre la gestion
+  // d'équipe), premier rôle métier (rien à annuler ensuite) ou saisie faite dans « Modifier ».
+  const [pendingRoles, setPendingRoles] = useState<({ membershipId: string; userId: string } & RoleChange) | null>(null);
+  // Téléphone : membre ouvert par « Modifier ».
+  const [editingRoles, setEditingRoles] = useState<OrgMember | null>(null);
+  const phone = useMediaQuery('(max-width: 640px)');
   // Membre en attente de confirmation de désactivation (null = aucune ; remplace window.confirm).
   const [confirmDeactivate, setConfirmDeactivate] = useState<OrgMember | null>(null);
   const [deactivateBusy, setDeactivateBusy] = useState(false);
@@ -106,6 +122,8 @@ function ScopedTeam({ live }: { live: () => boolean }) {
 
   const reset = useCallback((refreshingInvite = false) => {
     setData({ revision: ++revision.current, refreshingInvite });
+    setPendingRoles(null);
+    setEditingRoles(null);
     setConfirmDeactivate(null);
     setConfirmDelete(null);
     setDeactivateBusy(false);
@@ -117,6 +135,7 @@ function ScopedTeam({ live }: { live: () => boolean }) {
     setDiscoveryFailed(!org);
     if (selected.current.org === org) return;
     selected.current = { org, version: selected.current.version + 1 };
+    toast.dismiss(UNDO_TOAST);
     reset();
     setRoleMatrixOpen(false);
     setManaged(null);
@@ -152,6 +171,8 @@ function ScopedTeam({ live }: { live: () => boolean }) {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // Quitter l'écran ou changer de session retire aussi l'« Annuler » affiché.
+  useEffect(() => () => { toast.dismiss(UNDO_TOAST); }, []);
   const reload = useCallback((refreshingInvite = false) => {
     if (!mounted.current || !live() || selected.current !== selection || !effectiveOrgId) return;
     reset(refreshingInvite);
@@ -263,19 +284,144 @@ function ScopedTeam({ live }: { live: () => boolean }) {
     }
   }
 
-  function changeBusinessRole(m: OrgMember, code: string) {
-    if (!businessReady || !bizRoles.some(r => r.code === code)) return;
-    return mutate(m, () => setBusinessRole(m.membershipId, code), () => {
-      toast.success('Rôle métier mis à jour.');
-      announceRoleChange(m, code);
+  const roleName = (list: RefRole[], code: string | null) =>
+    code === null ? 'aucun' : list.find(r => r.code === code)?.name ?? code;
+  const canAssignAdminRole = (code: string | null) =>
+    adminReady && (code === null || adminRoles.some(r => r.code === code && r.rank != null && r.rank < callerRank));
+
+  // Un seul changement de rôle à la fois, jusqu'au rechargement : sinon le retour du second se perd
+  // et « Annuler » vise un rôle dépassé. La référence bloque à l'instant, l'état grise les commandes.
+  const roleWrite = useRef(false);
+  const [savingRole, setSavingRole] = useState(false);
+  async function withRoleLock(run: () => Promise<unknown>) {
+    if (roleWrite.current) return;
+    roleWrite.current = true;
+    setSavingRole(true);
+    try {
+      await run();
+    } finally {
+      roleWrite.current = false;
+      if (mounted.current) setSavingRole(false);
+    }
+  }
+
+  // Seul un rôle métier qui en remplace un autre part sans confirmation : il peut être annulé.
+  function requestRoleChange(m: OrgMember, change: RoleChange, fromEditor = false) {
+    if (roleWrite.current) return;
+    const business = change.business && change.business !== m.businessRoleCode && businessReady
+      && bizRoles.some(r => r.code === change.business) ? change.business : undefined;
+    const admin = change.admin !== undefined && change.admin !== m.adminRoleCode && canAssignAdminRole(change.admin)
+      ? change.admin : undefined;
+    if (business === undefined && admin === undefined) return;
+    if (fromEditor || admin !== undefined || !m.businessRoleCode) {
+      setPendingRoles({ membershipId: m.membershipId, userId: m.userId, business, admin });
+    } else {
+      void applyRoleChange(m, { business });
+    }
+  }
+
+  function applyRoleChange(m: OrgMember, { business, admin }: RoleChange) {
+    // L'organisation et la session du geste, revérifiées avant le second envoi.
+    const sameContext = () => live() && selected.current === selection;
+    const partial = (reason: string) => toast.warning(live()
+      ? `Rôle métier de ${m.displayName ?? m.email ?? 'ce membre'} enregistré, mais pas son rôle admin : ${reason}`
+      : `Rôle métier enregistré, mais pas le rôle admin : ${reason}`, { duration: Infinity });
+    let adminSaved = false;
+    return withRoleLock(() => mutate(m, async () => {
+      if (business) {
+        await setBusinessRole(m.membershipId, business);
+        // Annoncé avant le rôle admin : un échec de celui-ci laisse « Annuler » disponible.
+        if (current()) announceBusinessRole(m, business);
+      }
+      if (admin === undefined) return;
+      if (business && !sameContext()) {
+        partial(live() ? 'l’organisation a changé entre-temps.' : 'la session a changé entre-temps.');
+        return;
+      }
+      try {
+        await (admin === null ? revokeAdminRole(m.membershipId) : setAdminRole(m.membershipId, admin));
+        adminSaved = true;
+      } catch (e) {
+        if (!business) throw e;
+        partial(friendlyRbacError(e as { message?: string }));
+      }
+    }, () => { if (adminSaved) toast.success('Rôle admin mis à jour.'); }));
+  }
+
+  function announceBusinessRole(m: OrgMember, code: string) {
+    const previous = m.businessRoleCode;
+    const message = `Rôle métier de ${m.displayName ?? m.email ?? 'ce membre'} : ${roleName(bizRoles, code)}.`;
+    if (previous) {
+      const undo = { scope: selected.current, membershipId: m.membershipId, userId: m.userId, applied: code, previous };
+      toast.success(message, {
+        id: UNDO_TOAST,
+        duration: 10_000,
+        action: {
+          label: 'Annuler',
+          onClick: (event) => {
+            // Pendant un autre enregistrement, le message reste : « Annuler » attend son tour.
+            if (roleWrite.current) {
+              event.preventDefault();
+              toast.warning('Un autre changement s’enregistre : réessayez « Annuler » dans un instant.');
+              return;
+            }
+            void undoBusinessRole(undo);
+          },
+        },
+      });
+    } else {
+      toast.dismiss(UNDO_TOAST);
+      toast.success(message);
+    }
+    announceRoleChange(m, code);
+  }
+
+  const reloadRef = useRef(reload);
+  useLayoutEffect(() => { reloadRef.current = reload; }, [reload]);
+
+  // Lié à son organisation, à son membre et au rôle posé : il n'écrase jamais une affectation plus
+  // récente. La liste est relue juste avant d'écrire, car un autre administrateur a pu agir.
+  async function undoBusinessRole({ scope, membershipId, userId: memberId, applied, previous }: RoleUndo) {
+    const still = () => live() && selected.current === scope;
+    const org = scope.org;
+    if (!still() || !org) return;
+    await withRoleLock(async () => {
+      try {
+        const now = (await listOrgMembers(org)).find(r => r.membershipId === membershipId && r.userId === memberId);
+        if (!still()) return;
+        if (!now?.isActive || now.businessRoleCode !== applied) {
+          toast.error('Rien n’a été annulé : l’affectation de ce membre a changé depuis.');
+          return;
+        }
+        await setBusinessRole(membershipId, previous);
+        if (still()) toast.success('Rôle métier rétabli.');
+      } catch (e) {
+        if (still()) toast.error(friendlyRbacError(e as { message?: string }));
+      } finally {
+        if (still()) reloadRef.current();
+      }
     });
   }
 
-  function changeAdminRole(m: OrgMember, code: string | null) {
-    if (!adminReady || (code !== null && !adminRoles.some(r => r.code === code && r.rank != null && r.rank < callerRank))) return;
-    return mutate(m, () => code === null ? revokeAdminRole(m.membershipId) : setAdminRole(m.membershipId, code),
-      () => toast.success('Rôle admin mis à jour.'));
-  }
+  const pendingMember = pendingRoles
+    ? members.find(m => m.membershipId === pendingRoles.membershipId && m.userId === pendingRoles.userId) ?? null
+    : null;
+
+  // Les autres réglages de « Modifier » : chacun garde sa fenêtre et sa confirmation.
+  const editing = editingRoles;
+  const actionButtons: Record<MemberAction, { label: string; tone?: 'danger'; run: (m: OrgMember) => void }> = {
+    rights: { label: 'Droits', run: setManaged },
+    profile: { label: 'Nom et adresse', run: setEditingProfile },
+    deactivate: { label: 'Désactiver', tone: 'danger', run: setConfirmDeactivate },
+    delete: { label: 'Supprimer', tone: 'danger', run: setConfirmDelete },
+  };
+  const editorActions = editing ? memberActions(editing, {
+    businessReady, canEditProfile: canManageOrgDefaults, isSuperuser, isOwner: role === 'owner',
+  }).map((id) => ({
+    label: actionButtons[id].label,
+    tone: actionButtons[id].tone,
+    onClick: () => { setEditingRoles(null); actionButtons[id].run(editing); },
+  })) : [];
 
   function doDelete(m: OrgMember) {
     if (!isSuperuser || deleteBusy || !userId || (m.isPlatformSuperuser && role !== 'owner')) return;
@@ -353,14 +499,14 @@ function ScopedTeam({ live }: { live: () => boolean }) {
           <MembersTable
             members={members}
             currentUserId={userId}
-            onManagePermissions={businessReady ? setManaged : undefined}
-            onEditProfile={canManageOrgDefaults ? setEditingProfile : undefined}
-            onDeactivate={(m) => setConfirmDeactivate(m)}
-            // SEC-01 (audit sécurité 2026-09-05) : la suppression définitive traverse toutes les
-            // organisations — capacité PLATEFORME (owner/super_admin), jamais un rang d'ORG local
-            // (`canManageOrgDefaults` inclut le rang ≥ 30, qui ne garde que « Désactiver »).
-            onDelete={isSuperuser ? (m) => setConfirmDelete(m) : undefined}
-            callerIsOwner={role === 'owner'}
+            onOpen={setEditingRoles}
+            busy={savingRole}
+            compact={phone ? {
+              roleNames: (m) => [
+                m.businessRoleCode ? roleName(bizRoles, m.businessRoleCode) : 'Sans rôle métier',
+                ...(m.adminRoleCode ? [roleName(adminRoles, m.adminRoleCode)] : []),
+              ],
+            } : undefined}
           >
             {(m, isSelf) => ({
               business: (
@@ -368,9 +514,9 @@ function ScopedTeam({ live }: { live: () => boolean }) {
                   value={m.businessRoleCode}
                   options={bizRoles}
                   callerRank={callerRank}
-                  disabled={isSelf || !businessReady}
+                  disabled={isSelf || !businessReady || savingRole}
                   label={`Rôle métier de ${m.displayName ?? m.email ?? 'ce membre'}`}
-                  onChange={(c) => { if (c) void changeBusinessRole(m, c); }}
+                  onChange={(business) => { if (business) requestRoleChange(m, { business }); }}
                 />
               ),
               admin: (
@@ -379,9 +525,9 @@ function ScopedTeam({ live }: { live: () => boolean }) {
                   options={adminRoles}
                   callerRank={callerRank}
                   includeNone
-                  disabled={isSelf || !adminReady}
+                  disabled={isSelf || !adminReady || savingRole}
                   label={`Rôle admin de ${m.displayName ?? m.email ?? 'ce membre'}`}
-                  onChange={(c) => void changeAdminRole(m, c)}
+                  onChange={(admin) => requestRoleChange(m, { admin })}
                 />
               ),
             })}
@@ -413,6 +559,50 @@ function ScopedTeam({ live }: { live: () => boolean }) {
         canEditPlatformRole={role === 'owner'}
         onClose={() => setEditingProfile(null)}
         onSaved={() => { if (current()) reload(); }}
+      />
+
+      <MemberRolesDialog
+        key={'MemberRolesDialog-' + selection.version}
+        member={editingRoles}
+        businessRoles={bizRoles}
+        adminRoles={adminRoles}
+        callerRank={callerRank}
+        businessReady={businessReady}
+        adminReady={adminReady}
+        actions={editorActions}
+        onClose={() => setEditingRoles(null)}
+        onSave={(m, change) => { setEditingRoles(null); requestRoleChange(m, change, true); }}
+      />
+
+      <ConfirmDialog
+        key={'roles-' + selection.version}
+        open={Boolean(pendingMember)}
+        title={pendingRoles?.admin === undefined ? 'Changer le rôle métier ?'
+          : pendingRoles.business ? 'Changer les rôles ?' : 'Changer le rôle d’administration ?'}
+        confirmLabel={pendingRoles?.business && pendingRoles.admin !== undefined ? 'Changer les rôles' : 'Changer le rôle'}
+        message={pendingRoles && pendingMember ? (
+          <>
+            <strong>{pendingMember.displayName ?? pendingMember.email ?? 'Ce membre'}</strong>
+            <ul>
+              {pendingRoles.business && (
+                <li>Rôle métier : {roleName(bizRoles, pendingMember.businessRoleCode)} → {roleName(bizRoles, pendingRoles.business)}</li>
+              )}
+              {pendingRoles.admin !== undefined && (
+                <li>Rôle admin : {roleName(adminRoles, pendingMember.adminRoleCode)} → {roleName(adminRoles, pendingRoles.admin)}</li>
+              )}
+            </ul>
+            {pendingRoles.business && !pendingMember.businessRoleCode && (
+              <p>Ce membre n’avait pas de rôle métier : ce changement ne pourra pas être annulé depuis le message.</p>
+            )}
+            {pendingRoles.admin !== undefined && <p>Le rôle admin règle l’accès à la gestion de l’équipe.</p>}
+          </>
+        ) : ''}
+        onCancel={() => setPendingRoles(null)}
+        onConfirm={() => {
+          if (!pendingRoles || !pendingMember) return;
+          setPendingRoles(null);
+          void applyRoleChange(pendingMember, pendingRoles);
+        }}
       />
 
       <ConfirmDialog

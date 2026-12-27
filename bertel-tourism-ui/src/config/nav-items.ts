@@ -1,7 +1,5 @@
 import {
   CircleHelp,
-  ClipboardList,
-  Files,
   LayoutDashboard,
   ListChecks,
   MapPinned,
@@ -35,15 +33,13 @@ export interface NavItem {
  */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/explorer', label: 'Explorer', caption: 'Carte, filtres et fiches', roles: ['super_admin', 'tourism_agent'], icon: MapPinned },
-  { to: '/dashboard', label: 'Dashboard', caption: 'Vue globale du réseau', roles: ['owner', 'super_admin', 'tourism_agent'], icon: LayoutDashboard },
+  { to: '/dashboard', label: 'Tableau de bord', caption: 'Vue globale du réseau', roles: ['owner', 'super_admin', 'tourism_agent'], icon: LayoutDashboard },
   { to: '/crm', label: 'CRM', caption: 'Interactions et suivis', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: Users },
   { to: '/moderation', label: 'Modération', caption: 'Validation éditoriale', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ShieldCheck },
-  { to: '/audits', label: 'Audits', caption: 'Terrain et incidents', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ClipboardList },
-  { to: '/publications', label: 'Publications', caption: 'Exports et mises en page', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: Files },
   { to: '/listes', label: 'Listes', caption: 'Sélections à imprimer et envoyer', roles: ['super_admin', 'tourism_agent'], requiresEdit: true, icon: ListChecks },
   // 7.4 — Équipe emménage dans Paramètres → Mon organisation (plus d'entrée /team au sidebar).
   { to: '/rgpd', label: 'RGPD', caption: 'Effacement & droits des personnes', roles: ['owner', 'super_admin'], icon: UserX },
-  { to: '/settings', label: 'Paramètres', caption: 'Branding et environnement', roles: ['owner', 'super_admin', 'tourism_agent'], icon: Settings2 },
+  { to: '/settings', label: 'Paramètres', caption: 'Apparence et environnement', roles: ['owner', 'super_admin', 'tourism_agent'], icon: Settings2 },
   // /aide est rendu par le FOOTER de la Sidebar (bouton Aide) — la boucle principale
   // l'exclut (comme /settings) ; l'entrée existe ici pour la palette ⌘K (registre unique D24).
   { to: '/aide', label: 'Aide', caption: 'FAQ et centre d’aide', roles: ['owner', 'super_admin', 'tourism_agent'], icon: CircleHelp },

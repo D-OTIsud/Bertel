@@ -104,6 +104,14 @@ describe('TimeseriesWidget', () => {
     });
   });
 
+  it('dit quelles fiches la métrique affichée compte', async () => {
+    wrap(<TimeseriesWidget eyebrow="Qualité" title="Remplissage dans le temps" scope="global" enabled
+      metrics={[{ ...metrics[0], note: 'Fiches publiées seulement.' }, { ...metrics[1], note: 'Tous statuts.' }]} />);
+    expect(await screen.findByText('Fiches publiées seulement.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Corpus' }));
+    expect(await screen.findByText('Tous statuts.')).toBeVisible();
+  });
+
   it('change de métrique au clic sur le sélecteur', async () => {
     wrap(<TimeseriesWidget eyebrow="Qualité" title="Remplissage dans le temps" subtitle="Relevé chaque nuit." metrics={metrics} scope="global" enabled />);
     const corpus = await screen.findByRole('button', { name: 'Corpus' });

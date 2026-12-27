@@ -49,10 +49,11 @@ export function ReferenceSelect({
       )}
       {options.map((o) => (
         <option key={o.id || o.code} value={o.code} disabled={o.disabled}>
-          {o.label}{o.disabled ? o.code === value ? ' — à requalifier' : ' — indisponible' : ''}
+          {o.label}{o.disabled ? o.code === value ? ' — à remplacer' : ' — indisponible' : ''}
         </option>
       ))}
-      {!known && value !== '' && <option value={value} disabled>{value} — à requalifier</option>}
+      {/* Sans catalogue, rien ne permet de dire que la valeur est périmée. */}
+      {!known && value !== '' && <option value={value} disabled>{value} — {options.length === 0 ? 'liste indisponible' : 'à remplacer'}</option>}
     </select>
   );
 }

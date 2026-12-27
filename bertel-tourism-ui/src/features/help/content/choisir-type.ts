@@ -167,7 +167,7 @@ export const CHOISIR_TYPE_FAQ: FaqEntry[] = [
     related: ['creer-act', 'choisir-artisan'],
     answer: `Ce ne sont pas des types de fiches concurrents : **ORG** et **ACTOR** répondent à deux questions différentes.
 
-- **ORG** = la structure institutionnelle qui **publie** la fiche (par exemple l'OTI du Sud). C'est l'éditeur, jamais l'exécutant de la prestation.
+- **ORG** = la structure institutionnelle qui **publie** la fiche (par exemple l'OTi du Sud). C'est l'éditeur, jamais l'exécutant de la prestation.
 - **ACTOR** = la personne ou l'entreprise qui **opère réellement** la prestation sur le terrain — guide, moniteur, artisan, prestataire commercial. Les acteurs se gèrent depuis le **CRM** et la section **Prestataires** de l'éditeur, pas comme des fiches établissement.
 
 **Piège.** Ne créez jamais une organisation (ORG) pour un prestataire commercial ou opérationnel — c'est un acteur (ACTOR). Créer une ORG par prestataire casserait le modèle : ORG est réservée aux structures institutionnelles éditrices, pas aux opérateurs.`,

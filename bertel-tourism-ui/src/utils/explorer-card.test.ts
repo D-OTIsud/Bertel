@@ -1,3 +1,4 @@
+import { contrastRatio } from '../lib/theme';
 import { formatExplorerCardAddress, normalizeExplorerCard, tagChipStyle } from './explorer-card';
 
 function parseHsl(value: string): { h: number; s: number; l: number } {
@@ -12,7 +13,27 @@ function parseHsl(value: string): { h: number; s: number; l: number } {
 // the Explorer category chips (bg-*-soft / text-*-2) and the --teal-soft / --teal-2 tokens — NOT a
 // loud, fully-saturated solid fill. Derived purely from the stored hex so every tag is calmed with
 // no data migration.
+function hslToHex(value: string): string {
+  const { h, s, l } = parseHsl(value);
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
 describe('tagChipStyle (soft house chip)', () => {
+  // 4.5:1 for every hue: yellows and teals are the light ones at the same lightness.
+  it.each(['#176b6a', '#c08a3e', '#eab308', '#ffd400', '#84cc16', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#a855f7', '#ec4899', '#ef4444', '#64748b'])(
+    'keeps %s readable on its own tint',
+    (hex) => {
+      const style = tagChipStyle(hex);
+      expect(contrastRatio(hslToHex(style.color), hslToHex(style.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
   it('renders a vivid hex as a pale same-hue tint + dark same-hue text, not a loud solid fill', () => {
     const style = tagChipStyle('#14b8a6'); // flashy teal-500
     const bg = parseHsl(style.backgroundColor);

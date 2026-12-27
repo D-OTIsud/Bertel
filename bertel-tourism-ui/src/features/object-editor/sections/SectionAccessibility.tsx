@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChipMultiSelect, Field, Fs, Select, StatCard } from '../primitives';
 import type { SectionProps } from './section-types';
+import { usePrinting } from '../primitives/usePrinting';
 import type { ObjectWorkspaceDistinctionItem } from '../../../services/object-workspace-parser';
 import { AdaptedDescriptionField } from '../widgets/AdaptedDescriptionField';
 import { canEditVisitorInformation } from '../section-applicability';
@@ -46,6 +47,7 @@ export function SectionAccessibility({ editor, permissions, archetype, folded, t
   ).length;
 
   // Track which disability-type panels are expanded (default: expand those with a selection)
+  const printing = usePrinting();
   const [expandedPanels, setExpandedPanels] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
       DISABILITY_TYPES.map(({ code }) => [
@@ -92,7 +94,7 @@ export function SectionAccessibility({ editor, permissions, archetype, folded, t
     <Fs
       num="09"
       title={archetype === 'ITI' ? 'Accessibilité du parcours' : 'Accessibilité'}
-      sub={archetype === 'ITI' ? 'Conditions de cheminement, équipements adaptés et informations par handicap' : 'Équipements PMR (ref_amenity famille accessibility), label Tourisme & Handicap, texte adapté multilingue'}
+      sub={archetype === 'ITI' ? 'Conditions de cheminement, équipements adaptés et informations par handicap' : 'Équipements PMR, label Tourisme & Handicap, texte adapté multilingue'}
       folded={folded}
       pill={typeCode === 'PNA' && !wheelchairAnswer && selectedAccessibilityCount === 0 ? undefined : {
         tone: wheelchairConflict ? 'warn' : wheelchairAnswer || selectedAccessibilityCount > 0 ? 'ok' : 'warn',
@@ -180,6 +182,7 @@ export function SectionAccessibility({ editor, permissions, archetype, folded, t
             {/* Status, award date, expiry */}
             <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <Select
+                aria-label="Statut du label Tourisme et Handicap"
                 value={item.status || 'granted'}
                 options={[
                   { v: 'granted', l: 'Obtenu' },
@@ -205,7 +208,7 @@ export function SectionAccessibility({ editor, permissions, archetype, folded, t
         const panelSelected = panelOptions.filter((o) =>
           characteristics.selectedAmenityCodes.includes(o.code),
         ).length;
-        const isOpen = expandedPanels[dt.code] ?? false;
+        const isOpen = printing || (expandedPanels[dt.code] ?? false);
         const panelId = `acc-panel-${dt.code}`;
 
         return (

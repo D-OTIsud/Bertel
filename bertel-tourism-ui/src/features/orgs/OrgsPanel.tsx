@@ -13,6 +13,12 @@ const SCOPE_LABEL: Record<string, string> = {
   own_objects_only: 'Ses fiches uniquement',
   all_published: 'Tout le publié',
 };
+const ORG_STATUS_LABEL: Record<string, string> = {
+  published: 'Publiée',
+  draft: 'Brouillon',
+  hidden: 'Hors ligne',
+  archived: 'Archivée',
+};
 
 export function OrgsPanel() {
   const router = useRouter();
@@ -57,7 +63,7 @@ export function OrgsPanel() {
             {orgs.map((o) => (
               <tr key={o.id}>
                 <td>{o.name}</td>
-                <td><span className="badge badge--info badge--xs">{o.status}</span></td>
+                <td><span className="badge badge--info badge--xs">{ORG_STATUS_LABEL[o.status] ?? o.status}</span></td>
                 <td>{SCOPE_LABEL[o.accessScope ?? ''] ?? '—'}</td>
                 <td>{o.memberCount}</td>
                 <td>{o.createdAt ? new Date(o.createdAt).toLocaleDateString('fr-FR') : '—'}</td>
@@ -66,7 +72,7 @@ export function OrgsPanel() {
                     Gérer l’équipe
                   </button>
                   <button type="button" className="ghost-button" onClick={() => setBrandingOrg(o)}>
-                    Branding
+                    Apparence
                   </button>
                 </td>
               </tr>
@@ -76,7 +82,7 @@ export function OrgsPanel() {
       )}
 
       <Modal
-        title={`Branding — ${brandingOrg?.name ?? ''}`}
+        title={`Apparence — ${brandingOrg?.name ?? ''}`}
         open={!!brandingOrg}
         onOpenChange={(next) => { if (!next) setBrandingOrg(null); }}
         footer={<button type="button" className="ghost-button" onClick={() => setBrandingOrg(null)}>Fermer</button>}

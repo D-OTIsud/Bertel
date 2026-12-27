@@ -141,20 +141,58 @@ export function clearPortalDraft(userId: string | null, objectId: string): void 
 // ══════════════════════ Instantané de ce qui a été ENVOYÉ ═══════════════════
 
 /**
- * Ce que le partenaire a envoyé, tel qu'il l'a écrit — une ligne par champ, par rubrique.
+ * Ce qui est parti pour UNE rubrique (module), gardé sur cet appareil tant que la fiche en
+ * ligne ne le reflète pas. Par rubrique et par envoi : envoyer ensuite d'autres rubriques
+ * ne remplace ni la valeur ni la date de celle-ci.
  *
  * Sans lui, un rechargement pendant la vérification remet les valeurs PUBLIÉES dans les
  * champs : le partenaire croit que son envoi s'est perdu, ressaisit de mémoire, puis bute
  * sur le refus « une vérification est déjà en cours ».
  */
-export interface PortalSentSnapshot {
+export interface PortalSentEntry {
+  /** L'envoi qui porte la rubrique ; absent des instantanés antérieurs. */
+  submissionId?: string;
   submittedAt: string;
-  lines: Partial<Record<string, string[]>>;
+  /** Une ligne lisible par champ, telle qu'envoyée à l'office. */
+  lines: string[];
+  /** Quand deux rubriques partagent le même module, ne montrer que leur propre résumé. */
+  summaries?: Record<string, string>;
+  /** La tranche envoyée et la tranche publiée au même instant, sans catalogues. */
+  value?: unknown;
+  published?: unknown;
 }
 
-export function writePortalSent(userId: string | null, objectId: string, snapshot: PortalSentSnapshot): void {
-  if (!userId) return;
-  writeRaw(portalSentKey(userId, objectId), JSON.stringify(snapshot));
+export type PortalSentSnapshot = Partial<Record<string, PortalSentEntry>>;
+
+function storePortalSent(userId: string, objectId: string, entries: PortalSentSnapshot): boolean {
+  const key = portalSentKey(userId, objectId);
+  if (Object.keys(entries).length === 0) {
+    removeRaw(key);
+    return true;
+  }
+  try {
+    return writeRaw(key, JSON.stringify({ modules: entries }));
+  } catch {
+    return false;
+  }
+}
+
+/** Ajoute ou remplace les rubriques envoyées ; les autres restent telles quelles. */
+export function writePortalSent(userId: string | null, objectId: string, entries: PortalSentSnapshot): boolean {
+  if (!userId) return false;
+  return storePortalSent(userId, objectId, { ...readPortalSent(userId, objectId), ...entries });
+}
+
+/** Oublie les rubriques qui n'ont plus rien à montrer. */
+export function dropPortalSent(userId: string | null, objectId: string, modules: string[]): void {
+  if (!userId || modules.length === 0) return;
+  const entries = { ...readPortalSent(userId, objectId) };
+  for (const module of modules) delete entries[module];
+  storePortalSent(userId, objectId, entries);
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 }
 
 export function readPortalSent(userId: string | null, objectId: string): PortalSentSnapshot | null {
@@ -165,23 +203,33 @@ export function readPortalSent(userId: string | null, objectId: string): PortalS
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const record = parsed as Record<string, unknown>;
-    if (typeof record.submittedAt !== 'string') return null;
-    const lines: Partial<Record<string, string[]>> = {};
-    const source = record.lines;
-    if (source && typeof source === 'object' && !Array.isArray(source)) {
-      for (const [key, value] of Object.entries(source as Record<string, unknown>)) {
-        if (Array.isArray(value)) lines[key] = value.filter((entry): entry is string => typeof entry === 'string');
+    const entries: PortalSentSnapshot = Object.create(null);
+    if (record.modules && typeof record.modules === 'object' && !Array.isArray(record.modules)) {
+      for (const [module, entry] of Object.entries(record.modules as Record<string, unknown>)) {
+        const item = entry as Partial<PortalSentEntry> | null;
+        if (!item || typeof item.submittedAt !== 'string' || !Number.isFinite(Date.parse(item.submittedAt))) continue;
+        const summaries = item.summaries && typeof item.summaries === 'object'
+          ? Object.fromEntries(Object.entries(item.summaries).filter(([, text]) => typeof text === 'string'))
+          : undefined;
+        entries[module] = {
+          ...(typeof item.submissionId === 'string' ? { submissionId: item.submissionId } : {}),
+          submittedAt: item.submittedAt,
+          lines: strings(item.lines),
+          ...(summaries ? { summaries } : {}),
+          ...(item.value !== undefined ? { value: item.value, published: item.published } : {}),
+        };
+      }
+    } else if (typeof record.submittedAt === 'string' && Number.isFinite(Date.parse(record.submittedAt))
+      && record.lines && typeof record.lines === 'object' && !Array.isArray(record.lines)) {
+      // Ancien format : une seule date pour toutes les rubriques, et pas de valeur reposable.
+      for (const [module, lines] of Object.entries(record.lines as Record<string, unknown>)) {
+        entries[module] = { submittedAt: record.submittedAt, lines: strings(lines) };
       }
     }
-    return { submittedAt: record.submittedAt, lines };
+    return Object.keys(entries).length > 0 ? entries : null;
   } catch {
     // Un instantané illisible ne vaut pas mieux qu'aucun : la rubrique dira seulement
     // « en vérification », sans inventer ce qui a été envoyé.
     return null;
   }
-}
-
-export function clearPortalSent(userId: string | null, objectId: string): void {
-  if (!userId) return;
-  removeRaw(portalSentKey(userId, objectId));
 }

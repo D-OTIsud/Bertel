@@ -72,6 +72,14 @@ function readForm(openings: ObjectWorkspaceOpeningsModule): HoursForm {
   return { step: 1, open, mode, same: same.length > 0 ? same : [EMPTY_SLOT], perDay, error: null };
 }
 
+/** Sans pause : une seule plage, de la première ouverture à la dernière fermeture. */
+function withoutBreak(slots: readonly ObjectWorkspaceOpeningSlot[]): ObjectWorkspaceOpeningSlot[] {
+  return [{
+    start: slots.find((slot) => slot.start)?.start ?? '',
+    end: [...slots].reverse().find((slot) => slot.end)?.end ?? '',
+  }];
+}
+
 /** Ce que l'écran annonce, traduit en `WeekHours`. Un jour ouvert n'obtient jamais
  *  `slots: []` — `desiredSlots` pose la sentinelle pour lui. */
 function toWeekHours(form: HoursForm): WeekHours {
@@ -244,40 +252,49 @@ export function HoursRubric({ editor, formKey, onDone, onCancel, onDirtyChange, 
                   onChange={(patch) => setForm((previous) => ({ ...previous, same: setSlot(previous.same, index, patch), error: null }))}
                 />
               ))}
-              {form.same.length < 2 ? (
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={() => setForm((previous) => ({ ...previous, same: [...previous.same, EMPTY_SLOT] }))}
-                >
-                  Ajouter une pause (fermeture le midi)
-                </button>
-              ) : null}
+              <BreakButton
+                slots={form.same}
+                context=""
+                onChange={(same) => setForm((previous) => ({ ...previous, same, error: null }))}
+              />
             </div>
           ) : null}
 
           {form.mode === 'per-day' ? (
             <div className="portal-week">
-              {openCodes.map((day) => (
-                <div className="portal-week__day" key={day.code}>
-                  <p className="portal-week__name">{day.label}</p>
-                  {(form.perDay[day.code] ?? [EMPTY_SLOT]).map((slot, index) => (
-                    <SlotPair
-                      key={index}
-                      idPrefix={`portal-${day.code}-${index}`}
-                      context={`, ${day.label}`}
-                      slot={slot}
-                      onChange={(patch) =>
-                        setForm((previous) => ({
-                          ...previous,
-                          perDay: { ...previous.perDay, [day.code]: setSlot(previous.perDay[day.code] ?? [EMPTY_SLOT], index, patch) },
-                          error: null,
-                        }))
-                      }
-                    />
-                  ))}
-                </div>
-              ))}
+              {openCodes.map((day, position) => {
+                const slots = form.perDay[day.code] ?? [EMPTY_SLOT];
+                const before = openCodes[position - 1];
+                const setDay = (next: ObjectWorkspaceOpeningSlot[]) =>
+                  setForm((previous) => ({ ...previous, perDay: { ...previous.perDay, [day.code]: next }, error: null }));
+                return (
+                  <div className="portal-week__day" key={day.code}>
+                    <p className="portal-week__name">{day.label}</p>
+                    {slots.map((slot, index) => (
+                      <SlotPair
+                        key={index}
+                        idPrefix={`portal-${day.code}-${index}`}
+                        context={slots.length > 1 ? `, ${day.label}, créneau ${index + 1}` : `, ${day.label}`}
+                        slot={slot}
+                        onChange={(patch) => setDay(setSlot(slots, index, patch))}
+                      />
+                    ))}
+                    <div className="portal-shortcuts">
+                      <BreakButton slots={slots} context={`le ${day.label.toLowerCase()}`} onChange={setDay} />
+                      {before ? (
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => setDay((form.perDay[before.code] ?? [EMPTY_SLOT]).map((slot) => ({ ...slot })))}
+                        >
+                          Comme {before.label.toLowerCase()}
+                          <span className="sr-only"> pour {day.label.toLowerCase()}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
               {openCodes.length === 0 ? <p className="muted">Vous n’avez coché aucun jour d’ouverture.</p> : null}
             </div>
           ) : null}
@@ -295,6 +312,29 @@ export function HoursRubric({ editor, formKey, onDone, onCancel, onDirtyChange, 
         </>
       )}
     </form>
+  );
+}
+
+/** Ajoute la pause de midi, ou la retire sans perdre l'ouverture ni la fermeture. */
+function BreakButton({
+  slots,
+  context,
+  onChange,
+}: {
+  slots: ObjectWorkspaceOpeningSlot[];
+  context: string;
+  onChange: (next: ObjectWorkspaceOpeningSlot[]) => void;
+}) {
+  const hasBreak = slots.length > 1;
+  return (
+    <button
+      type="button"
+      className="ghost-button"
+      onClick={() => onChange(hasBreak ? withoutBreak(slots) : [...slots, EMPTY_SLOT])}
+    >
+      {hasBreak ? 'Retirer la pause' : 'Ajouter une pause (fermeture le midi)'}
+      {context ? <span className="sr-only"> {context}</span> : null}
+    </button>
   );
 }
 

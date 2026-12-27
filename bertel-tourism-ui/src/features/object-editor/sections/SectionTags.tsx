@@ -98,14 +98,14 @@ export function SectionTags({ editor, permissions, objectId, typeCode, archetype
         <div>
           <div className="chip-group__label" style={{ marginTop: 0 }}>
             Tags affichés en priorité
-            <span style={{ color: 'var(--ink-4)', fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
+            <span data-print-hide style={{ color: 'var(--ink-4)', fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
               {' '}(glisser pour réordonner)
             </span>
           </div>
 
           {displayed.length === 0 ? (
             <p style={{ fontSize: 12, color: 'var(--ink-4)' }}>
-              Aucun tag affiché.{writable ? ' Ajoutez-en un avec le bouton ci-contre.' : ''}
+              Aucun tag affiché.{writable && <span data-print-hide> Ajoutez-en un avec le bouton ci-contre.</span>}
             </p>
           ) : (
             <SortableList
@@ -148,7 +148,7 @@ export function SectionTags({ editor, permissions, objectId, typeCode, archetype
             />
           )}
 
-          <p className="muted" style={{ marginTop: 12, fontSize: 11.5 }}>
+          <p className="muted" style={{ marginTop: 12, fontSize: 12 }}>
             {archetype === 'ITI' ? 'Les labels du parcours priment sur ces tags dans l’espace limité de la carte.' : 'Les classements certifiés (étoiles, labels) priment sur ces tags dans l’espace limité de la carte.'}
           </p>
         </div>

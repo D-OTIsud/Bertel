@@ -20,6 +20,9 @@ const RELATION_TYPE_OPTIONS = [
   { v: 'sister', l: 'Objet associé' },
 ];
 
+// Le nom de la fiche liée passe avant le type (3 lettres) et la note libre.
+const RELATION_COLS = '14px 150px minmax(0, 1.6fr) 72px minmax(0, 1fr) auto';
+
 export function SectionRelations({ editor, folded, objectId = '' }: SectionProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const openDrawer = useUiStore((state) => state.openDrawer);
@@ -76,19 +79,20 @@ export function SectionRelations({ editor, folded, objectId = '' }: SectionProps
       </div>
       {outgoing.length === 0 && (
         <div className="rep-row" style={{ gridTemplateColumns: '1fr', color: 'var(--ink-4)', fontSize: 12, fontStyle: 'italic', marginBottom: 8 }}>
-          Aucun lien sortant — utilisez le bouton ci-dessous pour ajouter une relation.
+          Aucun lien sortant<span data-print-hide> — utilisez le bouton ci-dessous pour ajouter une relation</span>.
         </div>
       )}
       <Repeater
         items={outgoing}
         getKey={(item) => `${item.id}-${item.relationTypeCode}`}
-        columns="14px 130px 1fr 110px 1.5fr auto"
+        columns={RELATION_COLS}
         addLabel="Lier vers une fiche…"
         onAdd={() => setPickerOpen(true)}
         renderRow={(item, index) => (
           <>
             <span className="rep-row__handle" aria-hidden />
             <Select
+              aria-label={`Type de lien vers ${item.name}`}
               value={item.relationTypeCode}
               options={RELATION_TYPE_OPTIONS}
               onChange={(relationTypeCode) => {
@@ -99,10 +103,10 @@ export function SectionRelations({ editor, folded, objectId = '' }: SectionProps
                 });
               }}
             />
-            <Input value={item.name} readOnly onChange={() => undefined} />
-            <Input value={item.type} mono readOnly onChange={() => undefined} />
-            <Input value={item.note} placeholder="Note libre" onChange={(note) => updateOutgoing(index, { note })} />
-            <button type="button" className="del" onClick={() => removeOutgoing(index)}>
+            <Input aria-label="Fiche liée" value={item.name} readOnly onChange={() => undefined} />
+            <Input aria-label="Type de la fiche liée" value={item.type} mono readOnly onChange={() => undefined} />
+            <Input aria-label={`Note sur le lien vers ${item.name}`} value={item.note} placeholder="Note libre" onChange={(note) => updateOutgoing(index, { note })} />
+            <button type="button" className="del" aria-label={`Supprimer le lien vers ${item.name}`} onClick={() => removeOutgoing(index)}>
               Supprimer
             </button>
           </>
@@ -121,14 +125,14 @@ export function SectionRelations({ editor, folded, objectId = '' }: SectionProps
           </div>
         )}
         {incoming.map((item) => (
-          <div key={`${item.id}-${item.direction}`} className="rep-row" style={{ gridTemplateColumns: '14px 130px 1fr 110px 1.5fr auto' }}>
+          <div key={`${item.id}-${item.direction}`} className="rep-row" style={{ gridTemplateColumns: RELATION_COLS }}>
             <span className="rep-row__handle" style={{ visibility: 'hidden' }} aria-hidden />
             <span className="pill-mini" style={{ height: 22, display: 'inline-flex', alignItems: 'center' }}>
               {item.relationTypeCode || item.relationTypeLabel}
             </span>
             <strong style={{ fontSize: 12, color: 'var(--ink)', fontWeight: 600 }}>{item.name}</strong>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-3)' }}>{item.type}</span>
-            <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>{item.note || '—'}</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--ink-3)' }}>{item.type}</span>
+            <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{item.note || '—'}</span>
             <button type="button" className="icbtn" title="Ouvrir la fiche" aria-label="Ouvrir la fiche" onClick={() => openDrawer(item.id)}>
               ↗
             </button>

@@ -181,6 +181,45 @@ describe('ResultCardView', () => {
   });
 });
 
+describe('statut d’une fiche non publiée (audit 3.2)', () => {
+  it.each([
+    ['draft', 'Brouillon'],
+    ['hidden', 'Hors ligne'],
+    ['archived', 'Archivée'],
+  ])('signale le statut %s par « %s »', (status, label) => {
+    render(<ResultCardView card={makeCard({ status })} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it.each(['published', undefined, 'code_inconnu'])('n’ajoute aucune pastille pour %s', (status) => {
+    render(<ResultCardView card={makeCard({ status })} />);
+    expect(screen.queryByText(/Publiée|Brouillon|Hors ligne|Archivée|code_inconnu/)).not.toBeInTheDocument();
+  });
+});
+
+describe('date ou parcours à la place du type (audit 3.2)', () => {
+  it('affiche le fait et garde le type pour les lecteurs d’écran', () => {
+    render(<ResultCardView card={makeCard({ type: 'ITI' })} fact="8,4 km · 3 h 12" />);
+    const line = screen.getByTitle('Itinéraire');
+    expect(line).toHaveTextContent('Itinéraire : 8,4 km · 3 h 12');
+    expect(line.querySelector('.sr-only')).toHaveTextContent('Itinéraire :');
+  });
+
+  it('sans fait, montre le type comme avant', () => {
+    render(<ResultCardView card={makeCard({ type: 'ITI' })} />);
+    expect(screen.getByTitle('Itinéraire')).toHaveTextContent(/^Itinéraire$/);
+  });
+});
+
+describe('vignette sans photo (audit 3.2)', () => {
+  it('montre le pictogramme du type au lieu d’un carré gris', () => {
+    const { container, rerender } = render(<ResultCardView card={makeCard({ image: undefined })} />);
+    expect(container.querySelector('.thumb [data-placeholder] svg')).toBeInTheDocument();
+    rerender(<ResultCardView card={makeCard({ image: 'https://example.test/photo.jpg' })} />);
+    expect(container.querySelector('.thumb [data-placeholder]')).not.toBeInTheDocument();
+  });
+});
+
 describe('§204 — pastille de remplissage', () => {
   const renderCard = (overrides: Partial<ObjectCard>) =>
     render(<ResultCardView card={makeCard(overrides)} domId="card-rmp" onOpen={() => {}} />);
@@ -200,16 +239,17 @@ describe('§204 — pastille de remplissage', () => {
     expect(screen.queryByTestId('remplissage-pastille')).not.toBeInTheDocument();
   });
 
-  it('le compte s’affiche et le détail est dans le title', () => {
+  it('nomme le premier manque, compte le reste et lit la liste complète', () => {
     renderCard({ missing_essentials: ['photos', 'contact', 'tags'] });
     const pastille = screen.getByTestId('remplissage-pastille');
-    expect(pastille).toHaveTextContent('3 manquants');
+    expect(pastille.querySelector('[aria-hidden]')).toHaveTextContent(/^Manque : photos \+2$/);
+    expect(pastille.querySelector('.sr-only')).toHaveTextContent('Manque : Photos, Contact public, Tags');
     expect(pastille).toHaveAttribute('title', 'Manque : Photos, Contact public, Tags');
   });
 
-  it('le singulier est respecté', () => {
+  it('un seul manque se lit sans compteur', () => {
     renderCard({ missing_essentials: ['photos'] });
-    expect(screen.getByTestId('remplissage-pastille')).toHaveTextContent('1 manquant');
+    expect(screen.getByTestId('remplissage-pastille').querySelector('[aria-hidden]')).toHaveTextContent(/^Manque : photos$/);
   });
 
   it('le ton monte avec le nombre : neutre à 2, alerte à 3, danger à 4', () => {

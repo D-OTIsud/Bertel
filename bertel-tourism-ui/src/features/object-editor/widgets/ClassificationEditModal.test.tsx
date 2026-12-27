@@ -70,13 +70,12 @@ function renderAdd(over: Partial<Parameters<typeof ClassificationEditModal>[0]> 
 }
 
 describe('ClassificationEditModal', () => {
-  it('renvoie la couverture des handicaps vers Accessibilité 09', () => {
+  it('renvoie la couverture des handicaps vers la rubrique Accessibilité', () => {
     renderAdd({
       schemes: [{ ...grantedLabel, displayGroup: 'accessibility_labels' }],
       draft: { ...createClassificationDraft(), schemeCode: grantedLabel.code },
     });
-    expect(screen.getByText(/La couverture par type de handicap/)).toHaveTextContent('Accessibilité (§09)');
-    expect(screen.queryByText(/Accessibilité \(§10\)/)).not.toBeInTheDocument();
+    expect(screen.getByText(/La couverture par type de handicap/)).toHaveTextContent(/dans la rubrique Accessibilité\.$/);
   });
 
   it('groups the référentiel picker into collapsible categories', () => {

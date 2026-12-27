@@ -5,6 +5,13 @@ import * as crm from '../../services/crm';
 import type { ActorCrmSnapshot } from '../../services/crm';
 import { pickerListbox } from '../../components/ui/pickers/pickers.test-utils';
 
+/** Ouvre les menus « Plus » fermés de la zone avant d'y chercher une action. */
+function openMore(scope: HTMLElement = document.body) {
+  within(scope).getAllByRole('button', { name: /^plus d’actions/i })
+    .filter((toggle) => toggle.getAttribute('aria-expanded') !== 'true')
+    .forEach((toggle) => fireEvent.click(toggle));
+}
+
 jest.mock('../../services/crm');
 
 const crmMock = crm as jest.Mocked<typeof crm>;
@@ -374,6 +381,23 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     fireEvent.click(within(filters).getByRole('button', { name: 'Général' }));
     expect(screen.getByText('Vœux annuels')).toBeInTheDocument();
     expect(screen.queryByText('Appel tarifs')).not.toBeInTheDocument();
+  });
+
+  // Audit 3.7 : « depuis un établissement, l'établissement n'est pas rempli ».
+  it('ouverte depuis un établissement, la nouvelle interaction le propose d’office', async () => {
+    renderFiche({ anchorObjectId: 'obj-2' });
+    await screen.findByText('Appel tarifs');
+    fireEvent.click(screen.getByRole('button', { name: /nouvelle interaction/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nouvelle interaction' });
+    expect(within(dialog).getByRole('combobox', { name: 'Contexte' })).toHaveTextContent('Le Comptoir des Epices');
+  });
+
+  it('ouverte depuis un établissement, la nouvelle tâche le propose d’office', async () => {
+    renderFiche({ anchorObjectId: 'obj-2' });
+    await screen.findByText('Appel tarifs');
+    fireEvent.click(screen.getByRole('button', { name: /nouvelle tâche/i }));
+    const dialog = await screen.findByRole('dialog', { name: /tâche/i });
+    expect(within(dialog).getByRole('combobox', { name: 'Établissement' })).toHaveTextContent('Le Comptoir des Epices');
   });
 
   // Rectif PO point 3 : le composer vit dans un modal.
@@ -784,7 +808,7 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     renderFiche();
     const card = (await screen.findByText('Tarifs 2026 validés.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
-    fireEvent.click(within(actionsBar).getByRole('button', { name: /^statut :/i }));
+    fireEvent.click(within(actionsBar).getByRole('button', { name: /^(traiter|changer le statut)/i }));
     fireEvent.click(screen.getByRole('button', { name: 'En cours' }));
     fireEvent.click(screen.getByRole('button', { name: /enregistrer/i }));
     await waitFor(() => expect(crmMock.saveCrmInteraction).toHaveBeenCalledWith({ id: 'i1', status: 'in_progress' }));
@@ -796,7 +820,7 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     const card = (await screen.findByText('Tarifs 2026 validés.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
     expect(within(actionsBar).getByRole('button', { name: /répondre/i })).toBeDisabled();
-    expect(within(actionsBar).getByRole('button', { name: /^statut :/i })).toBeDisabled();
+    expect(within(actionsBar).getByRole('button', { name: /^(traiter|changer le statut)/i })).toBeDisabled();
   });
 
   // §66 (PO) — modifier un commentaire depuis la fiche : saveCrmInteraction({id, body, sentimentCode})
@@ -805,6 +829,7 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     renderFiche();
     const card = (await screen.findByText('Tarifs 2026 validés.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^modifier$/i }));
     const area = within(card).getByLabelText('Modifier le commentaire');
     fireEvent.change(area, { target: { value: 'Tarifs 2026 corrigés.' } });
@@ -821,6 +846,7 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     renderFiche();
     const card = (await screen.findByText('Tarifs 2026 validés.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^supprimer$/i }));
     expect(crmMock.deleteCrmInteraction).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole('button', { name: /^oui$/i }));
@@ -833,7 +859,9 @@ describe('CrmActorFiche (§61 — fiche acteur 360°)', () => {
     renderFiche({ canWrite: false });
     const card = (await screen.findByText('Tarifs 2026 validés.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     expect(within(actionsBar).getByRole('button', { name: /^modifier$/i })).toBeDisabled();
+    openMore(actionsBar);
     expect(within(actionsBar).getByRole('button', { name: /^supprimer$/i })).toBeDisabled();
   });
 
@@ -909,6 +937,7 @@ describe('CrmActorFiche — créer une tâche depuis une demande', () => {
     await screen.findByText('Appel tarifs');
     // i1 est ancrée sur obj-1 ; i2 sur obj-2 — on cible la carte d'i1 par son corps.
     const card = (await screen.findByText('Tarifs 2026 validés.')).closest('.tl-card') as HTMLElement;
+    openMore(card);
     fireEvent.click(within(card).getByRole('button', { name: /créer une tâche/i }));
 
     const dialog = await screen.findByRole('dialog', { name: /nouvelle tâche liée à la demande/i });
@@ -937,6 +966,7 @@ describe('CrmActorFiche — créer une tâche depuis une demande', () => {
   it('demande « Générale » (sans établissement) : bouton désactivé avec raison', async () => {
     renderFiche();
     const card = (await screen.findByText('Tour d’horizon.')).closest('.tl-card') as HTMLElement;
+    openMore(card);
     const button = within(card).getByRole('button', { name: /créer une tâche/i });
     expect(button).toBeDisabled();
     expect(button.getAttribute('title')).toMatch(/aucun établissement/i);
@@ -945,6 +975,7 @@ describe('CrmActorFiche — créer une tâche depuis une demande', () => {
   it('lecture seule : bouton désactivé, aucune écriture possible', async () => {
     renderFiche({ canWrite: false });
     await screen.findByText('Appel tarifs');
+    openMore();
     expect(screen.getAllByRole('button', { name: /créer une tâche/i })[0]).toBeDisabled();
     expect(crmMock.saveCrmTask).not.toHaveBeenCalled();
   });

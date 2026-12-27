@@ -158,6 +158,39 @@ describe('object drawer utils', () => {
     expect(openings[0].weekdays).toContain('Lundi');
   });
 
+  // Audit 3.4 : deux tarifs voisins se distinguent par ce qu'ils disent, pas par hasard.
+  it('dit ce qui distingue deux tarifs voisins (conditions, validité, type, fourchette)', () => {
+    const lines = parsePrices({
+      prices: [
+        { kind: { code: 'adulte', name: 'Adulte' }, unit: { name: 'Par personne' }, amount: 12, indication_code: 'principal', periods: [] },
+        { kind: { code: 'adulte', name: 'Adulte' }, unit: { name: 'Par personne' }, amount: 8, amount_max: 10, indication_code: 'pack', conditions: 'Groupe de 10 et plus', valid_from: '2026-07-01', valid_to: '2026-08-31' },
+        { kind: { code: 'groupe', name: 'Groupe' }, amount: null, indication_code: 'devis' },
+        { kind: { code: 'gratuit', name: 'Gratuit' }, amount: null },
+      ],
+    });
+
+    expect(lines[0]).toMatchObject({ label: 'Adulte', amount: '12', periodLabel: '', details: ['Par personne'] });
+    expect(lines[1]).toMatchObject({ amount: '8', amountMax: '10', periodLabel: '01/07/2026 – 31/08/2026', details: ['Par personne', 'Pack / forfait', 'Groupe de 10 et plus'] });
+    expect(lines[2]).toMatchObject({ amountLabel: 'Sur devis', details: [] });
+    expect(lines[3]).toMatchObject({ amountLabel: 'Gratuit' });
+  });
+
+  it('écrit les périodes en dates françaises sans les répéter', () => {
+    const [dated, noted] = parsePrices({
+      prices: [{
+        label: 'Chambre',
+        amount: 90,
+        periods: [
+          { start_date: '2026-07-01', end_date: '2026-08-31' },
+          { start_date: '2026-09-01', note: 'Arrière-saison', start_time: '18:00:00', end_time: '22:00:00' },
+        ],
+      }],
+    });
+
+    expect(dated).toMatchObject({ periodLabel: '01/07/2026 – 31/08/2026', details: [] });
+    expect(noted).toMatchObject({ periodLabel: 'Arrière-saison', details: ['À partir du 01/09/2026', '18:00 – 22:00'] });
+  });
+
   it('formats opening times without seconds and treats all-year periods as full-year coverage', () => {
     expect(formatOpeningTime('11:00:00')).toBe('11:00');
     expect(formatOpeningTime('11:00')).toBe('11:00');
@@ -190,7 +223,7 @@ describe('object drawer utils', () => {
       allYears: true,
       startDate: '',
       endDate: '',
-      label: 'Toute l\'annee',
+      label: 'Toute l\'année',
     });
     expect(openings[0].weekdaySlots).toEqual(
       expect.arrayContaining([
@@ -202,6 +235,46 @@ describe('object drawer utils', () => {
     );
     expect(getOpeningYearTimelineSegment(openings[0])).toEqual({ left: 0, width: 100 });
     expect(openings[0].slots.join(' ')).not.toMatch(/:\d{2}:\d{2}/);
+  });
+
+  it('keeps a day open without times ([]) and leaves out the days that are not sent', () => {
+    const [opening] = parseOpenings({
+      opening_times: {
+        periods_current: [
+          {
+            all_years: true,
+            weekday_slots: { monday: [], friday: [{ start: '09:00:00', end: '12:00:00' }] },
+          },
+        ],
+      },
+    });
+
+    expect(opening.weekdaySlots).toEqual([
+      { weekday: 'Lundi', slots: [] },
+      { weekday: 'Vendredi', slots: ['09:00–12:00'] },
+    ]);
+    expect(opening.weekdays).toEqual(['Lundi', 'Vendredi']);
+  });
+
+  it('does not count a time period marked closed as an open day', () => {
+    const [opening] = parseOpenings({
+      opening_periods: [
+        {
+          label: 'Vacances',
+          opening_schedules: [
+            {
+              opening_time_periods: [
+                { closed: true, opening_time_period_weekdays: [{ weekday: { code: 'mon', name: 'Lundi' } }] },
+                { closed: false, opening_time_period_weekdays: [{ weekday: { code: 'tue', name: 'Mardi' } }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(opening.weekdaySlots).toEqual([{ weekday: 'Mardi', slots: [] }]);
+    expect(opening.weekdays).toEqual(['Mardi']);
   });
 
   it('parses taxonomy groups, media metadata and capacity arrays', () => {
@@ -282,7 +355,9 @@ describe('object drawer utils', () => {
     } as Record<string, unknown>);
     expect(capacities).toHaveLength(2);
     expect(capacities[0].label).toBe('Capacité max.');
-    expect(capacities[0].value).toBe('12 pax');
+    // Audit 3.4 : les unités du catalogue sont des codes anglais, l'écran parle français.
+    expect(capacities[0].value).toBe('12 personnes');
+    expect(capacities[1].value).toBe('12 places');
     // Equal values across DIFFERENT metrics must not collapse (dedupe by metric, not value).
     expect(capacities[1].label).toBe('Places assises');
   });

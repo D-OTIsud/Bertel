@@ -12,7 +12,7 @@
   --oti-terra: #b34b3d;
   --oti-ink: #2d2a2a;
   --oti-ink-2: #5b5754;
-  --oti-ink-3: #8a857f;
+  --oti-ink-3: #716c66;
   --oti-line: #e7e1d6;
   --oti-paper: #fbf9f4;
   --oti-cream: #f5f1e8;
@@ -38,11 +38,14 @@
 .oti *, .oti *::before, .oti *::after { box-sizing: border-box; }
 .oti img { display: block; max-width: 100%; }
 
-/* hue par type d'objet */
-.oti .hue-teal  { --h: #006883; --hsoft: #e0eef1; }
-.oti .hue-terra { --h: #b34b3d; --hsoft: #f6e3df; }
-.oti .hue-green { --h: #4f9c72; --hsoft: #e7f2ec; }
-.oti .hue-gold  { --h: #b08a1e; --hsoft: #f7efd4; }
+/* teinte par type (config/type-colors) : pictogramme et fond léger, jamais le texte */
+.oti .hue-heb { --h: var(--acc-heb); }
+.oti .hue-res { --h: var(--acc-res); }
+.oti .hue-asc { --h: var(--acc-asc); }
+.oti .hue-iti { --h: var(--acc-iti); }
+.oti .hue-vis { --h: var(--acc-vis); }
+.oti .hue-srv { --h: var(--acc-srv); }
+.oti .hue-fma { --h: var(--acc-fma); }
 
 /* ---------- Hero ---------- */
 .oti-hero { position: relative; background: var(--oti-teal-d); color: #fff; overflow: hidden; isolation: isolate; }
@@ -55,6 +58,8 @@
   border-radius: 999px; padding: 7px 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.18);
   font-family: var(--oti-display); font-weight: 800; color: var(--oti-teal-d); font-size: 14px; }
 .oti-logochip img { height: 34px; width: auto; }
+/* Vraie photo posée sur la couleur de repli (audit 3.11) ; numéros et puces restent au-dessus. */
+.oti img.oti-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .oti-hero__origin { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
   color: rgba(255,255,255,0.82); display: inline-flex; align-items: center; gap: 8px; }
 .oti-hero__origin .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--oti-gold); }
@@ -93,14 +98,14 @@
 .oti-secthead__line { flex: 1; height: 2px; background: var(--oti-line); border-radius: 2px; }
 .oti-secthead__count { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--oti-ink-3); }
 
-.oti-eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--h, var(--oti-teal)); }
-.oti-eyebrow svg { width: 13px; height: 13px; }
+.oti-eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--oti-ink-2); }
+.oti-eyebrow svg { width: 13px; height: 13px; color: var(--h, var(--oti-accent)); }
 .oti-eyebrow .sep { color: var(--oti-ink-3); font-weight: 600; letter-spacing: 0; }
 .oti-eyebrow .sep b { color: var(--oti-ink-2); font-weight: 700; }
 
 .oti-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.04em; background: var(--hsoft, var(--oti-accent-soft)); color: var(--h, var(--oti-accent)); }
-.oti-chip svg { width: 13px; height: 13px; }
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em; background: color-mix(in srgb, var(--h, var(--oti-accent)) 12%, white); color: var(--oti-ink); }
+.oti-chip svg { width: 13px; height: 13px; color: var(--h, var(--oti-accent)); }
 
 .oti-note { position: relative; background: var(--oti-cream); border-left: 3px solid var(--oti-accent); border-radius: 0 12px 12px 0; padding: 12px 16px 13px 18px; margin: 12px 0 0; }
 .oti-note__lbl { font-family: var(--oti-script); font-size: 17px; color: var(--oti-accent); display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
@@ -155,7 +160,7 @@
 .oti-stop { position: relative; padding-left: 74px; margin-bottom: 30px; }
 .oti-stop__pin { position: absolute; left: 8px; top: 4px; width: 40px; height: 40px; border-radius: 999px; background: var(--oti-accent); color: #fff; display: grid; place-items: center; font-family: var(--oti-display); font-weight: 800; font-size: 15px; box-shadow: 0 6px 14px rgba(2,32,42,0.28); z-index: 1; border: 3px solid var(--oti-paper); }
 .oti-stop__card { display: grid; grid-template-columns: 128px 1fr; gap: 16px; background: #fff; border: 1px solid var(--oti-line); border-radius: 16px; overflow: hidden; box-shadow: 0 16px 30px -26px rgba(2,32,42,0.4); }
-.oti-stop__media { background: var(--fb, #d9d2c6) center/cover no-repeat; min-height: 128px; }
+.oti-stop__media { position: relative; background: var(--fb, #d9d2c6); min-height: 128px; }
 .oti-stop__body { padding: 13px 15px 14px 0; min-width: 0; }
 .oti-stop .oti-poi__title { font-size: 18px; }
 .oti-stop__type { font-size: 12px; color: var(--oti-ink-3); font-weight: 600; margin-top: 2px; }
@@ -193,6 +198,7 @@
 
 /* ---------- Mode étroit (email) ---------- */
 .oti--narrow .oti-hero__inner, .oti--narrow .oti-word, .oti--narrow .oti-body { padding-left: 22px; padding-right: 22px; }
+.oti--narrow .oti-hero__top { flex-wrap: wrap; }
 .oti--narrow .oti-poi--carnet { grid-template-columns: 1fr; gap: 16px; }
 .oti--narrow .oti-poi--carnet .oti-poi__media { order: -1 !important; }
 .oti--narrow .oti-grid { grid-template-columns: 1fr; gap: 16px; }
@@ -232,8 +238,6 @@
 
   /* Compteur propre au modèle, en couleur soutenue ; tailles en rem pour suivre l'agrandissement. */
   .oti--public .oti-secthead__count { color: var(--oti-accent-d); font-size: 0.8125rem; }
-  .oti--public .oti-secthead__count .oti-d { display: none; }
-  .oti--public .oti-secthead__count .oti-m { display: inline; }
   .oti--public .oti-secthead__script { font-size: 1.375rem; }
   .oti--public .oti-word__lbl { font-size: 1.375rem; }
   .oti--public .oti-word__text { font-size: 1rem; }
@@ -302,12 +306,19 @@
 
 /* ---------- Impression (PDF) : n'imprimer QUE le template ----------
    Un portail rendu directement sous <body> porte un OtiTemplate pleine largeur ;
-   à l'impression on masque tout le reste (shell app, éditeur, aperçu à l'échelle). */
+   à l'impression on masque tout le reste (shell app, éditeur, aperçu à l'échelle).
+   `:has` est indispensable : ce CSS est chargé sur TOUTES les pages. Sans portail, la règle
+   vidait la feuille (liste publique, fiche, export PDF de l'éditeur) — tests/e2e/print.spec.ts. */
 .oti-print-portal { display: none; }
 @media print {
-  body > *:not(.oti-print-portal) { display: none !important; }
+  body:has(> .oti-print-portal) > *:not(.oti-print-portal) { display: none !important; }
   .oti-print-portal { display: block !important; position: static; }
   .oti-print-portal .oti { box-shadow: none; }
+  /* Photos, couleurs et carte sont des fonds CSS : sans ceci le navigateur les laisse de côté tant que
+     « Graphiques d’arrière-plan » n’est pas coché. */
+  .oti { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Un voile en dégradé transparent disparaît dans certains lecteurs PDF : uni, il garde le titre lisible. */
+  .oti .oti-hero__bg::after { background: rgba(2, 32, 42, 0.65); }
   @page { margin: 10mm; }
 
   /* Pagination : une carte / étape / encart ne se coupe jamais entre deux pages
@@ -318,24 +329,30 @@
   }
   .oti-secthead { break-after: avoid; }
 
-  /* Carte récap : à l'impression le canvas live laisse place au cliché figé (pins re-projetés). */
+  /* Carte récap : à l'impression le canvas live laisse place au cliché figé (pins re-projetés),
+     dans son cadrage : les repères sont en % de l'image, qui ne doit pas être recadrée. */
   .oti-map__canvas { display: none !important; }
   .oti-map__printshot { display: block !important; }
+  .oti .oti-map--shot { aspect-ratio: var(--oti-shot-ratio); }
 
   /* Pied de page imprimé : marque + pagination, dans la marge basse de chaque feuille.
      PAGE NOMMÉE exprès : ce CSS est chargé globalement (layout racine), un Ctrl+P
-     ailleurs dans l'app ne doit pas hériter du pied OTI. Margin boxes = Chrome ≥ 131 ;
+     ailleurs dans l'app ne doit pas hériter de ce pied. Margin boxes = Chrome ≥ 131 ;
      les variables scopées .oti sont hors de portée dans le contexte de marge → hex. */
   .oti { page: oti; }
+  /* Page publique /l/[token] : tout le document sur la même page nommée, sinon ce qui suit la
+     liste (notifications, même vides) ouvre une dernière feuille blanche. */
+  body:has(> main > .oti) { page: oti; }
   @page oti {
     margin: 10mm;
     @bottom-center {
-      content: 'OTI du Sud · ' counter(page) ' / ' counter(pages);
+      /* Le nom de l'organisme, quand il est connu, vient d'une règle ajoutée par la page imprimée. */
+      content: counter(page) ' / ' counter(pages);
       font-family: 'Manrope', system-ui, sans-serif;
       font-size: 8px;
       font-weight: 600;
       letter-spacing: 0.08em;
-      color: #8a857f; /* = --oti-ink-3 */
+      color: #716c66; /* = --oti-ink-3 */
     }
   }
 }

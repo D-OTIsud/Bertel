@@ -9,15 +9,15 @@ const MODES: Array<{ key: ExplorerViewMode; label: string; icon: typeof List }> 
   { key: 'liste', label: 'Liste', icon: List },
   { key: 'table', label: 'Table', icon: Table2 },
   { key: 'carte', label: 'Carte', icon: MapIcon },
-  { key: 'split', label: 'Split', icon: Columns2 },
+  { key: 'split', label: 'Liste et carte', icon: Columns2 },
 ];
 
 /**
- * D16 — sélecteur de vue de l'Explorer (Liste / Table / Carte / Split).
+ * D16 — sélecteur de vue de l'Explorer (Liste / Table / Carte / Liste et carte).
  * La carte devient UNE vue parmi quatre au lieu du plus grand panneau permanent ;
  * « replier la carte » = passer en Liste/Table (un seul état, pas de flag dédié).
  * Vit dans le header h-14 du panneau résultats/carte (plus de barre dédiée) —
- * icônes seules pour tenir dans la colonne liste du mode Split (min 320px),
+ * icônes seules pour tenir dans la colonne liste du mode Liste et carte (min 320px),
  * libellés portés par title + aria-label.
  * Motion pass : indicateur glissant mesuré via ref (les boutons sont icon-only,
  * leur largeur dépend du padding — pas une hypothèse de largeur fixe/4).

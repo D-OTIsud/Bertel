@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { ChevronLeft, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import type { EditorMode } from './EditorTopbar.types';
 import { buildEditTopSaveLabel, hasKnownObjectUpdate } from './format-last-object-update';
+import { ActionsMenu } from '../../../components/common/ActionsMenu';
 import { EditorPresenceRoster } from '../widgets/EditorPresenceRoster';
 import { publicationStatusLabel } from '../widgets/StatusChip';
 import type { RosterEntry } from '../presence/editor-presence';
@@ -60,6 +61,8 @@ interface EditorTopbarProps {
   returnLabel?: string;
   onCancel: () => void;
   onPublish: () => void;
+  /** Fiche publiée et droit de publication : « Dépublier » passe dans le menu « … ». */
+  onUnpublish?: () => void;
   onSaveDraft?: () => void;
   onShowBlockers?: (button: HTMLButtonElement) => void;
   /** Action annoncée par la puce d'état, seul accès au bilan. */
@@ -98,6 +101,7 @@ export function EditorTopbar({
   returnLabel = "Retour à l'Explorer",
   onCancel,
   onPublish,
+  onUnpublish,
   onSaveDraft,
   onShowBlockers,
   reviewLabel = 'Ouvrir le bilan',
@@ -123,6 +127,7 @@ export function EditorTopbar({
 
   const busy = savingDraft || saving || publishing;
   const statusText = publicationStatus ? publicationStatusLabel(publicationStatus) : null;
+  const published = publicationStatus === 'published';
   const hasBlockers = blockerCount > 0;
   const blockerWord = `${blockerCount} blocage${blockerCount > 1 ? 's' : ''}`;
   const warningWord = `${warningCount} conseil${warningCount > 1 ? 's' : ''}`;
@@ -139,7 +144,7 @@ export function EditorTopbar({
       {hasBlockers ? (
         <span>
           {blockerWord}
-          <span className="edit-top__long"> avant publication</span>
+          <span className="edit-top__long">{published ? ' à corriger' : ' avant publication'}</span>
         </span>
       ) : warningCount > 0 ? (
         <span>{warningWord}</span>
@@ -218,26 +223,36 @@ export function EditorTopbar({
           {saveLabel}
         </span>
         <div className="edit-top__commit-actions">
-          {/* 6.1 : « Publier » reste un acte secondaire distinct ; actif malgré les blocages (il ouvre la modale). */}
-          <button
-            type="button"
-            className="btn edit-top__publish"
-            disabled={publishDisabled || busy}
-            aria-busy={publishing || publishFeedback === 'pending' || undefined}
-            aria-describedby={pubStateId}
-            onClick={onPublish}
-          >
-            {(() => {
-              const { label, icon } = feedbackContent(
-                publishFeedback,
-                publishing ? 'Publication…' : 'Publier',
-                'Publication…',
-                'Publié',
-                'Échec — réessayer',
-              );
-              return icon ? <>{icon} {label}</> : label;
-            })()}
-          </button>
+          {published ? (
+            onUnpublish && (
+              <ActionsMenu label="Plus d’actions" triggerClassName="btn edit-top__more" panelClassName="edit-top__menu">
+                <button type="button" className="btn" disabled={publishDisabled || busy} onClick={onUnpublish}>
+                  Dépublier…
+                </button>
+              </ActionsMenu>
+            )
+          ) : (
+            /* 6.1 : « Publier » reste un acte secondaire distinct ; actif malgré les blocages (il ouvre la modale). */
+            <button
+              type="button"
+              className="btn edit-top__publish"
+              disabled={publishDisabled || busy}
+              aria-busy={publishing || publishFeedback === 'pending' || undefined}
+              aria-describedby={pubStateId}
+              onClick={onPublish}
+            >
+              {(() => {
+                const { label, icon } = feedbackContent(
+                  publishFeedback,
+                  publishing ? 'Publication…' : 'Publier',
+                  'Publication…',
+                  'Publié',
+                  'Échec — réessayer',
+                );
+                return icon ? <>{icon} {label}</> : label;
+              })()}
+            </button>
+          )}
           {/* …et « Enregistrer » (ou « Proposer une modification » en contributeur) reste l'action principale. */}
           {onSaveDraft && (
             <button

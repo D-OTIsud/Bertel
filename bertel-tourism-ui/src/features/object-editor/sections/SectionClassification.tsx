@@ -32,12 +32,13 @@ const BUCKET_TONE: Record<StatusBucket, string> = { granted: 'ok', pending: 'war
 function repHeader(columns: string, labels: string[]) {
   return (
     <div
+      className="rep-table__head"
       style={{
         display: 'grid',
         gridTemplateColumns: columns,
         gap: 8,
         padding: '6px 12px',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: 700,
         color: 'var(--ink-4)',
         letterSpacing: '0.06em',
@@ -119,7 +120,7 @@ export function SectionClassification({ editor, archetype, folded, typeCode }: S
           : naturalSite && visibleRows.length === 0
           ? undefined
           : {
-              tone: granted > 0 ? 'ok' : 'warn',
+              tone: granted > 0 || pending > 0 ? 'ok' : 'warn',
               label: pending > 0 ? `${granted} accordée(s) · ${pending} en cours` : `${granted} accordée(s)`,
             }
       }
@@ -154,7 +155,7 @@ export function SectionClassification({ editor, archetype, folded, typeCode }: S
               {isItinerary ? 'Aucun label ou homologation renseigné pour ce parcours. Cette rubrique est facultative.' : 'Aucune classification ou label renseigné. Ajoutez une étoile, un classement officiel ou un label de qualité.'}
             </p>
           ) : (
-            <>
+            <div className="rep-table">
               {repHeader(CLASS_COLS, ['Référentiel', 'Valeur attribuée', 'Statut', 'Acquis le', "Valable jusqu'au", ''])}
               <div className="repeater">
                 {visibleEntries.map(({ item, index }) => {
@@ -174,8 +175,8 @@ export function SectionClassification({ editor, archetype, folded, typeCode }: S
                           {STATUS_LABELS[item.status] ?? item.status ?? 'Accordée'}
                         </span>
                       </div>
-                      <div className="mono">{item.awardedAt || '—'}</div>
-                      <div className="mono">{item.validUntil || '—'}</div>
+                      <div className="mono" data-cell-label="Acquis le">{item.awardedAt || '—'}</div>
+                      <div className="mono" data-cell-label="Valable jusqu'au">{item.validUntil || '—'}</div>
                       <div className="rep-row__act">
                         <button
                           type="button"
@@ -198,7 +199,7 @@ export function SectionClassification({ editor, archetype, folded, typeCode }: S
                   );
                 })}
               </div>
-            </>
+            </div>
           )}
 
           <button type="button" className="rep-add" disabled={schemes.length === 0} onClick={() => setAdding(true)}>

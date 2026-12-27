@@ -1,9 +1,10 @@
-import type { SectionCompletionStatus } from '../editor-completion';
+import type { EditorNavStatus } from '../shell/EditorNav';
+import { SECTION_STATE_LABEL } from '../section-state';
 
 export interface CompletionRingSection {
   label: string;
   pct: number | null;
-  stat: SectionCompletionStatus;
+  stat: EditorNavStatus;
 }
 
 interface CompletionRingProps {
@@ -61,7 +62,13 @@ export function CompletionRing({ overall, sections, publishable }: CompletionRin
         {sections.map((section) => (
           <div key={section.label} className="completion-card__row">
             <span className={`edit-nav__dot ${section.stat}`} />
-            <span className="completion-card__label">{section.label}</span>
+            <span className="completion-card__label">
+              {section.label}
+              {/* La pastille de couleur, dite en mots (« Facultatif » et « Non applicable » restent muets). */}
+              {section.stat !== 'quiet' && section.stat !== 'na' && (
+                <span className="sr-only"> {SECTION_STATE_LABEL[section.stat].toLowerCase()}</span>
+              )}
+            </span>
             {section.stat !== 'quiet' && (
               <span className="pill-mini">{section.pct === null ? 'Non applicable' : clampPct(section.pct) + '%'}</span>
             )}

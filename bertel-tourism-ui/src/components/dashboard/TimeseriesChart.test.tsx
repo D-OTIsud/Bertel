@@ -9,16 +9,21 @@ const plate: MetricSnapshotPoint[] = [
 ];
 
 describe('TimeseriesChart', () => {
-  it('adapte le tracé aux écrans étroits sans réduire les libellés ni changer la hauteur', () => {
+  it('adapte le tracé à la place disponible sans réduire les libellés ni changer la hauteur', () => {
     const width = jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(308);
     try {
-      const { rerender } = render(<TimeseriesChart points={plate} label="Remplissage" fitWidth />);
+      render(<TimeseriesChart points={plate} label="Remplissage" />);
       expect(screen.getByRole('img')).toHaveAttribute('viewBox', '0 0 308 210');
-      rerender(<TimeseriesChart points={plate} label="Corpus" />);
-      expect(screen.getByRole('img')).toHaveAttribute('viewBox', '0 0 900 210');
     } finally {
       width.mockRestore();
     }
+  });
+
+  it('dit que l’échelle ne part pas de zéro seulement quand c’est le cas', () => {
+    const { rerender } = render(<TimeseriesChart points={plate} label="Remplissage" />);
+    expect(screen.getByText('L’échelle verticale ne part pas de zéro.')).toBeInTheDocument();
+    rerender(<TimeseriesChart points={[{ bucket_date: '2026-06-19', value: 0, denominator: 1 }, { bucket_date: '2026-07-14', value: 4, denominator: 1 }]} label="Arriéré" />);
+    expect(screen.queryByText('L’échelle verticale ne part pas de zéro.')).not.toBeInTheDocument();
   });
 
   it('trace un point par relevé', () => {

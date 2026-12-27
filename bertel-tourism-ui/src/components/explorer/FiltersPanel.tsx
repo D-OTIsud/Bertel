@@ -337,6 +337,13 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
   const rankedSchemeIsGraded = rankedLabelValues.length >= 2;
   const setRankedLabelValueCodes = useStore((state) => state.setRankedLabelValueCodes);
   const labelFilterCount = rankedLabelSchemeCode ? 1 : 0;
+  // Audit 3.2 : chaque groupe transverse se replie et affiche ses choix actifs ; quatre restent
+  // ouverts (Catégorie, Statut, Localisation, services), les labels remplaçant un Statut absent.
+  const showStatusGroup = canEditObjects && !selectionScope;
+  const locationCount = cities.length + (common.lieuDit ? 1 : 0);
+  const remplissageCount = common.missingEssentialsBuckets.length + common.missingEssentialsAny.length;
+  const servicesCount = accessibilityDetailCount + sustainabilityDetailCount + amenityFamiliesAny.length
+    + [pmr, sustainable, common.petsAccepted, common.openNow, common.openAt].filter(Boolean).length;
 
   // §152 — sections type-spécifiques repliables : le compte de critères actifs
   // vit dans l'en-tête, visible section repliée (un filtre actif n'est jamais
@@ -957,6 +964,8 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
     </div>
   );
 
+  const clearsExplorer = contextPage === 'explorer' && !selectionScope;
+
   return (
     <div className="filter-context-panel flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
       <div className="flex min-h-14 flex-none flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
@@ -968,8 +977,8 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
             </span>
           )}
         </div>
-        <button ref={resetButtonRef} type="button" onClick={onReset ?? resetAll} title="Réinitialiser les filtres en conservant le choix du périmètre prestataires" className="filter-context-action text-sm leading-5 font-semibold text-primary-ink hover:underline">
-          Réinitialiser
+        <button ref={resetButtonRef} type="button" onClick={onReset ?? resetAll} title={`${clearsExplorer ? 'Effacer' : 'Réinitialiser'} les filtres en conservant le choix du périmètre prestataires`} className="filter-context-action text-sm leading-5 font-semibold text-primary-ink hover:underline">
+          {clearsExplorer ? 'Tout effacer' : 'Réinitialiser'}
         </button>
       </div>
 
@@ -981,7 +990,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
           compact && '[overflow-wrap:anywhere] [&_.filter-column-group>div>span+span]:shrink-0 [&_.filter-column-group>button>span+span]:shrink-0',
         )}
       >
-        <FilterColumnGroup label="Catégorie" hidden={!!selectionScope}>
+        <FilterColumnGroup label="Catégorie" hidden={!!selectionScope} collapsible count={selectedBuckets.length || undefined}>
           <div className="flex flex-wrap gap-2">
             {EXPLORER_BUCKET_OPTIONS.map((option) => (
               <button
@@ -1004,7 +1013,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         </FilterColumnGroup>
 
         {taxonomyAny.length > 0 && (
-          <FilterColumnGroup label="Anciennes dénominations" hidden={selectionScope === 'common' || (!!selectionScope && !typeSpecificFacets)}>
+          <FilterColumnGroup label="Anciennes dénominations" collapsible hidden={selectionScope === 'common' || (!!selectionScope && !typeSpecificFacets)}>
             <label className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-ink-2">
               <input
                 type="checkbox"
@@ -1026,8 +1035,8 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         {/* §205 — groupe réservé aux éditeurs et plus. Le masquage n'est PAS la
             garde : resolveExplorerStatuses force ['published'] pour un lecteur
             seul (URL partagée, changement de rôle) et RLS reste le filet. */}
-        {canEditObjects && !selectionScope ? (
-          <FilterColumnGroup label="Statut">
+        {showStatusGroup ? (
+          <FilterColumnGroup label="Statut" collapsible count={statuses.length || undefined}>
             <div className="flex flex-wrap gap-2">
               {statusOptions.map((option) => {
                 const active = statuses.includes(option.code);
@@ -1059,7 +1068,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
             la garde : le hook neutralise l'état et le RPC ignore les clés d'un
             non-éditeur. On dit « remplissage », jamais « complétude ». */}
         {canEditObjects && !selectionScope ? (
-          <FilterColumnGroup label="Remplissage">
+          <FilterColumnGroup label="Remplissage" collapsible defaultOpen={remplissageCount > 0} count={remplissageCount || undefined}>
             <div className="space-y-3">
               <div>
                 <span className="mb-1.5 block text-sm leading-5 font-semibold text-ink-2">
@@ -1106,7 +1115,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
           </FilterColumnGroup>
         ) : null}
 
-        <FilterColumnGroup label="Localisation" hidden={!sharedVisible('city') && !sharedVisible('lieuDit')}>
+        <FilterColumnGroup label="Localisation" hidden={!sharedVisible('city') && !sharedVisible('lieuDit')} collapsible count={locationCount || undefined}>
           <div className="space-y-3">
             {sharedVisible('city') && <div>
               <span className="mb-1.5 block text-sm leading-5 font-semibold text-ink-2">Ville</span>
@@ -1139,7 +1148,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
             (et qu'aucune n'est active) : un sélecteur « Toutes les distinctions » sur une liste
             vide ne dit rien. Une section de moins dans la colonne. */}
         {rankedLabelOptions.length > 0 || rankedLabelSchemeCode ? (
-        <FilterColumnGroup label="Labels & certifications" hidden={!sharedVisible('label')} count={labelFilterCount > 0 ? labelFilterCount : undefined}>
+        <FilterColumnGroup label="Labels et classements" hidden={!sharedVisible('label')} collapsible defaultOpen={!showStatusGroup || labelFilterCount > 0} count={labelFilterCount || undefined}>
           <div className="space-y-3">
             <div>
               {/* §175 — « Distinctions » (et non « Classement / label ») : le mot « classement »
@@ -1191,7 +1200,7 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         </FilterColumnGroup>
         ) : null}
 
-        <FilterColumnGroup label="Tags" hidden={!sharedVisible('tags')} count={tagsAny.length > 0 ? tagsAny.length : undefined}>
+        <FilterColumnGroup label="Tags" hidden={!sharedVisible('tags')} collapsible defaultOpen={tagsAny.length > 0} count={tagsAny.length || undefined}>
           <div className="space-y-2">
             {/* §160 — picker : les tags sont ajoutables depuis le panneau, plus
                 seulement par clic sur une carte de résultat (découvrabilité). */}
@@ -1251,9 +1260,10 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         </FilterColumnGroup>
 
         <FilterColumnGroup
-          label="Accessibilité et services"
-          hidden={['accessibility', 'sustainability', 'pets', 'opening'].every((group) => !sharedVisible(group))}
-          count={accessibilityDetailCount + sustainabilityDetailCount > 0 ? accessibilityDetailCount + sustainabilityDetailCount : undefined}
+          label="Équipements et accessibilité"
+          hidden={['accessibility', 'sustainability', 'pets', 'opening', 'amenities'].every((group) => !sharedVisible(group))}
+          collapsible
+          count={servicesCount || undefined}
         >
           <div className="flex flex-col gap-2">
             {sharedVisible('accessibility') && <label className="switch-row">
@@ -1298,6 +1308,21 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
                 ) : null}
               </div>
             </div>}
+            {/* §159 — services & équipements : transverse (object_amenity est
+                trans-types — piscine d'un camping, parking d'un musée…). */}
+            {sharedVisible('amenities') && <div>
+              <span className="mb-1.5 block text-sm leading-5 font-semibold text-ink-2">Services &amp; équipements</span>
+              <FilterDropdown<string>
+                mode="multi"
+                placeholder="Tous les services"
+                allLabel="Tous les services"
+                searchable
+                searchPlaceholder="Rechercher (bien-être, parking…)"
+                options={(references?.amenityFamilies ?? []).map((option) => ({ code: option.code, label: option.name }))}
+                selected={amenityFamiliesAny}
+                onChange={(vals) => setAmenityFamilies(vals)}
+              />
+            </div>}
           </div>
         </FilterColumnGroup>
 
@@ -1306,7 +1331,9 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
         <FilterColumnGroup
           label="Cadre & environnement"
           hidden={!sharedVisible('environment')}
-          count={environmentTagsAny.length > 0 ? environmentTagsAny.length : undefined}
+          collapsible
+          defaultOpen={environmentTagsAny.length > 0}
+          count={environmentTagsAny.length || undefined}
         >
           <FilterDropdown<string>
             mode="multi"
@@ -1317,25 +1344,6 @@ export function FiltersPanel({ references, completionV4 = false, useStore = useE
             options={(references?.environmentTags ?? []).map((option) => ({ code: option.code, label: option.name }))}
             selected={environmentTagsAny}
             onChange={(vals) => setEnvironmentTags(vals)}
-          />
-        </FilterColumnGroup>
-
-        {/* §159 — services & équipements : transverse (object_amenity est
-            trans-types — piscine d'un camping, parking d'un musée…). */}
-        <FilterColumnGroup
-          label="Services & équipements"
-          hidden={!sharedVisible('amenities')}
-          count={amenityFamiliesAny.length > 0 ? amenityFamiliesAny.length : undefined}
-        >
-          <FilterDropdown<string>
-            mode="multi"
-            placeholder="Tous les services"
-            allLabel="Tous les services"
-            searchable
-            searchPlaceholder="Rechercher (bien-être, parking…)"
-            options={(references?.amenityFamilies ?? []).map((option) => ({ code: option.code, label: option.name }))}
-            selected={amenityFamiliesAny}
-            onChange={(vals) => setAmenityFamilies(vals)}
           />
         </FilterColumnGroup>
 

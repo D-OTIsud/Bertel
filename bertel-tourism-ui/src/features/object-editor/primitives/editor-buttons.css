@@ -1,0 +1,30 @@
+/* Boutons `.btn` des fenêtres et de la page d'édition. Feuille chargée par EditorModal :
+   object-editor.css n'arrive qu'avec la page d'édition, une fenêtre ouverte depuis le CRM
+   n'aurait sinon aucun style. */
+.object-editor .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--action-height); padding: 0 14px;
+  border-radius: theme('borderRadius.shellMd');
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: theme('fontSize.sm.0');
+  line-height: theme('fontSize.sm.1.lineHeight');
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 160ms) ease, transform var(--motion-instant, 90ms) ease;
+}
+.object-editor .btn:hover:where(:not(:disabled, [aria-disabled="true"])) { background: var(--surface-2); }
+.object-editor .btn:active:where(:not(:disabled, [aria-disabled="true"])) { transform: scale(0.98); }
+.object-editor .btn.sm { padding: 0 10px; }
+
+.object-editor .btn.primary {
+  background: var(--primary); border-color: var(--primary); color: var(--primary-foreground);
+}
+.object-editor .btn.primary:hover:where(:not(:disabled, [aria-disabled="true"])) { box-shadow: var(--shadow-s); }
+.object-editor .btn[aria-disabled="true"],
+.object-editor .btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+.object-editor .btn.danger {
+  background: var(--destructive); border-color: var(--destructive); color: var(--destructive-foreground);
+}
+.object-editor .btn.danger:hover:where(:not(:disabled, [aria-disabled="true"])) { background: var(--danger-ink); }

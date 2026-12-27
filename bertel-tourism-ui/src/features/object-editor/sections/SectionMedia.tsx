@@ -17,11 +17,18 @@ import {
 } from './media-items';
 import { MediaEditModal } from '../widgets/MediaEditModal';
 import { ModuleUnavailableNotice } from './blocks/block-notes';
+import { usePrinting } from '../primitives/usePrinting';
 import { photoTargetFor } from '../editor-completion';
+import { normalizePlaceVisibility } from '../visibility-vocab';
 
 function isVisualMedia(item: ObjectWorkspaceMediaItem) {
   const text = `${item.typeCode} ${item.typeLabel} ${item.kind}`.toLowerCase();
   return ['image', 'photo', 'visuel', 'cover'].some((token) => text.includes(token));
+}
+
+/** Unpublished or non-public media stay on screen and off paper. */
+function isInternalMedia(item: ObjectWorkspaceMediaItem) {
+  return !item.isPublished || normalizePlaceVisibility(item.visibility) !== 'public';
 }
 
 function mediaBadge(item: ObjectWorkspaceMediaItem) {
@@ -173,11 +180,14 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
   const coverAware = pendingRemovals.map((r) => (r.wasMain && r.mainAfter !== currentMain ? { ...r, wasMain: false } : r));
 
   const naturalSite = typeCode === 'PNA';
-  const photoCount = naturalSite ? countObjectPhotos(media) : media.objectItems.filter(isVisualMedia).length;
+  // Sur papier, la pastille d'en-tête ne compte que les médias publics.
+  const printing = usePrinting();
+  const counted = printing ? { ...media, objectItems: media.objectItems.filter((item) => !isInternalMedia(item)) } : media;
+  const photoCount = naturalSite ? countObjectPhotos(counted) : counted.objectItems.filter(isVisualMedia).length;
   const authorableTypeOptions = media.typeOptions.filter((option) =>
     AUTHORABLE_MEDIA_TYPE_CODES.includes(option.code),
   );
-  const recommended = naturalSite ? photoTargetFor(archetype, typeCode) : 4;
+  const recommended = photoTargetFor(archetype, typeCode);
   const unavailable = Boolean(media.unavailableReason);
   const pillTone = unavailable || photoCount < recommended ? 'warn' : 'ok';
   const pillLabel = unavailable
@@ -258,7 +268,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
     <Fs
       num="05"
       title={archetype === 'ITI' ? 'Photos & vidéos' : 'Médias'}
-      sub={naturalSite ? 'Photos et vidéos du site' : archetype === 'ITI' ? 'Paysages, accès et points d’intérêt du parcours — les photos des étapes se rattachent depuis le bloc 6' : "Photos (≥ 4 recommandées) et vidéos — les documents (menus, certificats…) s'ajoutent depuis leurs sections"}
+      sub={naturalSite ? 'Photos et vidéos du site' : archetype === 'ITI' ? 'Paysages, accès et points d’intérêt du parcours — les photos des étapes se rattachent depuis la rubrique « Tracé, étapes & praticabilité »' : "Photos (≥ 4 recommandées) et vidéos — les documents (menus, certificats…) s'ajoutent depuis leurs sections"}
       folded={folded}
       pill={{ tone: pillTone, label: pillLabel }}
     >
@@ -270,7 +280,8 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
       {!unavailable && (
       <div ref={rootRef}>
       {pendingRemovals.map((removal) => (
-        <div key={removal.item.id} className="media-removal">
+        // Commande en cours, avec le titre ou le nom de fichier d'un média peut-être interne : écran seulement.
+        <div key={removal.item.id} className="media-removal" data-print-hide>
           <span role="status">« {titleFallback(removal.item)} » sera retiré à l’enregistrement.</span>
           <button type="button" data-focus={`undo:${removal.item.id}`} onClick={() => handleUndo(removal)}>
             Annuler le retrait
@@ -281,6 +292,7 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
         items={media.objectItems}
         getId={(item) => item.id}
         className="media-grid"
+        isInternal={isInternalMedia}
         onReorder={(next) => editor.replaceModule('media', reorderObjectMediaItems(media, next))}
         renderItem={(item, index, handle) => (
           <article className="media-tile">
@@ -290,11 +302,12 @@ export function SectionMedia({ editor, permissions: _permissions, objectId, arch
               ) : (
                 <div className="media-tile__badge">{mediaBadge(item)}</div>
               )}
-              <div className="media-tile__handle">{handle}</div>
+              <div className="media-tile__handle" data-print-hide>{handle}</div>
             </div>
             <div className="media-tile__meta">
               {item.isMain && <span className="media-tile__cover">Photo principale</span>}
-              <span className="media-tile__position">{index + 1} sur {media.objectItems.length}</span>
+              {/* Le rang compte aussi les médias internes : aide au tri, écran seulement. */}
+              <span className="media-tile__position" data-print-hide>{index + 1} sur {media.objectItems.length}</span>
             </div>
             <div className="media-tile__info">
               <span className="media-tile__type">{item.typeLabel}</span>

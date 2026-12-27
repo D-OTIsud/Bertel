@@ -57,9 +57,7 @@ jest.mock('use-supercluster', () => ({
 jest.mock('../../hooks/useItiTracks', () => ({ useItiTracks: () => ({ tracks: [], isLoading: false }) }));
 jest.mock('../../hooks/useMediaQuery', () => ({ useMediaQuery: () => mockReducedMotion }));
 jest.mock('./MapLegend', () => ({ MapLegend: () => null }));
-jest.mock('./SelectionBar', () => ({
-  SelectionBar: ({ markerIds }: { markerIds?: string[] }) => <span data-testid="marker-ids">{markerIds?.join(',')}</span>,
-}));
+jest.mock('./SelectionBar', () => ({ SelectionBar: () => null }));
 
 function makeCard(id: string, overrides: Partial<ObjectCard> = {}): ObjectCard {
   return {
@@ -89,7 +87,7 @@ function popupFor(card: ObjectCard) {
 describe('MapPanel — prévisualisation depuis les résultats', () => {
   it('ajoute seulement le marqueur du périmètre courant à l’intérieur du lasso', () => {
     useExplorerStore.setState({ selectedObjectIds: ['far'] });
-    const view = render(<MapPanel objects={[alpha, beta]} markerIds={[alpha.id, beta.id]} selectionScope="A" />);
+    const view = render(<MapPanel objects={[alpha, beta]} selectionScope="A" />);
     fireEvent.click(screen.getByRole('button', { name: 'Selection par lasso' }));
     const overlay = view.container.querySelector('.map-panel__lasso-overlay') as HTMLDivElement;
     overlay.setPointerCapture = jest.fn();
@@ -106,18 +104,16 @@ describe('MapPanel — prévisualisation depuis les résultats', () => {
 
   it('annule le lasso ouvert sur A au passage à B et bloque les gestes sans périmètre', () => {
     useExplorerStore.setState({ selectedObjectIds: ['far'] });
-    const view = render(<MapPanel objects={[alpha]} markerIds={[alpha.id]} selectionScope="A" />);
-    expect(screen.getByTestId('marker-ids')).toHaveTextContent(alpha.id);
+    const view = render(<MapPanel objects={[alpha]} selectionScope="A" />);
     fireEvent.click(screen.getByRole('button', { name: 'Selection par lasso' }));
     const overlay = view.container.querySelector('.map-panel__lasso-overlay') as HTMLDivElement;
     overlay.setPointerCapture = jest.fn();
     fireEvent.pointerDown(overlay);
-    view.rerender(<MapPanel objects={[beta]} markerIds={[beta.id]} selectionScope="B" />);
+    view.rerender(<MapPanel objects={[beta]} selectionScope="B" />);
     expect(view.container.querySelector('.map-panel__lasso-overlay')).toBeNull();
     fireEvent.pointerUp(overlay);
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
     view.rerender(<MapPanel objects={[beta]} />);
-    expect(screen.getByTestId('marker-ids')).toBeEmptyDOMElement();
     expect(screen.getByRole('button', { name: 'Selection par lasso' })).toBeDisabled();
   });
 
@@ -216,11 +212,15 @@ describe('MapPanel — prévisualisation depuis les résultats', () => {
     expect(mockFitBounds).not.toHaveBeenCalled();
   });
 
-  it('met aussi en évidence le marqueur survolé directement et atténue ses voisins', () => {
+  it('le survol relie la liste sans ouvrir de photo ; le clic l’ouvre et atténue les voisins (audit 3.2)', () => {
     render(<MapPanel objects={[alpha, beta]} />);
     const pin = screen.getByRole('button', { name: `Ouvrir ${alpha.name}` });
     fireEvent.pointerEnter(pin);
-    act(() => jest.advanceTimersByTime(250));
+    act(() => jest.advanceTimersByTime(1000));
+    expect(popupFor(alpha)).not.toBeInTheDocument();
+    expect(useExplorerStore.getState().hoveredCardId).toBe(alpha.id);
+    expect(pin).toHaveAttribute('title', alpha.name);
+    fireEvent.click(pin, { detail: 1 });
 
     expect(popupFor(alpha)).toBeInTheDocument();
     expect(pin).toHaveClass('map-marker-pin--active');
@@ -300,7 +300,7 @@ describe('MapPanel — prévisualisation depuis les résultats', () => {
     const overlayPin = screen.getByRole('button', { name: `Ouvrir ${alpha.name}` });
     expect(overlayPin).toHaveAttribute('data-preview-overlay', 'true');
     act(() => overlayPin.focus());
-    act(() => jest.advanceTimersByTime(250));
+    fireEvent.click(overlayPin);
     act(() => jest.advanceTimersByTime(20));
     expect(popupFor(alpha)).toHaveFocus();
 
@@ -436,8 +436,8 @@ describe('MapPanel — prévisualisation depuis les résultats', () => {
   it('préserve l’accès clavier à l’infobulle et le retour au marqueur après Échap', () => {
     render(<MapPanel objects={[alpha]} />);
     act(() => screen.getByRole('button', { name: `Ouvrir ${alpha.name}` }).focus());
-
-    act(() => jest.advanceTimersByTime(250));
+    // Entrée ou Espace : un clic sans pointeur (detail 0) qui passe le focus dans l’aperçu.
+    fireEvent.click(screen.getByRole('button', { name: `Ouvrir ${alpha.name}` }));
 
     expect(popupFor(alpha)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Ouvrir ${alpha.name}` })).toHaveFocus();
@@ -468,7 +468,7 @@ describe('MapPanel — prévisualisation depuis les résultats', () => {
   it('annule un transfert clavier en attente lorsqu’une prévisualisation de résultat le remplace', () => {
     render(<MapPanel objects={[alpha, beta]} />);
     act(() => screen.getByRole('button', { name: `Ouvrir ${alpha.name}` }).focus());
-    act(() => jest.advanceTimersByTime(250));
+    fireEvent.click(screen.getByRole('button', { name: `Ouvrir ${alpha.name}` }));
 
     preview(beta);
     act(() => jest.advanceTimersByTime(32));
@@ -492,21 +492,14 @@ describe('MapPanel — prévisualisation depuis les résultats', () => {
     expect(popupFor(alpha)).not.toBeInTheDocument();
   });
 
-  it('préserve le délai de survol des marqueurs et laisse le temps de rejoindre leur infobulle', () => {
+  it('garde la photo ouverte au clic quand le pointeur s’éloigne', () => {
     render(<MapPanel objects={[alpha]} />);
-    const pin = screen.getByRole('button', { name: `Ouvrir ${alpha.name}` });
-
-    fireEvent.pointerEnter(pin);
-    act(() => jest.advanceTimersByTime(249));
-    expect(popupFor(alpha)).not.toBeInTheDocument();
-    act(() => jest.advanceTimersByTime(1));
-    expect(popupFor(alpha)).toBeInTheDocument();
-
-    // The active marker may be promoted out of the clustered marker collection.
+    fireEvent.click(screen.getByRole('button', { name: `Ouvrir ${alpha.name}` }), { detail: 1 });
     fireEvent.pointerLeave(screen.getByRole('button', { name: `Ouvrir ${alpha.name}` }));
-    act(() => jest.advanceTimersByTime(2999));
+    fireEvent.pointerLeave(popupFor(alpha)!.closest('.map-hover-card-wrap')!);
+    act(() => jest.advanceTimersByTime(10_000));
     expect(popupFor(alpha)).toBeInTheDocument();
-    act(() => jest.advanceTimersByTime(1));
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(popupFor(alpha)).not.toBeInTheDocument();
   });
 });

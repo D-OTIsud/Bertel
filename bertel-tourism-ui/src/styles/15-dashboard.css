@@ -9,7 +9,9 @@
 
 .dashboard-kpi__row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Le retour du panneau de filtres à 901 px laisse parfois moins de place
+     que sur tablette. Ne pas réduire les barres et les dates à cette largeur. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: 1.5rem;
 }
 
@@ -135,11 +137,20 @@
 @container summary (min-width: 45em) {
   .summary-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.375rem; }
   .summary-stat:first-child { grid-column: auto; border-bottom: 0; padding-bottom: 0; }
+  /* Audit 3.6: the CRM summary reads across, so the first chart comes up sooner. */
+  .summary-attn { padding-block: .625rem; }
+  .summary-attn > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; }
+  .summary-attn h2 { font-size: 1rem; }
+  .summary-attn .summary-attn__scope { order: 1; flex-basis: 100%; margin: 0; font-size: .8125rem; }
+  .summary-attn .summary-attn__status { margin-top: 0; }
+  .summary-attn .summary-attn__details { display: flex; flex-wrap: wrap; gap: .25rem 1rem; max-width: none; margin-top: 0; }
+  .summary-attn__details > div { display: flex; gap: .375rem; }
 }
 
 /* ── Shared KPI panel card ───────────────────────────────────────────────── */
 
 .kpi-panel {
+  container: dashboard-widget / inline-size;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius, 0.75rem);
@@ -291,7 +302,7 @@
 .actualisation-table th {
   text-align: left;
   padding: 0.45rem 0.75rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
@@ -318,8 +329,8 @@
 }
 
 .actualisation-table__ok   { color: var(--teal); font-weight: 600; }
-.actualisation-table__warn { color: var(--warning); font-weight: 600; }
-.actualisation-table__bad  { color: #c85c48; font-weight: 600; }
+.actualisation-table__warn { color: var(--warn-ink); font-weight: 600; }
+.actualisation-table__bad  { color: var(--danger-ink); font-weight: 600; }
 
 .actualisation-table__rate-cell {
   min-width: 140px;
@@ -355,7 +366,7 @@
 /* D7 : zone écrite (Bon/Moyen/Faible) à côté du % — la couleur n'est plus seule. */
 .rate-bar__zone {
   position: relative;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.02em;
   padding-left: 0.45rem;
@@ -442,7 +453,7 @@
 .dashboard-filter-input {
   height: auto;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: theme('borderRadius.shellMd');
   background: var(--bg);
   font-size: theme('fontSize.base.0');
@@ -558,7 +569,7 @@ select.filter-context-input:focus-visible,
   height: auto;
   padding: 0.5rem;
   padding-inline-end: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: theme('borderRadius.shellMd');
   background: var(--bg);
   font-size: theme('fontSize.sm.0');
@@ -654,7 +665,7 @@ select.filter-context-input:focus-visible,
   padding: 0 10px;
   font: inherit;
   font-size: theme('fontSize.base.0');
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: theme('borderRadius.shellMd');
   background: var(--bg);
   color: var(--ink);
@@ -929,7 +940,7 @@ select.filter-context-input,
 }
 
 .commune-list__delta {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--teal);
   min-width: 2.5rem;
@@ -945,8 +956,6 @@ select.filter-context-input,
     gap: .875rem;
   }
   .dashboard-layout .dashboard-main { padding: 0 0 2.5rem; gap: .875rem; }
-  .dashboard-layout .dashboard-tabs { flex-wrap: wrap; }
-  .dashboard-layout .dashboard-tab { min-height: 44px; }
   .dashboard-layout .dashboard-filters-sidebar[data-expanded="false"] { display: none; }
   .dashboard-filters-sidebar {
     width: 100%;
@@ -1061,7 +1070,7 @@ select.filter-context-input,
 }
 
 .distinction-overview__group-label {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;

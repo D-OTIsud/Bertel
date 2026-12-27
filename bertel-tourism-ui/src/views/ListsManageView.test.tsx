@@ -136,8 +136,24 @@ describe("ListsManageView — création ouverte à tout membre (règle 1)", () =
     await user.click(
       await screen.findByRole("button", { name: /Nouvelle liste/ }),
     );
+    const dialog = await screen.findByRole("dialog", { name: "Nommer la liste" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Nom de la liste" }), "Idées de sorties");
+    await user.click(within(dialog).getByRole("button", { name: "Créer la liste" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/listes/new-id"));
-    expect(createListFromSelection).toHaveBeenCalledWith("Nouvelle liste", []);
+    expect(createListFromSelection).toHaveBeenCalledWith("Idées de sorties", []);
+  });
+});
+
+describe("ListsManageView — carte sans répétition (audit 3.9)", () => {
+  it("regroupe les types de même nom et ne répète pas l’espace", async () => {
+    jest.mocked(listMyLists).mockResolvedValue([
+      card({ typeBreakdown: [{ code: "HPA", n: 2 }, { code: "CAMP", n: 1 }] }),
+    ]);
+    renderView();
+    expect(await screen.findByText("Camping ·3")).toBeInTheDocument();
+    expect(screen.queryByText("Camping ·2")).not.toBeInTheDocument();
+    expect(screen.queryByText("Votre espace personnel")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ouvrir →")).not.toBeInTheDocument();
   });
 });
 
@@ -162,6 +178,32 @@ describe("ListsManageView — onglets personnels et collectifs", () => {
       screen.getByText("Nature").querySelector(".lucide-tree-pine"),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    ["HOT", "Hébergement", "heb"],
+    ["RES", "Table", "res"],
+    ["ACT", "Activité", "asc"],
+    ["ITI", "Itinéraire", "iti"],
+    ["VIS", "À visiter", "vis"],
+    ["COM", "Commerce", "srv"],
+    ["FMA", "Manifestation", "fma"],
+    ["XXX", "XXX", "heb"],
+  ])(
+    "teinte du type %s sur la carte : icône colorée, nom à l'encre",
+    async (code, label, hue) => {
+      jest
+        .mocked(listMyLists)
+        .mockResolvedValue([
+          card({ itemCount: 1, typeBreakdown: [{ code, n: 1 }] }),
+        ]);
+      renderView();
+      const chip = await screen.findByText(label);
+      expect(chip).toHaveClass("text-ink");
+      // jsdom ignore var() dans color : la teinte passe par --h, appliquée au pictogramme.
+      expect(chip.style.getPropertyValue("--h")).toBe(`var(--acc-${hue})`);
+      expect(chip.querySelector("svg")).toHaveClass("text-[color:var(--h)]");
+    },
+  );
 
   it("une liste du créateur déjà à la une reste dans « Mes listes » et apparaît dans la vue collective", async () => {
     const featured = card({

@@ -5,7 +5,6 @@ import { parseSearchParams } from '../lib/explorer-search-params';
 import { FiltersPanel } from '../components/explorer/FiltersPanel';
 import { CompactFiltersView } from '../components/explorer/CompactFiltersView';
 import { ResultsList } from '../components/explorer/ResultsList';
-import { NameMatchBand } from '../components/explorer/NameMatchBand';
 import { ResultsTableView } from '../components/explorer/ResultsTableView';
 import { ExplorerViewSwitch } from '../components/explorer/ExplorerViewSwitch';
 import { SelectGeolocated, SelectionBar } from '../components/explorer/SelectionBar';
@@ -19,6 +18,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ExplorerActiveFilters } from '../components/explorer/ExplorerActiveFilters';
 import { buildExplorerErrorBanner } from './explorer-error';
 import { cn } from '@/lib/utils';
+import { PageSearch } from '../components/common/PageSearch';
 
 const MapPanel = lazy(async () => ({ default: (await import('../components/explorer/MapPanel')).MapPanel }));
 
@@ -102,7 +102,7 @@ export default function ExplorerPage() {
   // Hydration guard : `explorer-references` est persistée (meta.persist, Providers.tsx) et le
   // repli démo la résout quasi immédiatement — le premier rendu client peut donc déjà porter
   // des données que le serveur (jamais côté références) n'a pas rendues, ce qui fait diverger
-  // FiltersPanel (groupe « Labels & certifications » vs « Tags » seul) entre SSR et hydratation.
+  // FiltersPanel (groupe « Labels et classements » vs « Tags » seul) entre SSR et hydratation.
   // Même convention que TopBar.tsx (isMounted) : on ne relâche les vraies références qu'après
   // le montage, jamais pendant le rendu qui doit correspondre au HTML serveur.
   const [referencesHydrated, setReferencesHydrated] = useState(false);
@@ -213,14 +213,14 @@ export default function ExplorerPage() {
           labelRankCounts={labelRankCounts}
           totalCount={totalCount}
           gradeSection={gradeSection}
-          banner={<NameMatchBand />}
+          selectionAction={<SelectGeolocated {...selection} inHeader />}
           selectionBar={<SelectionBar docked />}
         />
       );
     }
     return (
       <Suspense fallback={<MapFallback />}>
-        <MapPanel objects={markers} selectionScope={selectionScope} {...selection} variant="column" onCompactMarkerSelect={selectCompactMarker} />
+        <MapPanel objects={markers} selectionScope={selectionScope} {...selection} variant="column" onCompactMarkerSelect={selectCompactMarker} headerActions={<SelectGeolocated {...selection} inHeader />} />
       </Suspense>
     );
   };
@@ -237,6 +237,10 @@ export default function ExplorerPage() {
           />
         </div>
       ) : null}
+      {/* 3.1-b : le filtre de la page vit dans la page, la barre du haut cherche des fiches. */}
+      <div className={isCompactExplorer ? 'flex flex-none pb-2' : 'flex flex-none px-3 pt-2'}>
+        <PageSearch isCrm={false} />
+      </div>
       <ExplorerActiveFilters compact={isCompactExplorer} returnFocusRef={isCompactExplorer ? filtersTabRef : resetButtonRef} />
       <Sheet
         open={mobileSheetOpen}
@@ -352,7 +356,6 @@ export default function ExplorerPage() {
               labelRankCounts={labelRankCounts}
               totalCount={totalCount}
               gradeSection={gradeSection}
-              banner={<NameMatchBand />}
               headerActions={<ExplorerViewSwitch />}
               // Liste ET partagé : la barre est ancrée sous les résultats, près de la case
               // cochée, et aucun aperçu de lieu sur la carte ne peut la recouvrir.
@@ -375,8 +378,7 @@ export default function ExplorerPage() {
               labelRankCounts={labelRankCounts}
               totalCount={totalCount}
               gradeSection={gradeSection}
-              banner={<NameMatchBand />}
-              headerActions={<ExplorerViewSwitch />}
+              headerActions={<><SelectGeolocated {...selection} inHeader /><ExplorerViewSwitch /></>}
             />
           ) : null}
           {viewMode === 'split' || viewMode === 'carte' ? (
@@ -388,12 +390,12 @@ export default function ExplorerPage() {
                 variant="column"
                 showSelectionBar={viewMode === 'carte'}
                 onCollapse={viewMode === 'split' ? () => setViewMode('liste') : undefined}
-                headerActions={viewMode === 'carte' ? <ExplorerViewSwitch /> : undefined}
+                headerActions={viewMode === 'carte' ? <><SelectGeolocated {...selection} inHeader /><ExplorerViewSwitch /></> : undefined}
               />
             </Suspense>
           ) : null}
           {/* Carte seule : barre dans MapPanel. Liste et partagé : barre ancrée dans ResultsList. */}
-          {viewMode === 'table' ? <SelectionBar {...selection} /> : null}
+          {viewMode === 'table' ? <SelectionBar /> : null}
         </div>
       )}
     </section>

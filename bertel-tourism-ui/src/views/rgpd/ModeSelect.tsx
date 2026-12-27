@@ -23,14 +23,14 @@ const MODES: ModeOption[] = [
     Icon: ShieldCheck,
     title: 'Anonymiser',
     badge: 'Recommandé',
-    desc: 'Conserve la structure (liens préservés). La PII du sujet est neutralisée.',
+    desc: 'Conserve la structure (liens préservés). Les données personnelles du sujet sont neutralisées.',
   },
   {
     value: 'delete',
     Icon: Trash2,
     title: 'Supprimer définitivement',
     badge: 'Irréversible',
-    desc: 'Cascade dure — supprime le sujet et ses données liées.',
+    desc: 'Suppression définitive du sujet et de ses données liées.',
   },
 ];
 

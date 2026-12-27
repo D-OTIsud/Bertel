@@ -25,27 +25,6 @@
 .settings-admin__header h2 { line-height: 1.4; }
 .settings-admin__header p { max-width: 66ch; margin: 5px 0 0; line-height: 1.6; }
 
-.settings-admin__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--teal-tint);
-  color: var(--teal);
-}
-
-.settings-admin__eyebrow {
-  margin: 0 0 4px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .07em;
-  text-transform: uppercase;
-}
-
 .settings-admin__body,
 .settings-admin__section {
   display: flex;
@@ -86,6 +65,12 @@
 
 .settings-admin__form-fields { display: flex; flex-direction: column; gap: 20px; min-width: 0; margin: 0; padding: 0; border: 0; }
 
+.org-preview { padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.org-preview__card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px; border-radius: 10px; box-shadow: var(--shadow-s); }
+.org-preview__card strong, .org-preview__card p { flex-basis: 100%; margin: 0; }
+.org-preview__button, .org-preview__badge { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; font-weight: 600; }
+.org-preview__warnings { flex-direction: column; margin: 0; padding-left: 28px; list-style: disc; }
+
 .settings-admin__field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .settings-admin__field--wide { grid-column: 1 / -1; }
 .settings-admin__field--confirmation { width: 100%; max-width: 420px; }
@@ -93,7 +78,7 @@
 label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-weight: 650; line-height: 1.5; }
 .settings-admin__field input,
 .settings-admin__field select,
-.settings-admin__field textarea { min-width: 0; width: 100%; padding: 11px 12px; font-size: 13px; border-color: var(--line-strong); }
+.settings-admin__field textarea { min-width: 0; width: 100%; padding: 11px 12px; font-size: 13px; border-color: var(--field-border); }
 .settings-admin__field p,
 .settings-admin__field small,
 .settings-admin__hint { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
@@ -131,7 +116,7 @@ label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-
 
 .settings-admin__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .settings-admin__footer > p { flex: 1 1 230px; margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
-.settings-admin :is(.primary-button, .ghost-button) { gap: 7px; font-size: 12.5px; min-height: 36px; max-width: 100%; }
+.settings-admin :is(.primary-button, .ghost-button) { gap: 7px; font-size: 12.5px; max-width: 100%; }
 .settings-admin :is(.primary-button, .ghost-button) > svg { flex: none; }
 .settings-admin__danger-action.ghost-button,
 .settings-admin__danger-action { color: var(--danger-ink); }
@@ -167,7 +152,6 @@ label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-
 .settings-admin .ui-empty__icon { width: 36px; height: 36px; margin-bottom: 0; }
 .settings-admin .ui-empty__icon svg { width: 20px; height: 20px; }
 .settings-admin .ui-empty__text { margin-bottom: 4px; }
-.settings-admin__header .settings-admin__eyebrow { margin: 0 0 4px; font-size: 11px; }
 .settings-admin__table-wrap { max-width: 100%; overflow-x: auto; }
 .smtp-settings__fieldset { min-width: 0; margin: 0; }
 .smtp-settings__fieldset legend { padding-inline: 6px; font-weight: 700; font-size: 14px; }
@@ -226,11 +210,12 @@ label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-
 .partner-keys__last-use { display: inline-flex; align-items: center; gap: 6px; }
 .partner-keys__live-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-green); }
 .partner-keys__revoke {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -301,8 +286,7 @@ label.settings-admin__field > span { color: var(--ink-2); font-size: 13px; font-
 }
 
 .partner-keys__prefix { display: block; color: var(--text-muted); font-family: var(--font-mono), monospace; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.partner-keys__cell-label,
-.partner-keys__revoke-text { display: none; }
+.partner-keys__cell-label { display: none; }
 .partner-keys__history-created { display: block; }
 
 @container (max-width: 680px) {

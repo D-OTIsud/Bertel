@@ -11,7 +11,7 @@ describe('ExplorerViewSwitch', () => {
     render(<ExplorerViewSwitch />);
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(4);
-    expect(screen.getByRole('button', { name: 'Split' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Liste et carte' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Liste' })).toHaveAttribute('aria-pressed', 'false');
   });
 

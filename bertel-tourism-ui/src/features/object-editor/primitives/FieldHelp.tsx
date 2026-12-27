@@ -63,6 +63,7 @@ export function FieldHelp({ label, hint, hintId }: { label: string; hint: string
       ref={anchor}
       type="button"
       aria-label={`Aide : ${label}`}
+      data-print-hide
       aria-describedby={hintId}
       aria-expanded={open}
       onFocus={show}
@@ -70,7 +71,7 @@ export function FieldHelp({ label, hint, hintId }: { label: string; hint: string
       onMouseEnter={show}
       onMouseLeave={leave}
       onClick={show}
-      className="grid h-6 w-6 flex-none place-items-center rounded-full border-0 bg-transparent p-0 text-[9px] font-bold text-ink-3"
+      className="grid h-6 w-6 flex-none place-items-center rounded-full border-0 bg-transparent p-0 text-[12px] font-bold text-ink-3"
     ><span className="grid h-4 w-4 place-items-center rounded-full bg-surface2" aria-hidden="true">?</span></button>
     {open && createPortal(
       <div ref={bubble} aria-hidden="true" data-field-help={hintId}

@@ -16,7 +16,7 @@
   font-weight: 700;
 }
 .object-editor.ed-room-modal .room-section__heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-.object-editor.ed-room-modal .room-section__heading > span { font-size: 11.5px; color: var(--ink-3); }
+.object-editor.ed-room-modal .room-section__heading > span { font-size: 12px; color: var(--ink-3); }
 .object-editor.ed-room-modal .room-identity { display: grid; grid-template-columns: minmax(0, 1fr) 185px; align-items: start; gap: 16px; }
 .object-editor.ed-room-modal .field { gap: 6px; }
 .object-editor.ed-room-modal .field__label { font-size: 12px; }
@@ -61,7 +61,7 @@
 .object-editor.ed-room-modal .room-inline-field { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .object-editor.ed-room-modal .room-inline-field .room-stepper { width: 118px; }
 .object-editor.ed-room-modal .room-split { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); gap: 10px 12px; }
-.object-editor.ed-room-modal .room-split p { grid-column: 1 / -1; margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.object-editor.ed-room-modal .room-split p { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--ink-3); }
 .object-editor.ed-room-modal .room-beds { padding: 12px; border-radius: 12px; background: var(--bg-tint); }
 .object-editor.ed-room-modal .room-beds__summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--ink-2); }
 .object-editor.ed-room-modal .room-beds__summary strong { color: var(--ink); font-weight: 700; }
@@ -73,7 +73,7 @@
 .object-editor.ed-room-modal .room-price > div { width: 140px; }
 .object-editor.ed-room-modal .room-equipment-details { display: grid; gap: 10px; }
 .object-editor.ed-room-modal .room-equipment-family { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 4px; border: 0; background: transparent; color: var(--ink-2); font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer; }
-.object-editor.ed-room-modal .room-equipment-family small { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+.object-editor.ed-room-modal .room-equipment-family small { margin-left: auto; color: var(--ink-3); font-size: 12px; }
 .object-editor.ed-room-modal .room-equipment-family__body { padding: 2px 0 8px 20px; }
 .object-editor.ed-room-modal .room-option-links { display: flex; flex-wrap: wrap; gap: 14px; }
 .object-editor.ed-room-modal .room-surface { width: 160px; max-width: 100%; }
@@ -81,15 +81,15 @@
 .object-editor.ed-room-modal .room-toggles .tog { display: flex; justify-content: flex-start; border: 0; font-size: 12.5px; font-weight: 600; }
 .object-editor.ed-room-modal .room-toggles .tog__sw { order: -1; }
 .object-editor.ed-room-modal .room-preview { padding: 0; overflow: hidden; }
-.object-editor.ed-room-modal .room-preview__photo { display: grid; place-items: center; height: 96px; background: var(--surface-2); color: var(--ink-3); font-size: 11px; }
+.object-editor.ed-room-modal .room-preview__photo { display: grid; place-items: center; height: 96px; background: var(--surface-2); color: var(--ink-3); font-size: 12px; }
 .object-editor.ed-room-modal .room-preview__photo img { width: 100%; height: 96px; object-fit: cover; }
 .object-editor.ed-room-modal .room-preview__content { display: grid; gap: 6px; padding: 12px; }
 .object-editor.ed-room-modal .room-preview__name { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .object-editor.ed-room-modal .room-preview__name strong { font-size: 13.5px; }
-.object-editor.ed-room-modal .room-preview__name > span { font: 600 11px var(--font-mono, 'IBM Plex Mono', monospace); color: var(--ink-3); }
-.object-editor.ed-room-modal .room-preview p { margin: 0; font-size: 11.5px; }
+.object-editor.ed-room-modal .room-preview__name > span { font: 600 12px var(--font-mono, 'IBM Plex Mono', monospace); color: var(--ink-3); }
+.object-editor.ed-room-modal .room-preview p { margin: 0; font-size: 12px; }
 .object-editor.ed-room-modal .room-preview__tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.object-editor.ed-room-modal .room-preview__tags > span { padding: 3px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 10.5px; font-weight: 600; }
+.object-editor.ed-room-modal .room-preview__tags > span { padding: 3px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 600; }
 @media (max-width: 760px) {
   .object-editor.ed-room-modal .room-identity { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .object-editor.ed-room-modal .room-identity .room-stepper { max-width: 185px; }

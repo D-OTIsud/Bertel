@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabaseClient } from '../lib/supabase';
 import { useThemeStore } from '../store/theme-store';
 import { toFriendlyAuthError } from '../services/auth';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -33,7 +33,10 @@ export default function SetPasswordPage() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ field: 'password' | 'confirm'; message: string } | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const client = getSupabaseClient();
@@ -68,12 +71,15 @@ export default function SetPasswordPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setFieldError(null);
+    setServerError(null);
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setFieldError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`);
+      setFieldError({ field: 'password', message: `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.` });
+      passwordRef.current?.focus();
       return;
     }
     if (password !== confirm) {
-      setFieldError('Les deux mots de passe ne correspondent pas.');
+      setFieldError({ field: 'confirm', message: 'Les deux mots de passe ne correspondent pas.' });
+      confirmRef.current?.focus();
       return;
     }
     const client = getSupabaseClient();
@@ -85,7 +91,7 @@ export default function SetPasswordPage() {
       toast.success(isRecovery ? 'Mot de passe mis à jour.' : 'Mot de passe enregistré — bienvenue !');
       router.replace('/');
     } catch (error) {
-      toast.error(toFriendlyAuthError(error).message);
+      setServerError(toFriendlyAuthError(error).message);
     } finally {
       setSubmitting(false);
     }
@@ -162,39 +168,53 @@ export default function SetPasswordPage() {
           </>
         )}
 
+        {phase === 'ready' && serverError ? (
+          <p id="set-password-server-error" role="alert" className="inline-alert inline-alert--danger auth-alert">
+            {serverError}
+          </p>
+        ) : null}
+
         {phase === 'ready' && (
           <form onSubmit={(e) => void submit(e)} className="auth-form" noValidate>
             <div className="auth-field">
               <label htmlFor="set-password">Nouveau mot de passe</label>
-              <Input
+              <PasswordInput
+                ref={passwordRef}
                 id="set-password"
-                type="password"
+                subject="le nouveau mot de passe"
                 placeholder="••••••••"
                 autoComplete="new-password"
                 disabled={submitting}
+                aria-invalid={fieldError?.field === 'password' ? true : undefined}
+                aria-describedby={fieldError?.field === 'password' ? 'set-password-hint set-password-error' : 'set-password-hint'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <p className="auth-field__hint">Au moins {MIN_PASSWORD_LENGTH} caractères.</p>
+              <p id="set-password-hint" className="auth-field__hint">Au moins {MIN_PASSWORD_LENGTH} caractères.</p>
+              {fieldError?.field === 'password' && (
+                <p id="set-password-error" role="alert" className="text-sm text-destructive">{fieldError.message}</p>
+              )}
             </div>
             <div className="auth-field">
               <label htmlFor="set-password-confirm">Confirmer le mot de passe</label>
-              <Input
+              <PasswordInput
+                ref={confirmRef}
                 id="set-password-confirm"
-                type="password"
+                subject="la confirmation"
                 placeholder="••••••••"
                 autoComplete="new-password"
                 disabled={submitting}
+                aria-invalid={fieldError?.field === 'confirm' ? true : undefined}
+                aria-describedby={fieldError?.field === 'confirm' ? 'set-password-confirm-error' : undefined}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
               />
-              {fieldError && <p role="alert" className="text-sm text-destructive">{fieldError}</p>}
+              {fieldError?.field === 'confirm' && (
+                <p id="set-password-confirm-error" role="alert" className="text-sm text-destructive">{fieldError.message}</p>
+              )}
             </div>
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={submitting || password === '' || confirm === ''}
-            >
+            {/* Jamais inactif sans raison : un envoi incomplet dit ce qui manque. */}
+            <Button type="submit" className="w-full" disabled={submitting}>
               {submitting
                 ? 'Enregistrement…'
                 : isPartnerWelcome

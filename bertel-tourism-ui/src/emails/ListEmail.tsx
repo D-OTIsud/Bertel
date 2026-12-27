@@ -1,9 +1,11 @@
 // ListEmail — rendu HTML e-mail SAFE d'une liste (envoi via /api/lists/send).
 // Volontairement PAS l'OtiTemplate (client + CSS externe/grille/fonts Next = mauvais rendu email) :
-// ici HTML basé sur des tableaux, styles 100 % inline, largeur ≤ 640px, images en URL absolue,
+// ici HTML basé sur des tableaux, styles inline (seul le confort sur téléphone vit dans <style>),
+// largeur de l'écran jusqu'à 640px (fixe pour Outlook, qui ignore max-width), images en URL absolue,
 // nombre de fiches limité + bouton vers la liste publique complète. Cf. décision PO 2026-07-01.
 import { escapeHtml } from '@/lib/safe-output';
 import { webHref, webLabel } from '@/features/lists/type-meta';
+import type { ListPublisher } from '@/features/lists/list-publisher';
 
 export interface ListEmailItem {
   name: string;
@@ -21,6 +23,8 @@ export interface ListEmailData {
   advisorName: string | null;
   advisorEmail: string | null;
   advisorAvatarUrl: string | null;
+  /** Organisme qui signe ; absent : inconnu, le courriel n'en nomme aucun (audit 3.11). */
+  publisher?: ListPublisher | null;
   publicUrl: string;
   accentInk: string; // hex
   lang: 'fr' | 'en';
@@ -33,15 +37,26 @@ const t = (fr: string, en: string, lang: 'fr' | 'en') => (lang === 'en' ? en : f
 
 /** Sujet de l'e-mail (réutilisé par la route). */
 export function listEmailSubject(name: string, lang: 'fr' | 'en'): string {
-  return `${t('Votre sélection pour le Sud : ', 'Your handpicked South selection: ', lang)}${name}`;
+  return `${t('Votre sélection : ', 'Your handpicked selection: ', lang)}${name}`;
 }
+
+// Téléphone : la photo passe au-dessus du texte et chaque contact a sa ligne, assez haute pour
+// le doigt. Un client qui ignore <style> garde la photo à gauche : rien d'essentiel n'en dépend.
+const PHONE_STYLE = `<style>
+@media screen and (max-width:480px) {
+  .place-photo, .place-text { display:block !important; width:100% !important; padding:0 !important; }
+  .place-photo img { width:100% !important; height:auto !important; margin-bottom:10px !important; }
+  .place-photo--none, .place-sep { display:none !important; }
+  .place-contacts a { display:block !important; padding:7px 0 !important; font-size:15px !important; }
+}
+</style>`;
 
 function itemRow(it: ListEmailItem, index: number, accent: string): string {
   const img = it.image
     ? `<img src="${escapeHtml(it.image)}" width="120" height="90" alt="" style="display:block;width:120px;height:90px;object-fit:cover;border-radius:10px;border:0;" />`
     : `<div style="width:120px;height:90px;border-radius:10px;background:#d9d2c6;"></div>`;
   const cityLine = it.city
-    ? `<span style="color:#8a857f;"> · ${escapeHtml(it.city)}</span>`
+    ? `<span style="color:#716c66;"> · ${escapeHtml(it.city)}</span>`
     : '';
   const note = it.note
     ? `<div style="margin-top:6px;font-size:13px;line-height:1.5;color:#5b5754;background:#f5f1e8;border-left:3px solid ${accent};border-radius:0 8px 8px 0;padding:8px 10px;">${escapeHtml(it.note)}</div>`
@@ -49,7 +64,7 @@ function itemRow(it: ListEmailItem, index: number, accent: string): string {
   const contactBits: string[] = [];
   if (it.phone) {
     contactBits.push(
-      `<a href="tel:${escapeHtml(it.phone.replace(/\s/g, ''))}" style="color:#5b5754;text-decoration:none;">☎ ${escapeHtml(it.phone)}</a>`,
+      `<a href="tel:${escapeHtml(it.phone.replace(/\s/g, ''))}" style="color:#5b5754;text-decoration:none;white-space:nowrap;">☎ ${escapeHtml(it.phone)}</a>`,
     );
   }
   if (it.web) {
@@ -58,14 +73,14 @@ function itemRow(it: ListEmailItem, index: number, accent: string): string {
     );
   }
   const contacts = contactBits.length
-    ? `<div style="margin-top:5px;font-size:12px;color:#5b5754;">${contactBits.join('&nbsp;&nbsp;·&nbsp;&nbsp;')}</div>`
+    ? `<div class="place-contacts" style="margin-top:5px;font-size:12px;color:#5b5754;">${contactBits.join('<span class="place-sep"> &nbsp;·&nbsp; </span>')}</div>`
     : '';
   return `
   <tr>
     <td style="padding:10px 0;border-bottom:1px solid #ece6db;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td width="120" valign="top" style="padding-right:14px;">${img}</td>
-        <td valign="top">
+        <td class="place-photo${it.image ? '' : ' place-photo--none'}" width="120" valign="top" style="padding-right:14px;">${img}</td>
+        <td class="place-text" valign="top" style="word-break:break-word;">
           <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${accent};">${escapeHtml(it.typeLabel)}${cityLine}</div>
           <div style="font-size:17px;font-weight:800;color:#2d2a2a;margin-top:2px;">${String(index + 1).padStart(2, '0')} · ${escapeHtml(it.name)}</div>
           ${note}
@@ -77,7 +92,18 @@ function itemRow(it: ListEmailItem, index: number, accent: string): string {
 }
 
 export function renderListEmailHtml(data: ListEmailData): string {
-  const { name, intro, advisorName, advisorEmail, advisorAvatarUrl, publicUrl, accentInk, lang, coverUrl, items, totalCount } = data;
+  const { name, intro, advisorName, advisorEmail, advisorAvatarUrl, publisher = null, publicUrl, accentInk, lang, coverUrl, items, totalCount } = data;
+  const orgSign = publisher
+    ? `<span style="font-weight:400;color:#716c66;"> · ${escapeHtml(publisher.name)}</span>`
+    : '';
+  // Signature de pied : nom, région et site connus seulement.
+  const orgLine = publisher
+    ? [
+      escapeHtml(publisher.name),
+      publisher.region ? escapeHtml(publisher.region) : null,
+      publisher.website ? `<a href="${escapeHtml(webHref(publisher.website))}" style="color:rgba(255,255,255,0.8);">${escapeHtml(webLabel(publisher.website))}</a>` : null,
+    ].filter(Boolean).join(' · ')
+    : '';
   const safeUrl = escapeHtml(publicUrl);
   const remaining = totalCount - items.length;
   const cover = coverUrl
@@ -96,7 +122,7 @@ export function renderListEmailHtml(data: ListEmailData): string {
     ? `<img src="${escapeHtml(avatarTrim)}" width="32" height="32" alt="" style="width:32px;height:32px;border-radius:999px;object-fit:cover;vertical-align:middle;margin-right:8px;border:0;" />`
     : '';
   const signBlock = advisorPrimary
-    ? `<div style="margin-top:8px;font-size:12px;font-weight:700;color:#2d2a2a;">${avatarImg}${escapeHtml(advisorPrimary)}<span style="font-weight:400;color:#8a857f;"> · ${t('OTI du Sud', 'South Réunion Tourism Office', lang)}</span></div>${showAdvisorMail ? `<div style="margin-top:2px;font-size:11px;font-weight:400;color:#8a857f;"><a href="mailto:${escapeHtml(advisorMailTrim)}" style="color:#8a857f;text-decoration:none;">${escapeHtml(advisorMailTrim)}</a></div>` : ''}`
+    ? `<div style="margin-top:8px;font-size:12px;font-weight:700;color:#2d2a2a;">${avatarImg}${escapeHtml(advisorPrimary)}${orgSign}</div>${showAdvisorMail ? `<div style="margin-top:2px;font-size:11px;font-weight:400;color:#716c66;"><a href="mailto:${escapeHtml(advisorMailTrim)}" style="color:#716c66;text-decoration:none;">${escapeHtml(advisorMailTrim)}</a></div>` : ''}`
     : '';
   const introBlock = intro
     ? `<tr><td style="padding:18px 28px 4px;">
@@ -106,15 +132,17 @@ export function renderListEmailHtml(data: ListEmailData): string {
     : '';
   const rows = items.map((it, i) => itemRow(it, i, accentInk)).join('');
   const moreLine = remaining > 0
-    ? `<div style="margin-top:8px;font-size:13px;color:#8a857f;">${t('+ ', '+ ', lang)}${remaining} ${t(remaining > 1 ? 'autres lieux dans la sélection complète' : 'autre lieu dans la sélection complète', remaining > 1 ? 'more spots in the full selection' : 'more spot in the full selection', lang)}</div>`
+    ? `<div style="margin-top:8px;font-size:13px;color:#716c66;">${t('+ ', '+ ', lang)}${remaining} ${t(remaining > 1 ? 'autres lieux dans la sélection complète' : 'autre lieu dans la sélection complète', remaining > 1 ? 'more spots in the full selection' : 'more spot in the full selection', lang)}</div>`
     : '';
 
   return `<!DOCTYPE html>
-<html lang="${lang}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(name)}</title></head>
+<html lang="${lang}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(name)}</title>
+${PHONE_STYLE}</head>
 <body style="margin:0;padding:0;background:#e8e2d6;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e8e2d6;padding:24px 0;">
     <tr><td align="center">
-      <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:640px;max-width:640px;background:#fbf9f4;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;">
+      <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;margin:0 auto;background:#fbf9f4;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;">
         <tr><td style="background:${accentInk};padding:22px 28px;">
           <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:rgba(255,255,255,0.85);">${t('Sélection personnalisée', 'Handpicked for you', lang)}</div>
           <div style="font-size:26px;font-weight:800;color:#ffffff;line-height:1.15;margin-top:6px;">${escapeHtml(name)}</div>
@@ -130,9 +158,10 @@ export function renderListEmailHtml(data: ListEmailData): string {
         </td></tr>
         <tr><td style="background:#2d2a2a;padding:18px 28px;">
           <div style="font-size:12px;color:rgba(255,255,255,0.55);line-height:1.6;">${t('Vous recevez ce message car un conseiller vous a préparé cette sélection.', 'You received this because an advisor prepared this selection for you.', lang)}</div>
-          <div style="font-size:12px;color:rgba(255,255,255,0.8);font-weight:700;margin-top:6px;">OTI du Sud de la Réunion · sud.reunion.fr</div>
+          ${orgLine ? `<div style="font-size:12px;color:rgba(255,255,255,0.8);font-weight:700;margin-top:6px;">${orgLine}</div>` : ''}
         </td></tr>
       </table>
+      <!--[if mso]></td></tr></table><![endif]-->
     </td></tr>
   </table>
 </body></html>`;

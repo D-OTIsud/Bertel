@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 // UX-07 — < 768px, `.app-shell` gardait ses deux colonnes de grille
 // (`var(--sidebar-w) minmax(0, 1fr)`) alors que la Sidebar est masquée : le
-// contenu se plaçait tout seul dans la première colonne, restée à 64px.
-const SIDEBAR_WIDTH = 64;
+// contenu se plaçait tout seul dans la première colonne, restée à la largeur du rail.
+const SIDEBAR_WIDTH = 88;
 const MOBILE_WIDTHS = [320, 390, 767];
 const TOLERANCE_PX = 2;
 
@@ -104,10 +104,10 @@ test("CRM : le main egale la largeur d'ecran (+/-2px) a 390px", async ({ page })
 });
 
 for (const width of [320, 375]) {
-  test(`Aide, Dashboard et CRM restent dans le viewport à ${width}px`, async ({ page }) => {
+  test(`Aide, Tableau de bord et CRM restent dans le viewport à ${width}px`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width, height: 812 });
-    for (const [route, heading] of [['/aide', 'Aide'], ['/dashboard', 'Dashboard'], ['/crm', 'CRM']]) {
+    for (const [route, heading] of [['/aide', 'Aide'], ['/dashboard', 'Tableau de bord'], ['/crm', 'CRM']]) {
       await page.goto(route, { waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('heading', { level: 1, name: heading })).toHaveCount(1);
       const workspace = page.locator('#main-content');
@@ -115,7 +115,7 @@ for (const width of [320, 375]) {
     }
 
     const navigation = page.getByRole('navigation', { name: 'Vues CRM' });
-    for (const name of [/Acteurs/, /Tâches & relances/, /Timeline/]) {
+    for (const name of [/Acteurs/, /Tâches et relances/, /Historique/]) {
       await expect(navigation.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
     }
     const directory = page.getByRole('list', { name: 'Annuaire des acteurs' });
@@ -150,7 +150,7 @@ test("CRM s'hydrate sur accès direct et rechargement", async ({ page }) => {
   expect(issues).toEqual([]);
 });
 
-test("Explorer : le main egale largeur - rail (64px) au seuil bureau 768px", async ({ page }) => {
+test("Explorer : le main egale largeur - rail (88px) au seuil bureau 768px", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 844 });
   await page.goto('/explorer');
   expect(Math.abs((await mainWidth(page)) - (768 - SIDEBAR_WIDTH))).toBeLessThanOrEqual(TOLERANCE_PX);
@@ -195,7 +195,7 @@ test("aucun désaccord d'hydratation au chargement ni après restauration des r�
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   await page.goto('/explorer');
-  await expect(page.getByText('Labels & certifications', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Section Labels et classements' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const stored = localStorage.getItem('bertel-rq-cache');
     if (!stored) return false;
@@ -206,7 +206,7 @@ test("aucun désaccord d'hydratation au chargement ni après restauration des r�
   })).toBe(true);
 
   await page.reload();
-  await expect(page.getByText('Labels & certifications', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Section Labels et classements' })).toBeVisible();
 
   const hydrationIssues = [...consoleErrors, ...pageErrors].filter(
     (message) => /hydrat/i.test(message) || /did not match/i.test(message),
@@ -216,10 +216,10 @@ test("aucun désaccord d'hydratation au chargement ni après restauration des r�
 
 // Le mode compact s'applique jusqu'à 1180px ; vérifier le premier pixel du bureau.
 for (const width of [1181, 1280]) {
-  test(`les commandes carte ne se chevauchent pas en Split à ${width}px`, async ({ page }) => {
+  test(`les commandes carte ne se chevauchent pas en mode « Liste et carte » à ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/explorer');
-    await page.getByRole('button', { name: 'Split', exact: true }).click();
+    await page.getByRole('button', { name: 'Liste et carte', exact: true }).click();
     const tools = page.getByRole('toolbar', { name: 'Outils carte' });
     const background = page.getByRole('group', { name: 'Fond de carte' });
     await expect(tools).toBeVisible();

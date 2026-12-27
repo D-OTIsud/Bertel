@@ -31,12 +31,13 @@ const CAP_COLS = '14px 1.3fr 100px 86px 120px 120px 44px';
 function repHeader(columns: string, labels: string[]) {
   return (
     <div
+      className="cap-head rep-table__head"
       style={{
         display: 'grid',
         gridTemplateColumns: columns,
         gap: 10,
         padding: '6px 12px',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: 700,
         color: 'var(--ink-4)',
         letterSpacing: '0.06em',
@@ -89,7 +90,7 @@ export function SectionCapacity({ editor, folded, typeCode }: SectionProps) {
     <Fs
       num="07"
       title="Capacité & accueil"
-      sub="Capacité d'accueil, groupes et animaux — alimente les filtres Explorer et la fiche publique. Le prix d'appel se gère dans Tarifs (§13)."
+      sub="Capacité d'accueil, groupes et animaux — alimente les filtres Explorer et la fiche publique. Le prix d'appel se gère dans Tarifs."
       folded={folded}
       pill={typeCode === 'PNA' && filledMetrics === 0 ? undefined : {
         tone: filledMetrics > 0 ? 'ok' : 'warn',
@@ -118,6 +119,7 @@ export function SectionCapacity({ editor, folded, typeCode }: SectionProps) {
         summary={`${capacity.capacityItems.length} métrique(s)`}
         defaultOpen={capacity.capacityItems.length > 0}
       >
+      <div className="cap-rows rep-table">
       {repHeader(CAP_COLS, ['', 'Métrique', 'Valeur', 'Unité', 'Depuis', "Jusqu'au", ''])}
       <Repeater
         items={capacity.capacityItems}
@@ -134,6 +136,7 @@ export function SectionCapacity({ editor, folded, typeCode }: SectionProps) {
           <>
             <span className="rep-row__handle" aria-hidden />
             <Select
+              aria-label="Métrique"
               value={item.metricCode}
               // A metric can carry ONE row per object (UNIQUE) — hide the ones other rows use.
               options={capacity.metricOptions
@@ -147,17 +150,26 @@ export function SectionCapacity({ editor, folded, typeCode }: SectionProps) {
                 .map((option) => ({ v: option.code, l: option.label, disabled: option.disabled }))}
               onChange={(metricCode) => update(index, { metricCode })}
             />
-            <Input value={item.value} type="number" mono onChange={(value) => update(index, { value })} />
-            <Input value={item.unit} readOnly onChange={() => undefined} />
-            <Input type="date" value={item.effectiveFrom} onChange={(effectiveFrom) => update(index, { effectiveFrom })} />
-            <Input type="date" value={item.effectiveTo} onChange={(effectiveTo) => update(index, { effectiveTo })} />
-            <button type="button" className="del" onClick={() => replace(capacity.capacityItems.filter((_, itemIndex) => itemIndex !== index))}>
+            <div className="rep-field" data-cell-label="Valeur">
+              <Input aria-label="Valeur" value={item.value} type="number" mono onChange={(value) => update(index, { value })} />
+            </div>
+            <div className="rep-field" data-cell-label="Unité">
+              <Input aria-label="Unité" value={item.unit} readOnly onChange={() => undefined} />
+            </div>
+            <div className="rep-field" data-cell-label="Depuis">
+              <Input aria-label="Depuis" type="date" value={item.effectiveFrom} onChange={(effectiveFrom) => update(index, { effectiveFrom })} />
+            </div>
+            <div className="rep-field" data-cell-label="Jusqu'au">
+              <Input aria-label="Jusqu'au" type="date" value={item.effectiveTo} onChange={(effectiveTo) => update(index, { effectiveTo })} />
+            </div>
+            <button type="button" className="del" aria-label={`Supprimer la capacité ${item.metricLabel}`} onClick={() => replace(capacity.capacityItems.filter((_, itemIndex) => itemIndex !== index))}>
               ×
             </button>
           </>
         )}
       />
-      <p style={{ fontSize: 11, color: 'var(--ink-4)', margin: '4px 0 0' }}>
+      </div>
+      <p data-internal style={{ fontSize: 12, color: 'var(--ink-4)', margin: '4px 0 0' }}>
         Les dates de validité sont internes (non publiées), utiles pour préparer une saison.
       </p>
       </Disclosure>

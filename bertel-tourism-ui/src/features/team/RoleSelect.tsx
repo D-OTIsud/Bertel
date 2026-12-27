@@ -24,6 +24,12 @@ export function RoleSelect({ value, options, callerRank, disabled, includeNone, 
   return (
     <select className="select" aria-label={label} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
       {includeNone && <option value="">— aucun —</option>}
+      {/* Sans cette entrée, un membre sans rôle afficherait le premier de la liste. */}
+      {!includeNone && value === null && <option value="" disabled>— aucun —</option>}
+      {/* Le rôle en place au-dessus du rang de l'appelant s'écrit, sans être proposé. */}
+      {value && !assignable.some((o) => o.code === value) && (
+        <option value={value} disabled>{options.find((o) => o.code === value)?.name ?? value}</option>
+      )}
       {assignable.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
     </select>
   );

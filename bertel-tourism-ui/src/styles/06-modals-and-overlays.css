@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(24, 49, 59, 0.38);
+  background: var(--modal-backdrop);
   display: grid;
   place-items: center;
   padding: 24px;
@@ -63,6 +63,10 @@
   gap: 8px;
   padding: 12px 20px;
   border-top: 1px solid var(--line-soft);
+}
+/* Au doigt, les commandes du pied d'une fenêtre font au moins 44 px. */
+@media (pointer: coarse) {
+  .app-modal__foot button { min-height: 44px; }
 }
 .app-modal-overlay--drawer { place-items: stretch end; padding: 0; }
 .app-modal--drawer {
@@ -159,6 +163,20 @@
   padding: 12px;
 }
 .export-modal__purpose,
+.name-list__input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  /* 16px : pas de zoom automatique sur téléphone. */
+  font-size: 16px;
+}
+.name-list__input[aria-invalid="true"] { border-color: var(--destructive); }
+@media (pointer: coarse) { .name-list__input { min-height: 44px; } }
+
 .copy-emails-modal__field {
   gap: 6px;
   color: var(--ink);
@@ -168,7 +186,7 @@
 .export-modal__purpose .textarea,
 .copy-emails-modal__field .textarea,
 .copy-emails-modal__addresses {
-  border-color: var(--line);
+  border-color: var(--field-border);
   border-radius: var(--radius-sm);
   padding: 9px 10px;
   background: var(--surface);

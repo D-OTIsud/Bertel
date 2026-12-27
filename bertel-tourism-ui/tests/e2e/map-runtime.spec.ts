@@ -52,7 +52,7 @@ for (const webgl1Only of [false, true]) {
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
     await page.goto('/explorer');
-    await page.getByRole('button', { name: 'Split', exact: true }).click();
+    await page.getByRole('button', { name: 'Liste et carte', exact: true }).click();
     const canvas = page.locator('.map-panel canvas.maplibregl-canvas').first();
     await expect(canvas).toBeVisible();
 

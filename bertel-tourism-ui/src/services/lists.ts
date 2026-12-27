@@ -7,6 +7,8 @@
 //   * STATIQUE  — sélection Explorer figée (object_list_item : membres + ordre + notes).
 //   * DYNAMIQUE — filtres Explorer sauvegardés (filters jsonb), ré-résolus live à chaque accès.
 // La page publique (lien) et l'email consomment api.get_public_list_by_token (publié-only, sans PII).
+import { parsePublisher, type ListPublisher } from '@/features/lists/list-publisher';
+import { LIST_EMAIL_MAX_PLACES } from '@/emails/list-email-data';
 import { getApiClient } from '../lib/supabase';
 import { readNullableString, readStrictString as readString } from '../lib/json-read';
 import { getServiceAvailability } from './service-availability';
@@ -146,6 +148,8 @@ export interface PublicList {
   coverUrl: string | null;
   showMap: boolean;
   items: ObjectListItem[];
+  /** Identité publique de l'organisme, si la lecture en fournit une ; jamais son identifiant. */
+  publisher?: ListPublisher | null;
 }
 
 /** Patch partiel des métadonnées éditables d'une liste. */
@@ -618,6 +622,7 @@ export async function getPublicList(token: string): Promise<PublicList | null> {
       .map((it) => asRecord(it))
       .filter((it): it is GenericRecord => it !== null)
       .map(parseItem),
+    publisher: parsePublisher(row.publisher),
   };
 }
 
@@ -675,7 +680,10 @@ export interface ListEmailReviewedVersion {
   name: string;
   intro: string | null;
   items: Array<{ objectId: string; note: string | null }> | null;
+  /** Dynamic lists: the first places the preview shows, the ones the e-mail carries. */
+  places?: Array<{ objectId: string; name: string }>;
 }
+export const LIST_EMAIL_PLACES_LABEL = 'Premiers lieux de l’e-mail';
 export interface ListEmailReviewDifference {
   /** Item name when the difference concerns a note, `null` for list fields. */
   objectId: string | null;
@@ -690,10 +698,13 @@ export class ListEmailReviewChangedError extends Error {
   readonly outcome = 'not_sent' as const;
   readonly differences: ListEmailReviewDifference[];
   readonly onlyNotes: boolean;
+  /** A dynamic list whose first places are no longer the previewed ones. */
+  readonly placesChanged: boolean;
   constructor(differences: ListEmailReviewDifference[]) {
     super(LIST_EMAIL_REVIEW_CHANGED_MESSAGE);
     this.name = 'ListEmailReviewChangedError';
     this.differences = differences;
+    this.placesChanged = differences.some((difference) => difference.label === LIST_EMAIL_PLACES_LABEL);
     this.onlyNotes = differences.length > 0 && differences.every((difference) => difference.objectId !== null);
   }
 }
@@ -707,15 +718,20 @@ export function listEmailReviewedVersion(
     lang,
     name: lang === 'en' ? (draft.name || saved.name) : draft.name,
     intro: (lang === 'en' ? draft.intro || saved.introFr : draft.intro) || null,
-    items: saved.kind === 'dynamic' ? null : draft.items.map((item) => ({
-      objectId: item.objectId, note: (lang === 'en' ? item.noteEn : item.noteFr) || null,
-    })),
+    ...(saved.kind === 'dynamic'
+      // A dynamic list is re-resolved on each read: the witness names the places the e-mail shows.
+      ? { items: null, places: draft.items.slice(0, LIST_EMAIL_MAX_PLACES)
+        .map((item) => ({ objectId: item.objectId, name: item.card?.name ?? '' })) }
+      : { items: draft.items.map((item) => ({
+        objectId: item.objectId, note: (lang === 'en' ? item.noteEn : item.noteFr) || null,
+      })) }),
   };
 }
 function cloneReviewed(value: ListEmailReviewedVersion | undefined) {
   if (!value) return undefined;
   return Object.freeze({ lang: value.lang, name: value.name, intro: value.intro,
-    items: value.items ? value.items.map((item) => Object.freeze({ object_id: item.objectId, note: item.note })) : null });
+    items: value.items ? value.items.map((item) => Object.freeze({ object_id: item.objectId, note: item.note })) : null,
+    ...(value.places ? { places: Object.freeze(value.places.map((place) => place.objectId)) } : {}) });
 }
 const reviewText = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
 function reviewDifferences(saved: GenericRecord | null, reviewed: ListEmailReviewedVersion | undefined): ListEmailReviewDifference[] {
@@ -727,6 +743,12 @@ function reviewDifferences(saved: GenericRecord | null, reviewed: ListEmailRevie
   }
   if (typeof saved.name === 'string') differences.push({ objectId: null, label: 'Titre', reviewed: reviewed.name || null, saved: reviewText(saved.name) });
   if ('intro' in saved) differences.push({ objectId: null, label: "Mot d'introduction", reviewed: reviewed.intro, saved: reviewText(saved.intro) });
+  if (Array.isArray(saved.places)) {
+    const names = (places: Array<string | null>) => places.map((name) => name || 'Lieu sans nom').join('\n') || null;
+    differences.push({ objectId: null, label: LIST_EMAIL_PLACES_LABEL,
+      reviewed: names((reviewed.places ?? []).map((place) => place.name)),
+      saved: names(saved.places.map((place) => reviewText(asRecord(place)?.name))) });
+  }
   const items = Array.isArray(saved.items) ? saved.items : [];
   const reviewedById = new Map(reviewed.items?.map(item => [item.objectId, item]));
   for (const raw of items) {
@@ -842,7 +864,8 @@ export async function getListEmailContext(listId: string, scope?: MailScope): Pr
 export async function sendListByEmail(listId: string, toEmail: string, intent?: SendListEmailIntent): Promise<SendListEmailResult> {
   const context = generationSnapshot(intent?.context); // clone BEFORE the first await
   const expectedObjectIds = intent?.expectedObjectIds?.slice();
-  const reviewedInput = intent?.reviewed && { ...intent.reviewed, items: intent.reviewed.items?.map((item) => ({ ...item })) ?? null };
+  const reviewedInput = intent?.reviewed && { ...intent.reviewed, items: intent.reviewed.items?.map((item) => ({ ...item })) ?? null,
+    places: intent.reviewed.places?.map((place) => ({ ...place })) };
   const reviewed = cloneReviewed(reviewedInput);
   const recipient = listEmailMailbox(toEmail);
   if (!recipient) throw new Error(API_ERROR_LABELS.invalid_email);

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
-import { SelectionBar, selectionHint } from './SelectionBar';
+import { SelectGeolocated, SelectionBar, selectionHint } from './SelectionBar';
 import { MAX_PRINT_SELECTION } from './selection-print';
 import { getObjectResource } from '../../services/rpc';
 import { createListFromSelection } from '@/services/lists';
@@ -33,20 +33,17 @@ describe('SelectionBar — barre adaptative', () => {
   it('nomme le nombre de fiches localisées, annonce le remplacement et ne touche pas le panier au focus', async () => {
     useExplorerStore.setState({ selectedObjectIds: ['loin'], visibleObjectIds: ['old'] });
     const user = userEvent.setup();
-    const { rerender } = render(<SelectionBar markerIds={['b2', 'b1']} />);
+    const { rerender } = render(<SelectGeolocated markerIds={['b2', 'b1']} inHeader />);
     const button = screen.getByRole('button', { name: 'Sélectionner les 2 fiches localisées' });
     const hint = selectionHint;
     expect(hint).toMatch(/Remplace la sélection actuelle/);
-    // Une seule étape de tabulation : « Créer une liste » (premier bouton de la barre).
     await user.tab();
-    expect(screen.getByRole('button', { name: 'Créer une liste' })).toHaveFocus();
-    await user.keyboard('{ArrowRight}');
     expect(button).toHaveFocus();
     expect(button).toHaveAccessibleDescription(hint);
     expect(button).toHaveAttribute('title', hint);
     const id = button.getAttribute('aria-describedby');
     expect(document.getElementById(id!)).toHaveTextContent(hint);
-    rerender(<SelectionBar markerIds={['b2', 'b1']} />);
+    rerender(<SelectGeolocated markerIds={['b2', 'b1']} inHeader />);
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute('aria-describedby', id);
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['loin']);
@@ -55,45 +52,38 @@ describe('SelectionBar — barre adaptative', () => {
     expect(createListFromSelection).not.toHaveBeenCalled();
   });
 
-  it('associe chaque aide à sa propre barre, y compris avec un panier vide', () => {
-    render(<><SelectionBar markerIds={['b2', 'b1']} /><SelectionBar markerIds={['b2', 'b1']} /></>);
+  it('associe chaque aide à sa propre commande, y compris avec un panier vide', () => {
+    render(<><SelectGeolocated markerIds={['b2', 'b1']} inHeader /><SelectGeolocated markerIds={['b2', 'b1']} inHeader /></>);
     const controls = screen.getAllByRole('button', { name: 'Sélectionner les 2 fiches localisées' });
     expect(controls).toHaveLength(2);
     const ids = controls.map(control => control.getAttribute('aria-describedby'));
     expect(new Set(ids).size).toBe(2);
     for (const control of controls) {
       expect(control).toHaveAccessibleDescription(selectionHint);
-      expect(control.closest('[role="toolbar"]')).toContainElement(
-        document.getElementById(control.getAttribute('aria-describedby')!),
-      );
     }
     expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
   });
 
   it('ne reprend jamais les anciens marqueurs et garde le panier sur une recherche vide', async () => {
     useExplorerStore.setState({ selectedObjectIds: ['far'], visibleObjectIds: ['old'] });
-    const view = render(<SelectionBar />);
+    const view = render(<SelectGeolocated inHeader />);
     const button = screen.getByRole('button', { name: /Sélection/ });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(button);
-    view.rerender(<SelectionBar markerIds={[]} />);
+    view.rerender(<SelectGeolocated markerIds={[]} inHeader />);
     await userEvent.click(button);
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['far']);
     expect(createListFromSelection).not.toHaveBeenCalled();
-    view.rerender(<SelectionBar markerIds={[' b ', '', 'c', 'b']} />);
+    view.rerender(<SelectGeolocated markerIds={[' b ', '', 'c', 'b']} inHeader />);
     await userEvent.click(button);
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['b', 'c']);
   });
 
-  it('sans sélection : seuls le compteur et la sélection géolocalisée existent (pas de CTA qui déborde)', () => {
+  it('sans sélection : aucune barre ne flotte ni ne masque la carte (audit 3.2)', () => {
     render(<SelectionBar />);
 
-    expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sélection/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Créer une liste/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Imprimer/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Excel/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Vider/ })).toBeNull();
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('avec sélection : les actions apparaissent, « Créer une liste » compris', () => {
@@ -111,10 +101,12 @@ describe('SelectionBar — barre adaptative', () => {
     const user = userEvent.setup();
     useExplorerStore.setState({ selectedObjectIds: ['far', 'obj-1'], visibleObjectIds: ['obj-1'] });
     render(<SelectionBar />);
+    // Une croix, pas une corbeille : vider la sélection ne supprime rien (audit 3.2).
+    expect(screen.getByRole('button', { name: 'Vider' }).querySelector('.lucide-x')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Vider' }));
     expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
     expect(useExplorerStore.getState().visibleObjectIds).toEqual(['obj-1']);
-    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar')).toBeNull();
     expect(createListFromSelection).not.toHaveBeenCalled();
     expect(getObjectResource).not.toHaveBeenCalled();
   });
@@ -149,6 +141,21 @@ describe('SelectionBar — barre adaptative', () => {
     render(<SelectionBar />);
 
     expect(screen.getByRole('button', { name: /^Imprimer$/ })).toBeEnabled();
+  });
+
+  // Les cartes imprimées n'affichent aucun horaire : pas une lecture de fuseau par fiche en plus.
+  it('« Imprimer » charge les fiches sans demander leur fuseau', async () => {
+    const print = jest.spyOn(window, 'print').mockImplementation(() => undefined);
+    (getObjectResource as jest.Mock).mockImplementation(async (id: string) => ({ id, name: id, raw: {} }));
+    useExplorerStore.setState({ selectedObjectIds: ['obj-1', 'obj-2'] });
+    render(<SelectionBar />);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Imprimer$/ }));
+
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    expect(getObjectResource).toHaveBeenCalledTimes(2);
+    expect(getObjectResource).toHaveBeenCalledWith('obj-1', expect.any(Array), { businessTimezone: false });
+    print.mockRestore();
   });
 
   it('un éditeur avec sélection voit le bouton E-mails', () => {
@@ -237,23 +244,23 @@ describe('SelectionBar — barre d’outils et placement', () => {
     expect(within(toolbars[0]).getByRole('button', { name: 'E-mails' })).toBeInTheDocument();
   });
 
-  it('carte seule : la barre flottante garde la sélection géolocalisée et toutes les actions', () => {
-    render(<SelectionBar markerIds={['a', 'b', 'c']} />);
+  it('carte seule : la barre flottante porte toutes les actions, la commande géolocalisée reste en en-tête', () => {
+    render(<SelectionBar />);
     const toolbar = screen.getByRole('toolbar', { name: 'Actions de sélection' });
     expect(toolbar.parentElement).toHaveClass('selection-bar-float');
-    for (const name of ['Créer une liste', 'Sélectionner les 3 fiches localisées', 'Imprimer', 'Excel', 'E-mails', 'Vider']) {
+    for (const name of ['Créer une liste', 'Imprimer', 'Excel', 'E-mails', 'Vider']) {
       expect(within(toolbar).getByRole('button', { name })).toBeInTheDocument();
     }
+    expect(within(toolbar).queryByRole('button', { name: /localisées?/ })).toBeNull();
   });
 
-  it('« Vider » rend le focus au premier bouton restant de la barre flottante', async () => {
+  it('« Vider » ferme la barre et rend le focus à la commande de l’en-tête', async () => {
     const user = userEvent.setup();
-    render(<SelectionBar markerIds={['a']} />);
+    render(<><SelectGeolocated markerIds={['a']} inHeader /><SelectionBar /></>);
     await user.click(screen.getByRole('button', { name: 'Vider' }));
     expect(useExplorerStore.getState().selectedObjectIds).toEqual([]);
-    const select = screen.getByRole('button', { name: 'Sélectionner 1 fiche localisée' });
-    await waitFor(() => expect(select).toHaveFocus());
-    expect(select.tabIndex).toBe(0);
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sélectionner 1 fiche localisée' })).toHaveFocus());
   });
 
   it('les touches saisies dans une modale ouverte par la barre ne déplacent pas le focus', async () => {
@@ -269,7 +276,7 @@ describe('SelectionBar — barre d’outils et placement', () => {
 
   it('« Tout sélectionner » dit ce qu’il remplace et garde « Annuler »', async () => {
     const info = jest.spyOn(toast, 'info').mockImplementation(() => '');
-    render(<SelectionBar markerIds={['a', 'b']} />);
+    render(<SelectGeolocated markerIds={['a', 'b']} inHeader />);
     await userEvent.click(screen.getByRole('button', { name: 'Sélectionner les 2 fiches localisées' }));
     expect(useExplorerStore.getState().selectedObjectIds).toEqual(['a', 'b']);
     const options = info.mock.calls[0][1];
@@ -310,6 +317,14 @@ describe('SelectionBar — création de liste ouverte à tout membre d’une org
   });
 });
 
+// Audit 3.9 : la liste reçoit son nom au premier enregistrement.
+async function createNamed(name = 'Week-end en famille') {
+  await userEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+  const dialog = await screen.findByRole('dialog', { name: 'Nommer la liste' });
+  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Nom de la liste' }), name);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Créer la liste' }));
+}
+
 // Revue finale (§listes 2026-09-07) — handleCreateList n'avait aucun catch : un échec restait
 // une rejection non gérée, sans retour visible pour l'utilisateur.
 describe('SelectionBar — création de liste : erreurs et invalidation (revue finale)', () => {
@@ -319,12 +334,25 @@ describe('SelectionBar — création de liste : erreurs et invalidation (revue f
     useSessionStore.setState({ canEditObjects: true, role: 'tourism_agent', orgId: 'org-1', userId: 'user-1' });
   });
 
+  it('demande un nom avant de créer la liste', async () => {
+    jest.mocked(createListFromSelection).mockResolvedValue('id-1');
+    render(<SelectionBar />);
+    await userEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nommer la liste' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Créer la liste' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Donnez un nom à la liste.');
+    expect(createListFromSelection).not.toHaveBeenCalled();
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Nom de la liste' }), '  Week-end en famille ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Créer la liste' }));
+    await waitFor(() => expect(createListFromSelection).toHaveBeenCalledWith('Week-end en famille', ['obj-1']));
+  });
+
   it('un échec de création affiche un message visible (toast), pas de crash silencieux', async () => {
     jest.mocked(createListFromSelection).mockRejectedValue(new Error('réseau indisponible'));
     const errorSpy = jest.spyOn(toast, 'error').mockImplementation(() => '');
     render(<SelectionBar />);
 
-    await userEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+    await createNamed();
 
     await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('réseau indisponible'));
     expect(push).not.toHaveBeenCalled();
@@ -335,7 +363,7 @@ describe('SelectionBar — création de liste : erreurs et invalidation (revue f
     const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
     render(<SelectionBar />);
 
-    await userEvent.click(screen.getByRole('button', { name: /Créer une liste/ }));
+    await createNamed();
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/listes/new-list-id'));
     expect(invalidateSpy).toHaveBeenCalledWith(

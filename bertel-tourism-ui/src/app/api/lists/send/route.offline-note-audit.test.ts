@@ -23,7 +23,7 @@ import { prepareListEmail } from '@/lib/mail.server';
 
 const op = 'd2000000-0000-4000-8000-000000000001';
 const token = 'd2000000-0000-4000-8000-000000000099';
-type Reviewed = { lang: 'fr' | 'en'; name: string; intro: string | null; items: Array<{ object_id: string; note: string | null }> | null };
+type Reviewed = { lang: 'fr' | 'en'; name: string; intro: string | null; items: Array<{ object_id: string; note: string | null }> | null; places?: string[] };
 const reviewedA: Reviewed = { lang: 'fr', name: 'Synthetic', intro: null, items: [{ object_id: 'P1', note: 'NOTE-A-preview' }] };
 
 function request(phase: 'prepare' | 'dispatch', changes: Record<string, unknown> = {}) {
@@ -48,7 +48,7 @@ function fixture(list: Record<string, unknown> = {}) {
     return { sender: { address: 'sender@example.invalid', name: 'Synthetic' }, send: () => mockRelay(html) };
   }) as never);
   const callerRpc = jest.fn(async (name: string) => {
-    if (name === 'get_list') return { data: { ...saved, items: saved.kind === 'dynamic' ? [] : [{ ...current, card: { name: 'Synthetic hotel', type: 'HOT' } }] }, error: null };
+    if (name === 'get_list') return { data: { ...saved, items: saved.kind === 'dynamic' ? (saved.dynamicItems ?? []) : [{ ...current, card: { name: 'Synthetic hotel', type: 'HOT' } }] }, error: null };
     if (name === 'ensure_list_share_link') return { data: { share_token: 'test-token' }, error: null };
     throw new Error('Unexpected caller RPC');
   });
@@ -116,7 +116,8 @@ it('same IDs, note B saved after prepare: dispatch refused before begin_list_ema
   expect(d.status).toBe(409);
   expect(await d.json()).toMatchObject({ error: 'list_review_changed', operationId: op, outcome: 'not_sent' });
   expect(rpc.mock.calls.map(([name]) => name)).toEqual(['prepare_list_email']);
-  expect(callerNames()).toEqual(['get_list', 'ensure_list_share_link', 'get_list']);
+  // La lecture de l'organisme signataire n'a lieu qu'à la préparation, jamais après le refus.
+  expect(callerNames()).toEqual(['get_list', 'ensure_list_share_link', 'current_user_active_org', 'get_list']);
   expect(rendered).toHaveLength(1);
   expect(mockRelay).not.toHaveBeenCalled();
 });
@@ -188,10 +189,61 @@ it('a language reviewed differently from the saved list language is suspended', 
   expect(mockRelay).not.toHaveBeenCalled();
 });
 
-it('dynamic list keeps its resolved scope: only language, title and intro are compared', async () => {
+it('dynamic list keeps its resolved scope: language, title, intro and first places are compared', async () => {
   const { mockRelay } = fixture({ kind: 'dynamic' });
-  const reviewed: Reviewed = { lang: 'fr', name: 'Synthetic', intro: null, items: null };
+  const reviewed: Reviewed = { lang: 'fr', name: 'Synthetic', intro: null, items: null, places: [] };
   expect((await POST(request('prepare', { reviewed, expectedObjectIds: undefined }))).status).toBe(200);
   expect((await POST(request('dispatch', { reviewed, expectedObjectIds: undefined }))).status).toBe(200);
   expect(mockRelay).toHaveBeenCalledTimes(1);
+});
+
+// Audit 3.10 : l’e-mail d’une liste dynamique porte ses quatre premiers lieux. S’ils ont changé
+// depuis l’aperçu, on relit avant tout effet.
+const place = (id: string) => ({ object_id: id, card: { name: `Lieu ${id}`, type: 'HOT' } });
+const dynamicSend = (phase: 'prepare' | 'dispatch', places?: string[]) => POST(request(phase, {
+  reviewed: { lang: 'fr', name: 'Synthetic', intro: null, items: null, ...(places ? { places } : {}) },
+  expectedObjectIds: undefined,
+}));
+
+it.each([
+  ['un lieu remplacé', ['A', 'B', 'X', 'D', 'E']],
+  ['deux lieux permutés', ['B', 'A', 'C', 'D']],
+  ['un lieu retiré', ['A', 'B', 'C']],
+])('dynamic list, %s among the first four: relecture, sans lien, réservation ni relais', async (_, now) => {
+  const { saved, mockRelay, callerNames, rpc } = fixture({ kind: 'dynamic' });
+  saved.dynamicItems = now.map(place);
+  const p = await dynamicSend('prepare', ['A', 'B', 'C', 'D']);
+  expect(p.status).toBe(409);
+  expect(await p.json()).toMatchObject({ error: 'list_review_changed', outcome: 'not_sent',
+    saved: { places: now.slice(0, 4).map((id) => ({ object_id: id, name: `Lieu ${id}` })) } });
+  expect(callerNames()).toEqual(['get_list']);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(mockRelay).not.toHaveBeenCalled();
+});
+
+it('dynamic list: a change after the fourth place does not hold the send', async () => {
+  const { saved, mockRelay } = fixture({ kind: 'dynamic' });
+  saved.dynamicItems = ['A', 'B', 'C', 'D', 'Z'].map(place);
+  expect((await dynamicSend('prepare', ['A', 'B', 'C', 'D'])).status).toBe(200);
+  expect((await dynamicSend('dispatch', ['A', 'B', 'C', 'D'])).status).toBe(200);
+  expect(mockRelay).toHaveBeenCalledTimes(1);
+});
+
+it('dynamic list: a change between prepare and dispatch is refused before begin_list_email', async () => {
+  const { saved, mockRelay, rpc } = fixture({ kind: 'dynamic' });
+  saved.dynamicItems = ['A', 'B'].map(place);
+  expect((await dynamicSend('prepare', ['A', 'B'])).status).toBe(200);
+  saved.dynamicItems = ['A', 'C'].map(place);
+  expect((await dynamicSend('dispatch', ['A', 'B'])).status).toBe(409);
+  expect(rpc.mock.calls.map(([name]) => name)).toEqual(['prepare_list_email']);
+  expect(mockRelay).not.toHaveBeenCalled();
+});
+
+it('dynamic list without the previewed places: refused with no effect', async () => {
+  const { mockRelay, callerNames } = fixture({ kind: 'dynamic' });
+  const p = await dynamicSend('prepare');
+  expect(p.status).toBe(400);
+  expect(await p.json()).toMatchObject({ error: 'bad_request', reason: 'review_witness_required' });
+  expect(callerNames()).toEqual(['get_list']);
+  expect(mockRelay).not.toHaveBeenCalled();
 });

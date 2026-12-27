@@ -129,6 +129,32 @@ beforeEach(() => {
 });
 
 describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
+  it('sur téléphone, les filtres se replient derrière « Filtres » sans perdre le choix (audit 3.7)', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = (query) => ({ ...original(query), matches: query === '(max-width: 640px)' });
+    try {
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      const trigger = screen.getByRole('button', { name: 'Filtres' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByLabelText('Filtrer par personne')).not.toBeVisible();
+      expect(screen.getByRole('button', { name: /Nouvelle tâche/ })).toBeVisible();
+      fireEvent.click(trigger);
+      showEveryone();
+      expect(screen.getByLabelText('Filtrer par personne')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'Voir les résultats' }));
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAccessibleName('Filtres (1)');
+      expect(screen.getByText('Tâche de Luc')).toBeInTheDocument();
+      fireEvent.click(trigger);
+      fireEvent.keyDown(screen.getByLabelText('Filtrer par personne'), { key: 'Escape' });
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it('répartit les tâches en 3 colonnes par statut réel (À faire / En cours / Terminées)', async () => {
     renderTaches();
     await screen.findByText('Rappeler le directeur');
@@ -403,7 +429,9 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
       // …et pourtant la sans-échéance reste là. C'est exactement ce que l'utilisateur lisait
       // comme « le filtre ne fait rien sur la colonne À faire ».
       expect(screen.getByText('Préparer la convention')).toBeInTheDocument();
-      expect(screen.queryByText('Rappeler le directeur')).not.toBeInTheDocument();
+      expect(screen.queryByText('Tâche lointaine')).not.toBeInTheDocument();
+      // Seule exception : un retard ouvert ne disparaît pas avec les dates.
+      expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
     });
 
     it('bascule sur Création : la colonne « À faire » réagit enfin à la période', async () => {
@@ -450,6 +478,36 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
     });
     const signal = () => screen.queryByRole('region', { name: 'Retards hors période' });
 
+    it('un retard se lit en jours calendaires, la date restant lisible', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-08-20T10:00:00'));
+      try {
+        crmMock.listCrmTasks.mockResolvedValue([
+          late('a', { dueAt: '2026-08-08T23:00:00' }),
+          late('b', { dueAt: '2026-08-19T08:00:00' }),
+        ]);
+        renderTaches();
+        await screen.findByText('Retard a');
+        const card = (title: string) => within(screen.getByText(title).closest('.ticket') as HTMLElement);
+        expect(card('Retard a').getByText('En retard de 12 jours')).toBeInTheDocument();
+        expect(card('Retard a').getByText('(échéance le 08/08/2026)')).toBeInTheDocument();
+        expect(card('Retard b').getByText('En retard de 1 jour')).toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('une colonne vidée par les filtres le dit ; une colonne sans tâche reste « Aucune tâche. »', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([
+        late('mine', { dueAt: iso(0) }),
+        late('luc', { status: 'in_progress', assignees: [LUC], dueAt: iso(0) }),
+      ]);
+      renderTaches();
+      await screen.findByText('Retard mine');
+      const column = (name: string) => within(screen.getByRole('region', { name }));
+      expect(column('En cours').getByText('Aucune avec ces filtres')).toBeInTheDocument();
+      expect(column('Terminées').getByText('Aucune tâche.')).toBeInTheDocument();
+    });
+
     it('compte les seules tâches ouvertes de la personne, jamais les sans-échéance', async () => {
       crmMock.listCrmTasks.mockResolvedValue([
         ...tasks,
@@ -464,16 +522,23 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
       renderTaches();
       await screen.findByText('Rappeler le directeur');
       expect(within(signal()!).getByText('2 retards hors période')).toBeInTheDocument();
-      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
+      // Un retard ouvert reste à l'écran, dans sa colonne, avec les tâches de la période.
+      const column = (name: string) => within(screen.getByRole('region', { name }));
+      expect(column('À faire').getByText('Retard a')).toBeInTheDocument();
+      expect(column('En cours').getByText('Retard b')).toBeInTheDocument();
+      for (const hidden of ['Retard fait', 'Retard annule', 'Retard bloque', 'Retard luc']) {
+        expect(screen.queryByText(hidden)).not.toBeInTheDocument();
+      }
+      expect(signal()).toHaveTextContent('Affichés avec la période');
     });
 
-    it('montre les retards à la demande puis restaure la période et le focus reste sur le bouton', async () => {
+    it('isole les retards à la demande puis revient à la période, le focus reste sur le bouton', async () => {
       crmMock.listCrmTasks.mockResolvedValue([...tasks, late('a'), late('b')]);
       renderTaches();
       await screen.findByText('Rappeler le directeur');
       const from = (screen.getByLabelText('Échéance à partir du') as HTMLInputElement).value;
 
-      await userEvent.click(screen.getByRole('button', { name: 'Voir les 2 retards hors période' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Voir seulement les 2 retards hors période' }));
       expect(screen.getByText('Retard a')).toBeInTheDocument();
       expect(screen.queryByText('Rappeler le directeur')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Échéance à partir du')).toHaveValue(from);
@@ -482,8 +547,41 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
       expect(back).toHaveFocus();
       await userEvent.keyboard('{Enter}');
       expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
-      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Voir les 2 retards hors période' })).toHaveFocus();
+      expect(screen.getByText('Retard a')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Voir seulement les 2 retards hors période' })).toHaveFocus();
+    });
+
+    it('compte les tâches affichées sur le total, nomme les filtres et « Tout afficher » les lève', async () => {
+      crmMock.listCrmTasks.mockResolvedValue([...tasks, late('annule', { status: 'canceled' })]);
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      // Ouvertes : task-late, task-doing, task-later (affichées) + task-loin, task-autre (cachées).
+      const summary = screen.getByRole('region', { name: 'Filtres actifs' });
+      expect(summary).toHaveTextContent('3 tâches à traiter affichées sur 5');
+      expect(summary).toHaveTextContent('Filtres : moi');
+      expect(summary).toHaveTextContent('Période sur l’échéance');
+
+      await userEvent.click(within(summary).getByRole('button', { name: 'Tout afficher' }));
+      expect(screen.getByText('Tâche de Luc')).toBeInTheDocument();
+      expect(screen.getByText('Tâche lointaine')).toBeInTheDocument();
+      expect(screen.getByLabelText('Filtrer par personne')).toHaveValue('__all__');
+      expect(screen.getByLabelText('Échéance à partir du')).toHaveValue('');
+      // Plus rien de caché : le résumé disparaît et le focus ne se perd pas.
+      expect(screen.queryByRole('region', { name: 'Filtres actifs' })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Filtrer par personne')).toHaveFocus();
+      // Rien n'est relu : « Tout afficher » ne montre que ce que la personne avait déjà le droit de lire.
+      expect(crmMock.listCrmTasks).toHaveBeenCalledTimes(1);
+    });
+
+    it('nomme la personne filtrée et les tâches sans échéance masquées', async () => {
+      renderTaches();
+      await screen.findByText('Rappeler le directeur');
+      fireEvent.change(screen.getByLabelText('Filtrer par personne'), { target: { value: JEAN.userId } });
+      fireEvent.click(screen.getByLabelText('Inclure sans échéance'));
+      const summary = screen.getByRole('region', { name: 'Filtres actifs' });
+      expect(summary).toHaveTextContent('1 tâche à traiter affichée sur 5');
+      expect(summary).toHaveTextContent('Filtres : Jean P.');
+      expect(summary).toHaveTextContent('sans échéance masquées');
     });
 
     it('aucun retard caché : aucun signal', async () => {
@@ -518,7 +616,7 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
       renderTaches();
       await screen.findByLabelText('La période porte sur');
       fireEvent.click(screen.getByLabelText('Inclure sans échéance'));
-      await userEvent.click(await screen.findByRole('button', { name: 'Voir les retards identifiés (1)' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Voir seulement les retards identifiés (1)' }));
       expect(screen.getByText('1 identifié · total indisponible')).toBeInTheDocument();
 
       crmMock.listCrmTasks.mockResolvedValue([{ ...known, status: 'done' }, unreadable]);
@@ -541,20 +639,22 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
       renderTaches();
       await screen.findByText('Rappeler le directeur');
       expect(screen.queryByText(/annulée\(s\)/)).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Voir seulement le retard hors période' }));
       fireEvent.change(screen.getByLabelText('Filtrer par personne'), { target: { value: LUC.userId } });
 
+      // Retour à la période, dans le périmètre de Luc : son retard reste visible, pas celui de Marie.
       expect(screen.getByText('Tâche de Luc')).toBeInTheDocument();
-      expect(screen.queryByText('Retard luc')).not.toBeInTheDocument();
+      expect(screen.getByText('Retard luc')).toBeInTheDocument();
+      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
       expect(screen.getByText('1 annulée(s)/bloquée(s)')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Voir le retard hors période' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Voir seulement le retard hors période' })).toBeInTheDocument();
     });
 
     it('lecture seule : consultation et retour possibles, écritures désactivées', async () => {
       crmMock.listCrmTasks.mockResolvedValue([...tasks, late('a')]);
       renderTaches({ canWrite: false });
       await screen.findByText('Rappeler le directeur');
-      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Voir seulement le retard hors période' }));
       expect(screen.getByRole('button', { name: 'Avancer « Retard a »' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Modifier « Retard a »' })).toBeDisabled();
       await userEvent.click(screen.getByRole('button', { name: 'Revenir à la période' }));
@@ -566,13 +666,13 @@ describe('CrmTaches (§61 — kanban Tâches & relances)', () => {
       renderTaches();
       await screen.findByText('Rappeler le directeur');
       const from = (screen.getByLabelText('Échéance à partir du') as HTMLInputElement).value;
-      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Voir seulement le retard hors période' }));
       setBasis('created');
 
       expect(screen.getByText('Rappeler le directeur')).toBeInTheDocument();
-      expect(screen.queryByText('Retard a')).not.toBeInTheDocument();
+      expect(screen.getByText('Retard a')).toBeInTheDocument();
       expect(screen.getByLabelText('Création à partir du')).toHaveValue(from);
-      await userEvent.click(screen.getByRole('button', { name: 'Voir le retard hors période de création' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Voir seulement le retard hors période de création' }));
       expect(screen.getByRole('button', { name: 'Revenir à la période de création' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
       expect(screen.getByLabelText('Échéance à partir du')).toHaveValue(from);

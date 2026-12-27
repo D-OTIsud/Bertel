@@ -9,8 +9,9 @@ import { prepareListEmail, MailDeliveryError, MailNotConfiguredError } from '@/l
 import { resolveSmtpConfig } from '@/lib/smtp-settings.server';
 import { manualListEmailAdmissionEnabled } from '@/lib/list-email-admission.server';
 import { listEmailMailbox } from '@/lib/list-email-mailbox';
-import { renderListEmailHtml, listEmailSubject, type ListEmailItem } from '@/emails/ListEmail';
-import { ACCENT_INK, typeLabel } from '@/features/lists/type-meta';
+import { renderListEmailHtml, listEmailSubject } from '@/emails/ListEmail';
+import { signingPublisher } from '@/features/lists/list-publisher';
+import { buildListEmailData, LIST_EMAIL_MAX_PLACES, type ListEmailPlace } from '@/emails/list-email-data';
 
 // Envoi d'une liste par e-mail MÉTIER (relais Google par IP du VPS). Modèle sécurité = upload média
 // (§59) : JWT appelant → get_list + ensure_list_share_link DEFINER auto-autorisent (en tant
@@ -21,12 +22,21 @@ import { ACCENT_INK, typeLabel } from '@/features/lists/type-meta';
 export const runtime = 'nodejs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_ITEMS = 4; // n'embarquer que les premières fiches ; le reste via « sélection complète »
 
 type Rec = Record<string, unknown>;
 const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const nstr = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+
+async function readActiveOrg(client: ReturnType<typeof createCallerClient>): Promise<{ orgId: string | null; orgName: string | null }> {
+  try {
+    const { data, error } = await client.schema('api').rpc('current_user_active_org');
+    const row = error ? null : asRec(Array.isArray(data) ? data[0] : data);
+    return { orgId: nstr(row?.org_id), orgName: nstr(row?.org_name) };
+  } catch {
+    return { orgId: null, orgName: null };
+  }
+}
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const server = getServerSupabaseClient();
@@ -158,7 +168,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const rawItems = Array.isArray(list.items) ? list.items : [];
   const renderedNote = (raw: unknown) => { const it = asRec(raw) ?? {}; return lang === 'en' ? nstr(it.note_en) : nstr(it.note_fr); };
   const isDynamic = list.kind === 'dynamic';
-  if (!reviewed || (isDynamic ? reviewed.items !== null : reviewed.items === null)) {
+  if (!reviewed || (isDynamic ? reviewed.items !== null || reviewed.places === null : reviewed.items === null)) {
     return NextResponse.json({ error: 'bad_request', reason: 'review_witness_required', operationId, outcome: 'not_sent' },
       { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
@@ -177,6 +187,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return [{ object_id: item.objectId, name: nstr(card?.name), note }];
   });
   if (changedNotes.length > 0) savedVersion.items = changedNotes;
+  // Une liste dynamique est réévaluée à chaque lecture : si ses premiers lieux, ceux que porte
+  // l'e-mail, ne sont plus ceux de l'aperçu, on relit avant tout effet (audit 3.10).
+  const shown = reviewed.places;
+  if (shown) {
+    const first = rawItems.slice(0, LIST_EMAIL_MAX_PLACES).map((raw) => asRec(raw) ?? {});
+    if (first.length !== shown.length || first.some((item, index) => item.object_id !== shown[index])) {
+      savedVersion.places = first.map((item) => ({ object_id: str(item.object_id), name: nstr(asRec(item.card)?.name) }));
+    }
+  }
   if (Object.keys(savedVersion).length > 0) {
     // Distinct from list_items_changed: same selection, different reviewed text.
     // The saved values are returned to this authorized caller only, never logged.
@@ -200,14 +219,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const publicUrl = `${origin}/l/${token}`;
 
   // 6. Données e-mail (langue de la liste) — mêmes valeurs que celles comparées au témoin (4b).
-  const items: ListEmailItem[] = rawItems.slice(0, MAX_ITEMS).map((raw) => {
+  const places: ListEmailPlace[] = rawItems.map((raw) => {
     const it = asRec(raw) ?? {};
     const card = asRec(it.card) ?? {};
     const loc = asRec(card.location);
     const contacts = asRec(it.contacts);
     return {
-      name: str(card.name) || str(it.object_id),
-      typeLabel: typeLabel(str(card.type), lang),
+      objectId: str(it.object_id),
+      name: str(card.name),
+      type: str(card.type),
       city: loc ? nstr(loc.city) : null,
       image: nstr(card.image),
       note: renderedNote(it),
@@ -223,20 +243,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const advisorEmail = nstr(userData.user.email);
   const advisorAvatarUrl = nstr(asRec(profData)?.avatar_url);
 
-  const html = renderListEmailHtml({
+  // Signature : l'organisme connecté, pour ses propres listes seulement (même règle que l'aperçu).
+  // Lecture impossible : aucun organisme n'est nommé.
+  const activeOrg = await readActiveOrg(asCaller);
+
+  const html = renderListEmailHtml(buildListEmailData({
     name,
     intro,
     advisorName,
     advisorEmail,
     advisorAvatarUrl,
+    publisher: signingPublisher(nstr(list.org_object_id), activeOrg),
     publicUrl,
-    accentInk: ACCENT_INK[str(list.accent)] ?? ACCENT_INK.teal,
+    accent: str(list.accent),
     lang,
-    // Même repli que le hero web : à défaut de cover_url, la photo du premier lieu embarqué.
-    coverUrl: nstr(list.cover_url) ?? items.find((it) => it.image)?.image ?? null,
-    items,
-    totalCount: rawItems.length,
-  });
+    coverUrl: nstr(list.cover_url),
+    places,
+  }));
 
   // Freeze exactly what is submitted, including the configured From identity. Hashes are
   // pseudonymous receipts, not aggregate measurement or a promise of SMTP exactly-once.
@@ -354,16 +377,27 @@ interface ReviewedVersion {
   intro: string | null;
   /** Static list: complete ordered selection with the note in the list language. Dynamic: null. */
   items: Array<{ objectId: string; note: string | null }> | null;
+  /** Dynamic list: ids of the first places the preview shows. Static: null. */
+  places: string[] | null;
 }
 const exactKeys = (rec: Rec, keys: string) => Object.keys(rec).sort().join(',') === keys;
+/** Premiers lieux d'une liste dynamique montrés par l'aperçu : identifiants distincts, dans l'ordre. */
+function parsePlaces(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > LIST_EMAIL_MAX_PLACES
+    || value.some((id) => typeof id !== 'string' || !id.trim()) || new Set(value).size !== value.length) return null;
+  return value as string[];
+}
 /** Strict shape; empty texts are normalized like the renderer (`nstr`). Invalid ⇒ null. */
 function parseReviewed(value: unknown): ReviewedVersion | null {
   const rec = asRec(value);
-  if (!rec || !exactKeys(rec, 'intro,items,lang,name')) return null;
+  if (!rec || !(exactKeys(rec, 'intro,items,lang,name') || exactKeys(rec, 'intro,items,lang,name,places'))) return null;
   const { name, intro, items } = rec;
   const lang = rec.lang === 'fr' ? 'fr' : rec.lang === 'en' ? 'en' : null;
   if (!lang || typeof name !== 'string' || (intro !== null && typeof intro !== 'string')) return null;
-  if (items === null) return { lang, name, intro: nstr(intro), items: null };
+  // `places` n'accompagne qu'une liste dynamique (items: null).
+  const places = rec.places === undefined ? null : parsePlaces(rec.places);
+  if (rec.places !== undefined && (places === null || items !== null)) return null;
+  if (items === null) return { lang, name, intro: nstr(intro), items: null, places };
   if (!Array.isArray(items)) return null;
   const seen = new Set<string>();
   const parsed: Array<{ objectId: string; note: string | null }> = [];
@@ -375,7 +409,7 @@ function parseReviewed(value: unknown): ReviewedVersion | null {
     seen.add(objectId);
     parsed.push({ objectId, note: nstr(note) });
   }
-  return { lang, name, intro: nstr(intro), items: parsed };
+  return { lang, name, intro: nstr(intro), items: parsed, places: null };
 }
 
 function protectionUnavailable(): NextResponse {

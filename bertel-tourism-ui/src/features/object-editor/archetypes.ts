@@ -21,7 +21,7 @@
 export type ArchetypeCode = 'HEB' | 'RES' | 'ASC' | 'ITI' | 'VIS' | 'SRV' | 'FMA';
 
 export type DetailAccentClass =
-  | 'acc-teal' | 'acc-orange' | 'acc-blue' | 'acc-green' | 'acc-plum' | 'acc-rust';
+  | 'acc-heb' | 'acc-res' | 'acc-asc' | 'acc-iti' | 'acc-fma' | 'acc-vis' | 'acc-srv';
 
 export interface ArchetypeMeta {
   archetype: ArchetypeCode;
@@ -58,7 +58,7 @@ export const TYPE_LABEL: Record<string, string> = {
 
 const HEB_ARCHETYPE: ArchetypeMeta = {
   archetype: 'HEB',
-  accent: 'acc-teal',
+  accent: 'acc-heb',
   codeName: 'Hébergement',
   family: 'Hôtel · Gîtes, meublés & chambres d’hôtes · Camping · Résidence',
   covers: 'HOT · HPA · HLO · CAMP · RVA',
@@ -66,7 +66,7 @@ const HEB_ARCHETYPE: ArchetypeMeta = {
 
 const RES_ARCHETYPE: ArchetypeMeta = {
   archetype: 'RES',
-  accent: 'acc-orange',
+  accent: 'acc-res',
   codeName: 'Restaurant',
   family: 'Restauration · Bar · Snack',
   covers: 'RES',
@@ -74,7 +74,7 @@ const RES_ARCHETYPE: ArchetypeMeta = {
 
 const ASC_ARCHETYPE: ArchetypeMeta = {
   archetype: 'ASC',
-  accent: 'acc-blue',
+  accent: 'acc-asc',
   codeName: 'Activité sportive & culturelle',
   family: 'Activité encadrée · Stage · Initiation',
   covers: 'ASC · ACT',
@@ -82,7 +82,7 @@ const ASC_ARCHETYPE: ArchetypeMeta = {
 
 const ITI_ARCHETYPE: ArchetypeMeta = {
   archetype: 'ITI',
-  accent: 'acc-green',
+  accent: 'acc-iti',
   codeName: 'Itinéraire',
   family: 'Randonnée · Trail · VTT · Boucle',
   covers: 'ITI',
@@ -90,7 +90,7 @@ const ITI_ARCHETYPE: ArchetypeMeta = {
 
 const FMA_ARCHETYPE: ArchetypeMeta = {
   archetype: 'FMA',
-  accent: 'acc-orange', // reuses the RES palette — no new CSS accent class required
+  accent: 'acc-fma',
   codeName: 'Fête & manifestation',
   family: 'Événement · Animation · Manifestation',
   covers: 'FMA',
@@ -98,7 +98,7 @@ const FMA_ARCHETYPE: ArchetypeMeta = {
 
 const VIS_ARCHETYPE: ArchetypeMeta = {
   archetype: 'VIS',
-  accent: 'acc-plum',
+  accent: 'acc-vis',
   codeName: 'Site & visite',
   family: 'Patrimoine · Loisir · Site naturel · Producteur',
   covers: 'LOI · PCU · PNA · PRD',
@@ -106,7 +106,7 @@ const VIS_ARCHETYPE: ArchetypeMeta = {
 
 const SRV_ARCHETYPE: ArchetypeMeta = {
   archetype: 'SRV',
-  accent: 'acc-rust',
+  accent: 'acc-srv',
   codeName: 'Service & commerce',
   family: 'OT · Commerce · Service · Service public',
   covers: 'PSV · VIL · COM · SPU',

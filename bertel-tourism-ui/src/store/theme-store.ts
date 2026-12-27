@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { env } from '../lib/env';
 import { coerceThemeSettings, defaultThemeSettings, type ThemeSettings } from '../lib/theme';
+
+// La démo représente l’OTi du Sud et ne charge pas de thème depuis le serveur.
+const initialTheme = env.demoMode ? { ...defaultThemeSettings, primaryColor: '#0F6885' } : defaultThemeSettings;
 
 interface ThemeState {
   theme: ThemeSettings;
@@ -11,7 +15,7 @@ interface ThemeState {
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
-      theme: defaultThemeSettings,
+      theme: initialTheme,
       setTheme: (nextTheme) =>
         set((state) => ({
           theme: coerceThemeSettings({
@@ -19,7 +23,7 @@ export const useThemeStore = create<ThemeState>()(
             ...nextTheme,
           }),
         })),
-      resetTheme: () => set({ theme: defaultThemeSettings }),
+      resetTheme: () => set({ theme: initialTheme }),
     }),
     {
       name: 'bertel-theme-store-v2',
@@ -29,7 +33,7 @@ export const useThemeStore = create<ThemeState>()(
         return {
           ...current,
           ...persistedState,
-          theme: coerceThemeSettings(persistedState.theme),
+          theme: coerceThemeSettings({ primaryColor: initialTheme.primaryColor, ...persistedState.theme }),
         };
       },
     },

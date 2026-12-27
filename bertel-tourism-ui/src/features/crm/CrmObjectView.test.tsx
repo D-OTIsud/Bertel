@@ -6,6 +6,13 @@ import type { ObjectCrmSnapshot } from '../../services/crm';
 import { mockCrmDirectory } from '../../data/mock';
 import { pickerListbox } from '../../components/ui/pickers/pickers.test-utils';
 
+/** Ouvre les menus « Plus » fermés de la zone avant d'y chercher une action. */
+function openMore(scope: HTMLElement = document.body) {
+  within(scope).getAllByRole('button', { name: /^plus d’actions/i })
+    .filter((toggle) => toggle.getAttribute('aria-expanded') !== 'true')
+    .forEach((toggle) => fireEvent.click(toggle));
+}
+
 jest.mock('../../services/crm');
 
 const crmMock = crm as jest.Mocked<typeof crm>;
@@ -256,6 +263,7 @@ describe('CrmObjectView (§61 — vue établissement)', () => {
     renderView();
     const card = (await screen.findByText('Tarifs validés.')).closest('.tl-card') as HTMLElement;
     const actionsBar = card.querySelector('.tl-actions') as HTMLElement;
+    openMore(actionsBar);
     fireEvent.click(within(actionsBar).getByRole('button', { name: /^modifier$/i }));
     fireEvent.change(within(card).getByLabelText('Modifier le commentaire'), { target: { value: 'Tarifs revus.' } });
     fireEvent.click(within(card).getByRole('button', { name: /enregistrer/i }));
@@ -269,6 +277,7 @@ describe('CrmObjectView (§61 — vue établissement)', () => {
   it('Supprimer une réponse → confirm puis deleteCrmInteraction(replyId)', async () => {
     renderView();
     const reply = (await screen.findByText('Tarifs intégrés dans la fiche.')).closest('.tl-reply') as HTMLElement;
+    openMore(reply);
     fireEvent.click(within(reply).getByRole('button', { name: /^supprimer$/i }));
     fireEvent.click(within(reply).getByRole('button', { name: /^oui$/i }));
     await waitFor(() => expect(crmMock.deleteCrmInteraction).toHaveBeenCalledWith('i1-r1'));
@@ -282,6 +291,7 @@ describe('CrmObjectView — créer une tâche depuis une demande', () => {
   it('les cartes portent l’établissement de la vue (l’action n’est donc pas désactivée ici)', async () => {
     renderView();
     await screen.findByText('Appel tarifs');
+    openMore();
     const button = screen.getAllByRole('button', { name: /créer une tâche/i })[0];
     expect(button).toBeEnabled();
   });
@@ -289,6 +299,7 @@ describe('CrmObjectView — créer une tâche depuis une demande', () => {
   it('crée la tâche liée : établissement imposé (lecture seule) + relatedInteractionId', async () => {
     renderView();
     await screen.findByText('Appel tarifs');
+    openMore();
     fireEvent.click(screen.getAllByRole('button', { name: /créer une tâche/i })[0]);
 
     const dialog = await screen.findByRole('dialog', { name: /nouvelle tâche liée à la demande/i });
@@ -311,6 +322,7 @@ describe('CrmObjectView — créer une tâche depuis une demande', () => {
   it('reprend l’acteur de la demande quand elle en a un', async () => {
     renderView();
     await screen.findByText('Appel tarifs');
+    openMore();
     fireEvent.click(screen.getAllByRole('button', { name: /créer une tâche/i })[0]);
     const dialog = await screen.findByRole('dialog', { name: /nouvelle tâche liée/i });
     fireEvent.change(within(dialog).getByLabelText('Titre de la tâche'), { target: { value: 'Relancer' } });
@@ -326,6 +338,7 @@ describe('CrmObjectView — créer une tâche depuis une demande', () => {
   it('demande sans acteur : aucune clé actorId dans le payload', async () => {
     renderView();
     await screen.findByText('Adhésion 2026');
+    openMore();
     const cards = screen.getAllByRole('button', { name: /créer une tâche/i });
     fireEvent.click(cards[cards.length - 1]);
     const dialog = await screen.findByRole('dialog', { name: /nouvelle tâche liée/i });
@@ -340,6 +353,7 @@ describe('CrmObjectView — créer une tâche depuis une demande', () => {
   it('lecture seule : le bouton est désactivé avec sa raison', async () => {
     renderView({ canWrite: false });
     await screen.findByText('Appel tarifs');
+    openMore();
     expect(screen.getAllByRole('button', { name: /créer une tâche/i })[0]).toBeDisabled();
   });
 });

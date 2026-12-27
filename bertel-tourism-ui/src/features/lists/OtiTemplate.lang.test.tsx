@@ -37,12 +37,12 @@ describe.each(['fr', 'en'] as const)('Liste bilingue %s', (lang) => {
     expect(text('.oti-eyebrow')).toEqual(labels.map(label => label.toUpperCase()));
     expect(text('.oti-chip')).toEqual(template === 'grille' ? labels : []);
     expect(text('.oti-hero__meta .mi')[1]).toBe([...new Set(labels)].join(' · '));
-    expect(container.querySelector('.oti-eyebrow.hue-gold .lucide-building-2')).toBeInTheDocument();
+    expect(container.querySelector('.oti-eyebrow.hue-srv .lucide-building-2')).toBeInTheDocument();
     rerender(
       <OtiTemplate template={template} lang={lang} accent="teal" name="Découvertes"
         items={itemsToOtiPois(cards, lang)} showMap={false} narrow staticMap />,
     );
     expect(text('.oti-eyebrow')).toEqual(['NATURE', 'NATURE', 'PSV', 'VIL', 'NATURE', labels[5].toUpperCase(), 'XYZ']);
-    expect(container.querySelector('.oti-eyebrow.hue-gold .lucide-tree-pine')).toBeInTheDocument();
+    expect(container.querySelector('.oti-eyebrow.hue-srv .lucide-tree-pine')).toBeInTheDocument();
   });
 });

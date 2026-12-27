@@ -14,7 +14,8 @@ const LATIN_FONT_PRELOADS = [
 ];
 
 export const metadata: Metadata = {
-  title: 'Bertel | Gouvernance touristique',
+  // Chaque écran nomme son onglet (« CRM · Bertel »).
+  title: { default: 'Bertel | Gouvernance touristique', template: '%s · Bertel' },
   description: 'Plateforme de gestion touristique et CRM collaborative.',
 };
 

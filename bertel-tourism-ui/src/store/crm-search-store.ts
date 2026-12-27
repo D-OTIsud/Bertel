@@ -1,6 +1,5 @@
-// Recherche acteurs du CRM (demande PO 2026-07-27) — état PARTAGÉ entre la TopBar (qui possède
-// le champ) et l'annuaire (qui consomme le terme). Il faut un store parce que la TopBar vit hors
-// de l'arbre de /crm.
+// Recherche acteurs du CRM (demande PO 2026-07-27) — état partagé entre le champ (PageSearch) et
+// l'annuaire qui consomme le terme. Un store la conserve aussi d'un onglet ou d'une fiche à l'autre.
 //
 // DÉLIBÉRÉMENT SÉPARÉ de l'explorer-store : écrire la recherche CRM dans `common.search`
 // polluerait la recherche Explorer, qui est justement conservée au retour sur l'Explorer.

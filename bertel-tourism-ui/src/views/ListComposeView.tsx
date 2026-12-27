@@ -1,8 +1,8 @@
 'use client';
 
 // Module Listes — composition d'une liste (éditeur à gauche + aperçu brandé live à droite).
-// Lecture/écriture via les RPC DEFINER. L'aperçu utilise OtiTemplate (le MÊME rendu que la
-// page publique), dans le canal choisi (email étroit / PDF A4 / lien web) et la langue choisie.
+// Lecture/écriture via les RPC DEFINER. Aperçu : en « E-mail », le courriel réellement envoyé
+// (même rendu que /api/lists/send) ; en PDF et page web, OtiTemplate (le rendu de la page publique).
 import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { createPortal } from 'react-dom';
@@ -11,12 +11,14 @@ import { useRouter } from 'next/navigation';
 import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  AtSign,
   Camera,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Copy as CopyListIcon,
+  FileText,
   Globe,
   GripVertical,
   Link2,
@@ -27,13 +29,20 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Send,
+  Share2,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
 import OtiTemplate, { itemsToOtiPois } from '@/features/lists/OtiTemplate';
-import type { OtiMapSnapshot } from '@/features/lists/oti-map-utils';
+import { printFooterRule, signingPublisher } from '@/features/lists/list-publisher';
+import { locatedPois, type OtiMapSnapshot } from '@/features/lists/oti-map-utils';
+import OtiMapRecapLazy from '@/features/lists/OtiMapRecapLazy';
 import ChannelFrame from '@/features/lists/ChannelFrame';
+import EmailPreview from '@/features/lists/EmailPreview';
+import { renderListEmailHtml } from '@/emails/ListEmail';
+import { buildListEmailData, LIST_EMAIL_MAX_PLACES } from '@/emails/list-email-data';
 import {
   buildDraftMetaPatch,
   buildLanguageSwitchPatch,
@@ -71,6 +80,7 @@ import {
   reviewListFeature,
   sendListByEmail,
   ListEmailReviewChangedError,
+  LIST_EMAIL_PLACES_LABEL,
   ListEmailUnknownError,
   LIST_EMAIL_RESEND_CONFIRMATION,
   listEmailReviewedVersion,
@@ -110,6 +120,8 @@ const LOST_EDIT = 'Vos droits d’édition ont changé. Vos modifications resten
 /** Reprend la consigne existante de relecture (« Relisez…, puis cliquez sur « Envoyer »… »). */
 const sendLanguagePreviewNotice = (lang: 'fr' | 'en') =>
   `Aperçu affiché en ${lang === 'en' ? 'anglais' : 'français'}, la langue d’envoi de cette liste. Relisez-le, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.`;
+const PREVIEW_UPDATED_NOTICE =
+  'L’aperçu a été actualisé après l’enregistrement. Relisez-le, puis cliquez de nouveau sur « Envoyer ». Rien n’a été envoyé.';
 
 /**
  * `get_list` autorise un admin à LIRE une proposition en attente pour l'examiner — cette lecture
@@ -119,23 +131,22 @@ const sendLanguagePreviewNotice = (lang: 'fr' | 'en') =>
 const PROPOSAL_REVIEW_ONLY_TITLE =
   "Cette liste est une proposition en cours d'examen : l'impression, l'envoi, le partage et la duplication seront disponibles si elle est acceptée à la une.";
 
+/** Choix de la feuille « Partager » et de la section « Autres actions » du téléphone. */
+const SHEET_ACTION = 'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40';
+
 /**
- * Bouton « E-mails » de la barre d'en-tête. Passe le `listId`, JAMAIS les ids
+ * « Copier les adresses » des établissements de la liste. Passe le `listId`, JAMAIS les ids
  * résolus par la page : une liste dynamique est plafonnée à 200 côté page, et
  * l'export doit pouvoir en résoudre 2 000 (§211).
  */
-export function ListComposeEmailsButton({ listId, mobile }: { listId: string; mobile?: boolean }) {
+export function ListComposeEmailsButton({ listId }: { listId: string }) {
   const canEditObjects = useSessionStore((state) => state.canEditObjects);
   const [open, setOpen] = useState(false);
   if (!canEditObjects) return null;
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5"
-      >
-        <Mail className="h-4 w-4" /> {mobile ? 'E-mails des établissements' : 'E-mails'}
+      <button type="button" onClick={() => setOpen(true)} className={SHEET_ACTION}>
+        <AtSign className="h-4 w-4" /> Copier les adresses e-mail
       </button>
       <CopyEmailsModal listId={listId} open={open} onOpenChange={setOpen} />
     </>
@@ -150,6 +161,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const userAvatarUrl = useSessionStore((s) => s.avatarUrl);
   const userId = useSessionStore((s) => s.userId);
   const orgId = useSessionStore((s) => s.orgId);
+  const orgName = useSessionStore((s) => s.orgName);
   const serviceAvailability = useServiceAvailability();
 
   // Clés PARTAGÉES avec ListsManageView (services/lists.ts:listsQueryKeys) — un changement de
@@ -177,12 +189,12 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const [items, setItems] = useState<ObjectListItem[]>([]);
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [partagerOpen, setPartagerOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [template, setTemplate] = useState<ListTemplate>('carnet');
   const mobile = useMediaQuery('(width < 64rem)');
   const [panel, setPanel] = useState<'compose' | 'preview'>('compose');
   const previewHeading = useRef<HTMLHeadingElement>(null);
-  const sendHeading = useRef<HTMLHeadingElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const errors = useRef<HTMLDivElement>(null);
   const [channel, setChannel] = useState<Channel>('email');
@@ -207,13 +219,14 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const [drag, setDrag] = useState<{ from: number | null; over: number | null }>({ from: null, over: null });
   const [addQuery, setAddQuery] = useState('');
   const [error, setErrorMessage] = useState<string | { identity: string; message: string } | null>(null);
-  const [sendNotice, setSendNotice] = useState<{ tone: 'success' | 'warning'; message: string } | null>(null);
+  const [sendNotice, setSendNotice] = useState<{ tone: 'success' | 'info' | 'warning'; message: string } | null>(null);
   // « Envoi suspendu » : certain refusal (nothing sent). Bound to the identity that
   // received it, so another account/list never sees these saved texts.
-  const [reviewConflict, setReviewConflict] = useState<{ identity: string; onlyNotes: boolean; differences: ListEmailReviewDifference[] } | null>(null);
+  const [reviewConflict, setReviewConflict] = useState<{ identity: string; onlyNotes: boolean; placesChanged: boolean; differences: ListEmailReviewDifference[] } | null>(null);
   const [rereading, setRereading] = useState(false);
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const sendButtonRef = useRef<HTMLButtonElement | null>(null);
+  const partagerRef = useRef<HTMLButtonElement | null>(null);
   const focusSendAfterRereadRef = useRef(false);
   const retryReviewRef = useRef<HTMLButtonElement | null>(null);
   // Clé du détail rechargé par la relecture en cours : un changement d'autorité l'annule, pour
@@ -247,7 +260,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   // Verrou synchrone (pas un state) : bloque la ré-entrance même dans le même tick, avant que
   // React n'ait eu la chance de committer `sending`/`langSwitching`.
   const operations = useListOperationScope(listId, userId, orgId, () => {
-    setSharing(false); setShareOpen(false);
+    setSharing(false); setShareOpen(false); setPartagerOpen(false);
     setLangSwitching(false); setDuplicating(false); setDeleting(false); setCopied(false);
     setDeleteTarget(null); setDeleteError(null);
     // Même identité (rôle, droits, jeton) ou A→B→A groupé : `currentIdentityKey` ne change pas,
@@ -321,7 +334,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
     setReviewConflict(null);
     setRereading(false);
     focusSendAfterRereadRef.current = false;
-    setSharing(false); setShareOpen(false);
+    setSharing(false); setShareOpen(false); setPartagerOpen(false);
     setLangSwitching(false); setDuplicating(false); setDeleting(false); setCopied(false);
     setDeleteTarget(null);
     setDeleteError(null);
@@ -908,6 +921,81 @@ export default function ListComposeView({ listId }: { listId: string }) {
     }, scope);
   }
 
+  /** Données de l'e-mail tel qu'il s'affiche : même construction que /api/lists/send. */
+  function emailData(
+    shownName: string, shownIntro: string, lang: 'fr' | 'en',
+    source: ObjectListDetail, list: ObjectListItem[],
+  ) {
+    return buildListEmailData({
+      name: shownName,
+      intro: shownIntro || null,
+      advisorName: userName || null,
+      advisorEmail: userEmail || null,
+      advisorAvatarUrl: userAvatarUrl,
+      publisher: signingPublisher(source.orgObjectId, { orgId, orgName }),
+      publicUrl: shareUrl ?? '#',
+      lang,
+      accent: source.accent,
+      coverUrl: source.coverUrl,
+      places: list.map((item) => ({
+        objectId: item.objectId,
+        name: item.card?.name ?? '',
+        type: item.card?.type ?? '',
+        city: item.card?.city ?? null,
+        image: item.card?.image ?? null,
+        note: (lang === 'en' ? item.noteEn : item.noteFr) || null,
+        phone: item.phone,
+        web: item.web,
+      })),
+    });
+  }
+
+  /**
+   * Avant de demander l'adresse, enregistre ce qui est en attente : un lieu tout juste ajouté
+   * ne reçoit ses coordonnées qu'au retour de l'enregistrement. Si l'e-mail affiché a changé,
+   * rend `false` pour laisser relire.
+   */
+  async function settlePreview(list: ObjectListDetail): Promise<boolean> {
+    const operationScope = operations.capture();
+    const lease = operations.acquireAction(operationScope);
+    if (!lease) return false;
+    const scope = sendScopeRef.current;
+    const generation = scope.generation;
+    const controller = new AbortController();
+    scope.controller = controller;
+    const isCurrent = () => sendScopeRef.current.generation === generation
+      && sendScopeRef.current.identity === currentIdentityKey && !controller.signal.aborted && operations.isSessionCurrent(operationScope);
+    const shownAs = (source: ObjectListDetail, sourceItems: ObjectListItem[]) => {
+      const version = listEmailReviewedVersion(source, { name, intro, items: sourceItems });
+      return JSON.stringify(emailData(version.name, version.intro ?? '', version.lang, source, sourceItems));
+    };
+    setSending(true);
+    setErrorMessage(null);
+    setSendNotice(null);
+    try {
+      const before = shownAs(list, items);
+      const { saved, abandonedLocalEdits } = await flushPendingEdits(operationScope);
+      if (!isCurrent()) return false;
+      if (abandonedLocalEdits) throw new Error(LOST_EDIT);
+      // Ce que l'aperçu affichera : l'ordre et les notes d'ici, les cartes et contacts enregistrés.
+      const settled = isDynamic ? saved.items : mergeEnrichedListItems(items, saved.items, items).items;
+      if (shownAs(saved, settled) === before) return true;
+      setPanel('preview');
+      setChannel('email');
+      setSendNotice({ tone: 'info', message: PREVIEW_UPDATED_NOTICE });
+      return false;
+    } catch (e) {
+      if (isCurrent()) setErrorMessage(strictErrorMessage(e, "Échec de l'envoi. Vos modifications restent affichées ici ; réessayez."));
+      return false;
+    } finally {
+      operations.releaseAction(lease);
+      if (sendScopeRef.current.controller === controller) {
+        sendScopeRef.current.controller = null;
+        setSending(false);
+      }
+    }
+  }
+
   async function handleSend() {
     if (operations.isActionLocked() || !detail || !serviceAvailability.email || visibleReviewConflict) return;
     focusSendAfterRereadRef.current = false;
@@ -922,7 +1010,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
       setChannel('email');
       setPreviewLang(sendLang);
       setErrorMessage(null);
-      setSendNotice({ tone: 'warning', message: sendLanguagePreviewNotice(sendLang) });
+      setSendNotice({ tone: 'info', message: sendLanguagePreviewNotice(sendLang) });
       return;
     }
     const operationScope = operations.capture();
@@ -934,6 +1022,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
     // A gesture never obtains a newer generation automatically after waiting.
     const context = emailContext.data && { generations: { ...emailContext.data.generations } };
     if (!context) { setErrorMessage(LIST_EMAIL_PROTECTION_UNAVAILABLE_MESSAGE); return; }
+    // Lieux, couverture ou accent pas encore enregistrés : l'aperçu peut encore changer, on attend
+    // avant de confirmer.
+    if (((!isDynamic && dirtyItems) || saveItems.isPending || updateMeta.isPending) && !(await settlePreview(detail))) return;
     const email = window.prompt('Adresse e-mail du destinataire :', '')?.trim();
     if (!email) return;
     const recipient = listEmailMailbox(email);
@@ -986,7 +1077,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
       if (e instanceof ListEmailReviewChangedError) {
         // Certain refusal: nothing was sent, no uncertain chain to keep. Local
         // drafts stay untouched; only an explicit reread updates the editor.
-        setReviewConflict({ identity: currentIdentityKey, onlyNotes: e.onlyNotes, differences: e.differences });
+        setReviewConflict({ identity: currentIdentityKey, onlyNotes: e.onlyNotes, placesChanged: e.placesChanged, differences: e.differences });
         return;
       }
       if (e instanceof ListEmailUnknownError) {
@@ -1044,9 +1135,11 @@ export default function ListComposeView({ listId }: { listId: string }) {
       setPreviewLang(saved.lang === 'en' ? 'en' : 'fr');
       setPanel('preview');
       focusSendAfterRereadRef.current = !mobile;
-      setSendNotice({ tone: 'warning', message: isDirty
+      setSendNotice({ tone: 'info', message: isDirty
         ? 'Liste actualisée. Vos modifications locales ont été conservées. Vérifiez-les avant l’envoi. Rien n’a été envoyé.'
-        : 'Version enregistrée affichée. Relisez-la, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.' });
+        : saved.kind === 'dynamic'
+          ? 'Résultats actuels affichés. Relisez-les, puis cliquez sur « Envoyer » pour les envoyer. Rien n’a été envoyé.'
+          : 'Version enregistrée affichée. Relisez-la, puis cliquez sur « Envoyer » pour l’envoyer. Rien n’a été envoyé.' });
     } catch {
       if (operations.isViewCurrent(scope)) {
         setErrorMessage('La version enregistrée n’a pas pu être rechargée. Rien n’a été envoyé. Réessayez.');
@@ -1137,7 +1230,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
   const deliveryLanguage = detail.lang === 'en' ? 'anglais' : 'français';
   const templatePicker = (
     <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
-      <span className="px-1.5 text-[10px] font-bold text-ink-3">Modèle</span>
+      <span className="px-1.5 text-[11px] font-bold text-ink-3">Modèle (page web, PDF)</span>
       {TEMPLATES.map((tpl) => (
         <button
           key={tpl.k}
@@ -1152,21 +1245,30 @@ export default function ListComposeView({ listId }: { listId: string }) {
       ))}
     </div>
   );
+  const emailContents = items.length > LIST_EMAIL_MAX_PLACES
+    ? `les ${LIST_EMAIL_MAX_PLACES} premiers lieux et un lien public vers les ${items.length}`
+    : items.length > 1 ? `les ${items.length} lieux et un lien public vers la liste`
+      : items.length === 1 ? 'le lieu et un lien public vers la liste' : 'un lien public vers la liste';
+  const otiPois = itemsToOtiPois(items, previewLang);
+  // Signature de l'aperçu et de l'impression : la même règle que l'envoi.
+  const publisher = signingPublisher(detail.orgObjectId, { orgId, orgName });
+  // Même construction que /api/lists/send : ce que l'agent relit est ce qui partira.
+  const emailHtml = channel !== 'email' ? ''
+    : renderListEmailHtml(emailData(emailPreviewName, emailPreviewIntro, previewLang, detail, items));
   const previewOptions = (
     <>
-      {mobile && <span className="w-full text-xs font-bold">Format affiché</span>}
       <div role="group" aria-label="Format affiché" className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
         <button type="button" aria-pressed={channel === 'email'} onClick={() => setChannel('email')} className={cn(seg, channel === 'email' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-          <Mail className="h-3.5 w-3.5" /> {mobile ? 'E-mail' : 'Email'}
-        </button>
-        <button type="button" aria-pressed={channel === 'pdf'} onClick={() => setChannel('pdf')} className={cn(seg, channel === 'pdf' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-          <Printer className="h-3.5 w-3.5" /> PDF
+          <Mail className="h-3.5 w-3.5" /> E-mail
         </button>
         <button type="button" aria-pressed={channel === 'web'} onClick={() => setChannel('web')} className={cn(seg, channel === 'web' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
-          <Globe className="h-3.5 w-3.5" /> {mobile ? 'Page web' : 'Lien'}
+          <Globe className="h-3.5 w-3.5" /> Page web
+        </button>
+        <button type="button" aria-pressed={channel === 'pdf'} onClick={() => setChannel('pdf')} className={cn(seg, channel === 'pdf' ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
+          {/* « Imprimer » garde l'imprimante : chaque icône ne veut dire qu'une chose (audit 3.10). */}
+          <FileText className="h-3.5 w-3.5" /> PDF
         </button>
       </div>
-      {mobile && <span className="w-full text-xs font-bold">Langue de l’aperçu</span>}
       <div role="group" aria-label="Langue de l’aperçu" className="flex flex-wrap items-center gap-0.5 rounded-lg bg-ink/5 p-0.5">
         {(['fr', 'en'] as const).map((l) => (
           <button key={l} type="button" aria-pressed={previewLang === l} aria-label={`Aperçu en ${l === 'fr' ? 'français' : 'anglais'}`} onClick={() => setPreviewLang(l)} className={cn(seg, previewLang === l ? 'bg-surface text-primary-ink shadow-sm' : 'text-ink-3')}>
@@ -1176,19 +1278,20 @@ export default function ListComposeView({ listId }: { listId: string }) {
       </div>
     </>
   );
-  const printActions = (
-    <>
-      <button
-        type="button"
-        disabled={!canUse}
-        onClick={() => window.print()}
-        title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
-        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-ink/5 disabled:opacity-40"
-      >
-        <Printer className="h-4 w-4" /> Imprimer
-      </button>
-      <ListComposeEmailsButton listId={detail.id} mobile={mobile} />
-    </>
+  // Une action principale : « Envoyer ». « Partager » regroupe ce qui sort la liste sans l'envoyer.
+  const shareButton = (
+    <button
+      ref={partagerRef}
+      type="button"
+      onClick={() => setPartagerOpen(true)}
+      className={cn(
+        'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-semibold',
+        serviceAvailability.email ? 'border text-ink-2 hover:bg-ink/5' : 'bg-primary text-primary-foreground hover:shadow-sm',
+        mobile && 'min-h-11 flex-1 text-sm',
+      )}
+    >
+      <Share2 className="h-4 w-4" /> Partager
+    </button>
   );
   const sendButton = (
     serviceAvailability.email ? (
@@ -1198,30 +1301,18 @@ export default function ListComposeView({ listId }: { listId: string }) {
         disabled={locked || !canUse}
         onClick={() => void handleSend()}
         title={canUse ? undefined : PROPOSAL_REVIEW_ONLY_TITLE}
-        aria-describedby={mobile ? 'list-send-hint' : undefined}
+        aria-describedby="list-send-hint"
         className={cn(
-          'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold disabled:opacity-40',
-          mobile ? 'min-h-11 w-full justify-center bg-primary text-primary-foreground' : 'border text-[12.5px] text-ink-2 hover:bg-ink/5',
+          'inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[12.5px] font-bold text-primary-foreground hover:shadow-sm disabled:opacity-40',
+          mobile && 'min-h-11 flex-1 text-sm',
         )}
       >
-        <Mail className="h-4 w-4" /> {sending ? 'Envoi…' : mobile ? 'Envoyer l’e-mail' : 'Envoyer'}
+        <Send className="h-4 w-4" /> {sending ? 'Envoi…' : <>Envoyer<span aria-hidden="true">…</span></>}
       </button>
     ) : null
   );
   const otherActions = (
     <>
-      <button
-        type="button"
-        disabled={locked || !canUse || share.isPending || ensureShare.isPending || remove.isPending}
-        onClick={() => void shareLink('open')}
-        title={!canUse ? PROPOSAL_REVIEW_ONLY_TITLE : shareUrl ? 'Voir et copier le lien public' : 'Activer et copier le lien public'}
-        className={cn(
-          'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold transition disabled:opacity-40',
-          mobile ? 'border text-ink-2 hover:bg-ink/5' : shareUrl ? 'bg-teal-soft text-primary-ink hover:shadow-sm' : 'bg-primary text-primary-foreground hover:shadow-sm',
-        )}
-      >
-        <Link2 className="h-4 w-4" /> {shareUrl ? 'Lien actif' : 'Partager par lien'}
-      </button>
       <button
         type="button"
         disabled={!canUse || locked || duplicate.isPending}
@@ -1322,26 +1413,35 @@ export default function ListComposeView({ listId }: { listId: string }) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto lg:overflow-hidden max-lg:[&>*]:shrink-0">
+    // La barre « Envoyer ou partager » reste au bas de l'écran : l'élément qui prend le focus défile au-dessus.
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto max-lg:scroll-pb-20 lg:overflow-hidden max-lg:[&>*]:shrink-0">
       {pageHeading}
       {/* Barre d'action */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-3 py-3 lg:px-5">
-        <div className="flex min-w-0 items-center gap-3">
+        {/* Le nom prend la place libre avant d'être coupé (audit 3.10). */}
+        <div className="flex min-w-0 flex-[1_1_20rem] items-center gap-3">
           <Link ref={backLinkRef} href="/listes" className="grid h-9 w-9 place-items-center rounded-lg border text-ink-3 hover:bg-ink/5" aria-label="Retour aux listes">
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <label htmlFor="list-name" className="sr-only">Nom de la liste</label>
-            <input
+            {/* Sur deux lignes au besoin : un long nom reste lisible (audit 3.10). */}
+            <textarea
               id="list-name"
+              rows={mobile ? 2 : 1}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setName(e.target.value.replace(/\s*\n\s*/g, ' '))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                e.currentTarget.blur();
+              }}
               onBlur={() => {
                 const field = detail.lang === 'en' ? 'name_en' : 'name';
                 queueFieldSave(field, currentListName(detail), { [field]: name });
               }}
               disabled={locked || readOnly}
-              className="w-full truncate rounded-md bg-transparent text-[16px] font-extrabold text-ink focus:bg-ink/5 disabled:opacity-60"
+              className="min-h-0 w-full resize-none rounded-md bg-transparent py-2 text-[16px] font-extrabold leading-snug text-ink [field-sizing:content] focus:bg-ink/5 disabled:opacity-60"
               placeholder="Nom de la liste"
             />
             <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-3">
@@ -1367,12 +1467,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
           </div>
         </div>
 
-        {!mobile && (
-          <>
-            <div className="flex flex-wrap items-center gap-2">{templatePicker}{previewOptions}</div>
-            <div className="flex flex-wrap items-center gap-2">{printActions}{sendButton}{otherActions}</div>
-          </>
-        )}
+        {!mobile && <div className="flex flex-wrap items-center gap-2">{shareButton}{sendButton}{otherActions}</div>}
       </header>
 
       {mobile && (
@@ -1419,7 +1514,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   Envoi suspendu
                 </h2>
                 <p role="alert" className="text-ink-2">
-                  {visibleReviewConflict.onlyNotes ? 'Une note a changé dans un autre onglet.' : 'La liste a changé dans un autre onglet.'}{' '}
+                  {visibleReviewConflict.placesChanged ? 'Les premiers lieux de cette liste dynamique ont changé.'
+                    : visibleReviewConflict.onlyNotes ? 'Une note a changé dans un autre onglet.' : 'La liste a changé dans un autre onglet.'}{' '}
                   Aucun e-mail n’a été envoyé.
                 </p>
                 {visibleReviewConflict.differences.length > 0 && (
@@ -1432,7 +1528,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                           <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{difference.reviewed ?? 'Aucun texte'}</p>
                         </div>
                         <div className="rounded-lg bg-teal-soft px-3 py-2">
-                          <p className="text-[11px] font-semibold text-ink-2">{mobile ? 'Version enregistrée dans l’autre onglet' : 'Version enregistrée'}</p>
+                          <p className="text-[11px] font-semibold text-ink-2">{difference.label === LIST_EMAIL_PLACES_LABEL ? 'Résultats actuels'
+                            : mobile ? 'Version enregistrée dans l’autre onglet' : 'Version enregistrée'}</p>
                           <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{difference.saved ?? 'Aucun texte'}</p>
                         </div>
                       </li>
@@ -1477,7 +1574,8 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   'flex items-start justify-between gap-3 rounded-xl border p-3 text-[12.5px]',
                   sendNotice.tone === 'success'
                     ? 'border-line bg-teal-soft text-primary-ink'
-                    : 'border-warn-border bg-warn-bg text-warn-ink',
+                    // Ambre réservé aux vrais avertissements (audit 3.10).
+                    : sendNotice.tone === 'info' ? 'border-line bg-ink/5 text-ink' : 'border-warn-border bg-warn-bg text-warn-ink',
                 )}
               >
                 <span>{sendNotice.message}</span>
@@ -1489,7 +1587,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
             {/* A11Y-01 — annonce polie de la position après un déplacement clavier/clic. */}
             <div aria-live="polite" className="sr-only">{moveAnnouncement}</div>
             {!canUse && (
-              <div role="status" className="rounded-xl border border-warn-border bg-warn-bg p-3 text-[12.5px] text-warn-ink">
+              <div role="status" className="rounded-xl border border-line bg-ink/5 p-3 text-[12.5px] text-ink">
                 {PROPOSAL_REVIEW_ONLY_TITLE}
               </div>
             )}
@@ -1504,16 +1602,16 @@ export default function ListComposeView({ listId }: { listId: string }) {
             )}
           </div>
           <div id="list-compose" hidden={mobile && panel !== 'compose'} className="space-y-6 p-3 lg:p-5">
-            {mobile && <div className="flex flex-wrap items-center gap-2">{templatePicker}
-              <button type="button" className="min-h-11 px-2 text-sm font-bold text-primary-ink underline"
+            <div className="flex flex-wrap items-center gap-2">{templatePicker}
+              {mobile && <button type="button" className="min-h-11 px-2 text-sm font-bold text-primary-ink underline"
                 onClick={() => { setPanel('preview'); requestAnimationFrame(() => previewHeading.current?.focus()); }}>
                 Voir l’aperçu
-              </button>
-            </div>}
+              </button>}
+            </div>
             {shareUrl && (
               <div className="flex items-center gap-3 rounded-xl border border-line bg-teal-soft p-3">
                 <Link2 className="h-4 w-4 shrink-0 text-primary-ink" />
-                <code className="flex-1 truncate text-[12px] text-primary-ink">{shareUrl}</code>
+                <code className="min-w-0 flex-1 truncate text-[12px] text-primary-ink">{shareUrl}</code>
                 <button
                   type="button"
                   disabled={locked || ensureShare.isPending || share.isPending}
@@ -1584,7 +1682,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               </div>
 
               {isDynamic && (
-                <div className="rounded-xl border border-warn-border bg-warn-bg p-3 text-[12.5px] text-warn-ink">
+                <div className="rounded-xl border border-line bg-ink/5 p-3 text-[12.5px] text-ink-2">
                   Liste <b>dynamique</b> : ces lieux proviennent des filtres et se mettent à jour automatiquement.
                 </div>
               )}
@@ -1672,7 +1770,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] font-bold tabular-nums text-ink-3">{String(i + 1).padStart(2, '0')}</span>
-                          <span className="truncate text-[13px] font-bold text-ink">{it.card?.name ?? it.objectId}</span>
+                          <span className="line-clamp-2 text-[13px] font-bold text-ink [overflow-wrap:anywhere]">{it.card?.name ?? it.objectId}</span>
                           {it.card?.city && <span className="truncate text-[11.5px] text-ink-3">{it.card.city}</span>}
                         </div>
                         {!isDynamic && (
@@ -1831,7 +1929,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
                   <MapPin className="h-4 w-4 shrink-0 text-ink-3" />
                   <span className="min-w-0">
                     <b className="font-bold">Carte récap du parcours</b>
-                    <small className="block text-[11.5px] text-ink-3">Situe les lieux sur une carte du Sud</small>
+                    <small className="block text-[11.5px] text-ink-3">Situe les lieux sur une carte</small>
                   </span>
                 </span>
                 <button
@@ -1903,82 +2001,96 @@ export default function ListComposeView({ listId }: { listId: string }) {
         {/* Aperçu live */}
         <div id="list-preview" hidden={mobile && panel !== 'preview'}
           className="relative min-w-0 bg-[#e8e2d6] [overflow-wrap:anywhere] max-lg:mx-3 max-lg:mt-3 max-lg:rounded-xl lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
-          {mobile && (
-            <div className="space-y-2 px-3 pt-3 text-ink">
-              <h2 tabIndex={-1} ref={previewHeading} className="text-base font-extrabold text-ink">Voir l’aperçu</h2>
-              <p className="text-sm">{visibleReviewConflict ? 'L’aperçu montre encore votre version.' : 'Changer l’aperçu n’envoie rien.'}</p>
-              <div className="flex flex-wrap items-center gap-1">{previewOptions}</div>
-              <p aria-live="polite" className="text-sm font-bold">
-                Aperçu {previewLabel} en {previewLang === 'en' ? 'anglais' : 'français'}
-              </p>
-              {serviceAvailability.email && canUse && !visibleReviewConflict && (
-                <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
-                  <span>Envoi en {deliveryLanguage}</span>
-                  <a href="#list-delivery" className="inline-flex min-h-11 items-center font-bold underline underline-offset-2"
-                    onClick={(event) => { event.preventDefault(); sendHeading.current?.focus(); }}>
-                    Aller à l’envoi
-                  </a>
-                </div>
-              )}
+          <div className="space-y-1.5 px-3 pt-3 text-ink lg:border-b lg:border-line lg:bg-surface lg:px-6 lg:py-2.5">
+            <h2 tabIndex={-1} ref={previewHeading} className="sr-only">Voir l’aperçu</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <span aria-hidden="true" className="text-sm font-extrabold">Aperçu</span>
+              {previewOptions}
             </div>
-          )}
-          <span className="absolute left-1/2 top-3 z-10 hidden lg:inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-[11px] font-bold text-ink-foreground">
-            {channel === 'email' ? <Mail className="h-3 w-3" /> : channel === 'pdf' ? <Printer className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
-            Aperçu {channel === 'email' ? 'email' : channel === 'pdf' ? 'PDF' : 'page web'} · {previewLang.toUpperCase()}
-          </span>
-          <div className="p-3 lg:flex-1 lg:overflow-auto lg:p-6 lg:pt-12">
+            <p aria-live="polite" className="sr-only">Aperçu {previewLabel} en {previewLang === 'en' ? 'anglais' : 'français'}</p>
+            {visibleReviewConflict && <p className="text-sm font-bold">L’aperçu montre encore votre version.</p>}
+            {serviceAvailability.email && canUse && !visibleReviewConflict && (
+              <p id="list-send-hint" className="text-xs text-ink-2">
+                L’e-mail contient {emailContents}. Envoi en {deliveryLanguage}, à l’adresse demandée ensuite ; toute personne ayant le lien peut consulter les fiches publiées.
+                {isDynamic && ' Liste dynamique : l’aperçu montre les résultats actuels ; la sélection est actualisée à l’envoi.'}
+              </p>
+            )}
+          </div>
+          <div className="p-3 lg:flex-1 lg:overflow-auto lg:p-6">
             <div className={cn('mx-auto w-full', previewWidth)}>
-              <ChannelFrame
-                channel={channel}
-                name={shownName}
-                recipient={recipient || null}
-                lang={previewLang}
-                shareUrl={shareUrl}
-              >
-                <OtiTemplate
-                  internalServiceLabels={channel === 'pdf'}
-                  template={template}
-                  lang={previewLang}
-                  accent={detail.accent}
-                  name={shownName}
-                  recipient={recipient || null}
-                  intro={shownIntro}
-                  coverUrl={detail.effectiveCoverUrl}
-                  items={itemsToOtiPois(items, previewLang)}
-                  headingLevel={2}
-                  narrow={channel === 'email' || mobile}
-                  showMap={detail.showMap}
-                  onMapSnapshot={setMapShot}
-                  advisorName={userName}
-                  advisorEmail={userEmail}
-                  advisorAvatarUrl={userAvatarUrl}
-                />
+              <ChannelFrame channel={channel} name={shownName} lang={previewLang} shareUrl={shareUrl} publisher={publisher}>
+                {channel === 'email' ? <EmailPreview html={emailHtml} /> : (
+                  <OtiTemplate
+                    internalServiceLabels={channel === 'pdf'}
+                    template={template}
+                    lang={previewLang}
+                    accent={detail.accent}
+                    name={shownName}
+                    recipient={recipient || null}
+                    intro={shownIntro}
+                    coverUrl={detail.effectiveCoverUrl}
+                    items={otiPois}
+                    headingLevel={2}
+                    narrow={mobile}
+                    showMap={detail.showMap}
+                    onMapSnapshot={setMapShot}
+                    advisorName={userName}
+                    advisorEmail={userEmail}
+                    advisorAvatarUrl={userAvatarUrl}
+                    publisher={publisher}
+                  />
+                )}
               </ChannelFrame>
             </div>
           </div>
         </div>
       </div>
 
-      {mobile && (
-        <section className="m-3 space-y-3 rounded-xl border bg-surface p-3 text-sm" aria-labelledby="list-delivery">
-          <h2 id="list-delivery" tabIndex={-1} ref={sendHeading} className="text-base font-extrabold text-ink">
-            {serviceAvailability.email ? 'Envoyer la liste' : 'Actions de la liste'}
-          </h2>
-          {serviceAvailability.email && (
-            <>
-              <div id="list-send-hint" className="space-y-1">
-                <p className="font-bold">Envoi en {deliveryLanguage}</p>
-                {canUse && <p>L’adresse sera demandée avant l’envoi. Le courriel contient jusqu’à quatre fiches et un lien public vers la sélection complète. Toute personne ayant le lien peut consulter les fiches publiées.</p>}
-              </div>
-              {sendButton}
-            </>
-          )}
-          {serviceAvailability.email && <h3 className="border-t pt-3 text-xs font-bold text-ink-2">Autres actions</h3>}
-          <div className="grid gap-2 [&>button]:flex [&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:px-3">
-            {printActions}{otherActions}
-          </div>
-        </section>
+      {/* Sans aperçu PDF ou page web affiché, figer quand même la carte pour l'impression (hors écran). */}
+      {canUse && detail.showMap && !(channel !== 'email' && (!mobile || panel === 'preview')) && locatedPois(otiPois).length > 0 && (
+        <div aria-hidden="true" inert className="oti pointer-events-none fixed -left-[10000px] top-0 w-[794px]">
+          {/* La carte cadre ses points au montage : quand les lieux changent, on la remonte. */}
+          <OtiMapRecapLazy
+            key={locatedPois(otiPois).map(({ poi, lat, lon }) => `${poi.id}:${lat}:${lon}`).sort().join('|')}
+            pois={otiPois}
+            lang={previewLang}
+            onSnapshot={setMapShot}
+          />
+        </div>
       )}
+
+      {mobile && (
+        <>
+          <section className="m-3 space-y-3 rounded-xl border bg-surface p-3 text-sm" aria-labelledby="list-more-actions">
+            <h2 id="list-more-actions" className="text-base font-extrabold text-ink">Autres actions</h2>
+            <div className="grid gap-2 [&>button]:flex [&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:px-3">
+              {otherActions}
+            </div>
+          </section>
+          {/* Les deux actions principales restent au bas de l'écran. */}
+          <div role="group" aria-label="Envoyer ou partager" className="sticky bottom-0 z-20 flex gap-2 border-t border-line bg-surface p-3">
+            {shareButton}{sendButton}
+          </div>
+        </>
+      )}
+
+      <Modal title="Partager" open={partagerOpen} onOpenChange={setPartagerOpen}>
+        <div className="grid gap-2 [&>button]:flex [&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:px-3">
+          {!canUse && <p className="text-sm text-ink-2">{PROPOSAL_REVIEW_ONLY_TITLE}</p>}
+          <button
+            type="button"
+            disabled={locked || !canUse || share.isPending || ensureShare.isPending || remove.isPending}
+            onClick={() => { setPartagerOpen(false); void shareLink('open'); }}
+            className={SHEET_ACTION}
+          >
+            <Link2 className="h-4 w-4" /> {shareUrl ? 'Gérer le lien partagé' : 'Partager par lien'}
+          </button>
+          <button type="button" disabled={!canUse} onClick={() => { window.print(); setPartagerOpen(false); }} className={SHEET_ACTION}>
+            <Printer className="h-4 w-4" /> Imprimer
+          </button>
+          <ListComposeEmailsButton listId={detail.id} />
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={deleteTarget !== null && deleteTarget.identity === currentIdentityKey}
@@ -1996,7 +2108,17 @@ export default function ListComposeView({ listId }: { listId: string }) {
       />
 
       {/* Modal de partage : lien public à copier + désactivation explicite. */}
-      <Modal title="Partager par lien" open={shareOpen} onOpenChange={setShareOpen}>
+      {/* Ouverte depuis la feuille « Partager », qui se ferme : le focus revient à son bouton. */}
+      <Modal
+        title="Partager par lien"
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        onCloseAutoFocus={(event) => {
+          if (!partagerRef.current) return;
+          event.preventDefault();
+          partagerRef.current.focus();
+        }}
+      >
         {shareUrl ? (
           <div className="space-y-3">
             <p className="text-[13px] leading-relaxed text-ink-3">
@@ -2068,7 +2190,9 @@ export default function ListComposeView({ listId }: { listId: string }) {
       {mounted &&
         createPortal(
           <div className="oti-print-portal">
+            {printFooterRule(publisher) && <style>{printFooterRule(publisher)}</style>}
             <OtiTemplate
+              publisher={publisher}
               internalServiceLabels
               template={template}
               lang={previewLang}
@@ -2077,7 +2201,7 @@ export default function ListComposeView({ listId }: { listId: string }) {
               recipient={recipient || null}
               intro={previewIntro}
               coverUrl={detail.effectiveCoverUrl}
-              items={itemsToOtiPois(items, previewLang)}
+              items={otiPois}
               showMap={detail.showMap}
               staticMap
               mapSnapshot={mapShot}

@@ -217,7 +217,7 @@ function LanguagesModal({
         <div className="lang-level-grid">
           {codes.map((code) => (
             <div className={`lang-level-grid__row${focusCode === code ? ' is-focus' : ''}`} key={code}>
-              <span className="lang-level-grid__name">{labelFor(code)}{languageOptions.find((option) => option.code === code)?.disabled ? ' — à requalifier' : ''}</span>
+              <span className="lang-level-grid__name">{labelFor(code)}{languageOptions.find((option) => option.code === code)?.disabled ? ' — à remplacer' : ''}</span>
               <div className="lang-level-grid__act">
                 <Select
                   value={levelByCode[code] ?? ''}

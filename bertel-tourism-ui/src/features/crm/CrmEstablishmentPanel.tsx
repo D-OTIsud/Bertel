@@ -31,6 +31,7 @@ export function CrmEstablishmentPanel({
       <CrmActorFiche
         actorId={actorId}
         canWrite={canWrite}
+        anchorObjectId={objectId}
         backLabel="Retour à l'établissement"
         onBack={() => setActorId(null)}
         // Ancrage strict : tout clic établissement (même un tiers) ramène à l'objet ancre.

@@ -25,15 +25,15 @@ describe('map-style labels', () => {
     const { MAP_LAYER_OPTIONS } = await loadWithMapStyles({ ...DEFAULT_MAP_STYLES });
 
     expect(MAP_LAYER_OPTIONS).toEqual([
-      { mode: 'classic', label: 'Plan' },
-      { mode: 'satellite', label: 'Plan détaillé' },
-      { mode: 'topo', label: 'Plan clair' },
+      { mode: 'classic', label: 'Contour' },
+      { mode: 'satellite', label: 'Détaillé' },
+      { mode: 'topo', label: 'Clair' },
     ]);
   });
 
-  it('keeps Satellite/Topo labels when a custom style is configured', async () => {
+  it('keeps Plan/Satellite/Topo labels when a custom style is configured', async () => {
     const { MAP_LAYER_OPTIONS } = await loadWithMapStyles({
-      classic: DEFAULT_MAP_STYLES.classic,
+      classic: 'https://tiles.example.com/custom-classic/style.json',
       satellite: 'https://tiles.example.com/custom-satellite/style.json',
       topo: 'https://tiles.example.com/custom-topo/style.json',
     });

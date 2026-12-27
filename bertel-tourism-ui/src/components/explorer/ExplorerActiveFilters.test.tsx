@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import { ExplorerActiveFilters } from './ExplorerActiveFilters';
 import { useExplorerStore, useDashboardExplorerStore } from '../../store/explorer-store';
 import { useSessionStore } from '../../store/session-store';
-import { DEFAULT_EXPLORER_FILTERS } from '../../utils/facets';
 import { createDynamicList } from '@/services/lists';
 import { queryClient } from '@/app/query-client';
 
@@ -42,15 +41,14 @@ describe('ExplorerActiveFilters', () => {
     expect(useExplorerStore.getState().common.cities).toEqual(['Salazie']);
   });
 
-  it('« Réinitialiser » remet le store à l’état par défaut', () => {
+  it('sur Explorer, n’ajoute pas un second « tout effacer » (audit 3.2)', () => {
     act(() => {
       useExplorerStore.getState().setSearch('x');
       useExplorerStore.getState().setPmr(true);
     });
     render(<ExplorerActiveFilters />);
-    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
-    expect(useExplorerStore.getState().common.search).toBe(DEFAULT_EXPLORER_FILTERS.common.search);
-    expect(useExplorerStore.getState().common.pmr).toBe(false);
+    expect(screen.getByRole('button', { name: /Retirer le filtre.*PMR/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Réinitialiser|Effacer/ })).not.toBeInTheDocument();
   });
 
   it('affiche une chip depuis le store passé en prop', () => {
@@ -118,7 +116,7 @@ describe('ExplorerActiveFilters — création de liste dynamique (revue finale)'
     render(<ExplorerActiveFilters useStore={useDashboardExplorerStore} contextPage="dashboard"
       period={{ updatedAtFrom: '2026-01-01' }} />);
     const button = screen.getByRole('button', { name: /Liste dynamique/ });
-    expect(button).toHaveAccessibleDescription(/période et statut de publication non transmis/);
+    expect(button).toHaveAccessibleDescription(/se met à jour toute seule.*période et le statut de publication n’y sont pas repris/);
     fireEvent.click(button);
     await waitFor(() => expect(createDynamicList).toHaveBeenCalledTimes(1));
     const [name, payload, url] = jest.mocked(createDynamicList).mock.calls[0];

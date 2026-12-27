@@ -23,39 +23,20 @@
   padding: 12px 16px;
 }
 
-.create { grid-area: create; }
+.intro { grid-area: title; }
+.create { grid-area: create; justify-self: end; }
 
 .tabs {
   grid-area: tabs;
-  display: flex;
   margin-inline: -16px;
-  border-bottom: 1px solid var(--line);
 }
 
-.tab {
-  position: relative;
-  display: flex;
+.tabs .tab {
   flex: 1 1 0;
-  min-inline-size: 0;
-  min-block-size: 44px;
-  align-items: center;
-  justify-content: center;
   gap: 4px;
   padding: 6px 2px;
-  font-size: .875rem;
-  font-weight: 700;
-  color: var(--ink-2);
 }
 
-.tab:hover { background: var(--teal-tint); }
-.tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.tab[aria-selected="true"] { color: var(--ink); }
-.tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 6px 0;
-  border-bottom: 3px solid var(--accent-brand-strong);
-}
 .tab > svg { display: none; }
 
 .count {
@@ -104,7 +85,7 @@
 }
 
 @container lists (max-width: 22rem) {
-  .tab { flex-direction: column; padding-block: 8px; gap: 3px; }
+  .tabs .tab { flex-direction: column; padding-block: 8px; gap: 3px; }
 }
 
 /* À 320 px avec texte à 200 %, un libellé et son compteur disposent de leur ligne. */
@@ -115,36 +96,36 @@
   }
   .tabs, .tools { flex-direction: column; align-items: stretch; }
   .tabs { margin-inline: 0; }
-  .tab { flex: none; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
+  .tabs .tab { flex: none; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
   .tools details > div { position: static; width: auto; max-width: none; box-shadow: none; }
   .search svg { display: none; }
   .tools summary, .search > span, .create { min-height: 44px; padding: 6px 8px; }
   .results { padding-inline: 8px; }
 }
 
-@container lists (min-width: 42rem) {
+@container lists (min-width: 45rem) {
   .header { margin: 0; border-radius: 0; }
   .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 16px;
+    grid-template-areas: "title create" "tabs tools";
+    grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 1fr);
+    gap: 8px 16px;
   }
-  .tabs { margin-inline: 0; border: 0; }
-  .tab { flex: none; padding-inline: 8px; gap: 6px; }
+  .tabs { margin-inline: 0; }
+  .tabs .tab { flex: 0 1 auto; padding-inline: 8px; gap: 6px; }
   .tab > svg { display: block; }
-  .tools { flex: 1 1 20rem; justify-content: end; }
+  .tools { justify-content: end; }
   .search { max-width: 20rem; }
 }
 
 @container lists (min-width: 65rem) {
   .header { position: sticky; top: 0; }
   .toolbar { padding-block: 9px; }
-  .tools { flex: 1 1 26rem; align-items: center; }
+  .tools { align-items: center; }
   .search {
     max-width: 22rem;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 12px;
     align-items: center;
   }
-  .results { scroll-margin-block-start: 5rem; }
+  .results { scroll-margin-block-start: 8rem; }
 }

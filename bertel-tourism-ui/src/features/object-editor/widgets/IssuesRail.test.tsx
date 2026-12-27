@@ -23,11 +23,19 @@ describe('IssuesRail', () => {
   ];
   const sectionLabels = { '02': 'Localisation', '04': 'Descriptions' };
 
+  it('liste aussi les sections à compléter sans message', () => {
+    const onGoToSection = jest.fn();
+    render(<IssuesRail items={items} sectionLabels={{ ...sectionLabels, '08': 'Classifications' }} todoSections={['08']} onGoToSection={onGoToSection} />);
+    expect(screen.getByRole('heading', { name: /Aussi à compléter\s*1/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Classifications/ }));
+    expect(onGoToSection).toHaveBeenCalledWith('08');
+  });
+
   it('sépare les blocages (comptés) des conseils et regroupe par section nommée', () => {
     const { container } = render(<IssuesRail items={items} sectionLabels={sectionLabels} onGoToSection={jest.fn()} />);
     expect(screen.getByRole('heading', { name: /À corriger avant publication\s*3/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '02 · Localisation' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: '04 · Descriptions' })).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Localisation' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Descriptions' })).toHaveLength(2);
     const advice = container.querySelector('.issues-rail__advice') as HTMLElement;
     expect(within(advice).getByRole('heading', { name: /Conseils\s*1/ })).toBeInTheDocument();
     expect(within(advice).getByText('Descriptif court conseillé.')).toBeInTheDocument();
@@ -46,6 +54,13 @@ describe('IssuesRail', () => {
     // Plus de compteur « 4 › » inerte dans l'en-tête de carte.
     const heading = container.querySelector('h3') as HTMLElement;
     expect(heading).not.toHaveTextContent('›');
+  });
+
+  it('sur une fiche publiée, ne parle plus de publication à venir', () => {
+    const { rerender } = render(<IssuesRail published items={items} sectionLabels={sectionLabels} onGoToSection={jest.fn()} />);
+    expect(screen.getByRole('heading', { name: /^À corriger\s*3$/ })).toBeInTheDocument();
+    rerender(<IssuesRail published items={[items[3]]} sectionLabels={sectionLabels} onGoToSection={jest.fn()} />);
+    expect(screen.getByText('Aucun point à corriger.')).toBeInTheDocument();
   });
 
   it('indique l’absence de blocage sans masquer les conseils', () => {

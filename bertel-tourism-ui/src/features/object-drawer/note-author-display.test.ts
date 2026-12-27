@@ -30,8 +30,8 @@ describe('note-author-display', () => {
     ).toBe('sophie@oti.re');
   });
 
-  it('falls back to Equipe when author is unknown', () => {
-    expect(getNoteAuthorShortLabel({ createdByName: '' })).toBe('Equipe');
-    expect(getNoteAuthorDisplayName({ createdByName: '' })).toBe('Equipe');
+  it('falls back to Équipe when author is unknown', () => {
+    expect(getNoteAuthorShortLabel({ createdByName: '' })).toBe('Équipe');
+    expect(getNoteAuthorDisplayName({ createdByName: '' })).toBe('Équipe');
   });
 });

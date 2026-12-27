@@ -76,7 +76,10 @@ const LIST_ROW = {
  * pour le lien « sélection complète » (un membre non-éditeur ne doit pas pouvoir réactiver un
  * lien explicitement désactivé — ce que `share_list(p_enable:true)` aurait fait).
  */
-function setup(opts: { markError?: { message: string } | null; markThrows?: boolean }) {
+function setup(opts: {
+  markError?: { message: string } | null; markThrows?: boolean;
+  list?: Record<string, unknown>; activeOrg?: { org_id: string; org_name: string };
+}) {
   const serverRpc = jest.fn((name: string) => {
     if (name === 'mark_list_sent') {
       if (opts.markThrows) return Promise.reject(new Error('db down'));
@@ -94,8 +97,9 @@ function setup(opts: { markError?: { message: string } | null; markThrows?: bool
   } as never);
 
   const rpc = jest.fn((name: string) => {
-    if (name === 'get_list') return Promise.resolve({ data: LIST_ROW, error: null });
+    if (name === 'get_list') return Promise.resolve({ data: { ...LIST_ROW, ...opts.list }, error: null });
     if (name === 'ensure_list_share_link') return Promise.resolve({ data: { share_token: 'tok' }, error: null });
+    if (name === 'current_user_active_org') return Promise.resolve({ data: opts.activeOrg ? [opts.activeOrg] : [], error: null });
     throw new Error(`unexpected rpc ${name}`);
   });
 
@@ -220,9 +224,10 @@ describe('POST /api/lists/send — marquage après envoi SMTP accepté', () => {
     expect(res.status).toBe(200);
 
     expect(serverRpc).toHaveBeenCalledWith('mark_list_sent', { p_list_id: 'list-1', p_sender_id: 'u1' });
-    // asCaller n'a JAMAIS reçu mark_list_sent — seuls get_list et ensure_list_share_link.
+    // asCaller n'a JAMAIS reçu mark_list_sent — seulement des lectures et le lien public.
     expect(rpc).not.toHaveBeenCalledWith('mark_list_sent', expect.anything());
-    expect(rpc.mock.calls.map((c) => c[0]).sort()).toEqual(['ensure_list_share_link', 'ensure_list_share_link', 'get_list', 'get_list']);
+    expect(rpc.mock.calls.map((c) => c[0]).sort()).toEqual([
+      'current_user_active_org', 'current_user_active_org', 'ensure_list_share_link', 'ensure_list_share_link', 'get_list', 'get_list']);
   });
 
   it('génère le lien public via ensure_list_share_link (en tant qu’appelant), pas share_list', async () => {
@@ -252,5 +257,31 @@ describe('POST /api/lists/send — marquage après envoi SMTP accepté', () => {
 
     expect(res.status).toBe(403);
     expect(mockedSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('signature du courriel (audit 3.11)', () => {
+  beforeEach(() => {
+    process.env.LIST_EMAIL_MODE = 'protocol-v1';
+    process.env.NEXT_PUBLIC_APP_URL = 'https://app.test';
+    jest.clearAllMocks();
+    mockedSend.mockResolvedValue(undefined);
+    mockedSmtp.mockResolvedValue({ host: 'smtp', port: 587, secure: false, user: null, pass: null, fromName: 'Bertel', fromEmail: 'no-reply@x' });
+  });
+
+  it.each(['Office des Deux Rivières', 'Comptoir du Littoral'])('signe au nom de l’organisme de la liste (%s)', async (name) => {
+    setup({ list: { org_object_id: 'ORG-X' }, activeOrg: { org_id: 'ORG-X', org_name: name } });
+    const response = await send(req({ listId: 'list-1', toEmail: 'a@example.com' }) as never);
+    expect(response.status).toBe(200);
+    expect(renderListEmailHtml).toHaveBeenLastCalledWith(expect.objectContaining({ publisher: { name, website: null, region: null } }));
+  });
+
+  it.each([
+    ['liste d’un autre organisme', { org_object_id: 'ORG-Y' }, { org_id: 'ORG-X', org_name: 'Office des Deux Rivières' }],
+    ['identité absente', { org_object_id: 'ORG-X' }, undefined],
+  ])('n’en nomme aucun : %s', async (_, list, activeOrg) => {
+    setup({ list, activeOrg });
+    await send(req({ listId: 'list-1', toEmail: 'a@example.com' }) as never);
+    expect(renderListEmailHtml).toHaveBeenLastCalledWith(expect.objectContaining({ publisher: null }));
   });
 });

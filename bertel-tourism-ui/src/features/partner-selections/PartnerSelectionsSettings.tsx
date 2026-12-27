@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Copy, Layers, Pause, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Copy, Layers, Pause, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { FiltersPanel } from '../../components/explorer/FiltersPanel';
 import { buildExplorerActiveChips } from '../../components/explorer/explorer-active-chips';
@@ -95,7 +95,9 @@ function SelectionVolume({ selection, identity }: { selection: PartnerSelectionA
       return (await previewPartnerSelection({ name: selection.name, orgObjectId: selection.orgObjectId, buckets: selection.buckets, communeInsee: selection.communeInsee }, { pageSize: 1, signal })).meta.total;
     }), staleTime: 30_000, retry: false, meta: { persist: false } });
   return <div className="partner-selections__volume" aria-label={`Volume de ${selection.name}`}>
-    {count.isPending ? <span role="status">Calcul…</span> : count.isError ? <button type="button" title="Volume indisponible : réessayer" onClick={() => void count.refetch()}>Indisponible</button> : <><strong>{count.data.toLocaleString('fr-FR')}</strong><span>fiche{count.data > 1 ? 's' : ''}</span></>}
+    {count.isPending ? <span role="status">Calcul…</span> : count.isError ? <button type="button" title="Volume indisponible : réessayer" onClick={() => void count.refetch()}>Indisponible</button>
+      : count.data === 0 && selection.state === 'active' ? <span className="partner-selections__volume-empty"><AlertTriangle size={13} aria-hidden />Aucune fiche</span>
+      : <><strong>{count.data.toLocaleString('fr-FR')}</strong><span>fiche{count.data > 1 ? 's' : ''}</span></>}
   </div>;
 }
 function selectionSummary(selection: PartnerSelectionAdmin, references?: ExplorerReferences): string {
@@ -136,8 +138,8 @@ export function PartnerSelectionsSettings({ onDirtyChange }: { onDirtyChange?: (
   const userId = useSessionStore((state) => state.userId);
   const demoMode = useSessionStore((state) => state.demoMode);
   const platform = isPlatformSuperuser({ role });
-  if (!platform && (!(adminRank != null && adminRank >= 30) || !orgId)) return <section className="settings-pane partner-selections"><h2>Réservé aux administrateurs</h2><p>Les sélections partenaires sont gérées par les administrateurs de votre organisation.</p></section>;
-  if (demoMode) return <section className="settings-pane partner-selections"><h2>Sélections partenaires</h2><p>Connectez-vous à Bertel pour gérer les sélections réelles de votre organisation.</p></section>;
+  if (!platform && (!(adminRank != null && adminRank >= 30) || !orgId)) return <section className="settings-pane"><div className="settings-pane__head"><div><h2>Réservé aux administrateurs</h2><p>Les sélections partenaires sont gérées par les administrateurs de votre organisation.</p></div></div></section>;
+  if (demoMode) return <section className="settings-pane"><div className="settings-pane__head"><div><h2>Sélections partenaires</h2><p>Connectez-vous à Bertel pour gérer les sélections réelles de votre organisation.</p></div></div></section>;
   return <SelectionWorkspace key={`${userId}:${role}:${adminRank}:${orgId}`} platform={platform} currentOrgId={orgId} onDirtyChange={onDirtyChange} />;
 }
 
@@ -295,10 +297,10 @@ function SelectionWorkspace({ platform, currentOrgId, onDirtyChange }: {
   }, new Map<string, number>())];
   return <section className="settings-pane partner-selections" aria-labelledby="partner-selections-heading">
     {!draft ? <>
-      <header className="partner-selections__head"><span className="partner-selections__head-icon"><Layers size={23} aria-hidden /></span><div>
-        <p className="partner-selections__eyebrow">Mon organisation{!platform ? ` · ${targetName}` : ''}</p><h2 id="partner-selections-heading" ref={listHeading} tabIndex={-1}>Sélections partenaires</h2>
-        <p>Des ensembles de fiches qui se mettent à jour selon vos critères, à transmettre aux partenaires par leur identifiant.</p></div>
-        <div className="partner-selections__actions">{platform && <label>Organisation<select aria-label="Organisation des sélections" value={orgId} onChange={(event) => setOrgId(event.target.value)} disabled={orgs.isPending}>
+      <header className="settings-pane__head partner-selections__head"><div>
+        <h2 id="partner-selections-heading" ref={listHeading} tabIndex={-1}>Sélections partenaires</h2>
+        <p>{platform ? 'Des ensembles de fiches' : `Des ensembles de fiches de ${targetName}`} qui se mettent à jour selon vos critères, à transmettre aux partenaires par leur identifiant.</p></div>
+        <div className="settings-pane__actions partner-selections__actions">{platform && <label>Organisation<select aria-label="Organisation des sélections" value={orgId} onChange={(event) => setOrgId(event.target.value)} disabled={orgs.isPending}>
           <option value="">Choisir une organisation</option>{orgs.data?.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
         </select></label>}<button className="primary-button" type="button" disabled={!orgId || busy} onClick={(event) => startEditor(undefined, event.currentTarget)}><Plus size={16} aria-hidden />Nouvelle sélection</button></div>
       </header>
@@ -309,7 +311,7 @@ function SelectionWorkspace({ platform, currentOrgId, onDirtyChange }: {
         : <><div className="partner-selections__toolbar"><label className="partner-selections__search-field"><Search size={16} aria-hidden /><span className="sr-only">Rechercher une sélection par nom ou identifiant</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une sélection" /></label><span>{shown.length} sélection{shown.length > 1 ? 's' : ''}</span></div>
           {!shown.length ? <div className="partner-selections__empty"><Layers size={28} aria-hidden /><h3>{items.length ? 'Aucun résultat' : 'Aucune sélection pour cette organisation'}</h3><p>{items.length ? 'Essayez un autre nom ou identifiant.' : 'Créez une première sélection en choisissant des types de fiches et des critères.'}</p></div>
             : <ul className="partner-selections__rows">{shown.map((item) => <li key={item.id} className="partner-selections__row"><div><button type="button" className="partner-selections__row-name" onClick={(event) => startEditor(item, event.currentTarget)}>{item.name}</button><p>{selectionSummary(item, catalogs.data?.references)}</p></div><SelectionVolume selection={item} identity={`${userId}:${orgId}:${isTestRealm}`} />
-              <div className="partner-selections__id"><code>{item.id}</code><button type="button" className="partner-selections__icon" onClick={() => void copyIdentifier(item.id)} aria-label={`Copier l’identifiant ${item.id}`}><Copy size={15} aria-hidden /></button></div><StatePill state={item.state} />
+              <div className="partner-selections__id"><span>Identifiant</span><code>{item.id}</code><button type="button" className="partner-selections__icon" onClick={() => void copyIdentifier(item.id)} aria-label={`Copier l’identifiant ${item.id}`}><Copy size={15} aria-hidden /></button></div><StatePill state={item.state} />
               <div className="partner-selections__row-actions"><button type="button" className="ghost-button" onClick={(event) => startEditor(item, event.currentTarget)} aria-label={`Modifier ${item.name}`}>Modifier</button><button type="button" className="ghost-button" disabled={busy} onClick={() => void toggleState(item)} aria-label={`${item.state === 'active' ? 'Suspendre' : 'Réactiver'} ${item.name}`}>{item.state === 'active' ? 'Suspendre' : 'Réactiver'}</button></div></li>)}</ul>}
         </>}
     </> : <div className="partner-selections__editor" data-mobile-tab={mobileTab}><h2 id="partner-selections-heading" className="sr-only">Éditer une sélection partenaire</h2>

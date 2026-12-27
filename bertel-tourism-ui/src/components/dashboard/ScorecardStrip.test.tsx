@@ -37,18 +37,26 @@ describe('ScorecardStrip', () => {
     render(<ScorecardStrip data={{ ...base, avg_completeness: mean }} />);
     expect(screen.getByText('Remplissage moyen des champs essentiels')).toBeVisible();
     expect(screen.getByText(mean.toLocaleString('fr-FR', { maximumFractionDigits: 20 }) + ' %')).toBeVisible();
-    expect(screen.getByText('Proportion de fiches complètes non disponible.')).toBeVisible();
+    expect(screen.queryByText(/non disponible/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/tous essentiels présents/i)).not.toBeInTheDocument();
   });
 
   it('distingue mesure inconnue, périmètre vide et moyenne de zéro', () => {
     const { rerender } = render(<ScorecardStrip data={{ ...base, avg_completeness: null }} crmOpen={clear} />);
     expect(screen.getByText('Indisponible')).toBeVisible();
-    expect(screen.getByText('Proportion de fiches complètes non disponible.')).toBeVisible();
     rerender(<ScorecardStrip data={{ ...base, total: 0, avg_completeness: null, distinctions: 0, distinctions_pct: 0 }} crmOpen={clear} />);
     expect(screen.getByText('Aucun relevé sur cette période.')).toBeVisible();
-    expect(screen.queryByText('Proportion de fiches complètes non disponible.')).not.toBeInTheDocument();
     expect(screen.queryByText('Indisponible')).not.toBeInTheDocument();
+  });
+
+  // Audit 3.6: two fill rates exist; each figure names the records it counts.
+  it('dit sous chaque chiffre les fiches qu’il compte', () => {
+    render(<ScorecardStrip data={{ ...base, distinctions_pct: 20.9 }} scope="Fiches publiées et brouillons" />);
+    expect(screen.getAllByText('Fiches publiées et brouillons')).toHaveLength(2);
+    expect(screen.getByText('20,9 % des fiches publiées et brouillons')).toBeVisible();
+    for (const name of ['Inscrits SIT', 'Remplissage moyen des champs essentiels', 'Classés / labellisés']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeVisible();
+    }
   });
 
   it('compte seulement les demandes récentes et les tâches dans le signal principal', () => {

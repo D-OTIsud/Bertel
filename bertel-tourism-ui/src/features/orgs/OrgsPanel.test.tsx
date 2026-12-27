@@ -14,6 +14,8 @@ beforeEach(() => { push.mockClear(); (listOrgs as jest.Mock).mockResolvedValue([
 test('rend les organisations avec le périmètre traduit', async () => {
   render(<OrgsPanel />);
   expect(await screen.findByText('OTI du Sud')).toBeInTheDocument();
+  expect(screen.getAllByText('Publiée')).toHaveLength(2);
+  expect(screen.queryByText('published')).not.toBeInTheDocument();
   expect(screen.getByText('OTI Ouest')).toBeInTheDocument();
   expect(screen.getByText('Ses fiches uniquement')).toBeInTheDocument();
   expect(screen.getByText('Tout le publié')).toBeInTheDocument();

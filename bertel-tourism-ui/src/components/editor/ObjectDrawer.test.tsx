@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ObjectDrawer } from './ObjectDrawer';
-import { useObjectDrawerStore } from '../../store/object-drawer-store';
 import { useSessionStore } from '../../store/session-store';
 import { useUiStore } from '../../store/ui-store';
 
@@ -54,7 +53,6 @@ describe('ObjectDrawer view-only shell', () => {
   beforeEach(() => {
     mockPush.mockReset();
     useUiStore.setState({ drawerObjectId: 'obj-1' });
-    useObjectDrawerStore.setState({ dirtyObjects: {} });
     useSessionStore.setState({ role: 'tourism_agent', status: 'ready' });
     mockUseObjectDetailQuery.mockReset();
   });

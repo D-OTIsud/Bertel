@@ -1,29 +1,73 @@
-/* === §E Import/export — feuille d'impression (PDF via window.print) ===
-   On masque le shell de l'éditeur (topbar, nav latérale, rail, modales) et on
-   n'imprime que le contenu des sections (.edit-main). Approche minimale, pas
-   d'aperçu dédié — l'utilisateur imprime la fiche telle qu'affichée.
-
-   Sélecteurs vérifiés contre le code réel :
-     - topbar  → .edit-top   (EditorTopbar.tsx)
-     - nav     → .edit-nav   (EditorNav.tsx)
-     - rail    → .edit-side  (EditorRail.tsx)
-     - shell   → .edit-flat > .edit-body > .edit-main (ObjectEditPage.tsx)
-   [role='dialog'] couvre la modale Radix au cas où une impression serait
-   déclenchée modale ouverte (handleExportPdf la ferme avant d'imprimer). */
+/*
+ * « Exporter en PDF » (Plus d'actions) imprime l'éditeur lui-même. Le papier ne
+ * porte que la fiche : ni barre d'enregistrement, ni rail, ni commandes, ni valeurs
+ * réservées. L'écran ne change pas. Ces règles restent chargées une fois l'éditeur
+ * quitté, d'où la portée `.edit-flat`.
+ * La mise en page de l'application (colonne de navigation, hauteur d'écran) est
+ * libérée pour toutes les pages par styles/31-print.css.
+ */
 @media print {
   .edit-flat .edit-top,
   .edit-flat .edit-nav,
   .edit-flat .edit-side,
-  [role='dialog'] {
-    display: none !important;
-  }
+  .edit-flat .fs[data-internal],
+  body:has(.edit-flat) [role='dialog'] { display: none !important; }
   .edit-flat .edit-body,
-  .edit-flat .edit-main {
-    display: block;
-    overflow: visible;
-    height: auto;
-  }
-  .edit-main {
-    padding: 0;
-  }
+  .edit-flat .edit-main { display: block; overflow: visible; height: auto; }
+  .edit-main { padding: 0; }
+
+  /* Réservé à l'équipe : valeur « Interne » ou non publique, modification en attente. */
+  .edit-flat [data-internal],
+  .edit-flat .prov--pending-review,
+  .edit-flat .pending-value--proposed,
+  .edit-flat .moderation-return,
+  .edit-flat .contributor-banner,
+  .edit-flat .peer-saved-banner,
+  .edit-flat .edit-section-host__badge { display: none !important; }
+  .edit-flat .pending-value--current { text-decoration: none; }
+
+  /* Commandes en bloc : elles ne laissent pas de trou. */
+  .edit-flat button.btn,
+  .edit-flat .btn-link,
+  .edit-flat .rep-add,
+  .edit-flat [data-print-hide],
+  .edit-flat .md-editor__toolbar,
+  .edit-flat .media-tile__act,
+  .edit-flat .lifecycle-actions,
+  .edit-flat .char-count,
+  .edit-flat .sust-cat__chev,
+  .edit-flat .lang-tabs button:not(.is-on),
+  .edit-flat .scope-tabs button:not(.is-on),
+  .edit-flat .maplibregl-ctrl-group,
+  .edit-flat .iti-trace-menu,
+  .edit-flat .iti-trace-map__recenter,
+  .edit-flat .iti-stage-panel__footer,
+  .edit-flat .legal-document-link { display: none !important; }
+
+  /* Commandes dans une ligne en colonnes : masquées sans déplacer les valeurs. */
+  .edit-flat .rep-row__handle,
+  .edit-flat .rep-row__act,
+  .edit-flat .del,
+  .edit-flat .rep-edit,
+  .edit-flat .icbtn,
+  .edit-flat .cover-btn,
+  .edit-flat .lang-chip__del,
+  .edit-flat .sync-row__btn,
+  .edit-flat .iti-icon-button,
+  .edit-flat .iti-stage-order,
+  .edit-flat .disclosure__chevron,
+  .edit-flat button.pill-mini:not([data-print-keep]),
+  /* Un choix non retenu n'est pas une donnée de la fiche. */
+  .edit-flat button.chip:not(.is-on) { visibility: hidden !important; }
+
+  /* Capacités : les dates de validité sont internes (non publiées). */
+  .edit-flat .cap-rows input[type='date'],
+  /* Cards draw those column names on each cell. */
+  .edit-flat .cap-rows .rep-row > [data-cell-label='Depuis'],
+  .edit-flat .cap-rows .rep-row > [data-cell-label="Jusqu'au"],
+  .edit-flat .cap-head > :nth-child(5),
+  .edit-flat .cap-head > :nth-child(6) { visibility: hidden !important; }
+
+  /* Un exemple de saisie se lirait comme une valeur. */
+  .edit-flat ::placeholder { color: transparent !important; }
 }

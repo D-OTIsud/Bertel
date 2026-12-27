@@ -149,13 +149,31 @@ describe('plancher dur — l’écran ne propose jamais un geste que le serveur 
     expect(mocked.setActorSectionVisibility).not.toHaveBeenCalled();
   });
 
-  it('distingue la gestion interne, jamais visible, des photos réglées séparément', async () => {
+  it('quand la plateforme ferme les photos, le dit une fois au lieu d’un interrupteur verrouillé', async () => {
     renderForm();
     const interne = (await screen.findByText(/Gestion interne/i)).closest('li');
     expect(interne).toHaveTextContent(/jamais visible par les prestataires/i);
-    const photos = screen.getByText('Photos').closest('li');
-    expect(photos).toHaveTextContent('La consultation ou la gestion des photos est définie séparément.');
-    expect(photos).not.toHaveTextContent(/jamais visible|lecture seule/i);
+    await screen.findByRole('checkbox', { name: /Vos coordonnées/ });
+    expect(screen.queryByRole('checkbox', { name: /Vos photos/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Photos').closest('li')).toHaveTextContent('Non proposées aux prestataires sur la plateforme.');
+  });
+
+  it('quand la plateforme les propose, « Vos photos » se règle comme les autres rubriques', async () => {
+    mocked.getActorSectionVisibility.mockResolvedValue({ floorModules: FLOOR.filter((m) => m !== 'media'), maskedModules: [] });
+    renderForm();
+    const photos = await screen.findByRole('checkbox', { name: /Vos photos/ });
+    expect(photos).toBeEnabled();
+    expect(photos.closest('li')).toHaveTextContent('ajout et modification seulement quand la plateforme ouvre la galerie');
+    expect(screen.queryByText('Photos')).not.toBeInTheDocument();
+  });
+
+  it('explique le principe une seule fois, les lignes ne signalant que les exceptions', async () => {
+    mocked.getActorSectionVisibility.mockResolvedValue({ floorModules: FLOOR, maskedModules: ['pricing'] });
+    renderForm();
+    expect(await screen.findByRole('checkbox', { name: /Vos tarifs/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/une rubrique décochée disparaît de son portail/)).toHaveLength(1);
+    expect(screen.queryByText(/le prestataire peut la remplir/)).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Vos tarifs/ }).closest('li')).toHaveTextContent('masquée');
   });
 });
 

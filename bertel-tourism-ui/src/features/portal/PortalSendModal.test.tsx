@@ -360,7 +360,7 @@ describe('PortalSendModal', () => {
     expect(envelopes).toHaveLength(1);
     expect(envelopes[0].payload).toEqual(translated.descriptions);
     const after = String(envelopes[0].metadata?.after);
-    const sent = readPortalSent(USER, OBJ)?.lines.descriptions?.join('\n') ?? '';
+    const sent = readPortalSent(USER, OBJ)?.descriptions?.lines.join('\n') ?? '';
     for (const [code, label] of [['en', 'English'], ['cre', 'Créole'], ['de', 'Deutsch']] as const) {
       const fullTranslation = `Présentation (${label}) : ${values[code].trim()}`;
       expect(after).toContain(fullTranslation);
@@ -422,8 +422,23 @@ describe('PortalSendModal', () => {
     // Sans instantané, un rechargement remet les valeurs PUBLIÉES dans les champs et le
     // partenaire croit son envoi perdu.
     const sent = JSON.parse(window.localStorage.getItem(`portal-sent:${USER}:${OBJ}`) ?? '{}');
-    expect(sent.lines.contacts[0]).toContain('0692 45 12 30');
+    expect(sent.modules.contacts.lines[0]).toContain('0692 45 12 30');
     expect(window.localStorage.getItem(portalDraftKey(USER, OBJ))).toBeNull();
+  });
+
+  it('un stockage refusé après confirmation conserve les données en mémoire sans proposer un second envoi', async () => {
+    const { editor, onSent } = setup();
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceeded'); });
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+      await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+      expect(mockedPortal.submitActorFiche).toHaveBeenCalledTimes(1);
+      expect(onSent.mock.calls[0][0].memoryOnly.contacts.lines[0]).toContain('0692 45 12 30');
+      expect(editor.commitModules).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('« Retirer de l’envoi » ne DÉTRUIT RIEN : la rubrique sort de l’envoi, la saisie reste', async () => {

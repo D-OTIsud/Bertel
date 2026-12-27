@@ -1832,7 +1832,7 @@ async function getObjectWorkspaceContactsModule(
     return {
       ...baseModule,
       kindOptions: [
-        { id: 'demo-phone', code: 'phone', label: 'Telephone' },
+        { id: 'demo-phone', code: 'phone', label: 'Téléphone' },
         { id: 'demo-email', code: 'email', label: 'Email' },
         { id: 'demo-website', code: 'website', label: 'Site web' },
       ],
@@ -2109,7 +2109,7 @@ function deriveMembershipVisibilityImpact(status: string): string {
     case 'lapsed':
       return 'Visibilite commerciale lapsed';
     case 'canceled':
-      return 'Adhesion arretee';
+      return 'Adhésion arrêtée';
     default:
       return 'Suivi adhesion interne';
   }
@@ -2149,7 +2149,7 @@ function normalizeWorkspaceMembershipItem(params: {
     orgLabel: params.orgLabelById.get(orgObjectId) ?? 'Organisation',
     campaignId,
     campaignCode: campaignRef?.code ?? '',
-    campaignLabel: campaignRef?.label ?? 'Adhesion',
+    campaignLabel: campaignRef?.label ?? 'Adhésion',
     tierId,
     tierCode: tierRef?.code ?? '',
     tierLabel: tierRef?.label ?? 'Standard',
@@ -5218,7 +5218,7 @@ export async function saveObjectWorkspaceMeetingRooms(objectId: string, input: O
   }
 
   const equipmentIdByCode = buildCodeIdMap(equipmentRefsResult.data ?? []);
-  ensureKnownCodes(input.items.flatMap((item) => item.equipmentCodes), equipmentIdByCode, 'Equipement MICE');
+  ensureKnownCodes(input.items.flatMap((item) => item.equipmentCodes), equipmentIdByCode, 'Équipement MICE');
   const existingRoomIds = (existingRoomsResult.data ?? [])
     .map((row) => readString((row as Record<string, unknown>).id))
     .filter(Boolean);

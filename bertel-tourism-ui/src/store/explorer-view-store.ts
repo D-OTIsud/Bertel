@@ -18,10 +18,13 @@ export interface ExplorerTableSort {
 }
 
 /** Ordre canonique des colonnes (ids résolus par le registre du composant). */
-export const DEFAULT_TABLE_COLUMNS = ['name', 'type', 'city', 'status', 'updated', 'rating', 'labels'] as const;
-/** Colonnes proposées mais masquées par défaut. */
-export const OPTIONAL_TABLE_COLUMNS = ['price', 'open', 'remplissage'] as const;
-export const ALL_TABLE_COLUMN_IDS = [...DEFAULT_TABLE_COLUMNS, ...OPTIONAL_TABLE_COLUMNS] as string[];
+export const DEFAULT_TABLE_COLUMNS = ['name', 'type', 'city', 'status', 'updated', 'labels'] as const;
+/** Colonnes proposées mais masquées par défaut (audit 3.2 : Note et Prix min presque toujours vides). */
+export const OPTIONAL_TABLE_COLUMNS = ['rating', 'price', 'open', 'remplissage'] as const;
+/** Ordre canonique, pour le gestionnaire et la ré-insertion d'une colonne. */
+export const ALL_TABLE_COLUMN_IDS: string[] = ['name', 'type', 'city', 'status', 'updated', 'rating', 'labels', 'price', 'open', 'remplissage'];
+// v0 : l'ancien défaut, jamais touché, perd la colonne Note ; un choix personnel reste tel quel.
+const V0_DEFAULT_COLUMNS = 'name,type,city,status,updated,rating,labels';
 
 interface ExplorerViewState {
   viewMode: ExplorerViewMode;
@@ -94,6 +97,14 @@ export const useExplorerViewStore = create<ExplorerViewState>()(
     {
       name: 'bertel-explorer-view',
       storage: createJSONStorage(() => localStorage),
+      version: 1,
+      migrate: (persisted, version) => {
+        const saved = persisted as Partial<ExplorerViewState> | undefined;
+        if (version < 1 && saved?.tableColumns?.join() === V0_DEFAULT_COLUMNS) {
+          return { ...saved, tableColumns: [...DEFAULT_TABLE_COLUMNS] } as ExplorerViewState;
+        }
+        return saved as ExplorerViewState;
+      },
       partialize: (state) => ({
         viewMode: state.viewMode,
         tableColumns: state.tableColumns,

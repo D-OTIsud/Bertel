@@ -9,7 +9,7 @@ it('preserves a historical value and refuses newly choosing unavailable options'
   ]} />);
   const select = screen.getByRole('combobox');
   expect(select).toHaveValue('old');
-  expect(screen.getByRole('option', { name: 'Ancienne — à requalifier' })).toBeDisabled();
+  expect(screen.getByRole('option', { name: 'Ancienne — à remplacer' })).toBeDisabled();
   expect(screen.getByRole('option', { name: 'Retirée — indisponible' })).toBeDisabled();
   fireEvent.change(select, { target: { value: 'blocked' } });
   expect(onChange).not.toHaveBeenCalled();
@@ -22,7 +22,7 @@ it('preserves a historical value and refuses newly choosing unavailable options'
 it('preserves a current value missing from the catalog without offering it as a new choice', () => {
   render(<Select value="legacy" onChange={jest.fn()} options={['', 'new']} />);
   expect(screen.getByRole('combobox')).toHaveValue('legacy');
-  expect(screen.getByRole('option', { name: 'legacy — à requalifier' })).toBeDisabled();
+  expect(screen.getByRole('option', { name: 'legacy — à remplacer' })).toBeDisabled();
 });
 
 it('keeps ordinary string options and accessibility metadata compatible', () => {
@@ -31,4 +31,10 @@ it('keeps ordinary string options and accessibility metadata compatible', () => 
   expect(screen.getByRole('combobox')).toHaveAttribute('aria-describedby', 'hint');
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'two' } });
   expect(onChange).toHaveBeenCalledWith('two');
+});
+
+it('does not call a value outdated when the catalog itself is missing', () => {
+  render(<Select value="open" onChange={jest.fn()} options={[]} />);
+  expect(screen.getByRole('combobox')).toHaveValue('open');
+  expect(screen.getByRole('option', { name: 'open — liste indisponible' })).toBeDisabled();
 });

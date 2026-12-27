@@ -163,7 +163,6 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
       sub="Téléphones, e-mail · présence en ligne & réservation"
       folded={folded}
       headerAction={essentialCompletionV4 ? contactSwitch : undefined}
-      pill={naturalSite ? undefined : { tone: 'ok', label: 'OK' }}
     >
       <div className="contacts-layout">
         {!kindOptionsAvailable && (
@@ -185,11 +184,12 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
               getId={(it) => it.id}
               onReorder={reorderItems}
               columns={CONTACT_COLS}
+              isInternal={(it) => !it.isPublic}
               renderItem={(it, index) => (
                 <>
                   <span className="contact-cell contact-cell--type">{it.kindLabel}</span>
                   <ChannelValue value={it.value} />
-                  <span className="contact-cell contact-cell--role">{it.roleLabel || '—'}</span>
+                  <span className="contact-cell contact-cell--role" data-cell-label="Rôle">{it.roleLabel || '—'}</span>
                   {/* Inline Public / ★ shortcuts — fixed aria-labels, state in the visible text + title. */}
                   <button
                     type="button"
@@ -204,6 +204,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
                   <button
                     type="button"
                     className="pill-mini"
+                    data-print-keep={it.isPrimary || undefined}
                     aria-label={it.isPrimary ? 'Canal principal pour ce type' : 'Définir comme canal principal'}
                     title={it.isPrimary ? 'Canal principal pour ce type' : 'Définir comme canal principal'}
                     onClick={() => setPrimary(it.id)}
@@ -249,6 +250,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
               getId={(it) => it.id}
               onReorder={reorderWebItems}
               columns={WEB_COLS}
+              isInternal={(it) => !it.isPublic}
               renderItem={(it, index) => (
                 <>
                   <span className="contact-cell contact-cell--type">{it.kindLabel}</span>
@@ -287,7 +289,7 @@ export function SectionContacts({ editor, folded, permissions, typeCode, essenti
           <p className="contacts-notice contacts-notice--linked">
             {contacts.relatedActorContactsCount ?? 0} contact(s) d’acteurs et{' '}
             {contacts.relatedOrganizationContactsCount ?? 0} contact(s) d’organisations liés sont
-            aussi publiés sur la fiche — gérés via les sections {EDITOR_SECTION_REFERENCES.attachments.num} ({EDITOR_SECTION_REFERENCES.attachments.label}) et {EDITOR_SECTION_REFERENCES.provider.num} ({EDITOR_SECTION_REFERENCES.provider.label}).
+            aussi publiés sur la fiche — gérés via les rubriques {EDITOR_SECTION_REFERENCES.attachments.label} et {EDITOR_SECTION_REFERENCES.provider.label}.
           </p>
         )}
       </div>

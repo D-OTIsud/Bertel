@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { CrmEstablishmentPanel } from './CrmEstablishmentPanel';
 
 type ObjViewProps = { onOpenActor: (id: string) => void; onBack: () => void; canWrite: boolean; hideOpenEditor?: boolean };
-type ActorViewProps = { onBack: () => void; onOpenObject: (id: string) => void; backLabel?: string; canWrite: boolean };
+type ActorViewProps = { onBack: () => void; onOpenObject: (id: string) => void; backLabel?: string; canWrite: boolean; anchorObjectId?: string };
 
 jest.mock('./CrmObjectView', () => ({
   CrmObjectView: ({ onOpenActor, onBack, canWrite, hideOpenEditor }: ObjViewProps) => (
@@ -15,9 +15,10 @@ jest.mock('./CrmObjectView', () => ({
   ),
 }));
 jest.mock('./CrmActorFiche', () => ({
-  CrmActorFiche: ({ onBack, onOpenObject, backLabel, canWrite }: ActorViewProps) => (
+  CrmActorFiche: ({ onBack, onOpenObject, backLabel, canWrite, anchorObjectId }: ActorViewProps) => (
     <div data-testid="actor-fiche">
       <span>backLabel:{backLabel}</span>
+      <span>ancre:{anchorObjectId}</span>
       <span>canWrite:{String(canWrite)}</span>
       <button type="button" onClick={onBack}>retour acteur</button>
       <button type="button" onClick={() => onOpenObject('obj-autre')}>vers autre objet</button>
@@ -37,6 +38,7 @@ describe('CrmEstablishmentPanel — nav objet⇄acteur ancrée', () => {
     fireEvent.click(screen.getByRole('button', { name: 'vers acteur' }));
     expect(screen.getByTestId('actor-fiche')).toBeInTheDocument();
     expect(screen.getByText("backLabel:Retour à l'établissement")).toBeInTheDocument();
+    expect(screen.getByText('ancre:o1')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'retour acteur' }));
     expect(screen.getByTestId('object-view')).toBeInTheDocument();
   });

@@ -23,7 +23,7 @@ test('Dashboard returns keyboard focus from criteria information and reaches the
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Ouvrir dans l’Explorateur', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Ouvrir dans Explorer', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: /le suivi CRM/ })).toBeFocused();
 });
@@ -34,7 +34,7 @@ for (const width of [320, 390]) {
     await page.goto('/dashboard');
     const summary = page.getByRole('region', { name: 'Résumé du tableau de bord' });
     await expect(summary.getByText('Remplissage moyen des champs essentiels')).toBeVisible();
-    await expect(summary.getByText('Proportion de fiches complètes non disponible.')).toBeVisible();
+    await expect(summary.getByText('Fiches publiées et brouillons', { exact: true })).toHaveCount(2);
     await expect(summary.getByText(/Tous les acteurs · Seul le filtre prestataires/)).toBeVisible();
     await expect(summary.locator('dd')).toHaveCount(3);
     const filters = page.getByRole('button', { name: 'Filtres', exact: true });

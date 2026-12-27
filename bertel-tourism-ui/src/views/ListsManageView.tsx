@@ -33,10 +33,11 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { CoverImage } from "@/features/lists/CoverImage";
+import { NameListDialog } from "@/features/lists/NameListDialog";
 import { listTypeMeta } from "@/features/lists/OtiTemplate";
-import { OTI_ACCENTS } from "@/features/lists/type-meta";
+import { HUE_VAR, OTI_ACCENTS } from "@/features/lists/type-meta";
 import {
   createListFromSelection,
   duplicateList,
@@ -97,22 +98,36 @@ function timeAgo(iso: string | null): string | null {
 }
 
 function TypeChip({ code, n }: { code: string; n: number }) {
-  const {
-    label,
-    hue: hueKey,
-    Icon,
-  } = listTypeMeta(code, { lang: "fr", internalServiceLabels: true });
-  const hue = OTI_ACCENTS[hueKey];
+  const { label, hue, Icon } = listTypeMeta(code, {
+    lang: "fr",
+    internalServiceLabels: true,
+  });
+  // Teinte du type sur le pictogramme et le fond léger ; le nom reste à l'encre.
+  const style = {
+    "--h": HUE_VAR[hue],
+    backgroundColor: "color-mix(in srgb, var(--h) 12%, transparent)",
+  } as CSSProperties;
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-bold"
-      style={{ backgroundColor: hue.soft, color: hue.deep }}
+      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-bold text-ink"
+      style={style}
     >
-      <Icon className="h-3 w-3" />
+      <Icon className="h-3 w-3 text-[color:var(--h)]" />
       {label}
       {n > 1 ? ` ·${n}` : ""}
     </span>
   );
+}
+
+/** Deux codes d'un même nom (HPA et CAMP : « Camping ») font une seule pastille (audit 3.9). */
+function typeChips(breakdown: ObjectListCard["typeBreakdown"]): Array<{ code: string; n: number }> {
+  const byLabel = new Map<string, { code: string; n: number }>();
+  for (const { code, n } of breakdown) {
+    const { label } = listTypeMeta(code, { lang: "fr", internalServiceLabels: true });
+    const previous = byLabel.get(label);
+    byLabel.set(label, previous ? { ...previous, n: previous.n + n } : { code, n });
+  }
+  return [...byLabel.values()];
 }
 
 /**
@@ -134,7 +149,10 @@ function ListCard({
   const updated = timeAgo(list.updatedAt);
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-2xl border bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <Link href={`/listes/${list.id}`} className="flex flex-1 flex-col">
+      <Link
+        href={`/listes/${list.id}`}
+        className="flex flex-1 flex-col focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
         <div className="relative h-32 overflow-hidden">
           <CoverImage
             src={list.coverUrl}
@@ -171,7 +189,7 @@ function ListCard({
           </span>
         </div>
         <div className="flex flex-1 flex-col p-4">
-          <h3 className="text-[16px] font-bold leading-tight text-ink">
+          <h3 className="text-[16px] font-bold leading-tight text-ink group-hover:underline">
             {list.name}
           </h3>
           {showCreator && list.creatorName && (
@@ -190,11 +208,11 @@ function ListCard({
             </span>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {list.typeBreakdown.slice(0, 4).map((t) => (
+            {typeChips(list.typeBreakdown).slice(0, 4).map((t) => (
               <TypeChip key={t.code} code={t.code} n={t.n} />
             ))}
           </div>
-          <div className="mt-auto flex items-center justify-between border-t pt-3 text-[12px] text-ink-3">
+          <div className="mt-auto flex items-center border-t pt-3 text-[12px] text-ink-3">
             <span className="flex items-center gap-2">
               <span className="rounded bg-ink/5 px-1.5 py-0.5 text-[10px] font-bold uppercase">
                 {list.lang}
@@ -204,9 +222,6 @@ function ListCard({
                   <Clock3 className="h-3 w-3" /> {updated}
                 </span>
               )}
-            </span>
-            <span className="font-semibold text-primary-ink group-hover:underline">
-              Ouvrir →
             </span>
           </div>
         </div>
@@ -313,10 +328,10 @@ function CardsOrEmpty({
   );
 }
 
-const actionButton =
-  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold text-ink-2 transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50";
 const primaryActionButton =
   "inline-flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-[12px] font-bold text-primary-foreground transition hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60";
+const actionButton =
+  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold text-ink-2 transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function ListsManageView() {
   const router = useRouter();
@@ -483,9 +498,11 @@ export default function ListsManageView() {
   const onActionError = (fallback: string) => (e: unknown) =>
     setErrorMessage(e instanceof Error ? e.message : fallback);
 
+  const [naming, setNaming] = useState(false);
   const createBlank = useMutation({
-    mutationFn: () => createListFromSelection("Nouvelle liste", []),
+    mutationFn: (name: string) => createListFromSelection(name, []),
     onSuccess: (id) => {
+      setNaming(false);
       void queryClient.invalidateQueries({ queryKey: myListsKey });
       router.push(`/listes/${id}`);
     },
@@ -615,7 +632,7 @@ export default function ListsManageView() {
           onClick={() =>
             toggleFeatured.mutate({ id: list.id, featured: !list.isFeatured })
           }
-          className={list.isFeatured ? actionButton : primaryActionButton}
+          className={actionButton}
         >
           <Star className="h-3.5 w-3.5" />{" "}
           {list.isFeatured ? "Retirer de la une" : "Mettre à la une"}
@@ -732,16 +749,25 @@ export default function ListsManageView() {
         className={cn(styles.header, "relative z-20 border-b bg-surface")}
       >
         <div className={styles.toolbar}>
-          <h1 className="flex items-center gap-2 text-xl font-extrabold text-ink">
-            <ListChecks
-              className="h-5 w-5 shrink-0 text-primary-ink"
-              aria-hidden="true"
-            />
-            Listes
-          </h1>
+          {/* Le titre est déjà écrit dans la barre du haut (audit 3.9). */}
+          <h1 className="sr-only">Listes</h1>
+          <p className={cn(styles.intro, "page-intro")}>Partagez ou imprimez vos sélections.</p>
+          {canCreate && (
+            <button
+              type="button"
+              disabled={createBlank.isPending}
+              onClick={() => setNaming(true)}
+              className={cn(
+                styles.create,
+                "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-[0.55]",
+              )}
+            >
+              <Plus className="h-3.5 w-3.5" /> Nouvelle liste
+            </button>
+          )}
           <div
             ref={tabListRef}
-            className={styles.tabs}
+            className={cn(styles.tabs, "page-sections")}
             role="tablist"
             aria-label="Espaces de listes"
             aria-orientation={vertical ? "vertical" : "horizontal"}
@@ -850,21 +876,9 @@ export default function ListsManageView() {
               </details>
             )}
           </div>
-          {canCreate && (
-            <button
-              type="button"
-              disabled={createBlank.isPending}
-              onClick={() => createBlank.mutate()}
-              className={cn(
-                styles.create,
-                "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground hover:shadow-sm disabled:opacity-60",
-              )}
-            >
-              <Plus className="h-3.5 w-3.5" /> Nouvelle liste
-            </button>
-          )}
         </div>
       </header>
+      <NameListDialog open={naming} busy={createBlank.isPending} onOpenChange={setNaming} onSubmit={(name) => createBlank.mutate(name)} />
 
       <div
         ref={resultsRef}
@@ -892,22 +906,17 @@ export default function ListsManageView() {
               </button>
             </div>
           )}
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[14px] font-extrabold text-ink">
-              {sectionTab === "mine"
-                ? "Mes listes"
-                : sectionTab === "featured"
-                  ? "À la une"
-                  : "Archives"}
-            </h2>
-            <span className="text-sm text-ink-3">
-              {sectionTab === "featured"
-                ? "Sélections de l’organisation"
-                : sectionTab === "archives"
-                  ? "Vos listes archivées"
-                  : "Votre espace personnel"}
-            </span>
-          </div>
+          {/* L'onglet actif nomme déjà la section : titre réservé aux lecteurs d'écran. */}
+          <h2 className="sr-only">
+            {sectionTab === "mine"
+              ? "Mes listes"
+              : sectionTab === "featured"
+                ? "À la une"
+                : "Archives"}
+          </h2>
+          {sectionTab === "featured" && (
+            <p className="mb-4 text-sm text-ink-3">Sélections de l’organisation</p>
+          )}
           {activeFilterCount > 0 && sectionTab !== "archives" && (
             <div className="mb-4 flex flex-wrap gap-2">
               {selectedState !== "all" && (
@@ -1091,7 +1100,7 @@ export default function ListsManageView() {
                               restore.isPending && restore.variables === list.id
                             }
                             onClick={() => restore.mutate(list.id)}
-                            className={primaryActionButton}
+                            className={actionButton}
                           >
                             Restaurer
                           </button>

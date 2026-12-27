@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { EditorLeaveDialog, useEditorReturn } from './EditorReturn';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useUiStore } from '../../store/ui-store';
@@ -10,6 +11,7 @@ import { sessionQueryScopeKey } from '../../app/session-query-cache';
 import { useCreationAnnouncement, useCreationNotice } from './create/creation-notice';
 import { useToast } from '../../hooks/useToast';
 import { useVisitorCompletionModel } from '../../hooks/useVisitorCompletionModel';
+import { isStatusChangedElsewhere, STATUS_ACTION_CONFIRM } from './sections/status-actions';
 import { loadObjectWorkspace, useObjectWorkspaceQuery, usePublishObjectWorkspaceMutation, useSetObjectStatusMutation, useObjectVersionsQuery, useRestoreObjectVersionMutation } from '../../hooks/useExplorerQueries';
 import type { ObjectWorkspaceResource, WorkspaceModuleId } from '../../services/object-workspace';
 import type { ObjectWorkspaceModules } from '../../services/object-workspace-parser';
@@ -17,6 +19,7 @@ import { getArchetypeMeta, type ArchetypeCode, type ArchetypeMeta, TYPE_LABEL } 
 import { useObjectEditorState } from './useObjectEditorState';
 import { LoiMeetingSummary } from './sections/blocks/LoiMeetingSummary';
 import { useUnsavedDraftGuard } from './useUnsavedDraftGuard';
+import { usePrinting } from './primitives/usePrinting';
 import { useEditorSave } from './useEditorSave';
 import { makeSections, type SectionItem } from './section-config';
 import { getDirtySections, MODULE_KEY_MAP } from './editor-state';
@@ -30,8 +33,10 @@ import {
 import { evaluateEssentialCompletion } from './editor-essential-completion';
 import { visitScope } from './section-applicability';
 import { validateForPublication, type Issue } from './editor-validation';
+import { SectionStateContext } from './section-state';
 import { focusCorrection } from './correction-focus';
 import { moduleSectionNums, saveResultToIssues, publishErrorToIssue } from './save-issues';
+import { SectionDisclosureContext, useSectionDisclosure } from './section-disclosure';
 import { moderationVisit } from '../moderation/moderation-visit';
 import { rubricLabel } from '../moderation/moderation-queue';
 import { BlockersModal } from './widgets/BlockersModal';
@@ -62,6 +67,13 @@ import { useKeepActiveFieldVisible } from './useKeepActiveFieldVisible';
 import './object-editor.css';
 import './editor-print.css';
 import { strictErrorMessage } from '../../lib/strict-error-message';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+
+const STATUS_CHANGED_ELSEWHERE = 'Le statut de la fiche a changé ailleurs. Rechargez-la avant d’agir.';
+
+function focusSectionTitle(num: string): void {
+  document.getElementById(`section-${num}`)?.querySelector<HTMLElement>('[data-section-title]')?.focus({ preventScroll: true });
+}
 
 /** Compare editable content, not a refreshed catalog or the gallery CAS/read token. */
 function changedSinceSave(
@@ -76,6 +88,17 @@ function changedSinceSave(
   return Object.values(getDirtySections({
     objectId: '', baseline: content(sent), draft: content(current),
   }, nonApplicableModules)).some(Boolean);
+}
+
+/** « Enregistré » / « Publié » restent 1,2 s à l’écran : le délai part de l’image qui les affiche.
+ *  Lancé dès le changement d’état, il s’écoulait pendant le rendu de l’éditeur. */
+function useClearSuccessAfterDisplay(feedback: EditorActionFeedback, setFeedback: (value: EditorActionFeedback) => void) {
+  useEffect(() => {
+    if (feedback !== 'success') return;
+    let timer = 0;
+    const frame = window.requestAnimationFrame(() => { timer = window.setTimeout(() => setFeedback('idle'), 1200); });
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
+  }, [feedback, setFeedback]);
 }
 
 /** Full-page object editor. Fetches the workspace resource, then hands off to
@@ -159,7 +182,7 @@ function sectionStateFrom(
         {
           pct: completion.pct,
           status,
-          hint: hint || (completion.pct === null || (status === 'ok' && completion.pct >= 100) ? '' : `${completion.pct}%`),
+          hint,
         },
       ];
     }),
@@ -222,6 +245,7 @@ function NatureNotice({ onReview, onDismiss }: { onReview: () => void; onDismiss
 }
 
 function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceReadReady, workspaceReadFailed }: { resource: ObjectWorkspaceResource; objectId: string; meta: ArchetypeMeta; workspaceQueryKey: QueryKey; workspaceReadReady: boolean; workspaceReadFailed: boolean }) {
+  useDocumentTitle(`${resource.name} · Fiche · Bertel`);
   const toast = useToast();
   const openDrawer = useUiStore((state) => state.openDrawer);
   const userId = useSessionStore((state) => state.userId);
@@ -243,6 +267,8 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const contributorMode = !canWriteCanonicalDirect;
   const publishObject = usePublishObjectWorkspaceMutation(objectId);
   const [mode, setMode] = useState<EditorMode>('complet');
+  // Paper gets every section, including those folded by the quick mode.
+  const printing = usePrinting();
   const dismissCreationNotice = useCreationNotice(objectId);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -275,33 +301,17 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   // Independent timer refs per channel: a shared ref would let a publish flash's clearTimeout
   // cancel the save flash's pending revert-to-idle timer (or vice versa) when save→publish (or
   // the reverse) happens within the 1.2s flash window, stranding that channel on "success".
-  const saveFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const publishFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (saveFeedbackTimerRef.current !== null) clearTimeout(saveFeedbackTimerRef.current);
-      if (publishFeedbackTimerRef.current !== null) clearTimeout(publishFeedbackTimerRef.current);
-    };
-  }, []);
-
-  /** Flash the topbar action feedback to "success" for 1.2s, then back to idle. Clears any
-   *  prior pending timer on the SAME channel's ref so rapid save→save-again (or publish→
-   *  publish-again) doesn't leave two competing timeouts; the unmount cleanup above guards
-   *  against a setState-after-unmount during the flash. */
-  function flashSuccess(
-    setFeedback: (value: EditorActionFeedback) => void,
-    timerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
-  ) {
-    setFeedback('success');
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setFeedback('idle'), 1200);
-  }
+  useClearSuccessAfterDisplay(saveFeedback, setSaveFeedback);
+  useClearSuccessAfterDisplay(publishFeedback, setPublishFeedback);
 
   const setObjectStatus = useSetObjectStatusMutation(objectId);
-  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  // Contexte dans lequel une confirmation de statut a été ouverte.
+  type StatusContext = { userId: string | null; objectId: string; status: string };
+  const [archiveConfirm, setArchiveConfirm] = useState<StatusContext | null>(null);
   const [archiveReason, setArchiveReason] = useState('');
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [unpublish, setUnpublish] = useState<(StatusContext & { reason: string; error: string | null }) | null>(null);
   const [archiveSaving, setArchiveSaving] = useState(false);
   const archiveInFlight = useRef(false);
 
@@ -464,16 +474,37 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const lifecycleStatus = editor.draft.generalInfo.status || editor.draft.publication.status || 'draft';
   const lifecyclePublishedAt = editor.draft.publication.publishedAt || editor.draft.generalInfo.publishedAt || '';
   const isArchived = lifecycleStatus === 'archived';
+  // Le brouillon garde ses valeurs quand la fiche change ailleurs : aucune action de statut tant que
+  // ce qui est affiché n'est pas ce que le serveur annonce.
+  const statusChangedElsewhere = isStatusChangedElsewhere(editor.serverStatus, lifecycleStatus);
+  const openedContext = (): StatusContext => ({ userId, objectId, status: lifecycleStatus });
+  // Droit retiré, statut changé (ici ou sur le serveur), autre compte ou autre fiche : la
+  // confirmation ouverte ne correspond plus à ce qui a été lu et se referme sans rien envoyer.
+  const isOutdated = (opened: StatusContext) => !resource.permissions.publication.canDirectWrite
+    || statusChangedElsewhere
+    || opened.userId !== userId || opened.objectId !== objectId || opened.status !== lifecycleStatus;
+  if (unpublish && isOutdated(unpublish)) setUnpublish(null);
+  if (archiveConfirm && isOutdated(archiveConfirm)) setArchiveConfirm(null);
+  const canUnpublish = resource.permissions.publication.canDirectWrite && lifecycleStatus === 'published' && !statusChangedElsewhere;
+
+  /** Au clic : le compte ou la fiche peuvent avoir changé depuis le dernier rendu.
+   *  Le serveur garde ses propres contrôles. */
+  function guardRequest(opened: StatusContext) {
+    const generation = publicationGeneration.current;
+    const isCurrent = () => publicationMounted.current && publicationGeneration.current === generation
+      && useSessionStore.getState().userId === opened.userId;
+    return { allowed: !isOutdated(opened) && isCurrent(), isCurrent };
+  }
 
   const editorTools = useMemo(
     () =>
       buildEditorTools({
         status: lifecycleStatus,
-        canArchive: resource.permissions.publication.canDirectWrite,
-        archiveDisabledReason: resource.permissions.publication.disabledReason,
+        canArchive: resource.permissions.publication.canDirectWrite && !statusChangedElsewhere,
+        archiveDisabledReason: statusChangedElsewhere ? STATUS_CHANGED_ELSEWHERE : resource.permissions.publication.disabledReason,
         currentVersion,
       }),
-    [lifecycleStatus, resource.permissions.publication.canDirectWrite, resource.permissions.publication.disabledReason, currentVersion],
+    [lifecycleStatus, statusChangedElsewhere, resource.permissions.publication.canDirectWrite, resource.permissions.publication.disabledReason, currentVersion],
   );
 
   function handleToolSelect(key: EditorToolKey) {
@@ -481,7 +512,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       if (archiveInFlight.current) return;
       setArchiveReason('');
       setArchiveError(null);
-      setArchiveConfirmOpen(true);
+      setArchiveConfirm(openedContext());
     } else if (key === 'versions') {
       setVersionsModalOpen(true);
     } else if (key === 'import-export') {
@@ -491,24 +522,60 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   }
 
   async function handleArchiveConfirm() {
-    if (archiveInFlight.current || setObjectStatus.isPending) return;
+    if (!archiveConfirm || archiveInFlight.current || setObjectStatus.isPending) return;
     const target = archiveTargetStatus(lifecycleStatus, lifecyclePublishedAt);
     const reason = archiveReason.trim();
     if (target === 'archived' && !reason) return;
+    const request = guardRequest(archiveConfirm);
+    if (!request.allowed) {
+      setArchiveConfirm(null);
+      return;
+    }
     archiveInFlight.current = true;
     setArchiveSaving(true);
     setArchiveError(null);
     try {
       await setObjectStatus.mutateAsync(target === 'archived' ? { status: target, reason } : target);
+      if (!request.isCurrent()) return;
       editor.setSavedStatus(target);
-      setArchiveConfirmOpen(false);
+      setArchiveConfirm(null);
       setArchiveReason('');
       setStatusMessage(isArchived ? 'Fiche restaurée.' : 'Fiche archivée.');
     } catch (error) {
+      if (!request.isCurrent()) return;
       setArchiveError(strictErrorMessage(error, 'Changement de statut impossible.'));
     } finally {
       archiveInFlight.current = false;
       setArchiveSaving(false);
+    }
+  }
+
+  function closeUnpublish() {
+    if (!archiveInFlight.current) setUnpublish(null);
+  }
+
+  async function handleUnpublishConfirm() {
+    const reason = unpublish?.reason.trim();
+    if (!unpublish || !reason || archiveInFlight.current || setObjectStatus.isPending) return;
+    const request = guardRequest(unpublish);
+    if (!request.allowed) {
+      setUnpublish(null);
+      return;
+    }
+    archiveInFlight.current = true;
+    setUnpublish({ ...unpublish, error: null });
+    try {
+      await setObjectStatus.mutateAsync({ status: 'hidden', reason });
+      if (!request.isCurrent()) return;
+      editor.setSavedStatus('hidden');
+      setUnpublish(null);
+      setStatusMessage('Fiche dépubliée.');
+    } catch (error) {
+      if (!request.isCurrent()) return;
+      const message = strictErrorMessage(error, 'Changement de statut impossible.');
+      setUnpublish((current) => current && { ...current, error: message });
+    } finally {
+      archiveInFlight.current = false;
     }
   }
 
@@ -518,13 +585,21 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
   const sectionNums = useMemo(() => sections.map((section) => section.num), [sections]);
   const { mainRef, activeNum, scrollToSection } = useEditorScrollSpy(sectionNums);
   useKeepActiveFieldVisible(mainRef);
+  const disclosure = useSectionDisclosure();
+  const { open: openSection } = disclosure;
   const pendingEssentialSection = useRef<string | null>(null);
   const goToEssentialSection = useCallback((num: string) => {
-    const section = document.getElementById(`section-${num}`);
-    if (!section) return;
+    if (!document.getElementById(`section-${num}`)) return;
+    openSection(num);
     scrollToSection(num);
-    section.querySelector<HTMLElement>('[data-section-title]')?.focus({ preventScroll: true });
-  }, [scrollToSection]);
+    focusSectionTitle(num);
+  }, [openSection, scrollToSection]);
+  /** Menu, panel and review links: the section opens now, so its fields can take the keyboard. */
+  function goToSection(num: string, { focus = true }: { focus?: boolean } = {}) {
+    flushSync(() => openSection(num));
+    scrollToSection(num);
+    if (focus) focusSectionTitle(num);
+  }
   // The proposal remains a reminder only. Opening a suggestion never patches the draft.
   const visit = useMemo(() => moderationVisit(queryClient, objectId, new URLSearchParams(navigation.moderationSearch)),
     [queryClient, objectId, userId, navigation.moderationSearch]);
@@ -540,6 +615,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       // undo the position they already chose while reading the cached form.
       const active = document.activeElement;
       if ((active && active !== document.body && active.id !== 'main-content') || mainRef.current?.scrollTop) return;
+      flushSync(() => openSection(section));
       // A pending Lieu-dit renders a review group instead of an input. Do not skip to GPS.
       const field = visit.item.field === 'lieu_dit'
         ? mainRef.current?.querySelector<HTMLElement>(
@@ -555,22 +631,54 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [visit, workspaceReadReady, contributorMode, meta.archetype, sectionNums, goToEssentialSection, mainRef]);
+  }, [visit, workspaceReadReady, contributorMode, meta.archetype, sectionNums, goToEssentialSection, openSection, mainRef]);
 
   function followEssentialCriterion(num: string) {
     if (mode === 'rapide' && !MODE_ESSENTIAL.has(num)) {
+      openSection(num);
       pendingEssentialSection.current = num;
       setMode('complet');
     } else {
+      flushSync(() => openSection(num));
       goToEssentialSection(num);
     }
   }
+  /** La rubrique visée par une adresse #section-NN, si la fiche la connaît. */
+  const addressSection = () => {
+    const num = /^#section-(\d{2})$/.exec(window.location.hash)?.[1];
+    return num && sectionNums.includes(num) ? num : null;
+  };
+  // Une adresse saisie ou suivie après le chargement rouvre aussi la rubrique.
+  const followAddress = useEffectEvent(() => {
+    const num = addressSection();
+    if (num) followEssentialCriterion(num);
+  });
+  useEffect(() => {
+    const follow = () => followAddress();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
   useEffect(() => {
     const destination = pendingEssentialSection.current;
     if (mode !== 'complet' || !destination) return;
     pendingEssentialSection.current = null;
     goToEssentialSection(destination);
   }, [mode, goToEssentialSection]);
+  // Une adresse en #section-NN (« Ajouter les horaires » depuis la fiche) : la section n’existe
+  // qu’une fois la fiche chargée, le navigateur ne peut pas la viser seul.
+  const hashVisited = useRef(false);
+  useEffect(() => {
+    if (!workspaceReadReady || hashVisited.current || !/^#section-\d{2}$/.test(window.location.hash)) return;
+    // Marquée une fois faite : en mode strict ou pendant une relecture, l’effet est relancé
+    // avant cette image et doit pouvoir la reprogrammer.
+    const frame = requestAnimationFrame(() => {
+      hashVisited.current = true;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.id !== 'main-content') return;
+      followAddress();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [workspaceReadReady, sectionNums]);
   // Only publication blockers carrying a field get a field target. The section
   // navigator and other corrections stay scroll-only.
   const [correcting, setCorrecting] = useState(false);
@@ -587,6 +695,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
 
   function reviewNature() {
     if (!MODE_ESSENTIAL.has('01')) setMode('complet');
+    flushSync(() => openSection('01'));
     scrollToSection('01');
     requestAnimationFrame(() => mainRef.current?.querySelector<HTMLButtonElement>('#section-01 .identity-taxo-trigger')
       ?.focus({ preventScroll: true }));
@@ -600,7 +709,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     dirtySections: editor.dirtySections,
   });
   const typeCode = resource.type ?? '';
-  const { isV4, asOf } = useVisitorCompletionModel();
+  const { isV4, asOf, isPending: modelPending } = useVisitorCompletionModel();
   const essentialCompletion = useMemo(
     () => isV4 && asOf ? evaluateEssentialCompletion(editor.draft, typeCode, { asOf }) : undefined,
     [editor.draft, typeCode, isV4, asOf],
@@ -626,9 +735,25 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
     () => sectionStateFrom(sectionCompletions, validation, editor.draft, meta.archetype, typeCode, essentialCompletionV4),
     [sectionCompletions, validation, editor.draft, meta.archetype, typeCode, essentialCompletionV4],
   );
+  if (workspaceReadReady && editor.isHydrated && !modelPending) {
+    disclosure.decide(JSON.stringify([objectId, userId]), () => {
+      // Never fold where someone is working: unsaved edits, or the keyboard is there.
+      const busy = new Set(Object.entries(editor.dirtySections)
+        .flatMap(([module, dirty]) => dirty ? moduleSectionNums(module as WorkspaceModuleId, meta.archetype) : []));
+      const focused = document.activeElement?.closest('[data-section]')?.getAttribute('data-section');
+      return sectionNums.filter((num) => navSectionState[num]?.status === 'ok' && !busy.has(num) && num !== focused);
+    });
+  }
   const validationIssues = useMemo(
     () => [...validation.blockers, ...validation.warnings],
     [validation.blockers, validation.warnings],
+  );
+  // Sections à compléter que le panneau n’explique pas déjà par un message.
+  const todoSections = useMemo(
+    () => sectionCompletions
+      .map((section) => section.num)
+      .filter((num) => navSectionState[num]?.status === 'warn' && !validationIssues.some((issue) => issue.section === num)),
+    [sectionCompletions, navSectionState, validationIssues],
   );
   const historyItems = useMemo(() => buildHistoryItems(editor.draft), [editor.draft]);
   const sectionLabels = useMemo(
@@ -723,7 +848,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         setSaveErrors([]);
         // Confirmation en snackbar (D4 useToast) — le libellé topbar revient à son état « à jour ».
         toast.success(contributorMode ? 'Modification soumise pour validation' : 'Brouillon enregistré');
-        flashSuccess(setSaveFeedback, saveFeedbackTimerRef);
+        setSaveFeedback('success');
       } else {
         setSaveErrors(errors);
         setModalContext('save');
@@ -742,6 +867,10 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       && publicationGeneration.current === generation
       && useSessionStore.getState().userId === userId;
     if (!isCurrent()) return;
+    if (statusChangedElsewhere) {
+      setStatusMessage(STATUS_CHANGED_ELSEWHERE);
+      return;
+    }
     if (validation.blockers.length > 0) {
       // The review carries the only count: no second, soon stale, status message.
       showBlockers(document.activeElement instanceof HTMLButtonElement ? document.activeElement : null);
@@ -774,7 +903,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
       editor.setSavedStatus('published');
       setSaveErrors([]);
       toast.success('Fiche enregistrée et publiée');
-      flashSuccess(setPublishFeedback, publishFeedbackTimerRef);
+      setPublishFeedback('success');
     } catch (error) {
       if (!isCurrent()) return;
       const issue = publishErrorToIssue(error);
@@ -861,6 +990,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         returnLabel={navigation.label}
         onCancel={navigation.back}
         onPublish={() => void handlePublish()}
+        onUnpublish={canUnpublish ? () => setUnpublish({ ...openedContext(), reason: '', error: null }) : undefined}
         onSaveDraft={() => void handleSaveDraft()}
         onShowBlockers={showBlockers}
         reviewLabel={correcting ? 'Retour au bilan' : 'Ouvrir le bilan'}
@@ -926,10 +1056,12 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
           groups={groups}
           activeNum={activeNum}
           sectionState={navSectionState}
-          onSelect={scrollToSection}
+          onSelect={goToSection}
           tools={editorTools}
           onToolSelect={handleToolSelect}
         />
+        <SectionStateContext.Provider value={navSectionState}>
+        <SectionDisclosureContext.Provider value={disclosure.context}>
         <div ref={mainRef} className="edit-main" onScroll={visit ? () => { visited.current = visit.href; } : undefined}>
           {!visit && showRecovery && (
             <div className="mb-3 rounded-lg bg-teal-soft p-3 text-sm text-primary-ink" role="status">
@@ -953,25 +1085,27 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
                   <LoiMeetingSummary objectId={objectId} editor={editor} resource={resource} workspaceKey={workspaceQueryKey} />
                 ) : undefined}
                 essentialCompletionV4={essentialCompletionV4}
-                folded={mode === 'rapide' && !MODE_ESSENTIAL.has(num)}
+                folded={!printing && mode === 'rapide' && !MODE_ESSENTIAL.has(num)}
               />
             </div>
           ))}
         </div>
+        </SectionDisclosureContext.Provider>
+        </SectionStateContext.Provider>
         <EditorRail
           objectId={objectId}
           status={lifecycleStatus}
           overallCompletion={overallCompletion}
           essentialCompletion={essentialCompletion}
           sectionNums={sectionNums}
-          publishable={validation.blockers.length === 0}
-          sections={sectionCompletions}
+          sections={sectionCompletions.map((section) => ({ ...section, stat: navSectionState[section.num]?.status ?? section.stat }))}
           issues={validationIssues}
+          todoSections={todoSections}
           sectionLabels={sectionLabels}
           historyItems={historyItems}
-          onGoToSection={scrollToSection}
+          onGoToSection={goToSection}
           onGoToIssue={(issue) => {
-            scrollToSection(issue.section);
+            goToSection(issue.section, { focus: !issue.field });
             correctField(issue);
           }}
           onGoToEssentialSection={followEssentialCriterion}
@@ -991,7 +1125,7 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         onRestore={(versionNumber) => void handleRestoreVersion(versionNumber)}
       />
       <ConfirmDialog
-        open={archiveConfirmOpen}
+        open={archiveConfirm !== null}
         title={isArchived ? 'Restaurer la fiche' : 'Archiver la fiche'}
         message={
           <>{isArchived
@@ -1008,13 +1142,30 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         }}
         onCancel={() => {
           if (archiveInFlight.current) return;
-          setArchiveConfirmOpen(false);
+          setArchiveConfirm(null);
           setArchiveReason('');
           setArchiveError(null);
         }}
         onConfirm={() => void handleArchiveConfirm()}
       />
+      <ConfirmDialog
+        open={unpublish !== null}
+        title={STATUS_ACTION_CONFIRM.unpublish.title}
+        message={<>{STATUS_ACTION_CONFIRM.unpublish.message}{unpublish?.error && <span role="alert" className="block mt-3">{unpublish.error}</span>}</>}
+        confirmLabel={STATUS_ACTION_CONFIRM.unpublish.confirmLabel}
+        cancelLabel="Annuler"
+        tone={STATUS_ACTION_CONFIRM.unpublish.tone}
+        busy={setObjectStatus.isPending}
+        justification={{
+          label: 'Motif de la dépublication',
+          value: unpublish?.reason ?? '',
+          onChange: (value) => setUnpublish((current) => current && { ...current, reason: value, error: null }),
+        }}
+        onCancel={closeUnpublish}
+        onConfirm={() => void handleUnpublishConfirm()}
+      />
       <BlockersModal
+        published={lifecycleStatus === 'published'}
         open={blockersModalOpen}
         onClose={closeBlockers}
         reviewButton={reviewButton}
@@ -1034,8 +1185,9 @@ function EditorReady({ resource, objectId, meta, workspaceQueryKey, workspaceRea
         warnings={validation.warnings}
         sectionLabels={sectionLabels}
         onGoToSection={(num) => {
-          scrollToSection(num);
+          goToSection(num, { focus: false });
           closeBlockers();
+          return () => focusSectionTitle(num);
         }}
       />
       <ImportExportModal

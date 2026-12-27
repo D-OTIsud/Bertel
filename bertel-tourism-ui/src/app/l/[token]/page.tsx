@@ -7,7 +7,10 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Compass, Loader2 } from 'lucide-react';
 import OtiTemplate, { itemsToOtiPois } from '@/features/lists/OtiTemplate';
+import { printFooterRule } from '@/features/lists/list-publisher';
 import { getPublicList, type PublicList } from '@/services/lists';
+
+const PHOTO_PRELOAD_DELAY_MS = 2000;
 
 function pick(fr: string | null, en: string | null, lang: 'fr' | 'en'): string {
   return (lang === 'en' ? en || fr : fr) ?? '';
@@ -46,6 +49,19 @@ export default function PublicListPage() {
     };
   }, [token, retryKey]);
 
+  // Les premières photos s'affichent d'abord ; les autres suivent ensuite, car Chrome n'attend pas
+  // celles restées hors écran au moment d'imprimer. L'économiseur de données garde le défilement.
+  useEffect(() => {
+    if (status.kind !== 'success') return;
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const timer = window.setTimeout(() => {
+      document.querySelectorAll<HTMLImageElement>('img.oti-photo[loading="lazy"]').forEach((image) => {
+        image.loading = 'eager';
+      });
+    }, PHOTO_PRELOAD_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
   if (status.kind === 'loading') {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#fbf9f4] text-[#586770]">
@@ -80,7 +96,8 @@ export default function PublicListPage() {
   if (status.kind === 'notFound') {
     return (
       <main className="flex min-h-screen flex-col bg-[#fbf9f4] text-center [overflow-wrap:anywhere]">
-        <header className="bg-[#024053] px-5 py-4 text-left text-[1rem] font-extrabold text-white">OTi du Sud</header>
+        {/* Un lien mort ne dit rien de l'organisme : le bandeau reste neutre. */}
+        <header className="bg-[#024053] px-5 py-4 text-left text-[1rem] font-extrabold text-white">Sélection de lieux</header>
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-8">
           <Compass className="h-10 w-10 text-[#586770]" aria-hidden="true" />
           <h1 className="text-[1.25rem] font-extrabold text-[#18313b]">Lien indisponible</h1>
@@ -100,9 +117,12 @@ export default function PublicListPage() {
 
   const list = status.list;
   const lang = list.lang;
+  const footerRule = printFooterRule(list.publisher);
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-[#fbf9f4] shadow-xl" lang={lang}>
+      {footerRule && <style>{footerRule}</style>}
       <OtiTemplate
+        publisher={list.publisher}
         template={list.template}
         lang={lang}
         accent={list.accent}

@@ -7,7 +7,7 @@ interface EditorPresenceRosterProps {
 }
 
 /**
- * Save-bar band: stacked avatars of everyone currently on the fiche + a "N live" count.
+ * Save-bar band: stacked avatars of everyone currently on the fiche + a "N en ligne" count.
  * Stays quiet when the user is alone (only renders once a second editor is present).
  */
 export function EditorPresenceRoster({ roster }: EditorPresenceRosterProps) {
@@ -29,7 +29,7 @@ export function EditorPresenceRoster({ roster }: EditorPresenceRosterProps) {
           </span>
         ))}
       </span>
-      <span className="editor-roster__count">{roster.length} live</span>
+      <span className="editor-roster__count">{roster.length} en ligne</span>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   LOCATION_MAP_PIN_ZOOM,
   REUNION_MAP_CENTER,
 } from './location-coords';
+import { MapPrintStill, useMapPrintStill } from './MapPrintStill';
 
 export interface LocationPinMapProps {
   latitude: string;
@@ -37,6 +38,8 @@ export function LocationPinMap({ latitude, longitude, onCoordsChange, typeCode }
   const displayLng = pending?.lng ?? committedLng;
   const hasPin = displayLat != null && displayLng != null;
   const markerSrc = `/markers/${getMarkerImageId(typeCode ?? 'HOT')}.png`;
+  // Paper shows the saved place: a move still waiting for "Oui" is not one.
+  const { still, capture } = useMapPrintStill(committedLat != null && committedLng != null ? [[committedLng, committedLat]] : []);
 
   useEffect(() => {
     if (pending) {
@@ -86,7 +89,8 @@ export function LocationPinMap({ latitude, longitude, onCoordsChange, typeCode }
     <div className="map-mini map-mini--interactive">
       <Map
         ref={mapRef}
-        reuseMaps
+        canvasContextAttributes={{ preserveDrawingBuffer: true }}
+        onIdle={(event) => capture(event.target)}
         mapStyle={DEFAULT_APP_MAP_STYLE}
         initialViewState={{
           longitude: displayLng ?? REUNION_MAP_CENTER.longitude,
@@ -117,6 +121,8 @@ export function LocationPinMap({ latitude, longitude, onCoordsChange, typeCode }
         ) : null}
         <NavigationControl position="bottom-right" showCompass={false} visualizePitch={false} />
       </Map>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <MapPrintStill still={still} renderPoint={() => <img className="editor-map-pin" src={markerSrc} alt="" />} />
       {pending ? (
         <div className="map-mini__confirm" role="group" aria-label="Confirmer le déplacement du repère GPS">
           <p className="map-mini__confirm-text">

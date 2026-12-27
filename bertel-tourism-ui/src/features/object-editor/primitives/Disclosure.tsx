@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
+import { usePrinting } from './usePrinting';
 
 interface DisclosureProps {
   title: string;
@@ -17,6 +18,7 @@ interface DisclosureProps {
 export function Disclosure({ title, summary, defaultOpen = false, children }: DisclosureProps) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
+  const printing = usePrinting();
 
   return (
     <div className={`disclosure${open ? ' is-open' : ''}`}>
@@ -33,7 +35,7 @@ export function Disclosure({ title, summary, defaultOpen = false, children }: Di
         <span className="disclosure__title">{title}</span>
         {summary ? <span className="disclosure__summary">{summary}</span> : null}
       </button>
-      <div id={bodyId} className="disclosure__body" hidden={!open}>
+      <div id={bodyId} className="disclosure__body" hidden={!open && !printing}>
         {children}
       </div>
     </div>

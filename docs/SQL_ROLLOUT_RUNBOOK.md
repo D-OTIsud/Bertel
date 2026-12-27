@@ -961,6 +961,77 @@ The fresh manifest places the location, visitor-information and completion chang
 4. Verify the reloaded editor, Explorer filters and cards, dashboard totals and distinct history
    series before completing the rollout. See the [rehearsal record](releases/2026-12-10-visitor-completion-verification.json).
 
+### Partner response structure (2026-12-27)
+
+Leave `api.i18n_pick` unchanged. Removing its last language fallback can drop keys in partner
+responses when both the requested translation and the base column are missing. Check card,
+full and exchange formats with a missing base and a single translation in a third language.
+Check the names and types of fields recursively. The existing nullable `open_now` can become
+unknown and the existing `closed_days` array can contain weekday codes.
+
+### Open or closed state on the record page (2026-12-25)
+
+`20261225091000_deep_data_open_now.sql` adds one key, `open_now`, beside `object` in
+`api.get_objects_with_deep_data` and its wrappers. For a published record it is the state its
+Explorer card shows: true, false, or null when the hours are unknown. For any other record it is
+null, because the cached state is no longer refreshed; the card of an archived or hidden record can
+still show the last one.
+
+- The web release and this migration can be delivered in either order. Until the key arrives, the
+  record page works the state out from the day's hours, as before.
+- Before: the guard and the migration both refuse a live fingerprint other than `daab05aa…`.
+- After: run `tests/test_deep_data_open_now.sql` on a rehearsal copy, then compare one open and one
+  closed record between its Explorer card and its page.
+
+### A period that names no day is unknown, not closed (2026-12-25)
+
+Two independent migrations, function bodies only: no signature, grant, data or `updated_at` change.
+Both are independent of the web release.
+
+1. `20261225120000_opening_unknown_without_days.sql` replaces `internal.compute_open_status` and
+   `api.is_object_open_now`. A period in force that names no day, or periods that say nothing about
+   today, give no state instead of « Fermé »: the Explorer pill, the « Ouvert maintenant » filter and
+   the record page then agree. Closures, days marked closed and seasons with days stay closed. The
+   next 15-minute refresh rewrites the cache.
+2. `20261225121000_opening_closed_days.sql` replaces `api.build_opening_period_json` (5 arguments):
+   the record page receives `closed_days` (until now always empty).
+
+Predecessors and targets are pinned as full definition fingerprints (body and attributes).
+
+- Before: confirm the installed fingerprints of each routine against the accepted predecessors
+  written in the migration. The October values matched production on 2026-12-27.
+- `20261225121000` accepts the fresh-install definition and the installed definition captured
+  on 2026-12-27 (`cabe9043…`). The latter omits two blank lines. Retain the full preimage
+  privately and recheck all fingerprints and grants immediately before applying.
+- Rehearsal (local disposable cluster only):
+  `PSQL=... node tools/sql/rehearse_opening_status.cjs <port>`. It creates databases named per run,
+  drops only those, and checks both predecessor
+  variants and refuses a changed `search_path`, a changed volatility, an unknown body and a wrong
+  target, leaving every definition unchanged.
+- Night sessions are two frames (`…-24:00`, then `00:00-…` the next day): the table refuses a
+  frame that ends before it starts, and both are read in the record's `business_timezone`.
+- Known gap, older than this change: `20261026104513_open_status_priority.sql` is not in the
+  fresh-install manifest; `20261225120000` also accepts the fresh bodies, so a new install gets the
+  same rule. `tests/test_open_status_tristate.sql` checks the older alias `o.id` and fails on a
+  database that already has the October rule.
+- Restore only through the guard, with an explicit `rollback` request.
+
+### Signature of a shared list (2026-12-26)
+
+`20261226090000_public_list_publisher.sql` replaces only the body of
+`api.get_public_list_by_token`: the payload gains `publisher` `{name, website}` when the list's
+organisation is published outside the sandbox (website: its public website channel), else null. No
+signature, grant, data or `updated_at` change. Web release and migration can be delivered in either
+order: without the key the shared page names no organisation; the current web app ignores it.
+
+- Before: the guard refuses any installed definition other than `386eadda…`. Its body equals the
+  production capture of 2026-11-06. The full definition matched on 2026-12-27. Recheck before rollout.
+- Rehearsal (local disposable cluster only):
+  `PSQL=... node tools/sql/rehearse_public_list_publisher.cjs <port>`.
+- After: run `tests/test_public_list_publisher.sql` on a rehearsal copy, then open one shared link of
+  a known organisation and check its name.
+- Restore only through the guard, with an explicit `rollback` request.
+
 ## Verification (Before/After)
 
 Use only verified disposable instances for these comparisons. Review the examples through [rehearsal](#rehearsal) before running them with synthetic data.

@@ -216,7 +216,7 @@ export function ConfirmDialog({
             }}
             aria-invalid={justificationInvalid}
             aria-describedby={justificationInvalid ? justificationErrorId : undefined}
-            className="w-full resize-y rounded-shellLg border border-line bg-surface px-3 py-2 text-base text-ink"
+            className="w-full resize-y rounded-shellLg border border-input bg-surface px-3 py-2 text-base text-ink"
           />
           {justificationInvalid && (
             <p id={justificationErrorId} role="alert" className="text-sm text-ink-2">Un motif est obligatoire pour confirmer cette action.</p>
@@ -265,7 +265,7 @@ export function ConfirmDialog({
             aria-describedby="confirm-gate-hint"
             autoComplete="off"
             spellCheck={false}
-            className="w-full rounded-shellLg border border-line bg-surface px-3 py-2 font-mono text-sm text-ink"
+            className="w-full rounded-shellLg border border-input bg-surface px-3 py-2 font-mono text-sm text-ink"
           />
           <p
             id="confirm-gate-hint"

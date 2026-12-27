@@ -1,4 +1,4 @@
-import { dashboardStatsParams, resolveDashboardStatuses } from './dashboard-stats-params';
+import { dashboardScopeLabel, dashboardStatsParams, resolveDashboardStatuses } from './dashboard-stats-params';
 import { DEFAULT_EXPLORER_FILTERS } from '../utils/facets';
 
 const base = DEFAULT_EXPLORER_FILTERS;
@@ -66,4 +66,10 @@ it('shares Dashboard defaults without compacting the explicit pair or mutating i
   expect(resolveDashboardStatuses(configured)).toEqual(['published', 'draft']);
   expect(configured).toEqual(['published', 'draft', 'hidden', 'archived']);
   expect(resolveDashboardStatuses(['draft'])).toEqual(['draft']);
+});
+
+it('nomme le périmètre de statut compté', () => {
+  expect(dashboardScopeLabel(['published', 'draft'])).toBe('Fiches publiées et brouillons');
+  expect(dashboardScopeLabel(['published'])).toBe('Fiches publiées');
+  expect(dashboardScopeLabel(['draft'])).toBe('Fiches en brouillon');
 });

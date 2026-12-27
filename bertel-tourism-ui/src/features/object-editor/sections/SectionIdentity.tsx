@@ -309,13 +309,13 @@ function TaxonomyModal({
               <span className="taxo2-label">
                 {node.label}
                 {(node.aliases?.length ?? 0) > 0 ? (
-                  <small className="block text-[10px] font-normal text-ink-3">
+                  <small className="block text-[12px] font-normal text-ink-3">
                     Aussi appelé : {node.aliases?.join(', ')}
                   </small>
                 ) : null}
               </span>
               {isCurrent && <span className="taxo2-badge">Actuelle</span>}
-              {!node.isAssignable && <span className="taxo2-badge">À requalifier</span>}
+              {!node.isAssignable && <span className="taxo2-badge">À remplacer</span>}
             </label>
           ) : (
             <button
@@ -327,7 +327,7 @@ function TaxonomyModal({
               <span className="taxo2-label">
                 {node.label}
                 {(node.aliases?.length ?? 0) > 0 ? (
-                  <small className="block text-[10px] font-normal text-ink-3">
+                  <small className="block text-[12px] font-normal text-ink-3">
                     Aussi appelé : {node.aliases?.join(', ')}
                   </small>
                 ) : null}
@@ -441,7 +441,6 @@ export function SectionIdentity({ editor, objectId, folded, archetype, typeCode 
       title={`Identité ${copy.subject}`}
       sub="Nom et classification"
       folded={folded}
-      pill={{ tone: 'ok', label: 'OK' }}
     >
       <div className="grid-2-1" data-identity-name="" style={{ marginBottom: 12 }}>
         <Field
@@ -473,7 +472,7 @@ export function SectionIdentity({ editor, objectId, folded, archetype, typeCode 
             </span>
             <span className="identity-taxo-trigger__caret" aria-hidden="true">▾</span>
           </button>
-          {assignmentNeedsRequalification ? <p className="identity-taxo__notice">Ce terme n’est plus attribuable. Il est conservé sur cette fiche et doit être requalifié.</p> : null}
+          {assignmentNeedsRequalification ? <p className="identity-taxo__notice">Ce choix n’est plus proposé. La fiche le garde tant qu’un autre n’est pas choisi.</p> : null}
         </Field>
       </div>
 
@@ -511,7 +510,7 @@ export function SectionIdentity({ editor, objectId, folded, archetype, typeCode 
                       fontWeight: 600,
                     }}
                   >
-                    {option.label}{option.isAssignable === false ? active ? ' — à requalifier' : ' — indisponible' : ''}
+                    {option.label}{option.isAssignable === false ? active ? ' — à remplacer' : ' — indisponible' : ''}
                   </button>
                 );
               })}
@@ -557,7 +556,7 @@ export function SectionIdentity({ editor, objectId, folded, archetype, typeCode 
                         fontWeight: 600,
                       }}
                     >
-                      {option.label}{option.isAssignable === false ? active ? ' — à requalifier' : ' — indisponible' : ''}
+                      {option.label}{option.isAssignable === false ? active ? ' — à remplacer' : ' — indisponible' : ''}
                     </button>
                   );
                 })}

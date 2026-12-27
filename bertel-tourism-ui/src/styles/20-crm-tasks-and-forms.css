@@ -2,7 +2,8 @@
    3 colonnes = statuts réels todo / in_progress / done ; dots + liserés colorés par
    colonne (orange / teal / vert) ; la proximité d'échéance vit en badge .due DANS la
    carte (.ticket). Le déplacement se fait par boutons (persisté via save_crm_task). */
-.crm-app .tasks-wrap { max-width: 980px; }
+/* Fil de l'organisation : presque toute la largeur ; le texte reste borné à 90ch. */
+.crm-app .tasks-wrap { max-width: 1320px; }
 .crm-app .board {
   display: grid;
   grid-template-columns: repeat(3, minmax(240px, 1fr));
@@ -25,7 +26,7 @@
   border-radius: var(--r-md);
   background: var(--accent-tint);
   color: var(--accent-deep);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -49,7 +50,7 @@
 .crm-app .bcol__head .n {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-4);
   background: var(--surface-2);
@@ -76,13 +77,13 @@
 .crm-app .ticket[draggable="true"]:active { cursor: grabbing; }
 .crm-app .ticket__grip { color: var(--ink-4); vertical-align: -2px; margin-right: 3px; cursor: grab; }
 .crm-app .ticket__title { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.4; }
-.crm-app .ticket__title small { display: block; font-size: 11px; font-weight: 500; color: var(--ink-4); margin-top: 1px; text-decoration: none; }
+.crm-app .ticket__title small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-4); margin-top: 1px; text-decoration: none; }
 .crm-app .ticket__meta {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-4);
   flex-wrap: wrap;
 }
@@ -93,7 +94,7 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-3);
   white-space: nowrap;
@@ -121,7 +122,7 @@
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--accent-deep);
   background: var(--accent-tint);
@@ -149,18 +150,18 @@
 .crm-app .ticket__who-more {
   margin-left: 3px; padding: 0 5px; border-radius: 999px;
   background: var(--bg-tint); color: var(--ink-3);
-  font-size: 10px; font-weight: 700; line-height: 18px;
+  font-size: 12px; font-weight: 700; line-height: 18px;
 }
 /* 16w — provenance : ligne discrète, jamais confondue avec la liste des assignés. */
-.crm-app .ticket__author { margin-top: 6px; font-size: 11px; color: var(--ink-4); }
+.crm-app .ticket__author { margin-top: 6px; font-size: 12px; color: var(--ink-4); }
 .crm-app .ticket__actions { margin-left: auto; display: inline-flex; gap: 6px; }
-.crm-app .crm-btn.sm { height: 24px; padding: 0 9px; font-size: 11px; border-radius: 7px; }
+.crm-app .crm-btn.sm { padding: 0 9px; }
 .crm-app .due {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-3);
   white-space: nowrap;
@@ -171,7 +172,7 @@
 /* Note de réactivité des filtres annuaire (rectif PO point 7) */
 .crm-app .crm-filter-note {
   margin: -6px 0 12px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--accent-deep);
 }
@@ -323,12 +324,12 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-3);
 }
-.crm-app .crm-field input {
-  height: 34px;
+.crm-app .crm-field input:not([type="checkbox"], [type="radio"], [type="file"]) {
+  min-height: var(--action-height);
   border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--surface);
@@ -340,7 +341,7 @@
   min-width: 0;
 }
 .crm-app .crm-field input:focus { border-color: var(--ring); }
-.crm-app .crm-field .crm-select { max-width: none; height: 34px; }
+.crm-app .crm-field .crm-select { max-width: none; }
 .crm-app .crm-field__static {
   height: 34px;
   display: flex;
@@ -353,10 +354,10 @@
   font-weight: 600;
   color: var(--ink-2);
 }
-.crm-app .crm-field__hint { margin: -4px 0 0; font-size: 11.5px; font-weight: 500; color: #8a5c1d; }
+.crm-app .crm-field__hint { margin: -4px 0 0; font-size: 12px; font-weight: 500; color: #8a5c1d; }
 /* Note NEUTRE sous un champ (explique un choix), à ne pas confondre avec `__hint`, qui est
    ambré parce qu'il signale une saisie manquante. */
-.crm-app .crm-field__note { margin: -1px 0 0; font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.crm-app .crm-field__note { margin: -1px 0 0; font-size: 12px; font-weight: 500; color: var(--ink-3); }
 /* Task 9 — liste des pièces jointes d'une tâche (modal d'édition). Rangée compacte : titre
    tronqué, taille, puis les deux actions (Ouvrir/Supprimer) via .crm-btn.sm existant. */
 .crm-app .crm-doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -364,7 +365,7 @@
 .crm-app .crm-doc-list__row:last-child { border-bottom: 0; padding-bottom: 0; }
 .crm-app .crm-doc-list__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--ink); }
 /* `sizeBytes: null` (garde SQL, taille illisible) rend « taille inconnue » ici — jamais « 0 Ko ». */
-.crm-app .crm-doc-list__size { flex: none; font-size: 10.5px; font-weight: 500; color: var(--ink-4); }
+.crm-app .crm-doc-list__size { flex: none; font-size: 12px; font-weight: 500; color: var(--ink-4); }
 /* §66 — aperçu du nom affiché COMPOSÉ (lecture seule, pas un champ éditable). */
 .crm-app .crm-display-name-preview {
   margin: -2px 0 0;
@@ -372,7 +373,7 @@
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   background: var(--surface-2);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-4);
 }
@@ -419,7 +420,7 @@
 .crm-app .actor-address-row__message {
   grid-column: 1 / -1;
   margin: -2px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #1a6b48;
 }
@@ -486,7 +487,7 @@
 .crm-app .crm-suggestion-chip { gap: 5px; }
 .crm-app .crm-suggestion-chip:disabled { opacity: 0.5; cursor: not-allowed; }
 .crm-app .crm-suggestion-chip__src {
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -553,8 +554,26 @@
   font-size: 12.5px;
 }
 .crm-app .crm-late-signal__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+/* Ce que les filtres cachent, avec « Tout afficher » : même gabarit, sans la teinte d'alerte. */
+.crm-app .crm-filter-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.crm-app .crm-filter-summary .crm-btn { min-height: 44px; height: auto; }
 /* Mobile : l'action reste en bas du bandeau, dans le flux (aucun recouvrement des cartes). */
 @media (max-width: 760px) {
+  .crm-app .crm-filter-summary { flex-direction: column; align-items: stretch; }
+  .crm-app .crm-filter-summary .crm-btn { justify-content: center; }
   .crm-app .crm-late-signal { flex-direction: column; align-items: stretch; overflow-wrap: anywhere; }
   .crm-app .crm-late-signal .crm-btn,
   .crm-app .crm-late-signal .crm-btn:hover {
@@ -578,7 +597,7 @@
 /* Footer hint */
 .crm-app .crm-foot-hint {
   margin-top: 14px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-4);
   display: flex;
   align-items: center;
@@ -750,3 +769,17 @@
 .crm-app .crm-modal:has(.crm-transfer) .crm-modal__foot .crm-btn { height: auto; min-height: 44px; justify-content: center; }
 .crm-app .crm-modal:has(.crm-transfer) .crm-modal__foot .crm-transfer__main { flex: 1; }
 .crm-app .crm-modal:has(.crm-transfer) .crm-modal__foot .crm-transfer__secondary { border-color: transparent; color: var(--teal); }
+
+/* Toucher : 44 px sur le tableau des tâches, tablette comprise. */
+@media (pointer: coarse) {
+  .crm-app .crm-tabs button { height: auto; min-height: 44px; }
+  .crm-app .crm-toolbar--tasks :is(.crm-select, .crm-input-date, .crm-btn, .crm-filter--check),
+  .crm-app .crm-late-signal .crm-btn,
+  .crm-app .ticket :is(.crm-btn, .presta, .ticket__actor, .ticket__linked, .pill-mini) { min-height: 44px; height: auto; }
+  .crm-app .ticket .crm-btn { min-width: 44px; justify-content: center; }
+  .crm-app .ticket :is(.presta, .ticket__actor, .ticket__linked) { display: inline-flex; align-items: center; }
+}
+
+/* Filtres des tâches repliés sur téléphone (audit 3.7). */
+.crm-app .crm-tasks-filters { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.crm-app .crm-tasks-filters[hidden] { display: none; }

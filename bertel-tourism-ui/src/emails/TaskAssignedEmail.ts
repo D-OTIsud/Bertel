@@ -67,7 +67,7 @@ export function renderTaskAssignedEmailHtml(data: TaskAssignedEmailData): string
   </td></tr>
   <tr><td style="padding:20px 26px 26px;">
     <a href="${escapeHtml(data.appUrl)}" style="display:inline-block;background:#0e7a6f;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;padding:11px 20px;">Voir mes tâches</a>
-    <div style="font-size:11px;color:#8a857f;margin-top:14px;">Vous recevez cet e-mail parce qu'une tâche vous a été attribuée dans le CRM.</div>
+    <div style="font-size:11px;color:#716c66;margin-top:14px;">Vous recevez cet e-mail parce qu'une tâche vous a été attribuée dans le CRM.</div>
   </td></tr>
 </table>
 </td></tr></table>

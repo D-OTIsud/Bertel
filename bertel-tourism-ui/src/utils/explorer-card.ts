@@ -289,7 +289,7 @@ export function tagChipStyle(hex: string): { backgroundColor: string; color: str
   const isNeutral = s < NEUTRAL_CHROMA_CUTOFF;
   const bgSaturation = isNeutral ? clamp(s, 0, 0.1) : clamp(s * 0.55, 0.22, 0.5);
   const textSaturation = isNeutral ? clamp(s, 0.06, 0.16) : clamp(s * 0.85 + 0.1, 0.32, 0.62);
-  const textLightness = isNeutral ? 0.34 : 0.3;
+  const textLightness = isNeutral ? 0.34 : 0.26; // 4.5:1 sur le fond même pour les jaunes et les cyans
   return {
     backgroundColor: hsl(h, bgSaturation, 0.93),
     color: hsl(h, textSaturation, textLightness),

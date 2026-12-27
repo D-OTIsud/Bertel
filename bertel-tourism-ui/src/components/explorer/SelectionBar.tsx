@@ -13,14 +13,16 @@ import {
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FileSpreadsheet, ListPlus, Mail, MapPinned, Printer, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, ListPlus, Mail, MapPinned, Printer, X } from 'lucide-react';
 import { queryClient } from '@/app/query-client';
 import { useExplorerStore } from '../../store/explorer-store';
 import { useSessionStore } from '../../store/session-store';
 import { ExportExcelModal } from '@/features/explorer/export/ExportExcelModal';
 import { createListFromSelection, listsQueryKeys } from '@/services/lists';
+import { NameListDialog } from '@/features/lists/NameListDialog';
 import { getObjectResource } from '../../services/rpc';
 import { OtiCarnetCard, type OtiPoi } from '@/features/lists/OtiTemplate';
+import { printFooterRule, signingPublisher } from '@/features/lists/list-publisher';
 import { MAX_PRINT_SELECTION, preloadImages, selectionDetailToOtiPoi } from './selection-print';
 import { CopyEmailsModal } from './CopyEmailsModal';
 import { canCreateLists } from '../../store/session-selectors';
@@ -148,8 +150,9 @@ export function SelectGeolocated({ markerIds, selectionError, canSelectNow, inHe
         aria-disabled={!available}
         onClick={selectAll}
         data-toolbar-item={inHeader ? undefined : ''}
+        data-select-geolocated={inHeader ? '' : undefined}
         className={inHeader ? cn(
-          'min-h-8 min-w-0 rounded-[9px] px-3 text-left font-sans text-xs font-semibold leading-tight',
+          'min-h-8 min-w-0 rounded-[9px] px-3 text-left font-sans text-xs font-semibold leading-tight [@media(pointer:coarse)]:min-h-11',
           available ? 'text-teal hover:bg-surface2' : 'cursor-not-allowed text-ink-3',
         ) : cn('selection-bar__select justify-center', available ? enabledAction : disabledAction)}
       >
@@ -162,7 +165,7 @@ export function SelectGeolocated({ markerIds, selectionError, canSelectNow, inHe
   );
 }
 
-export function SelectionBar({ docked = false, ...selection }: SelectionBarProps & { docked?: boolean }) {
+export function SelectionBar({ docked = false }: { docked?: boolean }) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const roving = useRovingToolbar(toolbarRef);
   const selectedObjectIds = useExplorerStore((state) => state.selectedObjectIds);
@@ -170,10 +173,14 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
   const langPrefs = useSessionStore((state) => state.langPrefs);
   const canEditObjects = useSessionStore((state) => state.canEditObjects);
   const orgId = useSessionStore((state) => state.orgId);
+  const orgName = useSessionStore((state) => state.orgName);
+  // Pied imprimé : l'organisme connecté signe sa sélection.
+  const footerRule = printFooterRule(signingPublisher(orgId, { orgId, orgName }));
   const userId = useSessionStore((state) => state.userId);
   const [exportOpen, setExportOpen] = useState(false);
   const [emailsOpen, setEmailsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [printing, setPrinting] = useState(false);
   // Cartes prêtes à imprimer : non-vide ⇒ le portail .oti-print-portal est monté.
   const [printPois, setPrintPois] = useState<OtiPoi[]>([]);
@@ -189,12 +196,12 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
 
   // « Créer une liste » : la sélection active devient une liste STATIQUE (figée), puis on
   // ouvre la composition où le conseiller la nomme, l'annote, l'imprime, l'envoie ou la partage.
-  async function handleCreateList() {
+  async function handleCreateList(name: string) {
     if (empty || creating) return;
     setCreating(true);
     try {
-      const name = `Sélection · ${count} ${count > 1 ? 'lieux' : 'lieu'}`;
       const id = await createListFromSelection(name, selectedObjectIds);
+      setNaming(false);
       void queryClient.invalidateQueries({ queryKey: listsQueryKeys.myLists(orgId, userId) });
       router.push(`/listes/${id}`);
     } catch (e) {
@@ -212,7 +219,7 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
     if (empty || printing || overPrintCap) return;
     setPrinting(true);
     try {
-      const details = await Promise.all(selectedObjectIds.map((id) => getObjectResource(id, langPrefs)));
+      const details = await Promise.all(selectedObjectIds.map((id) => getObjectResource(id, langPrefs, { businessTimezone: false })));
       const pois = details.map(selectionDetailToOtiPoi);
       // Le portail est display:none : on chauffe le cache des visuels avant d'ouvrir
       // l'aperçu d'impression, sinon les photos peuvent manquer au premier rendu.
@@ -236,18 +243,26 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
     return () => window.removeEventListener('afterprint', unmountPortal);
   }, [printPois]);
 
-  // Keep the last row usable on phones and in full list mode. The bulk action
-  // remains in the desktop header and on the mobile map.
-  if (docked && empty && !printing && !printPois.length && !exportOpen && !emailsOpen) return null;
+  // La barre n’apparaît qu’à partir d’une première fiche cochée (audit 3.2) : la commande
+  // « Sélectionner les N fiches localisées » vit dans l’en-tête de chaque vue.
+  if (empty && !printing && !printPois.length && !exportOpen && !emailsOpen && !naming) return null;
 
-  // « Vider » retire le bouton qui avait le focus : on le rend au premier bouton restant
-  // de la barre. Si la barre disparaît (ancrée et vide), le navigateur reprend la main.
+  // « Vider » retire la barre avec le bouton qui avait le focus : on le rend à la commande
+  // de l’en-tête (ou au premier bouton de la barre si une fenêtre la garde ouverte).
   function handleClear() {
     clearSelection();
     requestAnimationFrame(() => {
       const toolbar = toolbarRef.current;
-      if (!toolbar?.isConnected || toolbar.contains(document.activeElement)) return;
-      toolbarItems(toolbar)[0]?.focus();
+      if (toolbar?.isConnected) {
+        if (!toolbar.contains(document.activeElement)) toolbarItems(toolbar)[0]?.focus();
+        return;
+      }
+      // En vue étroite, la liste et la carte portent chacune la commande : la première
+      // visible prend le focus (focus() n'a aucun effet sur un élément masqué).
+      for (const command of document.querySelectorAll<HTMLElement>('[data-select-geolocated]')) {
+        command.focus();
+        if (document.activeElement === command) break;
+      }
     });
   }
 
@@ -290,7 +305,7 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
               type="button"
               data-toolbar-item=""
               disabled={creating}
-              onClick={() => void handleCreateList()}
+              onClick={() => setNaming(true)}
               title="Transformer la sélection en liste (imprimer, envoyer, partager)"
               className={cn(
                 'selection-bar__create inline-flex min-h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition focus-visible:outline-ink-foreground bg-primary text-primary-foreground',
@@ -303,8 +318,6 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
           )}
         </>
       )}
-
-      {!docked && <SelectGeolocated {...selection} />}
 
       {/* Les actions qui exigent une sélection n'existent que lorsqu'il y en a une :
           la barre reste minimale (compteur + sélection géolocalisée) tant que rien n'est coché. */}
@@ -357,7 +370,7 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
             title="Vider la sélection, y compris les fiches hors de la page"
             className={cn('selection-bar__action selection-bar__action--clear', enabledAction)}
           >
-            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
             Vider
           </button>
         </div>
@@ -365,6 +378,8 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
 
       {/* §208 : export Excel de la sélection — Modal gère lui-même son cycle de présence. */}
       <ExportExcelModal open={exportOpen} onOpenChange={setExportOpen} />
+
+      <NameListDialog open={naming} busy={creating} onOpenChange={setNaming} onSubmit={(name) => void handleCreateList(name)} />
 
       {/* §211 : copie des e-mails de la sélection. */}
       <CopyEmailsModal objectIds={selectedObjectIds} open={emailsOpen} onOpenChange={setEmailsOpen} />
@@ -375,6 +390,7 @@ export function SelectionBar({ docked = false, ...selection }: SelectionBarProps
       {printPois.length > 0 &&
         createPortal(
           <div className="oti-print-portal">
+            {footerRule && <style>{footerRule}</style>}
             <div className="oti">
               <div className="oti-body">
                 <div className="oti-carnet">

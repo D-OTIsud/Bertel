@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, FlaskConical, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { resetTestData } from '../../services/test-corpus';
 import './settings-panels.css';
 
@@ -45,7 +45,6 @@ export function TestCorpusSettings() {
     <section className="settings-pane settings-admin" aria-labelledby="test-corpus-heading">
       <div className="settings-pane__head settings-admin__header">
         <div className="settings-admin__heading">
-          <span className="settings-admin__icon"><FlaskConical size={22} aria-hidden="true" /></span>
           <div>
             <h2 id="test-corpus-heading">Corpus de test</h2>
             <p>Gérez les données du bac à sable pour les démonstrations et les essais.</p>

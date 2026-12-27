@@ -69,6 +69,10 @@
 \ir ../supabase/migrations/20261226090000_public_list_publisher.sql
 \ir tests/test_public_list_publisher.sql
 
+\echo '== French descriptions retain partner fields with or without a base =='
+\ir ../supabase/migrations/20261228010000_french_description_fallback.sql
+\ir tests/test_french_description.sql
+
 DO $guard_final_state$
 BEGIN
   IF (SELECT count(*) FROM pg_catalog.pg_event_trigger

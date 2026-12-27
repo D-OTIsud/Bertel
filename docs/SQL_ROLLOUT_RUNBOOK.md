@@ -969,6 +969,23 @@ full and exchange formats with a missing base and a single translation in a thir
 Check the names and types of fields recursively. The existing nullable `open_now` can become
 unknown and the existing `closed_days` array can contain weekday codes.
 
+### French descriptions and partner exports (2026-12-28)
+
+Apply `20261228010000_french_description_fallback.sql` once after the guarded migrations
+through `20261226090000`. It changes seven readers of `object_description` in one transaction.
+The French text in the translation map wins, then usable base text, then the existing
+language fallback. Cards and adapted descriptions can use their existing secondary source.
+Other languages and the raw translation map keep their previous behavior. No content is copied.
+
+Capture the installed definitions, grants and fingerprints before rollout. The migration
+pins separate production and fresh-install definitions where they differ. If any reader
+drifts, stop and review the new definition, including the production visibility checks.
+Run `tests/test_french_description.sql` on a disposable copy. Compare the partner JSON before
+and after, including array positions, missing bases, Markdown, plain text, JSON-LD and
+the interop formats. Reject any change in paths or types. Verify the seven new fingerprints
+and unchanged privileges after deployment. Keep the originals for a separately authorized
+guarded rollback. This migration needs no web image or data backfill.
+
 ### Open or closed state on the record page (2026-12-25)
 
 `20261225091000_deep_data_open_now.sql` adds one key, `open_now`, beside `object` in
